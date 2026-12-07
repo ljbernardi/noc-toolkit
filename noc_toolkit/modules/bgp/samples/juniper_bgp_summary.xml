@@ -1,0 +1,108 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <bgp-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-routing">
+        <bgp-thread-mode>BGP I/O</bgp-thread-mode>
+        <group-count>4</group-count>
+        <peer-count>5</peer-count>
+        <down-peer-count>2</down-peer-count>
+        <bgp-rib junos:style="brief">
+            <name>inet.0</name>
+            <total-prefix-count>1006507</total-prefix-count>
+            <received-prefix-count>1006507</received-prefix-count>
+            <accepted-prefix-count>1006507</accepted-prefix-count>
+            <active-prefix-count>1004987</active-prefix-count>
+        </bgp-rib>
+        <bgp-peer junos:style="terse">
+            <peer-address>10.255.0.2</peer-address>
+            <peer-as>65000</peer-as>
+            <input-messages>520331</input-messages>
+            <output-messages>498221</output-messages>
+            <route-queue-count>0</route-queue-count>
+            <flap-count>1</flap-count>
+            <elapsed-time junos:seconds="10181520">16w5d 20:12:00</elapsed-time>
+            <description>RR-01</description>
+            <peer-state junos:format="Establ">Established</peer-state>
+            <bgp-rib junos:style="terse">
+                <name>inet.0</name>
+                <active-prefix-count>1450</active-prefix-count>
+                <received-prefix-count>1520</received-prefix-count>
+                <accepted-prefix-count>1520</accepted-prefix-count>
+                <suppressed-prefix-count>0</suppressed-prefix-count>
+            </bgp-rib>
+            <bgp-rib junos:style="terse">
+                <name>bgp.l3vpn.0</name>
+                <active-prefix-count>842</active-prefix-count>
+                <received-prefix-count>842</received-prefix-count>
+                <accepted-prefix-count>842</accepted-prefix-count>
+                <suppressed-prefix-count>0</suppressed-prefix-count>
+            </bgp-rib>
+            <bgp-rib junos:style="terse">
+                <name>bgp.l3vpn-inet6.0</name>
+                <active-prefix-count>120</active-prefix-count>
+                <received-prefix-count>120</received-prefix-count>
+                <accepted-prefix-count>120</accepted-prefix-count>
+                <suppressed-prefix-count>0</suppressed-prefix-count>
+            </bgp-rib>
+        </bgp-peer>
+        <bgp-peer junos:style="terse">
+            <peer-address>198.51.100.5</peer-address>
+            <peer-as>64497</peer-as>
+            <input-messages>8812003</input-messages>
+            <output-messages>90221</output-messages>
+            <route-queue-count>0</route-queue-count>
+            <flap-count>2</flap-count>
+            <elapsed-time junos:seconds="1987200">3w2d 0:00:00</elapsed-time>
+            <description>TRANSITO-B</description>
+            <peer-state junos:format="Establ">Established</peer-state>
+            <bgp-rib junos:style="terse">
+                <name>inet.0</name>
+                <active-prefix-count>1003537</active-prefix-count>
+                <received-prefix-count>1004987</received-prefix-count>
+                <accepted-prefix-count>1004987</accepted-prefix-count>
+                <suppressed-prefix-count>0</suppressed-prefix-count>
+            </bgp-rib>
+        </bgp-peer>
+        <bgp-peer junos:style="terse">
+            <peer-address>2001:db8:ffff:200::5</peer-address>
+            <peer-as>64497</peer-as>
+            <input-messages>2203112</input-messages>
+            <output-messages>40221</output-messages>
+            <route-queue-count>0</route-queue-count>
+            <flap-count>2</flap-count>
+            <elapsed-time junos:seconds="1987100">3w1d 23:58:20</elapsed-time>
+            <description>TRANSITO-B-V6</description>
+            <peer-state junos:format="Establ">Established</peer-state>
+            <bgp-rib junos:style="terse">
+                <name>inet6.0</name>
+                <active-prefix-count>220012</active-prefix-count>
+                <received-prefix-count>221102</received-prefix-count>
+                <accepted-prefix-count>221102</accepted-prefix-count>
+                <suppressed-prefix-count>0</suppressed-prefix-count>
+            </bgp-rib>
+        </bgp-peer>
+        <bgp-peer junos:style="terse">
+            <peer-address>192.0.2.77</peer-address>
+            <peer-as>64505</peer-as>
+            <input-messages>1220</input-messages>
+            <output-messages>1302</output-messages>
+            <route-queue-count>0</route-queue-count>
+            <flap-count>37</flap-count>
+            <elapsed-time junos:seconds="93784">1d 2:03:04</elapsed-time>
+            <description>IX-PEER-CDN</description>
+            <peer-state>Connect</peer-state>
+        </bgp-peer>
+        <bgp-peer junos:style="terse">
+            <peer-address>10.20.0.6</peer-address>
+            <peer-as>64999</peer-as>
+            <input-messages>0</input-messages>
+            <output-messages>0</output-messages>
+            <route-queue-count>0</route-queue-count>
+            <flap-count>0</flap-count>
+            <elapsed-time junos:seconds="3888000">6w3d 0:00:00</elapsed-time>
+            <description>CLIENTE-B-VRF</description>
+            <peer-state>Idle</peer-state>
+        </bgp-peer>
+    </bgp-information>
+    <cli>
+        <banner>{master}</banner>
+    </cli>
+</rpc-reply>

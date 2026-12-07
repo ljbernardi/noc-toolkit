@@ -1,0 +1,29 @@
+Sun Dec  6 21:00:12.441 BRT
+Address Family: IPv4 Unicast
+----------------------------
+
+BGP router identifier 10.255.0.31, local AS number 65000
+BGP generic scan interval 60 secs
+BGP table state: Active
+Table ID: 0xe0000000   RD version: 120112
+BGP main routing table version 120112
+
+BGP is operating in STANDALONE mode.
+
+
+Process       RcvTblVer   bRIB/RIB   LabelVer  ImportVer  SendTblVer  StandbyVer
+Speaker          120112     120112     120112     120112      120112           0
+
+Neighbor        Spk    AS MsgRcvd MsgSent   TblVer  InQ OutQ  Up/Down  St/PfxRcd
+10.255.0.2        0 65000  300112  290221   120112    0    0    12w1d       1520
+10.255.0.3        0 65000  300101  290215   120112    0    0    12w1d       1520
+198.51.100.9      0 64498  912001   20112   120112    0    0 00:41:12    1003311
+
+Address Family: VPNv4 Unicast
+-----------------------------
+
+BGP router identifier 10.255.0.31, local AS number 65000
+
+Neighbor        Spk    AS MsgRcvd MsgSent   TblVer  InQ OutQ  Up/Down  St/PfxRcd
+10.255.0.2        0 65000  300112  290221    44120    0    0    12w1d        842
+10.255.0.3        0 65000  300101  290215    44120    0    0    12w1d        842

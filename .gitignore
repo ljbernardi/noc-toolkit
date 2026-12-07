@@ -1,0 +1,15 @@
+# segredos e dados do ambiente
+.env
+config/settings.yaml
+inventory/devices.yaml
+reports/
+logs/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+.pytest_cache/
+build/
+dist/

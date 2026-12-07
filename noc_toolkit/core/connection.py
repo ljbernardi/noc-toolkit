@@ -1,0 +1,111 @@
+"""Sessões SSH (Netmiko) com bloqueio de comandos que não sejam de leitura."""
+from __future__ import annotations
+
+import logging
+import re
+from pathlib import Path
+from typing import Any, Protocol
+
+from .credentials import Credential
+from .inventory import PLATFORMS
+from .models import Device
+
+log = logging.getLogger(__name__)
+
+# Somente comandos de leitura: show/display, com pipes de formatação inofensivos.
+_READ_ONLY = re.compile(
+    r"^(show|display)\s+[\w\s.:/\-]+(\|\s*(display\s+(xml|json)|no-more))?\s*$",
+    re.IGNORECASE,
+)
+
+
+class UnsafeCommandError(Exception):
+    pass
+
+
+def assert_read_only(command: str) -> None:
+    if "\n" in command or ";" in command or not _READ_ONLY.match(command.strip()):
+        raise UnsafeCommandError(f"Comando bloqueado (apenas show/display são permitidos): {command!r}")
+
+
+class Session(Protocol):
+    def __enter__(self) -> "Session": ...
+    def __exit__(self, *exc: Any) -> None: ...
+    def run(self, command: str) -> str: ...
+
+
+class SSHSession:
+    def __init__(self, device: Device, credential: Credential, ssh_cfg: dict[str, Any]):
+        self.device = device
+        self.credential = credential
+        self.cfg = ssh_cfg
+        self.conn = None
+
+    def _params(self) -> dict[str, Any]:
+        cred, cfg = self.credential, self.cfg
+        params: dict[str, Any] = {
+            "device_type": PLATFORMS[self.device.platform],
+            "host": self.device.host,
+            "port": self.device.port,
+            "username": cred.username,
+            "conn_timeout": cfg.get("conn_timeout", 15),
+            "auth_timeout": cfg.get("auth_timeout", 20),
+            "banner_timeout": cfg.get("banner_timeout", 20),
+            "fast_cli": False,
+            "session_log": None,  # nunca grava sessão (poderia conter dados sensíveis)
+        }
+        if cred.password:
+            params["password"] = cred.password
+        if cred.key_file:
+            params.update(use_keys=True, key_file=cred.key_file)
+            if cred.key_passphrase:
+                params["passphrase"] = cred.key_passphrase
+        else:
+            params["use_keys"] = False
+            params["allow_agent"] = False
+        if cfg.get("strict_host_key_checking", True):
+            params["ssh_strict"] = True
+            params["system_host_keys"] = True
+            kh = cfg.get("known_hosts_file")
+            if kh and Path(kh).expanduser().exists():
+                params["alt_host_keys"] = True
+                params["alt_key_file"] = str(Path(kh).expanduser())
+        if cfg.get("disabled_algorithms"):
+            params["disabled_algorithms"] = cfg["disabled_algorithms"]
+        return params
+
+    def __enter__(self) -> "SSHSession":
+        from netmiko import ConnectHandler  # import tardio: CLI inicia mais rápido
+
+        log.debug("Conectando em %s (%s:%s)", self.device.name, self.device.host, self.device.port)
+        self.conn = ConnectHandler(**self._params())
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        if self.conn is not None:
+            try:
+                self.conn.disconnect()
+            except Exception:  # pragma: no cover
+                pass
+
+    def run(self, command: str) -> str:
+        assert_read_only(command)
+        log.debug("%s: %s", self.device.name, command)
+        return self.conn.send_command(command, read_timeout=self.cfg.get("read_timeout", 90))
+
+
+def classify_error(exc: BaseException) -> str:
+    name = type(exc).__name__
+    text = str(exc)
+    if isinstance(exc, UnsafeCommandError):
+        return str(exc)
+    if "known_hosts" in text or "not found in known_hosts" in text:
+        return ("Host key desconhecida. Valide a fingerprint e adicione ao known_hosts "
+                "(veja README: 'Host keys').")
+    if "Authentication" in name or "authentication" in text.lower():
+        return "Falha de autenticação (usuário, senha ou chave incorretos / sem permissão)"
+    if "Timeout" in name or "timed out" in text.lower():
+        return "Timeout — equipamento inalcançável ou porta SSH bloqueada"
+    if "Connection refused" in text:
+        return "Conexão recusada na porta SSH"
+    return f"{name}: {text.splitlines()[0] if text else 'erro desconhecido'}"

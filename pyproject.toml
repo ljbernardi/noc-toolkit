@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "noc-toolkit"
+version = "0.3.0"
+description = "NOC Automation Toolkit - verificações de rede via SSH com relatórios HTML"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "netmiko>=4.3",
+    "PyYAML>=6.0",
+    "Jinja2>=3.1",
+    "defusedxml>=0.7",
+    "python-dotenv>=1.0",
+    "ruamel.yaml>=0.18",
+]
+
+[project.optional-dependencies]
+keyring = ["keyring>=24"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+noc-toolkit = "noc_toolkit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["noc_toolkit*"]
+
+[tool.setuptools.package-data]
+noc_toolkit = ["templates/*.html", "modules/bgp/samples/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

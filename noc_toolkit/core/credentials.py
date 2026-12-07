@@ -1,0 +1,125 @@
+"""Resolução segura de credenciais.
+
+Ordem de busca para cada perfil:
+  1. Variáveis de ambiente (podem vir de um arquivo .env com permissão 600)
+  2. Keyring do sistema operacional (opcional: pip install noc-toolkit[keyring])
+  3. Prompt interativo (getpass) — só quando há terminal
+
+Senhas nunca são aceitas em arquivos YAML.
+"""
+from __future__ import annotations
+
+import getpass
+import logging
+import os
+import stat
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .settings import ConfigError
+
+KEYRING_SERVICE = "noc-toolkit"
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Credential:
+    profile: str
+    username: str
+    password: str | None = field(default=None, repr=False)
+    key_file: str | None = None
+    key_passphrase: str | None = field(default=None, repr=False)
+    source: str = ""
+
+
+class SecretRedactor(logging.Filter):
+    """Remove segredos conhecidos de qualquer mensagem de log."""
+
+    secrets: set[str] = set()
+
+    @classmethod
+    def register(cls, value: str | None) -> None:
+        if value and len(value) >= 3:
+            cls.secrets.add(value)
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if self.secrets:
+            msg = record.getMessage()
+            for s in self.secrets:
+                msg = msg.replace(s, "******")
+            record.msg, record.args = msg, ()
+        return True
+
+
+def check_env_file_permissions(path: Path) -> str | None:
+    if os.name != "posix" or not path.exists():
+        return None
+    mode = path.stat().st_mode
+    if mode & (stat.S_IRWXG | stat.S_IRWXO):
+        return f"{path} está legível por outros usuários. Execute: chmod 600 {path}"
+    return None
+
+
+def _keyring_get(profile: str, username: str) -> str | None:
+    try:
+        import keyring  # type: ignore
+    except ImportError:
+        return None
+    try:
+        return keyring.get_password(KEYRING_SERVICE, f"{profile}:{username}")
+    except Exception as exc:  # backend indisponível
+        log.debug("keyring indisponível: %s", exc)
+        return None
+
+
+def keyring_set(profile: str, username: str, password: str) -> None:
+    try:
+        import keyring  # type: ignore
+    except ImportError as exc:
+        raise ConfigError("Pacote 'keyring' não instalado. Rode: pip install 'noc-toolkit[keyring]'") from exc
+    keyring.set_password(KEYRING_SERVICE, f"{profile}:{username}", password)
+
+
+def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool | None = None) -> Credential:
+    if interactive is None:
+        interactive = sys.stdin.isatty()
+    profiles = settings.get("credentials", {})
+    if profile not in profiles:
+        raise ConfigError(f"Perfil de credencial '{profile}' não existe em settings.yaml (credentials)")
+    cfg = profiles[profile] or {}
+
+    username = os.environ.get(cfg.get("username_env", ""), "") or cfg.get("username", "")
+    if not username:
+        if not interactive:
+            raise ConfigError(f"Usuário do perfil '{profile}' não definido (variável {cfg.get('username_env')})")
+        username = input(f"Usuário SSH [{profile}]: ").strip()
+
+    key_file = cfg.get("key_file")
+    if key_file:
+        key_file = str(Path(key_file).expanduser())
+        if not Path(key_file).exists():
+            raise ConfigError(f"Chave SSH do perfil '{profile}' não encontrada: {key_file}")
+    key_pass = os.environ.get(cfg.get("key_passphrase_env", ""), "") or None
+
+    source = "env"
+    password = os.environ.get(cfg.get("password_env", ""), "") or None
+    if not password:
+        password = _keyring_get(profile, username)
+        source = "keyring" if password else source
+    if not password and not key_file:
+        if not interactive:
+            raise ConfigError(
+                f"Senha do perfil '{profile}' não encontrada (variável {cfg.get('password_env')}, keyring) "
+                "e não há terminal para solicitar."
+            )
+        password = getpass.getpass(f"Senha SSH para {username} [{profile}]: ")
+        source = "prompt"
+    if key_file and not password:
+        source = "chave SSH"
+
+    SecretRedactor.register(password)
+    SecretRedactor.register(key_pass)
+    return Credential(profile=profile, username=username, password=password,
+                      key_file=key_file, key_passphrase=key_pass, source=source)

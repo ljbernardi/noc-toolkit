@@ -1,0 +1,51 @@
+# NOC Automation Toolkit — configurações gerais
+# Copie para config/settings.yaml e ajuste.
+# NUNCA coloque senhas aqui: o toolkit recusa as chaves password/secret/passphrase.
+
+general:
+  report_header: "CGR — Centro de Gerência de Rede"
+  output_dir: reports          # onde os relatórios HTML/JSON são gravados
+  log_dir: logs
+  log_level: INFO              # DEBUG para investigar problemas
+  workers: 10                  # conexões SSH simultâneas
+
+ssh:
+  strict_host_key_checking: true      # recomendado: rejeita equipamentos fora do known_hosts (anti-MITM)
+  known_hosts_file: ~/.ssh/known_hosts
+  conn_timeout: 15
+  auth_timeout: 20
+  banner_timeout: 20
+  read_timeout: 90                     # aumente se tabelas VPNv4 forem muito grandes
+  # Para equipamentos antigos que só negociam algoritmos legados, ex.:
+  # disabled_algorithms: {pubkeys: [rsa-sha2-256, rsa-sha2-512]}
+
+# Perfis de credencial. Cada equipamento do inventário aponta para um perfil (campo "credential").
+# A senha é buscada em: variável de ambiente -> keyring -> prompt interativo.
+credentials:
+  default:
+    username_env: NOC_SSH_USER
+    password_env: NOC_SSH_PASSWORD
+  juniper:
+    username_env: NOC_JUNIPER_USER
+    password_env: NOC_JUNIPER_PASSWORD
+  # Exemplo com chave SSH (recomendado):
+  # chave:
+  #   username: noc-ro
+  #   key_file: ~/.ssh/id_ed25519_noc
+  #   key_passphrase_env: NOC_SSH_KEY_PASSPHRASE
+
+modules:
+  bgp:
+    flap_threshold_minutes: 60   # sessão estabelecida há menos que isso = ALERTA (possível flap)
+    warn_zero_prefixes: true     # sessão Established sem prefixos = ALERTA
+    max_out_queue: 100           # OutQ acima disso = ALERTA
+    report_admin_down: true      # mostra sessões em shutdown como INFO
+    discover_disable_after_days: 30  # bgp-discover: sem conexão há mais que isso = status disabled
+    # Sobrescreve os comandos padrão por plataforma (somente show/display são aceitos):
+    # commands:
+    #   huawei: ["display bgp peer", "display bgp ipv6 peer", "display bgp vpnv4 all peer", "display bgp vpnv6 all peer"]
+    #   juniper: ["show bgp summary | display xml"]
+    #   cisco_ios: ["show bgp all summary"]
+    #   cisco_xe: ["show bgp all summary"]
+    #   cisco_xr: ["show bgp all all summary"]
+    #   cisco_nxos: ["show bgp all summary vrf all"]

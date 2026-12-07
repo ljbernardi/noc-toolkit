@@ -1,0 +1,32 @@
+For address family: IPv4 Unicast
+BGP router identifier 10.255.0.21, local AS number 65000
+BGP table version is 48211, main routing table version 48211
+1530 network entries using 380970 bytes of memory
+1530 path entries using 207080 bytes of memory
+
+Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+10.255.0.2      4        65000  412233  401221    48211    0    0 16w5d        1520
+10.255.0.3      4        65000  412210  401200    48211    0    0 16w5d        1520
+10.30.0.2       4        65010       0       0        1    0    0 never    Idle (Admin)
+10.30.0.6       4        65011   10221   11001        0    0    0 2d03h    Idle (PfxCt)
+
+For address family: VPNv4 Unicast
+BGP router identifier 10.255.0.21, local AS number 65000
+BGP table version is 9921, main routing table version 9921
+
+Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+10.255.0.2      4        65000  412233  401221     9921    0    0 16w5d         842
+10.255.0.3      4        65000  412210  401200     9921    0  150 16w5d         842
+
+For address family: VPNv6 Unicast
+BGP router identifier 10.255.0.21, local AS number 65000
+
+Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+10.255.0.2      4        65000  412233  401221     1201    0    0 16w5d         120
+
+For address family: IPv6 Unicast
+BGP router identifier 10.255.0.21, local AS number 65000
+
+Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+2001:DB8:10:FFFF:FFFF::2
+                4        65000  102332  102211      221    0    0 16w5d          98

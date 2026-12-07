@@ -1,0 +1,14 @@
+
+ BGP local router ID : 10.255.0.1
+ Local AS number : 65000
+ Total number of peers : 3                 Peers in established state : 2
+
+  Peer            V          AS  MsgRcvd  MsgSent  OutQ  Up/Down       State  PrefRcv
+  10.255.0.2      4       65000   402211   398112     0 2830h12m Established      120
+  10.255.0.3      4       65000   402190   398101     0 2830h11m Established      120
+
+  Peer of IPv6-family for vpn instance :
+
+  VPN-Instance CLIENTE-CORP, Router ID 10.255.0.1:
+  2001:DB8:CAFE::2
+                  4       64512        0        0     0 1100h20m        Idle        0

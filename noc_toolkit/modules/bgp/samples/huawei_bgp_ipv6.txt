@@ -1,0 +1,9 @@
+
+ BGP local router ID : 10.255.0.1
+ Local AS number : 65000
+ Total number of peers : 2                 Peers in established state : 2
+
+  Peer            V          AS  MsgRcvd  MsgSent  OutQ  Up/Down       State  PrefRcv
+  2001:DB8:FFFF:100::1
+                  4       64496  3321112    51231     0 0412h04m Established   221345
+  2001:DB8:10::2  4       65000   102332   102211     0 2830h10m Established       98

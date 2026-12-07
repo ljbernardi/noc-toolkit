@@ -1,0 +1,81 @@
+"""Execução paralela de um módulo sobre uma lista de equipamentos."""
+from __future__ import annotations
+
+import getpass
+import logging
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+from typing import Any, Callable
+
+from .connection import classify_error
+from .credentials import Credential
+from .models import Device, DeviceResult, Finding, RunResult, Severity
+
+log = logging.getLogger(__name__)
+SessionFactory = Callable[[Device, Credential, dict[str, Any]], Any]
+_print_lock = threading.Lock()
+
+
+def _progress(done: int, total: int, dr: DeviceResult, quiet: bool) -> None:
+    if quiet:
+        return
+    mark = {Severity.OK: "OK  ", Severity.INFO: "OK  ", Severity.WARNING: "WARN",
+            Severity.CRITICAL: "CRIT"}[dr.severity]
+    extra = f" — {dr.error}" if dr.error else ""
+    with _print_lock:
+        print(f"  [{done:>3}/{total}] {mark} {dr.device.name:<24} {dr.elapsed:5.1f}s{extra}", file=sys.stderr)
+
+
+def run_device(module, device: Device, credential: Credential, settings: dict[str, Any],
+               session_factory: SessionFactory) -> DeviceResult:
+    t0 = time.monotonic()
+    dr = DeviceResult(device=device)
+    try:
+        commands = module.commands_for(device, settings)
+        with session_factory(device, credential, settings["ssh"]) as session:
+            dr.reachable = True
+            for cmd in commands:
+                dr.raw_outputs[cmd] = session.run(cmd)
+    except Exception as exc:  # noqa: BLE001 - qualquer falha vira resultado, nunca derruba a execução
+        dr.error = classify_error(exc)
+        log.warning("%s (%s): %s", device.name, device.host, dr.error)
+        log.debug("detalhe", exc_info=True)
+    else:
+        try:
+            dr.data = module.parse(device, dr.raw_outputs)
+            dr.findings = module.evaluate(device, dr.data, settings)
+        except Exception as exc:  # noqa: BLE001
+            dr.error = f"Erro ao interpretar a saída: {exc}"
+            log.exception("Falha de parsing em %s", device.name)
+    if dr.error:
+        dr.findings.insert(0, Finding(Severity.CRITICAL, device.name, device.host, dr.error))
+    dr.elapsed = time.monotonic() - t0
+    return dr
+
+
+def run_module(module, devices: list[Device], credentials: dict[str, Credential], settings: dict[str, Any],
+               session_factory: SessionFactory, workers: int, filters: dict[str, Any] | None = None,
+               demo: bool = False, quiet: bool = False) -> RunResult:
+    run = RunResult(module=module.name, title=module.title, started_at=datetime.now(),
+                    operator=getpass.getuser(), filters=filters or {}, demo=demo)
+    total = len(devices)
+    if not quiet:
+        print(f"Executando '{module.title}' em {total} equipamento(s) com {workers} worker(s)...",
+              file=sys.stderr)
+    results: list[DeviceResult] = []
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futures = {
+            pool.submit(run_device, module, d, credentials[d.credential], settings, session_factory): d
+            for d in devices
+        }
+        for i, fut in enumerate(as_completed(futures), 1):
+            dr = fut.result()
+            results.append(dr)
+            _progress(i, total, dr, quiet)
+    order = {d.name: i for i, d in enumerate(devices)}
+    run.results = sorted(results, key=lambda r: order[r.device.name])
+    run.finished_at = datetime.now()
+    return run

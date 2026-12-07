@@ -1,0 +1,69 @@
+"""Funções utilitárias."""
+from __future__ import annotations
+
+import ipaddress
+import re
+
+_UNITS = {"y": 31_536_000, "w": 604_800, "d": 86_400, "h": 3_600, "m": 60, "s": 1}
+_CLOCK = re.compile(r"(\d+):(\d{1,2})(?::(\d{1,2}))?\s*$")
+_TOKEN = re.compile(r"(\d+)\s*([ywdhms])")
+
+
+def parse_duration(value: str | None) -> int | None:
+    """Converte uptime de vários fabricantes para segundos.
+
+    Exemplos aceitos: '00:05:12', '0120h15m' (Huawei), '1d02h', '2w3d', '1y2w' (Cisco),
+    '1w2d 3:04:05', '5:12' (Juniper). Retorna None para 'never' ou valores ilegíveis.
+    """
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if not text or text in {"never", "-", "n/a"}:
+        return None
+    total = 0
+    matched = False
+    clock = _CLOCK.search(text)
+    if clock:
+        a, b, c = clock.groups()
+        total += int(a) * 3600 + int(b) * 60 + int(c) if c is not None else int(a) * 60 + int(b)
+        text = text[: clock.start()]
+        matched = True
+    for num, unit in _TOKEN.findall(text):
+        total += int(num) * _UNITS[unit]
+        matched = True
+    if not matched and text.strip().isdigit():
+        return int(text.strip())
+    return total if matched else None
+
+
+def format_duration(seconds: int | None) -> str:
+    if seconds is None:
+        return "—"
+    seconds = int(seconds)
+    days, rem = divmod(seconds, 86_400)
+    hours, rem = divmod(rem, 3_600)
+    minutes, secs = divmod(rem, 60)
+    if days:
+        return f"{days}d {hours:02d}h{minutes:02d}m"
+    if hours:
+        return f"{hours}h{minutes:02d}m"
+    return f"{minutes}m{secs:02d}s"
+
+
+def normalize_ip(address: str) -> str:
+    try:
+        return ipaddress.ip_address(address.strip()).compressed.lower()
+    except ValueError:
+        return address.strip().lower()
+
+
+def looks_like_ip(token: str) -> bool:
+    try:
+        ipaddress.ip_address(token)
+        return True
+    except ValueError:
+        return False
+
+
+def slugify(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", text).strip("_")

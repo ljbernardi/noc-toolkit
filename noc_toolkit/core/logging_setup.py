@@ -1,0 +1,31 @@
+"""Configuração de logs: arquivo rotativo + console, com mascaramento de segredos."""
+from __future__ import annotations
+
+import logging
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+from .credentials import SecretRedactor
+
+
+def setup_logging(log_dir: Path, level: str = "INFO", verbose: bool = False) -> None:
+    root = logging.getLogger()
+    root.handlers.clear()
+    root.setLevel(logging.DEBUG)
+    redactor = SecretRedactor()
+
+    log_dir.mkdir(parents=True, exist_ok=True)
+    fh = RotatingFileHandler(log_dir / "noc-toolkit.log", maxBytes=5_000_000, backupCount=5, encoding="utf-8")
+    fh.setLevel(getattr(logging, level.upper(), logging.INFO))
+    fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
+    fh.addFilter(redactor)
+    root.addHandler(fh)
+
+    ch = logging.StreamHandler()
+    ch.setLevel(logging.DEBUG if verbose else logging.ERROR)
+    ch.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
+    ch.addFilter(redactor)
+    root.addHandler(ch)
+
+    for noisy in ("paramiko", "netmiko"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)

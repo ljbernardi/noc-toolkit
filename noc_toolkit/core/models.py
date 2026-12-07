@@ -1,0 +1,87 @@
+"""Modelos de dados compartilhados entre os módulos."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import IntEnum
+from typing import Any
+
+
+class Severity(IntEnum):
+    OK = 0
+    INFO = 1
+    WARNING = 2
+    CRITICAL = 3
+
+    @property
+    def label(self) -> str:
+        return {0: "OK", 1: "INFO", 2: "ALERTA", 3: "CRÍTICO"}[int(self)]
+
+    @property
+    def css(self) -> str:
+        return self.name.lower()
+
+
+@dataclass
+class Device:
+    name: str
+    host: str
+    platform: str  # huawei | juniper | cisco_ios | cisco_xe | cisco_xr | cisco_nxos
+    port: int = 22
+    site: str = ""
+    role: str = ""
+    tags: list[str] = field(default_factory=list)
+    credential: str = "default"
+    vars: dict[str, Any] = field(default_factory=dict)  # dados específicos de módulos (ex.: bgp)
+
+
+@dataclass
+class Finding:
+    severity: Severity
+    device: str
+    subject: str
+    message: str
+
+
+@dataclass
+class DeviceResult:
+    device: Device
+    reachable: bool = False
+    error: str | None = None
+    elapsed: float = 0.0
+    raw_outputs: dict[str, str] = field(default_factory=dict)
+    data: dict[str, Any] = field(default_factory=dict)
+    findings: list[Finding] = field(default_factory=list)
+
+    @property
+    def severity(self) -> Severity:
+        if self.error:
+            return Severity.CRITICAL
+        return max((f.severity for f in self.findings), default=Severity.OK)
+
+
+@dataclass
+class RunResult:
+    module: str
+    title: str
+    started_at: datetime
+    finished_at: datetime | None = None
+    operator: str = ""
+    filters: dict[str, Any] = field(default_factory=dict)
+    demo: bool = False
+    results: list[DeviceResult] = field(default_factory=list)
+
+    @property
+    def duration(self) -> float:
+        if not self.finished_at:
+            return 0.0
+        return (self.finished_at - self.started_at).total_seconds()
+
+    @property
+    def severity(self) -> Severity:
+        return max((r.severity for r in self.results), default=Severity.OK)
+
+    @property
+    def findings(self) -> list[Finding]:
+        items = [f for r in self.results for f in r.findings]
+        return sorted(items, key=lambda f: (-int(f.severity), f.device, f.subject))

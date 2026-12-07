@@ -1,0 +1,70 @@
+# Inventário de equipamentos — copie para inventory/devices.yaml
+# Plataformas: huawei | juniper | cisco_ios | cisco_xe | cisco_xr | cisco_nxos
+# Senhas NÃO são aceitas aqui.
+
+defaults:
+  credential: default
+  port: 22
+
+groups:
+  borda:
+    role: borda
+    tags: [borda, transito]
+  rr:
+    role: core
+    tags: [core, rr]
+  pe:
+    role: pe
+    tags: [pe]
+
+devices:
+  - name: BORDA-HW-01
+    host: 10.255.0.1
+    platform: huawei
+    group: borda
+    site: Matriz
+    bgp:
+      # Pode ser preenchido automaticamente: noc-toolkit bgp-discover -d BORDA-HW-01
+      expected_peers:            # peers que DEVEM existir (ausência = CRÍTICO, exceto status disabled)
+        - address: 10.255.0.2
+          remote_as: 65000         # opcional: AS diferente = ALERTA
+          description: RR-01
+          afi: [ipv4, vpnv4, vpnv6]
+          status: enabled
+        - address: 10.255.0.3
+          description: RR-02
+        - address: 198.51.100.1
+          description: TRANSITO-A
+          afi: [ipv4]              # opcional: limita as regras de prefixo a estas AFs
+          min_prefixes: 900000     # full table esperada
+        - address: 172.16.10.2
+          vrf: CLIENTE-CORP        # peers em VPN-instance/VRF são identificados por endereço + VRF
+          status: disabled         # disabled = não alarma
+          pin_status: true         # bgp-discover não altera o status desta entrada
+      ignore_peers:              # peers em manutenção/desativação planejada
+        - 192.0.2.250
+
+  - name: BORDA-JN-01
+    host: 10.255.0.11
+    platform: juniper
+    group: borda
+    site: Matriz
+    credential: juniper
+
+  - name: RR-HW-01
+    host: 10.255.0.2
+    platform: huawei
+    group: rr
+    site: Matriz
+
+  - name: PE-CSC-01
+    host: 10.255.0.21
+    platform: cisco_xe
+    group: pe
+    site: Filial Norte
+
+  - name: PE-XR-01
+    host: 10.255.0.31
+    platform: cisco_xr
+    group: pe
+    site: Filial Sul
