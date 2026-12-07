@@ -124,15 +124,16 @@ else
   msg "Baixando v$VERSION de $REPO..."
   if [ "$MODE" = gh ]; then
     gh release download "v$VERSION" -R "$REPO" -D "$CACHE" --clobber -p "$WHL" -p "$TGZ" -p SHA256SUMS \
-      || die "não consegui baixar a release v$VERSION (ela existe e tem os anexos?)"
+      || { rm -rf "$CACHE"; die "não consegui baixar a release v$VERSION (ela existe e tem os anexos?)"; }
   else
     api "repos/$REPO/releases/tags/v$VERSION" \
       | json '"\n".join(a["name"] + "\t" + a["url"] for a in d["assets"])' > "$CACHE/.assets" \
-      || die "release v$VERSION não encontrada"
+      || { rm -rf "$CACHE"; die "release v$VERSION não encontrada"; }
     for f in "$WHL" "$TGZ" SHA256SUMS; do
       url=$(awk -F'\t' -v n="$f" '$1==n {print $2}' "$CACHE/.assets")
-      [ -n "$url" ] || die "a release v$VERSION não tem o anexo $f"
-      curl -fsSL -H "Authorization: Bearer $TOKEN" -H "Accept: application/octet-stream" -o "$CACHE/$f" "$url"
+      [ -n "$url" ] || { rm -rf "$CACHE"; die "a release v$VERSION não tem o anexo $f"; }
+      curl -fsSL -H "Authorization: Bearer $TOKEN" -H "Accept: application/octet-stream" -o "$CACHE/$f" "$url" \
+        || { rm -rf "$CACHE"; die "falha ao baixar $f"; }
     done
     rm -f "$CACHE/.assets"
   fi
