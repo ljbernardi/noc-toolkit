@@ -11,7 +11,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
-_Nada ainda._
+### Adicionado
+- **Release com pacote para instalar:** toda release passa a ter em anexo o `.whl`, o
+  `noc-toolkit-X.Y.Z-arquivos.tar.gz` (exemplos de configuração e inventário, painel web e documentação) e
+  `SHA256SUMS`. O `scripts/build_release.sh` gera os anexos e testa o `.whl` num ambiente limpo, rodando as demos,
+  antes de publicar. As notas trazem os comandos para instalar sem clonar. A v0.15.1 recebeu os anexos depois de
+  publicada.
 
 ---
 

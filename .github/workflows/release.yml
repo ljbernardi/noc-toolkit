@@ -1,8 +1,11 @@
 name: Release
 
-# Cria a tag vX.Y.Z e a release no GitHub quando uma versão nova chega ao main e o CI passa.
-# A versão vem do pyproject.toml; as notas, de .github/release-notes/vX.Y.Z.md (se existir)
-# ou da seção [X.Y.Z] do CHANGELOG.md. Versão que já tem tag é ignorada, então pode rodar sempre.
+# Quando uma versão nova chega ao main e o CI passa:
+#   1. gera o pacote (.whl), o arquivo de apoio (.tar.gz) e SHA256SUMS — scripts/build_release.sh,
+#      que também instala o .whl num ambiente limpo e roda as demos;
+#   2. cria a tag vX.Y.Z no commit testado e a release com os anexos.
+# Versão do pyproject.toml; notas de .github/release-notes/vX.Y.Z.md ou da seção [X.Y.Z] do CHANGELOG.md.
+# Se a tag já existe mas a release não tem o .whl, gera a partir da tag e anexa. Se já tem tudo, não faz nada.
 
 on:
   workflow_run:
@@ -22,39 +25,65 @@ jobs:
   release:
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
         with:
-          # o commit que passou no CI (não o main atual, que pode já ter avançado)
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Versão
+      - name: Situação da versão
         id: v
         run: |
           VERSION=$(python scripts/release_notes.py --check)
-          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null || \
-             git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
-            echo "Tag v$VERSION já existe — nada a fazer."
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+          TAG="v$VERSION"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          git fetch --tags --force -q
+          TAG_EXISTS=false; git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && TAG_EXISTS=true
+          REL_EXISTS=false; HAS_WHL=false
+          if ASSETS=$(gh api "repos/$REPO/releases/tags/$TAG" --jq '[.assets[].name] | join(" ")' 2>/dev/null); then
+            REL_EXISTS=true
+            case " $ASSETS " in *".whl "*) HAS_WHL=true ;; esac
           fi
+          echo "tag_exists=$TAG_EXISTS" >> "$GITHUB_OUTPUT"
+          echo "release_exists=$REL_EXISTS" >> "$GITHUB_OUTPUT"
+          echo "todo=$([ "$HAS_WHL" = true ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
+          echo "$TAG: tag=$TAG_EXISTS release=$REL_EXISTS whl=$HAS_WHL"
+      - name: Código a empacotar
+        if: steps.v.outputs.todo == 'true'
+        run: |
+          # scripts desta versão; código do commit testado ou, se a tag já existe, da tag
+          cp -r scripts "$RUNNER_TEMP/scripts"
+          if [ "${{ steps.v.outputs.tag_exists }}" = true ]; then git checkout -q "${{ steps.v.outputs.tag }}"; fi
+          git log -1 --oneline
+      - name: Gerar e testar o pacote
+        if: steps.v.outputs.todo == 'true'
+        run: NOC_ROOT="$PWD" bash "$RUNNER_TEMP/scripts/build_release.sh"
       - name: Notas
-        if: steps.v.outputs.exists == 'false'
-        run: python scripts/release_notes.py > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
-      - name: Tag e release
-        if: steps.v.outputs.exists == 'false'
+        if: steps.v.outputs.todo == 'true'
+        run: NOC_ROOT="$PWD" python "$RUNNER_TEMP/scripts/release_notes.py" > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
+      - name: Tag
+        if: steps.v.outputs.todo == 'true' && steps.v.outputs.tag_exists == 'false'
         env:
-          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.v.outputs.tag }}
-          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" -m "$TAG" "$SHA"
+          git tag -a "$TAG" -m "$TAG" HEAD
           git push origin "$TAG"
-          gh release create "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+      - name: Release com anexos
+        if: steps.v.outputs.todo == 'true'
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          if [ "${{ steps.v.outputs.release_exists }}" = true ]; then
+            gh release upload "$TAG" dist/* --clobber -R "$REPO"
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" -R "$REPO"
+          else
+            gh release create "$TAG" dist/* --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag -R "$REPO"
+          fi
+          gh release view "$TAG" -R "$REPO" --json assets --jq '.assets[].name' || true

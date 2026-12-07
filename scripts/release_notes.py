@@ -12,11 +12,13 @@ uma versão nunca é publicada sem notas.
 """
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+# NOC_ROOT permite rodar este script sobre outro checkout (ex.: o código de uma tag antiga)
+ROOT = Path(os.environ.get("NOC_ROOT") or Path(__file__).resolve().parent.parent).resolve()
 
 
 def versions() -> dict[str, str]:
@@ -40,16 +42,45 @@ def changelog_section(version: str) -> str | None:
     return body or None
 
 
+REPO = "ljbernardi/noc-toolkit"
+
+
+def install_section(version: str) -> str:
+    """Como instalar a versão pelos anexos da release (sem clonar o repositório)."""
+    whl = f"noc_toolkit-{version}-py3-none-any.whl"
+    tgz = f"noc-toolkit-{version}-arquivos.tar.gz"
+    return f"""### Instalar esta versão sem clonar o repositório
+
+Anexos: `{whl}` (o pacote), `{tgz}` (exemplos de configuração e inventário, painel web, documentação) e `SHA256SUMS`.
+
+```bash
+# baixar (repositório privado: gh autenticado, ou baixe pela página da release)
+cd /tmp && gh release download v{version} -R {REPO} --clobber
+sha256sum -c SHA256SUMS
+
+# instalar ou atualizar
+sudo mkdir -p /opt/noc-toolkit && cd /opt/noc-toolkit
+python3 -m venv .venv
+.venv/bin/pip install --upgrade /tmp/{whl}
+tar xzf /tmp/{tgz} --strip-components=1 --skip-old-files   # não sobrescreve arquivos que já existem
+.venv/bin/noc-toolkit --version
+```
+
+`--skip-old-files` preserva o `settings.yaml`, o `devices.yaml`, o `.env` e o `web/config.php` de quem já usa a ferramenta. Para trazer a versão nova do painel, extraia sem essa opção só o `web/index.php`: `tar xzf /tmp/{tgz} --strip-components=1 noc-toolkit-{version}/web/index.php`.
+
+Quem usa o repositório clonado continua com `cd /opt/noc-toolkit && git pull && pip install -e .`
+"""
+
+
 def notes(version: str) -> str:
     manual = ROOT / ".github" / "release-notes" / f"v{version}.md"
     if manual.exists():
-        return manual.read_text(encoding="utf-8").strip() + "\n"
+        return manual.read_text(encoding="utf-8").strip() + "\n\n" + install_section(version)
     body = changelog_section(version)
     if body is None:
         raise SystemExit(f"CHANGELOG.md não tem a seção [{version}] — escreva as notas antes de publicar.")
-    return (f"## NOC Automation Toolkit v{version}\n\n{body}\n\n"
-            f"Atualizar: `cd /opt/noc-toolkit && git pull && pip install -e .`\n\n"
-            f"Histórico completo no [CHANGELOG.md](CHANGELOG.md).\n")
+    return (f"## NOC Automation Toolkit v{version}\n\n{body}\n\n" + install_section(version) +
+            "\nHistórico completo no [CHANGELOG.md](CHANGELOG.md).\n")
 
 
 def main(argv: list[str]) -> int:

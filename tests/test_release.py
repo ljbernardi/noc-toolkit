@@ -23,3 +23,17 @@ def test_changelog_section_extraction():
     body = rn.changelog_section("0.15.0")
     assert body.startswith("### Adicionado") and "[0.14.0]" not in body and not body.endswith("---")
     assert rn.changelog_section("9.9.9") is None
+
+
+def test_notes_have_install_section():
+    v = next(iter(rn.versions().values()))
+    text = rn.notes(v)
+    assert f"noc_toolkit-{v}-py3-none-any.whl" in text and f"noc-toolkit-{v}-arquivos.tar.gz" in text
+    assert f"gh release download v{v}" in text and "sha256sum -c SHA256SUMS" in text and "--skip-old-files" in text
+
+
+def test_build_script_packs_support_files():
+    sh = (ROOT / "scripts" / "build_release.sh").read_text(encoding="utf-8")
+    for f in ("config/settings.example.yaml", "inventory/devices.example.yaml", "web/index.php", ".env.example"):
+        assert f in sh and (ROOT / f).exists(), f
+    assert "SHA256SUMS" in sh and "--demo" in sh

@@ -1678,8 +1678,14 @@ Saída `0` = documentação completa; `1` = lista os itens faltando. A mesma ver
 2. Escreva a seção `## [X.Y.Z] - AAAA-MM-DD` no `CHANGELOG.md`.
 3. Faça o push para o `main`.
 
-Quando o CI passa, o fluxo **Release** (`.github/workflows/release.yml`) cria a tag `vX.Y.Z` no commit testado e a
-release no GitHub com a seção do CHANGELOG como notas. Se a tag já existir, não faz nada. Para notas escritas à mão
+Quando o CI passa, o fluxo **Release** (`.github/workflows/release.yml`):
+
+1. gera os anexos com `scripts/build_release.sh`: o pacote `noc_toolkit-X.Y.Z-py3-none-any.whl`, o
+   `noc-toolkit-X.Y.Z-arquivos.tar.gz` (exemplos de `config/` e `inventory/`, `web/`, `docs/`, `.env.example`) e
+   `SHA256SUMS`; antes de publicar, instala o `.whl` num ambiente limpo e roda as demos de todos os módulos;
+2. cria a tag `vX.Y.Z` no commit testado e a release, com a seção do CHANGELOG e os comandos de instalação como notas.
+
+Se a release já existe com o `.whl`, não faz nada. Se existe sem o `.whl`, gera a partir do código da tag e anexa. Para notas escritas à mão
 (ex.: uma release que junta várias versões), crie `.github/release-notes/vX.Y.Z.md` — ele tem prioridade.
 
 Conferir antes do push:
@@ -1687,7 +1693,22 @@ Conferir antes do push:
 ```bash
 python scripts/release_notes.py --check     # versão igual nos 3 arquivos
 python scripts/release_notes.py             # notas que irão para a release
+./scripts/build_release.sh                  # gera dist/ e testa o pacote (opcional)
 ```
+
+### Instalar uma versão pela release (sem clonar)
+
+```bash
+cd /tmp && gh release download vX.Y.Z -R ljbernardi/noc-toolkit --clobber && sha256sum -c SHA256SUMS
+sudo mkdir -p /opt/noc-toolkit && cd /opt/noc-toolkit
+python3 -m venv .venv
+.venv/bin/pip install --upgrade /tmp/noc_toolkit-X.Y.Z-py3-none-any.whl
+tar xzf /tmp/noc-toolkit-X.Y.Z-arquivos.tar.gz --strip-components=1 --skip-old-files
+```
+
+A ferramenta procura `config/settings.yaml` e `inventory/devices.yaml` a partir da pasta em que é executada (ou nas
+variáveis `NOC_TOOLKIT_SETTINGS` e `NOC_TOOLKIT_INVENTORY`), por isso rode de `/opt/noc-toolkit`. O
+`--skip-old-files` não sobrescreve configuração, inventário, `.env` nem `web/config.php` já existentes.
 
 Os testes (`tests/test_release.py`) falham se a versão divergir entre os arquivos ou se faltar a seção no CHANGELOG,
 então o CI barra uma versão sem notas. Também dá para disparar o fluxo manualmente em *Actions → Release → Run workflow*.
