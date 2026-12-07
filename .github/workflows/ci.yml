@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -23,6 +25,8 @@ jobs:
         run: php -l web/index.php
       - name: Documentação de comandos em dia
         run: python scripts/check_docs.py
+      - name: Scripts de shell (sintaxe)
+        run: for f in scripts/*.sh; do bash -n "$f"; done
       - name: Demo de ponta a ponta
         run: |
           noc-toolkit bgp --demo -q || test $? -le 2
@@ -34,3 +38,13 @@ jobs:
           noc-toolkit gpon --demo -q || test $? -le 2
           noc-toolkit bng --demo -q || test $? -le 2
           noc-toolkit executive-report --demo --json
+
+  # Verificação única exigida pela proteção do main (o nome não muda quando a matriz de versões mudar)
+  ci-ok:
+    name: CI ok
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Todas as versões do Python passaram
+        run: test "${{ needs.test.result }}" = success

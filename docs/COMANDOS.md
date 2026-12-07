@@ -1696,19 +1696,55 @@ python scripts/release_notes.py             # notas que irão para a release
 ./scripts/build_release.sh                  # gera dist/ e testa o pacote (opcional)
 ```
 
-### Instalar uma versão pela release (sem clonar)
+### Instalar e atualizar pelas releases (`scripts/update.sh`)
+
+Com o `gh` autenticado (ou `GH_TOKEN` com leitura no repositório), um comando atualiza o servidor:
+
+```bash
+/opt/noc-toolkit/scripts/update.sh              # release mais recente
+/opt/noc-toolkit/scripts/update.sh v0.16.0      # versão específica — também serve para voltar de versão
+/opt/noc-toolkit/scripts/update.sh --check      # só compara a instalada com a mais recente
+```
+
+| Opção | Efeito |
+|---|---|
+| `--dir DIR` | pasta da instalação (padrão: a pasta acima do script, ou `/opt/noc-toolkit`) |
+| `--venv DIR` | ambiente Python (padrão: `DIR/.venv`) |
+| `--repo DONO/REPO` | repositório (padrão: `ljbernardi/noc-toolkit`) |
+| `--force` | reinstala mesmo se já estiver na versão |
+| `-y`, `--yes` | não pede confirmação (para `cron`) |
+
+O que ele faz: baixa o `.whl`, o `arquivos.tar.gz` e o `SHA256SUMS`; **confere o SHA256SUMS** (se não bater, apaga o
+download e para sem mudar nada); instala o pacote; atualiza painel web, exemplos, documentação e o próprio script
+(arquivo seu que estiver diferente ganha cópia `.bak-<versão anterior>`); confere a versão instalada e roda o
+`check-config`. **Nunca altera** `config/settings.yaml`, `inventory/devices.yaml`, `.env`, `web/config.php`, `state/`
+nem `reports/`. Os downloads ficam em `.releases/` (últimas 3 versões), então voltar de versão não depende de internet.
+Numa pasta que é clone do repositório, o script se recusa a rodar: nela, use `git pull && pip install -e .`.
+
+Primeira instalação pelas releases:
 
 ```bash
 cd /tmp && gh release download vX.Y.Z -R ljbernardi/noc-toolkit --clobber && sha256sum -c SHA256SUMS
-sudo mkdir -p /opt/noc-toolkit && cd /opt/noc-toolkit
-python3 -m venv .venv
-.venv/bin/pip install --upgrade /tmp/noc_toolkit-X.Y.Z-py3-none-any.whl
-tar xzf /tmp/noc-toolkit-X.Y.Z-arquivos.tar.gz --strip-components=1 --skip-old-files
+sudo mkdir -p /opt/noc-toolkit && sudo chown "$USER" /opt/noc-toolkit
+tar xzf /tmp/noc-toolkit-X.Y.Z-arquivos.tar.gz -C /opt/noc-toolkit --strip-components=1
+/opt/noc-toolkit/scripts/update.sh -y vX.Y.Z
 ```
 
 A ferramenta procura `config/settings.yaml` e `inventory/devices.yaml` a partir da pasta em que é executada (ou nas
-variáveis `NOC_TOOLKIT_SETTINGS` e `NOC_TOOLKIT_INVENTORY`), por isso rode de `/opt/noc-toolkit`. O
-`--skip-old-files` não sobrescreve configuração, inventário, `.env` nem `web/config.php` já existentes.
+variáveis `NOC_TOOLKIT_SETTINGS` e `NOC_TOOLKIT_INVENTORY`), por isso rode de `/opt/noc-toolkit`.
 
-Os testes (`tests/test_release.py`) falham se a versão divergir entre os arquivos ou se faltar a seção no CHANGELOG,
-então o CI barra uma versão sem notas. Também dá para disparar o fluxo manualmente em *Actions → Release → Run workflow*.
+### Fluxo de alteração com o `main` protegido
+
+O `main` só aceita alterações por **pull request com o CI verde** (verificação "CI ok", que só passa se os testes
+passarem em todas as versões do Python). Push direto no `main` é recusado, inclusive para administradores.
+
+```bash
+git switch -c minha-alteracao
+# ... editar, atualizar versão e CHANGELOG ...
+git push -u origin minha-alteracao
+gh pr create --fill            # o CI roda no PR
+gh pr merge --squash --delete-branch   # libera quando o "CI ok" fica verde
+```
+
+Depois do merge, o CI roda de novo no `main` e o fluxo **Release** publica a tag e a release com os anexos.
+

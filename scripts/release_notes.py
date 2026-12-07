@@ -49,24 +49,29 @@ def install_section(version: str) -> str:
     """Como instalar a versão pelos anexos da release (sem clonar o repositório)."""
     whl = f"noc_toolkit-{version}-py3-none-any.whl"
     tgz = f"noc-toolkit-{version}-arquivos.tar.gz"
-    return f"""### Instalar esta versão sem clonar o repositório
+    return f"""### Instalar ou atualizar
 
-Anexos: `{whl}` (o pacote), `{tgz}` (exemplos de configuração e inventário, painel web, documentação) e `SHA256SUMS`.
+Anexos: `{whl}` (o pacote), `{tgz}` (exemplos de configuração e inventário, painel web, documentação e
+`scripts/update.sh`) e `SHA256SUMS`.
+
+**Quem já tem o `scripts/update.sh`** (instalação feita pelas releases):
 
 ```bash
-# baixar (repositório privado: gh autenticado, ou baixe pela página da release)
-cd /tmp && gh release download v{version} -R {REPO} --clobber
-sha256sum -c SHA256SUMS
-
-# instalar ou atualizar
-sudo mkdir -p /opt/noc-toolkit && cd /opt/noc-toolkit
-python3 -m venv .venv
-.venv/bin/pip install --upgrade /tmp/{whl}
-tar xzf /tmp/{tgz} --strip-components=1 --skip-old-files   # não sobrescreve arquivos que já existem
-.venv/bin/noc-toolkit --version
+/opt/noc-toolkit/scripts/update.sh            # baixa a mais recente, confere o SHA256SUMS e atualiza
+/opt/noc-toolkit/scripts/update.sh v{version}   # esta versão específica (também para voltar de versão)
 ```
 
-`--skip-old-files` preserva o `settings.yaml`, o `devices.yaml`, o `.env` e o `web/config.php` de quem já usa a ferramenta. Para trazer a versão nova do painel, extraia sem essa opção só o `web/index.php`: `tar xzf /tmp/{tgz} --strip-components=1 noc-toolkit-{version}/web/index.php`.
+**Primeira instalação pelas releases** (repositório privado: `gh` autenticado ou `GH_TOKEN`):
+
+```bash
+cd /tmp && gh release download v{version} -R {REPO} --clobber && sha256sum -c SHA256SUMS
+sudo mkdir -p /opt/noc-toolkit && sudo chown "$USER" /opt/noc-toolkit
+tar xzf /tmp/{tgz} -C /opt/noc-toolkit --strip-components=1
+/opt/noc-toolkit/scripts/update.sh -y v{version}
+```
+
+O `update.sh` nunca altera `config/settings.yaml`, `inventory/devices.yaml`, `.env`, `web/config.php`, `state/` nem
+`reports/`. Arquivo do projeto que você tenha alterado ganha cópia `.bak-<versão anterior>` antes de ser trocado.
 
 Quem usa o repositório clonado continua com `cd /opt/noc-toolkit && git pull && pip install -e .`
 """

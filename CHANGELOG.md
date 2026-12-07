@@ -11,12 +11,29 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+_Nada ainda._
+
+---
+
+## [0.16.0] - 2026-12-07
+
 ### Adicionado
 - **Release com pacote para instalar:** toda release passa a ter em anexo o `.whl`, o
   `noc-toolkit-X.Y.Z-arquivos.tar.gz` (exemplos de configuração e inventário, painel web e documentação) e
   `SHA256SUMS`. O `scripts/build_release.sh` gera os anexos e testa o `.whl` num ambiente limpo, rodando as demos,
   antes de publicar. As notas trazem os comandos para instalar sem clonar. A v0.15.1 recebeu os anexos depois de
   publicada.
+- **`scripts/update.sh`:** atualiza ou instala com um comando a partir das releases: baixa (gh ou `GH_TOKEN`),
+  confere o `SHA256SUMS`, instala o `.whl`, atualiza painel/exemplos/documentação com `.bak-<versão>` do que foi
+  alterado, confere a versão e roda o `check-config`. Nunca toca em configuração, inventário, `.env`, `state/` e
+  `reports/`; guarda as últimas 3 versões em `.releases/` para voltar de versão; recusa rodar num clone git.
+  Vai dentro do `noc-toolkit-X.Y.Z-arquivos.tar.gz`.
+- **CI:** verificação única **"CI ok"** (exigida pela proteção do `main`), checagem de sintaxe dos scripts de shell;
+  o CI roda em pull requests e no `main`.
+
+### Alterado
+- Notas de release ensinam a atualizar com o `update.sh`.
+- O `main` passa a aceitar alterações só por pull request com o "CI ok" verde (`docs/COMANDOS.md`, seção 21).
 
 ---
 
