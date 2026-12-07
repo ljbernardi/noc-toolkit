@@ -89,6 +89,15 @@ class BgpHealthModule(BaseModule):
             "warning": sum(1 for f in findings if f.severity == Severity.WARNING),
         }
 
+    def history_objects(self, result) -> dict[str, tuple[str, Any]]:
+        out = {}
+        for p in result.data.get("peers", []):
+            if p.ignored or p.admin_down:
+                continue
+            vrf = "" if p.vrf == "default" else f" vrf {p.vrf}"
+            out[f"{p.vrf}|{p.afi}|{p.address.lower()}"] = (f"{p.address} AS{p.remote_as} [{p.afi}{vrf}]", p)
+        return out
+
     def summary_line(self, s: dict[str, Any]) -> str:
         return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
                 f"{s['peers_established']}/{s['peers_total']} peers established · "

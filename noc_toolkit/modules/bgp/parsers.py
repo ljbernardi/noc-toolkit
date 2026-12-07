@@ -40,6 +40,10 @@ class BgpPeer:
     def established(self) -> bool:
         return self.state.lower().startswith("establ")
 
+    @property
+    def is_up(self) -> bool:
+        return self.established
+
     def flag(self, severity: Severity, message: str) -> None:
         self.issues.append((severity, message))
         self.severity = max(self.severity, severity)

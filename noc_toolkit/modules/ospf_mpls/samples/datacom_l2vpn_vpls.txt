@@ -1,0 +1,3 @@
+VPLS Group     VPN            VPLS ID   Neighbor        PW ID   PW State   Uptime
+-------------  -------------  --------  --------------  ------  ---------  --------
+VPLS-NORTE     CLIENTES-N     300       10.255.0.53     300     Up         5d03h

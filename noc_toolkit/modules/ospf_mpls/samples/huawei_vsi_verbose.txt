@@ -1,0 +1,64 @@
+
+ ***VSI Name               : VPLS-CLIENTE-A
+    Administrator VSI      : no
+    Isolate Spoken         : disable
+    VSI Index              : 0
+    PW Signaling           : ldp
+    Member Discovery Style : static
+    PW MAC Learn Style     : unqualify
+    Encapsulation Type     : vlan
+    MTU                    : 1500
+    Create Time            : 120 days, 3 hours, 10 minutes, 2 seconds
+    VSI State              : up
+
+    VSI ID                 : 200
+   *Peer Router ID         : 10.255.0.31
+    primary or secondary   : primary
+    VC Label               : 1028
+    Peer Type              : dynamic
+    Session                : up
+    Tunnel ID              : 0x1
+   *Peer Router ID         : 10.255.0.61
+    primary or secondary   : primary
+    VC Label               : 1029
+    Peer Type              : dynamic
+    Session                : down
+
+    Interface Name         : GigabitEthernet0/3/3.200
+    State                  : up
+
+  **PW Information:
+
+   *Peer Ip Address        : 10.255.0.31
+    PW State               : up
+    Local VC Label         : 1028
+    Remote VC Label        : 1029
+    PW Type                : label
+    Tunnel ID              : 0x1
+    OutInterface           : Tunnel1
+    PW Last Up Time        : __HW_AGO_4320m__
+    PW Total Up Time       : 119 days, 2 hours, 1 minutes, 0 seconds
+   *Peer Ip Address        : 10.255.0.61
+    PW State               : down
+    Local VC Label         : 1029
+    Remote VC Label        : 0
+    PW Type                : label
+    PW Last Up Time        : __HW_AGO_9000m__
+    PW Total Up Time       : 98 days, 1 hours, 0 minutes, 0 seconds
+
+ ***VSI Name               : VPLS-CLIENTE-B
+    Administrator VSI      : no
+    PW Signaling           : ldp
+    VSI State              : down
+
+    VSI ID                 : 210
+   *Peer Router ID         : 10.255.0.21
+    Session                : up
+
+  **PW Information:
+
+   *Peer Ip Address        : 10.255.0.21
+    PW State               : down
+    Local VC Label         : 1040
+    Remote VC Label        : 0
+    PW Last Up Time        : __HW_AGO_75m__

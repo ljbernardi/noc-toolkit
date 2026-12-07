@@ -4,6 +4,7 @@ config/settings.yaml
 inventory/devices.yaml
 reports/
 logs/
+state/
 
 # python
 __pycache__/

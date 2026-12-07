@@ -1,0 +1,12 @@
+ Total LDP VC : 1     1 up       0 down
+
+ *Client Interface     : GigabitEthernet0/0/10
+  Administrator PW     : no
+  AC status            : up
+  VC State             : up
+  VC ID                : 700
+  VC Type              : Ethernet
+  session state        : up
+  Destination          : 10.255.0.31
+  link state           : up
+  VC last up time      : __HW_AGO_14400m__

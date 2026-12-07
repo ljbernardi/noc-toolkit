@@ -1,20 +1,29 @@
 {% extends "base.html" %}
+{% macro pill(obj) -%}
+  {%- if obj.ignored -%}<span class="pill info">IGNORADO</span>{%- else -%}<span class="pill {{ obj.severity.css }}">{{ obj.severity.label }}</span>{%- endif -%}
+{%- endmacro %}
+{% macro notes(obj) -%}{% for s, m in obj.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}{%- endmacro %}
+{% macro yesno(v) -%}
+  {%- if v is true -%}<span class="pill ok">SIM</span>{%- elif v is false -%}<span class="pill warning">NÃO</span>{%- else -%}<span class="muted">—</span>{%- endif -%}
+{%- endmacro %}
 {% block content %}
 {% if run.demo %}<div class="banner demo">Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado.</div>{% endif %}
 {% set sev = run.severity %}
 <div class="banner {{ sev.css }}">
   {% if sev.name == 'CRITICAL' %}Status geral: CRÍTICO — {{ summary.critical }} ocorrência(s) crítica(s) exigem ação.
   {% elif sev.name == 'WARNING' %}Status geral: ALERTA — {{ summary.warning }} ponto(s) de atenção.
-  {% else %}Status geral: OK — adjacências OSPF e sessões LDP saudáveis.{% endif %}
+  {% else %}Status geral: OK — IGP, MPLS e L2VPN saudáveis nos itens verificados.{% endif %}
 </div>
 
 <div class="cards">
   <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">Equipamentos sem problemas</div></div>
   <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">Inalcançáveis / erro</div></div>
-  <div class="card"><div class="v">{{ summary.ospf_full }}/{{ summary.ospf_total }}</div><div class="l">Vizinhos OSPF Full</div></div>
-  <div class="card {{ 'critical' if summary.ospf_down else 'ok' }}"><div class="v">{{ summary.ospf_down }}</div><div class="l">Adjacências OSPF com falha</div></div>
-  <div class="card"><div class="v">{{ summary.ldp_operational }}/{{ summary.ldp_total }}</div><div class="l">Sessões LDP operacionais</div></div>
-  <div class="card {{ 'warning' if summary.sync_gaps else 'ok' }}"><div class="v">{{ summary.sync_gaps }}</div><div class="l">OSPF Full sem LDP</div></div>
+  <div class="card {{ 'critical' if summary.igp_down else 'ok' }}"><div class="v">{{ summary.igp_up }}/{{ summary.igp_total }}</div><div class="l">Adjacências IGP ativas<br><span class="muted">OSPF · OSPFv3 · IS-IS</span></div></div>
+  <div class="card {{ 'critical' if summary.ldp_operational < summary.ldp_total else 'ok' }}"><div class="v">{{ summary.ldp_operational }}/{{ summary.ldp_total }}</div><div class="l">Sessões LDP operacionais</div></div>
+  <div class="card {{ 'warning' if summary.sync_gaps else 'ok' }}"><div class="v">{{ summary.sync_gaps }}</div><div class="l">IGP sem LDP<br><span class="muted">sessão ou enlace</span></div></div>
+  <div class="card {{ 'critical' if summary.te_up < summary.te_total else 'ok' }}"><div class="v">{{ summary.te_up }}/{{ summary.te_total }}</div><div class="l">LSPs RSVP-TE up</div></div>
+  <div class="card"><div class="v">{{ summary.sr_prefixes }}</div><div class="l">Prefix-SIDs SR-MPLS</div></div>
+  <div class="card {{ 'critical' if summary.pw_up < summary.pw_total else 'ok' }}"><div class="v">{{ summary.pw_up }}/{{ summary.pw_total }}</div><div class="l">PWs VPLS/VPWS up</div></div>
   <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
   <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
 </div>
@@ -28,7 +37,7 @@
   <tbody>
   {% for f in issues %}
     <tr class="sev-{{ f.severity.css }}"><td><span class="pill {{ f.severity.css }}">{{ f.severity.label }}</span></td>
-      <td><a href="#device-{{ f.device }}" data-jump="{{ f.device }}">{{ f.device }}</a></td>
+      <td class="nw"><a href="#device-{{ f.device }}" data-jump="{{ f.device }}">{{ f.device }}</a></td>
       <td class="mono">{{ f.subject }}</td><td>{{ f.message }}</td></tr>
   {% endfor %}
   </tbody>
@@ -40,7 +49,7 @@
 
 <h2>Detalhe por equipamento</h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por router-id, interface, área, descrição, equipamento...">
+  <input type="search" id="q" placeholder="Filtrar por router-id, interface, serviço, LSP, peer, equipamento...">
   <label><input type="checkbox" id="only-issues"> Somente itens com problema</label>
   <button type="button" id="expand">Expandir tudo</button>
   <button type="button" id="collapse">Recolher tudo</button>
@@ -50,15 +59,20 @@
 {% set d = r.device %}
 {% set nbrs = r.data.get('neighbors', []) %}
 {% set sess = r.data.get('sessions', []) %}
+{% set lsps = r.data.get('lsps', []) %}
+{% set srp = r.data.get('sr', []) %}
+{% set svcs = r.data.get('l2_services', []) %}
+{% set pws = r.data.get('l2_pws', []) %}
+{% set feats = r.data.get('features', []) %}
 {% set meta = r.data.get('meta', {}) %}
 <details class="device" id="device-{{ d.name }}" data-sev="{{ r.severity.css }}" {% if r.severity.value >= 2 %}open{% endif %}>
   <summary>
     <span class="pill {{ r.severity.css }}">{{ r.severity.label }}</span>
     <span class="name">{{ d.name }}</span>
     <span class="muted mono">{{ d.host }}</span>
-    <span class="muted">{{ d.platform }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
+    <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
     <span class="right">
-      {% if r.error %}falha na coleta{% else %}OSPF {{ nbrs | selectattr('full') | list | length }}/{{ nbrs | length }} Full · LDP {{ sess | selectattr('operational') | list | length }}/{{ sess | length }} oper{% endif %}
+      {% if r.error %}falha na coleta{% else %}IGP {{ nbrs | selectattr('full') | list | length }}/{{ nbrs | length }} · LDP {{ sess | selectattr('operational') | list | length }}/{{ sess | length }}{% if lsps %} · TE {{ lsps | selectattr('is_up') | list | length }}/{{ lsps | length }}{% endif %}{% if pws %} · PW {{ pws | selectattr('is_up') | list | length }}/{{ pws | length }}{% endif %}{% endif %}
       {% if meta.get('router_id') %} · RID {{ meta.router_id }}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s
     </span>
   </summary>
@@ -66,50 +80,101 @@
   {% if r.error %}
     <div class="err">{{ r.error }}</div>
   {% else %}
-    <div style="padding:10px 14px 4px;font-weight:600">Vizinhos OSPF</div>
+    <div class="muted" style="padding:8px 14px">Verificado: {{ feats | join(', ') if feats else '—' }}</div>
+
+    {% if nbrs or 'OSPF' in feats or 'OSPFv3' in feats or 'IS-IS' in feats %}
+    <div class="sect">Adjacências IGP</div>
     <table>
-      <thead><tr><th>Status</th><th>Router ID</th><th>Descrição</th><th>Endereço</th><th>Interface</th><th>Área</th><th>Estado</th><th class="n">Uptime</th><th>LDP</th><th>Observações</th></tr></thead>
+      <thead><tr><th>Status</th><th>Prot.</th><th>Vizinho</th><th>Descrição</th><th>Endereço</th><th>Interface</th><th>Área/Nível</th><th>Estado</th><th class="n">Uptime</th><th>Sessão LDP</th><th>Adj. LDP</th><th>Observações</th></tr></thead>
       <tbody>
       {% for n in nbrs %}
         {% set psev = 'ok' if n.ignored else n.severity.css %}
         <tr class="sev-{{ psev }}" data-item data-sev="{{ psev }}">
-          <td>{% if n.ignored %}<span class="pill info">IGNORADO</span>{% else %}<span class="pill {{ n.severity.css }}">{{ n.severity.label }}</span>{% endif %}</td>
-          <td class="mono">{{ n.router_id }}</td>
-          <td class="nw">{{ n.description }}</td>
-          <td class="mono">{{ n.address }}</td>
-          <td class="mono nw">{{ n.interface }}</td>
-          <td>{{ n.area }}</td>
+          <td>{{ pill(n) }}</td>
+          <td class="nw">{{ {'ospf': 'OSPF', 'ospfv3': 'OSPFv3', 'isis': 'IS-IS'}[n.protocol] }}</td>
+          <td class="mono">{{ n.router_id }}</td><td class="nw">{{ n.description }}</td>
+          <td class="mono">{{ n.address }}</td><td class="mono nw">{{ n.interface }}</td><td>{{ n.area }}</td>
           <td class="nw">{{ n.state }}{% if n.role %}/{{ n.role }}{% endif %}</td>
           <td class="n" title="{{ n.uptime_raw }}">{{ n.uptime_seconds | duration }}</td>
-          <td>{% if n.ldp_peer is true %}<span class="pill ok">SIM</span>{% elif n.ldp_peer is false %}<span class="pill warning">NÃO</span>{% else %}<span class="muted">—</span>{% endif %}</td>
-          <td>{% for s, m in n.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+          <td>{{ yesno(n.ldp_peer) }}</td><td>{{ yesno(n.ldp_adjacency) }}</td><td>{{ notes(n) }}</td>
         </tr>
-      {% else %}
-        <tr><td colspan="10" class="muted">Nenhum vizinho OSPF encontrado.</td></tr>
-      {% endfor %}
+      {% else %}<tr><td colspan="12" class="muted">Nenhuma adjacência IGP encontrada.</td></tr>{% endfor %}
       </tbody>
     </table>
-    <div style="padding:14px 14px 4px;font-weight:600;border-top:1px solid var(--border)">Sessões LDP</div>
+    {% endif %}
+
+    {% if sess or 'LDP' in feats %}
+    <div class="sect">Sessões LDP</div>
     <table>
-      <thead><tr><th>Status</th><th>Peer (LSR-ID)</th><th>Descrição</th><th>Estado</th><th class="n">Uptime</th><th>Interfaces</th><th>Observações</th></tr></thead>
+      <thead><tr><th>Status</th><th>Peer (LSR-ID)</th><th>Descrição</th><th>Estado</th><th class="n">Uptime</th><th>Adjacências (interfaces)</th><th>Observações</th></tr></thead>
       <tbody>
+      {% set adjs = r.data.get('adjacencies', []) %}
       {% for s in sess %}
         {% set psev = 'ok' if s.ignored else s.severity.css %}
         <tr class="sev-{{ psev }}" data-item data-sev="{{ psev }}">
-          <td>{% if s.ignored %}<span class="pill info">IGNORADO</span>{% else %}<span class="pill {{ s.severity.css }}">{{ s.severity.label }}</span>{% endif %}</td>
-          <td class="mono">{{ s.peer }}</td>
-          <td class="nw">{{ s.description }}</td>
+          <td>{{ pill(s) }}</td><td class="mono">{{ s.peer }}</td><td class="nw">{{ s.description }}</td>
           <td class="nw">{{ s.state_raw or s.state }}</td>
           <td class="n" title="{{ s.uptime_raw }}">{{ s.uptime_seconds | duration }}</td>
-          <td class="mono">{{ s.interfaces | join(', ') }}</td>
-          <td>{% for sv, m in s.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+          <td class="mono">{{ adjs | selectattr('peer', 'equalto', s.peer) | map(attribute='interface') | join(', ') }}</td>
+          <td>{{ notes(s) }}</td>
         </tr>
-      {% else %}
-        <tr><td colspan="7" class="muted">{% if r.data.get('ldp_collected') %}Nenhuma sessão LDP.{% else %}LDP não coletado (comando sem dados).{% endif %}</td></tr>
-      {% endfor %}
+      {% else %}<tr><td colspan="7" class="muted">{% if r.data.get('ldp_collected') %}Nenhuma sessão LDP.{% else %}LDP não coletado.{% endif %}</td></tr>{% endfor %}
       </tbody>
     </table>
-    {% for f in r.findings if f.subject in ('comando', 'OSPF', 'LDP') or 'esperad' in f.message %}
+    {% endif %}
+
+    {% if lsps or 'RSVP-TE' in feats %}
+    <div class="sect">LSPs RSVP-TE (cabeceira)</div>
+    <table>
+      <thead><tr><th>Status</th><th>Túnel / LSP</th><th>Destino</th><th>Estado</th><th>Caminho ativo</th><th class="n">Uptime</th><th>Observações</th></tr></thead>
+      <tbody>
+      {% for t in lsps %}
+        {% set psev = 'ok' if t.ignored else t.severity.css %}
+        <tr class="sev-{{ psev }}" data-item data-sev="{{ psev }}">
+          <td>{{ pill(t) }}</td><td class="mono nw">{{ t.name }}</td><td class="mono">{{ t.destination }}</td>
+          <td class="nw">{{ t.state_raw or t.state }}</td><td class="nw">{{ t.active_path }}</td>
+          <td class="n">{{ t.uptime_seconds | duration }}</td><td>{{ notes(t) }}</td>
+        </tr>
+      {% else %}<tr><td colspan="7" class="muted">Nenhuma LSP RSVP-TE de cabeceira.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if srp or 'SR-MPLS' in feats %}
+    <div class="sect">SR-MPLS — prefix-SIDs ({{ srp | length }})</div>
+    <div style="padding:4px 14px 10px" class="mono">
+      {% for p in srp %}<span class="chip">{{ p.prefix }}{% if p.label %} · {{ p.label }}{% endif %}</span>{% else %}<span class="muted">Nenhum prefix-SID encontrado.</span>{% endfor %}
+    </div>
+    {% endif %}
+
+    {% if svcs or pws or 'VPLS' in feats or 'VPWS' in feats %}
+    <div class="sect">L2VPN — VPLS / VPWS</div>
+    <table>
+      <thead><tr><th>Status</th><th>Tipo</th><th>Serviço</th><th>Peer</th><th>PW ID</th><th>AC</th><th>Estado</th><th class="n">Uptime</th><th class="n">Flaps</th><th>Observações</th></tr></thead>
+      <tbody>
+      {% for s in svcs %}
+        {% set psev = 'ok' if s.ignored else s.severity.css %}
+        <tr class="sev-{{ psev }}" data-item data-sev="{{ psev }}">
+          <td>{{ pill(s) }}</td><td>{{ s.service_type | upper }}</td><td class="mono nw"><b>{{ s.name }}</b></td>
+          <td colspan="3" class="muted">serviço</td><td>{{ s.state_raw or s.state or '—' }}</td><td></td><td></td><td>{{ notes(s) }}</td>
+        </tr>
+      {% endfor %}
+      {% for p in pws %}
+        {% set psev = 'ok' if p.ignored else p.severity.css %}
+        <tr class="sev-{{ psev }}" data-item data-sev="{{ psev }}">
+          <td>{{ pill(p) }}</td><td>{{ p.service_type | upper }}</td><td class="mono nw">{{ p.service }}</td>
+          <td class="mono">{{ p.peer }}</td><td class="mono">{{ p.pw_id }}</td><td class="mono nw">{{ p.interface }}</td>
+          <td class="nw">{{ p.state_raw or p.state }}</td>
+          <td class="n" title="{{ p.uptime_raw }}">{{ p.uptime_seconds | duration }}</td>
+          <td class="n">{{ p.flaps | num }}</td><td>{{ notes(p) }}</td>
+        </tr>
+      {% endfor %}
+      {% if not svcs and not pws %}<tr><td colspan="10" class="muted">Nenhum serviço L2VPN encontrado.</td></tr>{% endif %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% for f in r.findings if f.subject in ('comando', 'parser', 'OSPF', 'OSPFv3', 'IS-IS', 'LDP', 'SR-MPLS') or 'esperad' in f.message or 'Desapareceu' in f.message %}
       <div class="{{ 'err' if f.severity.value >= 3 else 'muted' }}" style="padding:6px 14px">• {{ f.subject }}: {{ f.message }}</div>
     {% endfor %}
   {% endif %}
@@ -124,6 +189,10 @@
 {% endblock %}
 
 {% block scripts %}
+<style>
+.sect{padding:12px 14px 4px;font-weight:600;border-top:1px solid var(--border)}
+.chip{display:inline-block;border:1px solid var(--border);border-radius:6px;padding:1px 7px;margin:2px 4px 2px 0;background:var(--head)}
+</style>
 <script>
 (function(){
   const q = document.getElementById('q');

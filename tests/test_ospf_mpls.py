@@ -5,7 +5,7 @@ import pytest
 from noc_toolkit.core.models import Device, Severity
 from noc_toolkit.core.utils import parse_duration
 from noc_toolkit.modules.ospf_mpls.evaluator import evaluate
-from noc_toolkit.modules.ospf_mpls.module import DEFAULT_COMMANDS, OspfMplsHealthModule
+from noc_toolkit.modules.ospf_mpls.module import COMMANDS, OspfMplsHealthModule
 from noc_toolkit.modules.ospf_mpls.parsers import (LdpSession, OspfNeighbor, norm_ldp_state, norm_ospf_state,
                                                    parse_ldp, parse_ospf, parse_table_ospf)
 
@@ -138,7 +138,7 @@ def test_rules():
     assert ("OSPF 10.0.0.2", Severity.WARNING, "Vizinho em ge-2, esperado em ge-1") in msgs
     assert any(s == "OSPF 10.0.0.3" and "blackhole" in m for s, m in full)
     assert any(s == "OSPF 10.0.0.3" and "flap" in m for s, m in full)
-    assert ("OSPF 10.0.0.4", Severity.CRITICAL, "Adjacência em ExStart") in msgs
+    assert ("OSPF 10.0.0.4", Severity.CRITICAL, "Adjacência OSPF em ExStart") in msgs
     assert not any(s == "OSPF 10.0.0.5" for s, _, _ in msgs)                   # sync_exclude
     assert ("OSPF 10.0.0.6", Severity.INFO, "2-Way") in msgs
     assert not any("10.0.0.7" in s for s, _, _ in msgs)                         # ignorado
@@ -169,9 +169,10 @@ def test_two_way_can_be_critical():
 
 def test_commands_override_and_platforms():
     m = OspfMplsHealthModule()
-    assert m.supports(Device("x", "1.1.1.1", "datacom")) and set(DEFAULT_COMMANDS) == m.platforms
+    assert m.supports(Device("x", "1.1.1.1", "datacom")) and set(COMMANDS) == m.platforms
     settings = {"modules": {"ospf-mpls": {"commands": {"datacom": {"ospf": ["show ip ospf neighbor"]}}}}}
-    dev = Device("x", "1.1.1.1", "datacom", vars={"ldp": {"commands": ["show mpls ldp neighbor detail"]}})
+    dev = Device("x", "1.1.1.1", "datacom", vars={"features": ["ospf", "ldp"],
+                                                   "ldp": {"commands": ["show mpls ldp neighbor detail"]}})
     assert m.commands_for(dev, settings) == ["show ip ospf neighbor", "show mpls ldp neighbor detail"]
 
 
@@ -185,7 +186,9 @@ def test_demo_end_to_end():
     run = run_module(m, devices, {"default": Credential("default", "demo")}, load_settings(None),
                      _demo_session_factory(outputs, unreachable), 4, quiet=True)
     s = m.summarize(run)
-    assert (s["ospf_full"], s["ospf_total"], s["ldp_operational"], s["ldp_total"], s["sync_gaps"]) == (9, 12, 10, 11, 2)
+    assert (s["igp_up"], s["igp_total"], s["ldp_operational"], s["ldp_total"]) == (15, 20, 12, 13)
+    assert (s["te_up"], s["te_total"], s["sr_prefixes"], s["pw_up"], s["pw_total"], s["sync_gaps"]) == \
+        (5, 8, 12, 14, 24, 3)
     assert all(not r.error for r in run.results)
 
 

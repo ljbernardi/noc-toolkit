@@ -1,0 +1,17 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <ldp-neighbor-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-routing">
+        <ldp-neighbor>
+            <ldp-neighbor-address>10.0.12.1</ldp-neighbor-address>
+            <interface-name>ae0.0</interface-name>
+            <ldp-label-space-id>10.255.0.1:0</ldp-label-space-id>
+            <ldp-remaining-time>12</ldp-remaining-time>
+        </ldp-neighbor>
+        <ldp-neighbor>
+            <ldp-neighbor-address>10.255.0.31</ldp-neighbor-address>
+            <interface-name>lo0.0</interface-name>
+            <ldp-label-space-id>10.255.0.31:0</ldp-label-space-id>
+            <ldp-remaining-time>40</ldp-remaining-time>
+        </ldp-neighbor>
+    </ldp-neighbor-information>
+    <cli><banner>{master}</banner></cli>
+</rpc-reply>

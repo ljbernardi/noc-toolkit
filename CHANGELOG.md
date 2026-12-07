@@ -15,6 +15,38 @@ _Nada ainda._
 
 ---
 
+## [0.5.0] — 2026-12-06
+
+Módulo `ospf-mpls` ampliado para **IGP & MPLS Health Check**. Agora cobre IS-IS, OSPFv3, adjacências LDP, RSVP-TE, SR-MPLS, VPLS e VPWS. Huawei NE/linha S e Juniper MX/QFX/EX passam a ser tratados como séries.
+
+### Adicionado
+- **IS-IS:** adjacências (estado, nível, interface, tempo desde a mudança) em Huawei, Junos, IOS/XE (`show clns neighbors detail`), IOS-XR, NX-OS e EXOS; dicas de causa para Init/Initializing
+- **OSPFv3:** vizinhos em todos os fabricantes (XML Junos, tabela Huawei, blocos Cisco/EXOS)
+- **Adjacências LDP por interface:** `display mpls ldp adjacency` (Huawei), `show ldp neighbor` (Junos) e fontes de descoberta (Cisco/Datacom). Novo alerta "adjacência IGP num enlace sem adjacência LDP", com normalização de nomes de interface entre comandos
+- **RSVP-TE:** LSPs/túneis de cabeceira down e LSP no caminho de proteção (hot-standby/secundário)
+- **SR-MPLS:** prefix-SIDs na tabela de rótulos (Huawei, Junos `inet.3`, IOS-XR, IOS-XE via SRGB); `sr.expected_prefixes`, `sr.min_prefixes`, `sr.required`
+- **VPLS e VPWS:** serviços e PWs down, quedas recentes (uptime) e PWs instáveis (transições para Up no Junos), em Huawei (`display vsi verbose`, `display mpls l2vc`), Junos (`vpls`/`l2circuit`), IOS/XE (`l2vpn vfi`, `l2transport vc detail`), IOS-XR (`bridge-domain`, `xconnect`), EXOS (`show l2vpn`) e Datacom (a validar)
+- **Histórico entre execuções** (`core/history.py`, `state/history.json`), também no `bgp`: detecta o que caiu e voltou, o que desapareceu e novas quedas entre duas verificações manuais; opção `--no-history`
+- **Séries de equipamento:** `huawei_ne`, `huawei_s`, `juniper_mx`, `juniper_qfx`, `juniper_ex` (ou `series:`), com features padrão por série e filtro `-p` por série
+- **Features configuráveis** por equipamento (`features:`), por plataforma/série (`settings.yaml`) e por execução (`-F/--feature`)
+- **Proteção contra falso OK:** ALERTA "saída não reconhecida" quando há dados que o parser não reconhece
+- Erros de comando no XML do Junos (`xnm:error`, ex.: protocolo não configurado) tratados como INFO
+- Demo com 8 equipamentos (Huawei NE e S, Juniper MX e QFX, Cisco XE e XR, Datacom, Extreme); 26 testes novos (104 no total)
+
+### Alterado
+- Título do módulo: "IGP & MPLS Health Check" (o comando continua `ospf-mpls`)
+- Mensagens de adjacência indicam o protocolo ("Adjacência OSPF em ExStart", "Adjacência IS-IS em Init")
+- Relatório: seções por feature, cards de TE/SR/PW e coluna de adjacência LDP por enlace
+- `README.md`, `docs/COMANDOS.md` (matriz de features e comandos), `docs/ARQUITETURA.md` e exemplos atualizados
+
+### Limitações conhecidas
+- **Datacom:** comandos `show` de VPLS/VPWS sem documentação pública (a validar); OSPFv3, IS-IS e RSVP-TE desligados por padrão
+- **Extreme:** formato de RSVP-TE e IS-IS a validar; adjacência LDP por interface não disponível
+- O uptime de PW no Huawei e no Junos é calculado a partir de datas, então depende de NTP nos equipamentos
+- SR-TE (policies), OSPFv3 e IS-IS no sincronismo por router-id e EVPN ainda não são verificados
+
+---
+
 ## [0.4.0] — 2026-12-06
 
 Novo módulo **OSPF & MPLS Health Check** e suporte a **Datacom DmOS** e **Extreme EXOS**.
@@ -95,7 +127,8 @@ Versão inicial.
 - Comandos `check-config`, `keyring-set` e `list-modules`; modo `--demo`
 - Códigos de saída para automação: 0 OK · 1 alerta · 2 crítico · 3 erro
 
-[Não publicado]: https://github.com/ljbernardi/noc-toolkit/compare/v0.4.0...HEAD
+[Não publicado]: https://github.com/ljbernardi/noc-toolkit/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/ljbernardi/noc-toolkit/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ljbernardi/noc-toolkit/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ljbernardi/noc-toolkit/releases/tag/v0.3.0
 [0.2.0]: https://github.com/ljbernardi/noc-toolkit/releases/tag/v0.3.0

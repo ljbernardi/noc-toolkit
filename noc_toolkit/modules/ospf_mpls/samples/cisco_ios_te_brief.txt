@@ -1,0 +1,12 @@
+Signalling Summary:
+    LSP Tunnels Process:            running
+    Passive LSP Listener:           running
+    RSVP Process:                   running
+    Forwarding:                     enabled
+    Periodic reoptimization:        every 3600 seconds, next in 1206 seconds
+P2P TUNNELS/LSPs:
+TUNNEL NAME                      DESTINATION      UP IF      DOWN IF    STATE/PROT
+PE-CSC-01_t100                   10.255.0.31      -          Gi0/0/1    up/up
+PE-CSC-01_t101                   10.255.0.2       -          unknown    up/down
+CORE-HW-01_t5                    10.255.0.31      Gi0/0/1    Gi0/0/2    up/up
+Displayed 2 (of 2) heads, 1 (of 1) midpoints, 0 (of 0) tails

@@ -1,0 +1,4 @@
+OSPFv3 Process (1)
+ OSPFv3 Area (0.0.0.0)
+ Neighbor ID     Pri  State            Dead Time   Interface            Instance ID
+ 10.255.0.2      1    Full/ -          00:00:34    Eth-Trunk1           0

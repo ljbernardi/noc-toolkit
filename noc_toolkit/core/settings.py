@@ -18,6 +18,7 @@ DEFAULTS: dict[str, Any] = {
         "report_header": "CGR — Centro de Gerência de Rede",
         "output_dir": "reports",
         "log_dir": "logs",
+        "state_dir": "state",        # histórico entre execuções (detecção de quedas/flaps)
         "log_level": "INFO",
         "workers": 10,
     },

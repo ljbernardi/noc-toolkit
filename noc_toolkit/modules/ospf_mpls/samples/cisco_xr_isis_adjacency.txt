@@ -1,0 +1,9 @@
+Sun Dec  6 21:00:13.002 BRT
+
+IS-IS CORE Level-2 adjacencies:
+System Id      Interface                SNPA           State Hold Changed  NSF IPv4 IPv6
+                                                                               BFD  BFD
+CORE-JN-01     Te0/0/0/0                *PtoP*         Up    27   3w3d     Yes None None
+AGG-EX-01      Gi0/0/0/5                *PtoP*         Init  9    00:00:12 Yes None None
+
+Total adjacency count: 2

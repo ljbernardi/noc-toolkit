@@ -1,0 +1,9 @@
+Legend: RT=Route-target, S=Split-horizon, Y=Yes, N=No
+
+VFI name: VPLS-CLIENTE-B, State: DOWN, Signaling Protocol: LDP
+  VPN ID: 210, VPLS-ID: 65000:210
+  Bridge-Domain 210 attachment circuits:
+    Vlan210
+  Pseudo-port interface: pseudowire100001
+  Interface          Peer Address    VC ID        S
+  pseudowire100002   10.255.0.1      210          Y

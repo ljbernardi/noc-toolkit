@@ -1,0 +1,32 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <mpls-lsp-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-routing">
+        <rsvp-session-data>
+            <session-type>Ingress</session-type>
+            <count>2</count>
+            <rsvp-session junos:style="brief">
+                <mpls-lsp>
+                    <destination-address>10.255.0.31</destination-address>
+                    <source-address>10.255.0.2</source-address>
+                    <lsp-state>Up</lsp-state>
+                    <route-count>12</route-count>
+                    <active-path>via-xe-0-0-1</active-path>
+                    <is-primary/>
+                    <name>LSP-JN-PEXR</name>
+                </mpls-lsp>
+            </rsvp-session>
+            <rsvp-session junos:style="brief">
+                <mpls-lsp>
+                    <destination-address>10.255.0.21</destination-address>
+                    <source-address>10.255.0.2</source-address>
+                    <lsp-state>Dn</lsp-state>
+                    <route-count>0</route-count>
+                    <name>LSP-JN-PECSC</name>
+                </mpls-lsp>
+            </rsvp-session>
+            <display-count>2</display-count>
+            <up-count>1</up-count>
+            <down-count>1</down-count>
+        </rsvp-session-data>
+    </mpls-lsp-information>
+    <cli><banner>{master}</banner></cli>
+</rpc-reply>

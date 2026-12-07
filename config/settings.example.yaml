@@ -7,6 +7,7 @@ general:
   output_dir: reports          # onde os relatórios HTML/JSON são gravados
   log_dir: logs
   log_level: INFO              # DEBUG para investigar problemas
+  state_dir: state             # histórico entre execuções (quedas/flaps entre verificações)
   workers: 10                  # conexões SSH simultâneas
 
 ssh:
@@ -51,14 +52,20 @@ modules:
     #   cisco_nxos: ["show bgp all summary vrf all"]
 
   ospf-mpls:
-    flap_threshold_minutes: 60   # adjacência OSPF / sessão LDP mais nova que isso = ALERTA
-    two_way_is_ok: true          # 2-Way entre DROthers é normal (INFO); false = CRÍTICO
-    check_ldp_ospf_sync: true    # OSPF Full sem sessão LDP de mesmo router-id = ALERTA
-    # Sobrescreve comandos por plataforma (somente show/display):
+    flap_threshold_minutes: 60      # adjacência/sessão/LSP/PW mais novo que isso = ALERTA (possível flap/queda)
+    two_way_is_ok: true             # 2-Way entre DROthers é normal (INFO); false = CRÍTICO
+    check_ldp_ospf_sync: true       # OSPF Full sem sessão LDP de mesmo router-id = ALERTA
+    check_ldp_interface_sync: true  # adjacência IGP num enlace sem adjacência LDP = ALERTA
+    l2vpn_max_flaps: 5              # PW com N ou mais transições para Up (Junos) = ALERTA
+    srgb: [16000, 23999]            # faixa de rótulos SR (usada no Cisco IOS-XE)
+    # Features por plataforma ou plataforma_série (padrão: ver docs/COMANDOS.md, seção 6):
+    # features:
+    #   huawei_s: [ospf, ldp, vpls, vpws]
+    #   juniper_qfx: [isis, ldp, vpws]
+    #   datacom: [ospf, ldp, vpls, vpws]
+    # Sobrescreve comandos por plataforma e tipo (ospf, ospfv3, isis, ldp, ldp_adj, te, sr, vpls, vpws):
     # commands:
     #   datacom:
-    #     ospf: ["show ip ospf neighbor | nomore"]
-    #     ldp: ["show mpls ldp neighbor | nomore"]
+    #     vpws: ["show mpls l2vpn vpws-group | nomore"]
     #   extreme_exos:
-    #     ospf: ["show ospf neighbor detail"]
-    #     ldp: ["show mpls ldp peer"]
+    #     te: ["show mpls rsvp-te lsp"]

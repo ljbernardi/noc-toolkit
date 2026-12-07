@@ -1,0 +1,24 @@
+Local interface: Gi0/0/2.101 up, line protocol up, Eth VLAN 101 up
+  Destination address: 10.255.0.1, VC ID: 101, VC status: down
+    Output interface: none, imposed label stack {}
+    Preferred path: not configured
+    Default path: no route
+    No adjacency
+  Create time: 6w0d, last status change time: 01:12:30
+  Signaling protocol: LDP, peer 10.255.0.1:0 down
+    MPLS VC labels: local 21, remote unassigned
+Local interface: Gi0/0/2.300 up, line protocol up, Eth VLAN 300 up
+  Destination address: 10.255.0.2, VC ID: 300, VC status: up
+    Output interface: Gi0/0/1, imposed label stack {16002 299872}
+    Preferred path: not configured
+    Default path: active
+    Next hop: 10.0.121.1
+  Create time: 6w0d, last status change time: 00:15:00
+  Signaling protocol: LDP, peer 10.255.0.2:0 up
+    MPLS VC labels: local 22, remote 299872
+Local interface: VFI VPLS-CLIENTE-B vfi up
+  Interworking type is Ethernet
+  Destination address: 10.255.0.1, VC ID: 210, VC status: down
+    Output interface: none, imposed label stack {}
+  Create time: 6w0d, last status change time: 2d03h
+  Signaling protocol: LDP, peer 10.255.0.1:0 up

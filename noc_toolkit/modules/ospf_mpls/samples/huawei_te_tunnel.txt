@@ -1,0 +1,27 @@
+    Tunnel Name       : Tunnel1
+    Signalled Tunnel Name: Tunnel1
+    Tunnel State Desc : CR-LSP is Up
+    Tunnel Attributes   :
+    Active LSP          : Primary LSP
+    Traffic Switch      : -
+    Session ID          : 1
+    Ingress LSR ID      : 10.255.0.1          Egress LSR ID: 10.255.0.31
+    Admin State         : UP                  Oper State   : UP
+    Primary LSP State   : UP
+      Main LSP State    : READY               LSP ID       : 3
+    Hot-Standby LSP State : UP
+      Main LSP State    : READY               LSP ID       : 32772
+
+    Tunnel Name       : Tunnel2
+    Signalled Tunnel Name: Tunnel2
+    Tunnel State Desc : CR-LSP is Up
+    Tunnel Attributes   :
+    Active LSP          : Hot-Standby LSP
+    Traffic Switch      : Primary LSP -> Hot-Standby LSP
+    Session ID          : 2
+    Ingress LSR ID      : 10.255.0.1          Egress LSR ID: 10.255.0.21
+    Admin State         : UP                  Oper State   : UP
+    Primary LSP State   : DOWN
+      Main LSP State    : SETTING UP
+    Hot-Standby LSP State : UP
+      Main LSP State    : READY               LSP ID       : 32773

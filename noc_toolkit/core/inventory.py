@@ -25,19 +25,46 @@ ALIASES = {"junos": "juniper", "juniper_junos": "juniper", "cisco": "cisco_ios",
            "dmos": "datacom", "datacom_dmos": "datacom", "exos": "extreme_exos", "extreme": "extreme_exos",
            "switch_engine": "extreme_exos"}
 
-_DEVICE_FIELDS = {"name", "host", "platform", "port", "site", "role", "tags", "credential", "group"}
+# aliases que também definem a série (linha de produto) do equipamento
+SERIES_ALIASES: dict[str, tuple[str, str]] = {
+    "huawei_ne": ("huawei", "ne"),        # roteadores NetEngine (NE40E, NE8000, NE20E...)
+    "huawei_s": ("huawei", "s"),          # switches linha S / CloudEngine S (S5700, S6700, S12700...)
+    "juniper_mx": ("juniper", "mx"),      # roteadores MX
+    "juniper_qfx": ("juniper", "qfx"),    # switches QFX
+    "juniper_ex": ("juniper", "ex"),      # switches EX
+}
+SERIES = {"huawei": {"ne", "s"}, "juniper": {"mx", "qfx", "ex"}}
+
+_DEVICE_FIELDS = {"name", "host", "platform", "port", "site", "role", "tags", "credential", "group", "series"}
 
 
 class InventoryError(ConfigError):
     pass
 
 
-def _normalize_platform(value: str, where: str) -> str:
+def resolve_platform(value: str) -> tuple[str, str]:
+    """'huawei_s' -> ('huawei', 's') · 'junos' -> ('juniper', '') · 'huawei' -> ('huawei', '')."""
     p = str(value).strip().lower()
-    p = ALIASES.get(p, p)
+    if p in SERIES_ALIASES:
+        return SERIES_ALIASES[p]
+    return ALIASES.get(p, p), ""
+
+
+def _normalize_platform(value: str, where: str) -> str:
+    p, _ = resolve_platform(value)
     if p not in PLATFORMS:
-        raise InventoryError(f"{where}: plataforma '{value}' inválida. Use: {', '.join(PLATFORMS)}")
+        valid = ", ".join(list(PLATFORMS) + list(SERIES_ALIASES))
+        raise InventoryError(f"{where}: plataforma '{value}' inválida. Use: {valid}")
     return p
+
+
+def _normalize_series(platform: str, platform_value: str, series_value: Any, where: str) -> str:
+    _, from_alias = resolve_platform(platform_value)
+    series = str(series_value or from_alias or "").strip().lower()
+    if series and series not in SERIES.get(platform, set()):
+        valid = ", ".join(sorted(SERIES.get(platform, set()))) or "(nenhuma)"
+        raise InventoryError(f"{where}: série '{series}' inválida para {platform}. Use: {valid}")
+    return series
 
 
 def load_inventory(path: Path) -> list[Device]:
@@ -72,10 +99,12 @@ def load_inventory(path: Path) -> list[Device]:
         tags = merged.get("tags") or []
         if isinstance(tags, str):
             tags = [tags]
+        platform = _normalize_platform(merged["platform"], where)
         devices.append(Device(
             name=name,
             host=str(merged["host"]),
-            platform=_normalize_platform(merged["platform"], where),
+            platform=platform,
+            series=_normalize_series(platform, merged["platform"], merged.get("series"), where),
             port=int(merged.get("port", 22)),
             site=str(merged.get("site", "")),
             role=str(merged.get("role", "")),
@@ -93,13 +122,13 @@ def _match(value: str, wanted: Iterable[str] | None) -> bool:
 
 def filter_devices(devices: list[Device], names=None, sites=None, roles=None, tags=None,
                    platforms=None) -> list[Device]:
-    platforms = [ALIASES.get(p.lower(), p.lower()) for p in (platforms or [])]
+    wanted = [resolve_platform(p) for p in (platforms or [])]
     tags_l = [t.lower() for t in (tags or [])]
     out = []
     for d in devices:
         if not _match(d.name, names) or not _match(d.site, sites) or not _match(d.role, roles):
             continue
-        if platforms and d.platform not in platforms:
+        if wanted and not any(d.platform == p and (not s or d.series == s) for p, s in wanted):
             continue
         if tags_l and not set(tags_l) & {t.lower() for t in d.tags}:
             continue

@@ -1,0 +1,29 @@
+ Total LDP VC : 2     1 up       1 down
+
+ *Client Interface     : GigabitEthernet0/3/2.100
+  Administrator PW     : no
+  AC status            : up
+  VC State             : up
+  Label state          : 0
+  Token state          : 0
+  VC ID                : 100
+  VC Type              : VLAN
+  session state        : up
+  Destination          : 10.255.0.31
+  link state           : up
+  local VC MTU         : 1500          remote VC MTU      : 1500
+  Tunnel Policy Name   : --
+  VC last up time      : __HW_AGO_20m__
+  VC total up time     : 45 days, 3 hours, 2 minutes, 1 seconds
+
+ *Client Interface     : GigabitEthernet0/3/2.101
+  Administrator PW     : no
+  AC status            : up
+  VC State             : down
+  VC ID                : 101
+  VC Type              : VLAN
+  session state        : down
+  Destination          : 10.255.0.21
+  link state           : down
+  VC last up time      : __HW_AGO_72m__
+  VC total up time     : 40 days, 1 hours, 0 minutes, 0 seconds

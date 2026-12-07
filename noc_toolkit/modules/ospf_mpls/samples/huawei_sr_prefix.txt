@@ -1,0 +1,11 @@
+                   Segment Routing Prefix MPLS Forwarding Information
+             --------------------------------------------------------------
+             Role : I-Ingress, T-Transit, E-Egress, I&T-Ingress And Transit
+
+Prefix             Label      OutLabel   Interface         NextHop          Role  MPLSMtu   Mtu     State
+---------------------------------------------------------------------------------------------------------------
+10.255.0.1/32      16001      NULL       Loop0             127.0.0.1        E     ---       1500    Active
+10.255.0.2/32      16002      3          Eth-Trunk1        10.0.12.2        I&T   ---       1500    Active
+10.255.0.21/32     16021      16021      Eth-Trunk1        10.0.12.2        I&T   ---       1500    Active
+
+Total information(s): 3

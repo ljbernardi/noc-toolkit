@@ -1,0 +1,9 @@
+Neighbor 10.255.0.31, Interface address fe80::201:30ff:fe10:3ae6
+    In the area 0.0.0.0 via interface core-xr
+    Neighbor priority is 1,  State is FULL, 1338 events, 6 state changes
+    DR is 10.255.0.31 BDR is 10.255.0.61
+    Options is 0x13 (-|R|-|-|E|V6)
+    Neighbor is up for 09:02:15:20
+    Neighbor will be dead in 00:00:37
+    Retransmission queue length is 0
+    BFD Session State: None

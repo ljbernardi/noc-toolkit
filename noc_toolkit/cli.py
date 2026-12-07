@@ -12,7 +12,8 @@ from pathlib import Path
 from . import __version__
 from .core.connection import SSHSession
 from .core.credentials import Credential, check_env_file_permissions, keyring_set, resolve_credential
-from .core.inventory import PLATFORMS, filter_devices, load_inventory
+from .core.history import HistoryStore
+from .core.inventory import PLATFORMS, SERIES_ALIASES, filter_devices, load_inventory
 from .core.logging_setup import setup_logging
 from .core.models import Severity
 from .core.report import render_html, report_path, write_html, write_json
@@ -74,7 +75,8 @@ def _add_filters(p: argparse.ArgumentParser) -> None:
     g.add_argument("-s", "--site", action="append", help="site/POP")
     g.add_argument("-r", "--role", action="append", help="função (core, borda, pe...)")
     g.add_argument("-t", "--tag", action="append", help="tag")
-    g.add_argument("-p", "--platform", action="append", choices=list(PLATFORMS), help="plataforma")
+    g.add_argument("-p", "--platform", action="append", choices=list(PLATFORMS) + list(SERIES_ALIASES),
+                   help="plataforma ou plataforma+série (ex.: huawei_s, juniper_qfx)")
 
 
 def _global_options(in_subcommand: bool) -> argparse.ArgumentParser:
@@ -114,6 +116,9 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--dry-run", action="store_true", help="lista os alvos sem conectar")
         p.add_argument("--demo", action="store_true", help="gera relatório com dados de exemplo (sem SSH)")
         p.add_argument("-q", "--quiet", action="store_true", help="sem progresso no terminal")
+        p.add_argument("--no-history", action="store_true",
+                       help="não compara nem grava o histórico entre execuções")
+        module.add_arguments(p)
         p.set_defaults(module=module)
 
     dp = sub.add_parser("bgp-discover", help="descobre peers BGP e grava em expected_peers do inventário",
@@ -209,6 +214,7 @@ def cmd_run_module(args) -> int:
     general = settings["general"]
     workers = args.workers or int(general.get("workers", 10))
     output_dir = Path(args.output_dir or general.get("output_dir", "reports")).expanduser()
+    module.configure(args, settings)
     filters = {k: v for k, v in {"device": args.device, "site": args.site, "role": args.role,
                                  "tag": args.tag, "platform": args.platform}.items() if v}
 
@@ -232,7 +238,7 @@ def cmd_run_module(args) -> int:
         print(f"{len(devices)} alvo(s) para '{module.title}':")
         for d in devices:
             cmds = "; ".join(module.commands_for(d, settings))
-            print(f"  {d.name:<24} {d.host:<16} {d.platform:<11} cred={d.credential:<10} {cmds}")
+            print(f"  {d.name:<24} {d.host:<16} {d.platform_label:<14} cred={d.credential:<10} {cmds}")
         return EXIT_OK
 
     if not args.demo:
@@ -242,6 +248,13 @@ def cmd_run_module(args) -> int:
 
     run = run_module(module, devices, credentials, settings, factory, workers, filters,
                      demo=args.demo, quiet=args.quiet)
+
+    if not args.demo and not args.no_history:
+        store = HistoryStore(Path(general.get("state_dir", "state")).expanduser() / "history.json")
+        n = store.apply(module, run)
+        store.save()
+        if n and not args.quiet:
+            print(f"Histórico: {n} mudança(s) desde a última verificação", file=sys.stderr)
 
     html = render_html(module, run, settings, include_raw=args.include_raw)
     html_path = write_html(html, report_path(output_dir, run, "html"))

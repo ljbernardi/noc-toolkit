@@ -1,0 +1,9 @@
+Sun Dec  6 21:00:16.010 BRT
+
+IS-IS CORE IS Label Table
+Label         Prefix/Interface
+----------    ----------------
+16001         10.255.0.1/32
+16002         10.255.0.2/32
+16031         Loopback0
+16061         10.255.0.61/32

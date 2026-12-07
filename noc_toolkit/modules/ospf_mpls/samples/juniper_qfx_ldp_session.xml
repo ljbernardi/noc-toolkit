@@ -1,0 +1,11 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <ldp-session-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-routing">
+        <ldp-session>
+            <ldp-neighbor-address>10.255.0.2</ldp-neighbor-address>
+            <ldp-session-state>Operational</ldp-session-state>
+            <ldp-connection-state>Open</ldp-connection-state>
+            <ldp-session-up-time junos:seconds="3456000">5w5d 00:00:00</ldp-session-up-time>
+        </ldp-session>
+    </ldp-session-information>
+    <cli><banner>{master:0}</banner></cli>
+</rpc-reply>

@@ -1,0 +1,19 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <isis-adjacency-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-routing">
+        <isis-adjacency>
+            <interface-name>et-0/0/48.0</interface-name>
+            <system-name>CORE-JN-01</system-name>
+            <level>2</level>
+            <adjacency-state>Up</adjacency-state>
+            <holdtime>23</holdtime>
+        </isis-adjacency>
+        <isis-adjacency>
+            <interface-name>et-0/0/49.0</interface-name>
+            <system-name>SPINE-02</system-name>
+            <level>2</level>
+            <adjacency-state>Initializing</adjacency-state>
+            <holdtime>7</holdtime>
+        </isis-adjacency>
+    </isis-adjacency-information>
+    <cli><banner>{master:0}</banner></cli>
+</rpc-reply>

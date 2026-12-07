@@ -33,6 +33,11 @@ class Device:
     tags: list[str] = field(default_factory=list)
     credential: str = "default"
     vars: dict[str, Any] = field(default_factory=dict)  # dados específicos de módulos (ex.: bgp)
+    series: str = ""  # linha do equipamento: ne/s (Huawei), mx/qfx/ex (Juniper); vazio = genérico
+
+    @property
+    def platform_label(self) -> str:
+        return f"{self.platform} {self.series.upper()}" if self.series else self.platform
 
 
 @dataclass

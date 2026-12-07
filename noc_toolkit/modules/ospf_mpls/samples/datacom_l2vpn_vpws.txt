@@ -1,0 +1,3 @@
+VPWS Group     VPN            Neighbor        PW ID   PW State   AC Interface
+-------------  -------------  --------------  ------  ---------  ----------------------
+CLI-NORTE-01   CLI-NORTE-01   10.255.0.53     400     Down       gigabit-ethernet-1/1/5

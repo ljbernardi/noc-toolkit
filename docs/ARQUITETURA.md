@@ -5,7 +5,7 @@
 | Definição | Decisão |
 |---|---|
 | Acesso | SSH (Netmiko/Paramiko), **somente leitura**: só são executados comandos `show`/`display` |
-| Fabricantes | Huawei VRP, Juniper Junos, Cisco IOS / IOS-XE / IOS-XR / NX-OS, Datacom DmOS, Extreme EXOS |
+| Fabricantes | Huawei VRP (NE e linha S), Juniper Junos (MX, QFX, EX), Cisco IOS / IOS-XE / IOS-XR / NX-OS, Datacom DmOS, Extreme EXOS |
 | Saída | HTML autocontido (um arquivo, sem dependências externas), JSON opcional |
 | Execução | Manual, via CLI (`noc-toolkit <módulo>`), com códigos de saída prontos para agendamento futuro |
 
@@ -24,10 +24,13 @@
 │    module.py   comandos      │     │  credentials.py env/keyring/tty  │
 │    parsers.py  Huawei/JN/CSC │     │  connection.py  SSH read-only    │
 │  drivers.py     SSH Datacom      │
+│  history.py     quedas entre execs│
 │    evaluator.py regras       │
 │    discovery.py peers→YAML   │
-│  ospf_mpls/                  │
-│    parsers  OSPF + LDP       │
+│  ospf_mpls/  (IGP & MPLS)    │
+│    parsers  OSPF/v3 IS-IS LDP│
+│    te_sr    RSVP-TE, SR-MPLS │
+│    l2vpn    VPLS, VPWS       │
 │    evaluator  regras + sync  │     │  runner.py      paralelismo      │
 │    samples/    saídas demo   │     │  report.py      HTML/JSON        │
 │  (futuros: interfaces, ldp,  │     │  models.py      Device/Finding   │
@@ -63,6 +66,8 @@
 | `demo()` | Equipamentos e saídas fictícias para `--demo` e testes |
 | `platforms` | Plataformas suportadas; as demais são ignoradas com aviso |
 | `summary_line(summary)` | Linha de resumo impressa no terminal |
+| `add_arguments(parser)` / `configure(args, settings)` | Opções de CLI próprias do módulo (ex.: `-F` do `ospf-mpls`) |
+| `history_objects(result)` | Objetos acompanhados pelo histórico entre execuções |
 
 ### Como adicionar um módulo novo
 
@@ -97,6 +102,25 @@ Reaproveita a coleta e os parsers do módulo BGP. Depois agrupa as linhas por **
 
 O `ospf-mpls` detecta o formato pela própria saída: XML do Junos, blocos Huawei, blocos "Neighbor X, interface address" (Cisco e EXOS) ou tabela genérica. Assim um mesmo parser cobre várias plataformas. Uma saída OSPF fora do previsto vira "nenhum vizinho OSPF encontrado" (ALERTA), não um falso OK; por isso, valide plataformas novas com `--include-raw`.
 
+## Séries de equipamento
+
+`Device.series` diferencia linhas de produto do mesmo sistema operacional: Huawei `ne`/`s` e Juniper `mx`/`qfx`/`ex`. A CLI e os comandos são os mesmos; a série define as **features padrão** (ex.: linha S sem SR-MPLS, QFX sem VPLS, EX só IGP). A série vem do alias de plataforma (`huawei_s`, `juniper_qfx`...) ou do campo `series:` e também pode ser usada nos filtros (`-p huawei_s`).
+
+## Features do `ospf-mpls`
+
+Cada feature (`ospf`, `ospfv3`, `isis`, `ldp`, `rsvp`, `sr`, `vpls`, `vpws`) mapeia para um ou mais comandos por plataforma, cada um com um **tipo de saída**. Ordem de resolução: `features` do equipamento no inventário → `modules.ospf-mpls.features.<plataforma>_<série>` → `...features.<plataforma>` → padrão interno. `-F` restringe a execução.
+
+## Histórico entre execuções
+
+`core/history.py` guarda por módulo e equipamento: data da coleta e, para cada objeto, se estava ativo, o uptime e o contador de flaps. Na execução seguinte:
+
+- **caiu e voltou:** uptime atual menor que o intervalo desde a última coleta;
+- **novas quedas:** contador de flaps maior;
+- **desapareceu:** objeto ativo que sumiu;
+- **recuperado:** objeto inativo que voltou.
+
+Equipamentos com falha de coleta mantêm o histórico anterior. O arquivo é gravado com permissão 600 e de forma atômica.
+
 ## Severidades
 
 | Nível | Uso no módulo BGP |
@@ -113,7 +137,7 @@ O `ospf-mpls` detecta o formato pela própria saída: XML do Junos, blocos Huawe
 | 1 | **bgp** ✅ | Sessões, flaps, prefixos, peers esperados + descoberta automática (`bgp-discover`) |
 | 2 | interfaces | Up/down inesperado, erros/CRC, descards, utilização |
 | 3 | optics | DDM: potência RX/TX, temperatura fora de faixa |
-| 4 | **ospf-mpls** ✅ | Adjacências OSPF, sessões LDP, sincronismo OSPF↔LDP (5 fabricantes) |
+| 4 | **ospf-mpls** ✅ | OSPF, OSPFv3, IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, VPLS, VPWS (5 fabricantes) |
 | 5 | environment | CPU, memória, fontes, ventiladores, temperatura |
 | 6 | gpon | ONUs offline por PON, sinal ruim |
 | 7 | executive | Consolida os JSONs em relatório executivo com tendência |

@@ -1,0 +1,15 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <l2circuit-connection-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-l2circuit">
+        <l2circuit-neighbor>
+            <neighbor-address>10.255.0.2</neighbor-address>
+            <connection>
+                <connection-id>xe-0/0/10.0(vc 800)</connection-id>
+                <connection-type>rmt</connection-type>
+                <connection-status>Up</connection-status>
+                <last-change>__JN_AGO_57600m__</last-change>
+                <up-transitions>1</up-transitions>
+            </connection>
+        </l2circuit-neighbor>
+    </l2circuit-connection-information>
+    <cli><banner>{master:0}</banner></cli>
+</rpc-reply>

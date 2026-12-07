@@ -1,5 +1,6 @@
 # Inventário de equipamentos — copie para inventory/devices.yaml
 # Plataformas: huawei | juniper | cisco_ios | cisco_xe | cisco_xr | cisco_nxos | datacom | extreme_exos
+# Huawei/Juniper com série: huawei_ne | huawei_s | juniper_mx | juniper_qfx | juniper_ex  (ou "series: s")
 # Senhas NÃO são aceitas aqui.
 
 defaults:
@@ -23,7 +24,7 @@ groups:
 devices:
   - name: BORDA-HW-01
     host: 10.255.0.1
-    platform: huawei
+    platform: huawei_ne
     group: borda
     site: Matriz
     bgp:
@@ -49,7 +50,7 @@ devices:
 
   - name: BORDA-JN-01
     host: 10.255.0.11
-    platform: juniper
+    platform: juniper_mx
     group: borda
     site: Matriz
     credential: juniper
@@ -75,12 +76,12 @@ devices:
   # ----------------------------------------------------------- núcleo MPLS (módulo ospf-mpls)
   - name: CORE-HW-01
     host: 10.255.0.101
-    platform: huawei
+    platform: huawei_ne            # NetEngine: todas as features por padrão
     role: core
     tags: [core, p]
     site: Matriz
     ospf:
-      min_neighbors: 2             # menos vizinhos Full que isso = CRÍTICO
+      min_neighbors: 2             # menos adjacências ativas que isso = CRÍTICO
       expected_neighbors:
         - router_id: 10.255.0.11
           description: BORDA-JN-01
@@ -92,7 +93,32 @@ devices:
       expected_peers:
         - lsr_id: 10.255.0.11
           description: BORDA-JN-01
-      # sync_exclude: [10.255.0.90]  # vizinho OSPF sem MPLS de propósito
+      # sync_exclude: [10.255.0.90]            # vizinho IGP sem MPLS de propósito (router-id)
+      # sync_exclude_interfaces: [GE0/3/9]     # ... ou por interface
+    te:
+      expected_lsps: [Tunnel1]
+    sr:
+      expected_prefixes: [10.255.0.11, 10.255.0.31]
+    l2vpn:
+      expected_services: [VPLS-CLIENTE-A]
+
+  - name: SW-HW-S-01
+    host: 10.255.0.71
+    platform: huawei_s             # linha S: sem SR-MPLS por padrão
+    group: agg
+    site: Matriz
+    features: [ospf, ldp, vpls, vpws]   # opcional: restringe o que é verificado
+
+  - name: LEAF-QFX-01
+    host: 10.255.0.81
+    platform: juniper_qfx          # QFX: sem VPLS por padrão
+    role: leaf
+    site: Datacenter
+    credential: juniper
+    isis:
+      expected_neighbors:
+        - system_id: CORE-JN-01    # system-id ou hostname
+          interface: et-0/0/48.0
 
   - name: AGG-DM-01
     host: 10.255.0.51

@@ -34,6 +34,17 @@ class BaseModule(ABC):
     def summarize(self, run: RunResult) -> dict[str, Any]:
         """Indicadores para os cards do relatório."""
 
+    def add_arguments(self, parser) -> None:
+        """Opções de CLI específicas do módulo (opcional)."""
+
+    def configure(self, args, settings: dict[str, Any]) -> None:
+        """Recebe as opções da CLI antes da execução (opcional)."""
+
+    def history_objects(self, result) -> dict[str, tuple[str, Any]]:
+        """{chave: (rótulo, objeto)} para o histórico entre execuções. Objeto pode ter
+        is_up, uptime_seconds, flaps e flag(). Vazio = módulo não usa histórico."""
+        return {}
+
     def summary_line(self, summary: dict[str, Any]) -> str:
         """Linha de resumo impressa no terminal ao final da execução."""
         return (f"{summary.get('devices_total', 0)} equipamentos "

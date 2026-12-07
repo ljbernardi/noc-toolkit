@@ -1,0 +1,9 @@
+
+ LDP Session(s) in Public Network
+ Codes: LAM(Label Advertisement Mode), SsnAge Unit(DDDD:HH:MM)
+ ------------------------------------------------------------------------------
+ PeerID             Status      LAM  SsnRole  SsnAge       KASent/Rcv
+ ------------------------------------------------------------------------------
+ 10.255.0.1:0       Operational DU   Active   0030:00:10   172810/172808
+ ------------------------------------------------------------------------------
+ TOTAL: 1 Session(s) Found.

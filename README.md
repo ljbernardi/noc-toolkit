@@ -2,10 +2,14 @@
 
 Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Datacom e Extreme, com relatório HTML.
 
-| Módulo | Comando | Plataformas |
-|---|---|---|
-| BGP Health Check | `noc-toolkit bgp` / `bgp-discover` | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS) |
-| OSPF & MPLS Health Check | `noc-toolkit ospf-mpls` | Huawei, Juniper, Cisco, **Datacom DmOS**, **Extreme EXOS** |
+| Módulo | Comando | O que verifica | Plataformas |
+|---|---|---|---|
+| BGP Health Check | `noc-toolkit bgp` / `bgp-discover` | Sessões BGP IPv4/IPv6/VPNv4/VPNv6 | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS) |
+| IGP & MPLS Health Check | `noc-toolkit ospf-mpls` | OSPF, OSPFv3, IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, VPLS, VPWS | Huawei, Juniper, Cisco, **Datacom DmOS**, **Extreme EXOS** |
+
+**Linhas suportadas:** Huawei **NE** (roteadores) e **linha S** (switches); Juniper **MX** (roteadores), **QFX** e **EX** (switches). Cisco IOS/IOS-XE/IOS-XR/NX-OS, Datacom DmOS e Extreme EXOS / Switch Engine.
+
+**Quedas e flaps:** além do estado atual, o toolkit compara cada execução com a anterior e aponta o que caiu e voltou, o que sumiu e os contadores de queda que aumentaram (ver seção 6).
 
 Histórico de versões: [CHANGELOG.md](CHANGELOG.md).
 
@@ -64,6 +68,15 @@ cp .env.example .env && chmod 600 .env
 - **devices.yaml**: equipamentos, grupos, sites, tags e regras BGP por equipamento (`expected_peers`, `ignore_peers`, `min_prefixes`/`max_prefixes`).
 
 Plataformas aceitas: `huawei`, `juniper`, `cisco_ios`, `cisco_xe`, `cisco_xr`, `cisco_nxos`, `datacom` (DmOS), `extreme_exos` (EXOS / Switch Engine).
+Para Huawei e Juniper, informe a **série** (linha do equipamento), que define as features verificadas por padrão:
+
+```yaml
+  - {name: CORE-HW-01, host: 10.255.0.1, platform: huawei_ne}     # NetEngine (NE40E, NE8000...)
+  - {name: SW-HW-01,   host: 10.255.0.71, platform: huawei_s}     # linha S / CloudEngine S
+  - {name: CORE-JN-01, host: 10.255.0.2, platform: juniper_mx}
+  - {name: LEAF-01,    host: 10.255.0.81, platform: juniper_qfx}   # também: juniper_ex
+  - {name: X, host: 10.0.0.1, platform: huawei, series: s}        # forma equivalente
+```
 Cada módulo ignora, com aviso, os equipamentos de plataformas que não suporta.
 
 ### Credenciais (do mais ao menos recomendado)
@@ -191,32 +204,40 @@ Limites de cada plataforma:
 
 O limite de dias padrão fica em `settings.yaml`: `modules.bgp.discover_disable_after_days`.
 
-## 6. OSPF & MPLS Health Check (`ospf-mpls`)
+## 6. IGP & MPLS Health Check (`ospf-mpls`)
 
-Verifica as adjacências OSPF, as sessões LDP e o **sincronismo OSPF↔LDP**. Um vizinho OSPF Full sem sessão LDP com o mesmo router-id é um risco clássico de blackhole de label: o tráfego MPLS segue o IGP por um enlace sem labels.
+Um comando, 8 features: **OSPF, OSPFv3, IS-IS, LDP** (sessões e adjacências), **RSVP-TE, SR-MPLS, VPLS e VPWS**. Cada plataforma e série tem um conjunto padrão; `-F` restringe a execução.
 
 ```bash
-noc-toolkit ospf-mpls                          # inventário inteiro
-noc-toolkit ospf-mpls -r core --open           # núcleo
-noc-toolkit ospf-mpls -p datacom --include-raw # Datacom, com saídas brutas
-noc-toolkit ospf-mpls --demo --open            # exemplo com os 5 fabricantes
+noc-toolkit ospf-mpls                                # tudo, features padrão por plataforma/série
+noc-toolkit ospf-mpls -r core --open                 # núcleo
+noc-toolkit ospf-mpls -F ospf -F isis -F ldp         # só IGP + LDP
+noc-toolkit ospf-mpls -r pe -F vpls -F vpws          # só L2VPN nos PEs
+noc-toolkit ospf-mpls -p huawei_s                    # switches Huawei linha S
+noc-toolkit ospf-mpls --demo --open                  # exemplo: NE, S, MX, QFX, XE, XR, Datacom, Extreme
 ```
 
-| Situação | Severidade |
+| Feature | Principais alertas |
 |---|---|
-| Adjacência em Init / ExStart / Exchange / Loading / Down (com dica: MTU, ACL, router-id duplicado...) | CRÍTICO |
-| Sessão LDP fora de Operational | CRÍTICO |
-| Vizinho/peer esperado ausente, abaixo de `min_neighbors`, ou `ldp.required` sem LDP | CRÍTICO |
-| OSPF Full sem sessão LDP (sincronismo) | ALERTA |
-| Adjacência/sessão recente (possível flap) ou em interface diferente da esperada | ALERTA |
-| 2-Way entre DROthers | INFO |
+| OSPF / OSPFv3 / IS-IS | Adjacência travada (Init, ExStart, Exchange, Loading, Down), com dica de causa; vizinho esperado ausente; possível flap |
+| LDP | Sessão fora de Operational; **IGP Full sem sessão LDP**; **enlace com adjacência IGP sem adjacência LDP** (risco de blackhole de label) |
+| RSVP-TE | LSP de cabeceira down; **LSP no caminho de proteção** (primário indisponível) |
+| SR-MPLS | Prefix-SID esperado ausente da tabela de rótulos |
+| VPLS / VPWS | Serviço ou PW down; **PW com queda recente**; **PW instável** (muitas transições para Up) |
+| Todas | **Histórico:** caiu e voltou, desapareceu ou novas quedas desde a última verificação |
 
-Regras opcionais por equipamento no inventário: `ospf.expected_neighbors`, `ospf.min_neighbors`, `ospf.ignore_neighbors`, `ldp.expected_peers`, `ldp.required`, `ldp.sync_exclude`. Comandos, exemplos e o formato completo estão em [docs/COMANDOS.md](docs/COMANDOS.md#6-ospf-mpls--ospf--mpls-health-check).
+Comandos por fabricante, matriz de features, regras completas e configuração: [docs/COMANDOS.md](docs/COMANDOS.md#6-ospf-mpls--igp--mpls-health-check).
 
-**Sobre Datacom e Extreme:**
-- **Extreme EXOS / Switch Engine:** usa o driver `extreme_exos` do Netmiko. Os parsers seguem os exemplos da documentação oficial da Extreme.
-- **Datacom DmOS:** o Netmiko não tem driver para DmOS, então o toolkit traz um próprio (`noc_toolkit/core/drivers.py`). Os comandos levam `| nomore` (pipe da CLI DmOS) para evitar paginação.
-- **Validação:** não há exemplos públicos da saída do DmOS. O parser aceita a saída em tabela ou em blocos, mas **valide com `--include-raw` no primeiro uso**. Se o layout for diferente, ajuste os comandos em `settings.yaml` ou envie uma amostra para ajustar o parser.
+**Grau de validação por fabricante:**
+- **Huawei (NE/S), Juniper (MX/QFX/EX) e Cisco:** formatos conhecidos desses sistemas, cobertos por amostras e testes.
+- **Extreme EXOS:** formatos da documentação oficial da Extreme. RSVP-TE e IS-IS ainda precisam ser validados.
+- **Datacom DmOS:** driver SSH próprio (o Netmiko não tem driver para DmOS) e comandos com `| nomore`. OSPF e LDP seguem comandos confirmados. Os comandos `show` de VPLS/VPWS não têm documentação pública, então são uma suposição a validar. OSPFv3, IS-IS e RSVP-TE vêm desligados até a validação.
+- **Proteção contra falso OK:** se uma saída tiver dados e o parser não reconhecer nada, o equipamento recebe ALERTA "saída não reconhecida". **Valide com `--include-raw` no primeiro uso.**
+- **Relógio dos equipamentos:** o uptime de PWs no Huawei e no Junos é calculado a partir de datas, então os equipamentos precisam de NTP.
+
+### Histórico entre execuções (quedas e flaps)
+
+`bgp` e `ospf-mpls` gravam o estado e o uptime de cada objeto em `state/history.json` e comparam com a execução seguinte. Assim, uma sessão ou PW que caiu e voltou **entre** duas verificações manuais aparece como ALERTA, junto com objetos que sumiram e contadores de queda que aumentaram. Use `--no-history` para um teste pontual que não deve afetar o histórico.
 
 ## 7. Usuário somente leitura nos equipamentos (recomendado)
 
@@ -264,7 +285,11 @@ commit
 | Juniper "sem rpc-reply" | Comando sem `\| display xml` |
 | Datacom trava em `--More--` / timeout | Versão do DmOS sem `\| nomore`: ajuste os comandos em `modules.ospf-mpls.commands.datacom` |
 | `ospf-mpls` sem vizinhos num Datacom | Layout de saída diferente: rode com `--include-raw` e compare com `noc_toolkit/modules/ospf_mpls/samples/` |
-| Coluna LDP "NÃO" num enlace sem MPLS de propósito | Adicione o router-id em `ldp.sync_exclude` |
+| Coluna LDP "NÃO" num enlace sem MPLS de propósito | Adicione o router-id em `ldp.sync_exclude` ou a interface em `ldp.sync_exclude_interfaces` |
+| ALERTA "saída não reconhecida" | Layout diferente do esperado: rode com `--include-raw`, ajuste o comando em `commands` ou envie a amostra para ajustar o parser |
+| Uptime de PW negativo, ausente ou estranho (Huawei/Junos) | Relógio do equipamento fora de sincronia: configure NTP |
+| Muitos INFO "comando não retornou dados" | Feature não usada naquele equipamento: desligue com `features:` no inventário ou em `settings.yaml` |
+| Histórico acusando quedas após troca de equipamento | Apague `state/history.json` (ou só a entrada do equipamento) |
 
 ## 9. Estrutura
 
@@ -276,11 +301,11 @@ noc-toolkit/
 ├── docs/ARQUITETURA.md · docs/COMANDOS.md
 ├── noc_toolkit/
 │   ├── cli.py
-│   ├── core/          settings, inventory, credentials, connection, drivers, runner, report, models
+│   ├── core/          settings, inventory, credentials, connection, drivers, runner, report, history, models
 │   ├── modules/
 │   │   ├── base.py    contrato dos módulos
 │   │   ├── bgp/       module, parsers, evaluator, discovery, samples/
-│   │   └── ospf_mpls/ module, parsers, evaluator, samples/
+│   │   └── ospf_mpls/ module, parsers (IGP/LDP), te_sr, l2vpn, evaluator, samples/
 │   └── templates/     base.html, bgp_health.html, ospf_mpls_health.html
 ├── scripts/check_docs.py   confere se docs/COMANDOS.md cobre toda a CLI
 └── tests/

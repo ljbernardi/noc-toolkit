@@ -1,0 +1,17 @@
+
+ ***VSI Name               : VPLS-ACESSO
+    Administrator VSI      : no
+    PW Signaling           : ldp
+    VSI State              : up
+
+    VSI ID                 : 900
+   *Peer Router ID         : 10.255.0.1
+    Session                : up
+
+  **PW Information:
+
+   *Peer Ip Address        : 10.255.0.1
+    PW State               : up
+    Local VC Label         : 1100
+    Remote VC Label        : 1101
+    PW Last Up Time        : __HW_AGO_43200m__

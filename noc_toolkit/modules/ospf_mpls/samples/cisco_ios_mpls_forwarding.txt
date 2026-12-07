@@ -1,0 +1,7 @@
+Local      Outgoing   Prefix           Bytes Label   Outgoing   Next Hop
+Label      Label      or Tunnel Id     Switched      interface
+16001      Pop Label  10.255.0.1/32    0             Gi0/0/1    10.0.121.1
+16002      16002      10.255.0.2/32    0             Gi0/0/1    10.0.121.1
+16031      16031      10.255.0.31/32   0             Gi0/0/1    10.0.121.1
+24005      No Label   10.20.0.0/24     0             Gi0/0/3    10.20.0.1
+24006      Pop Label  10.0.12.0/30     0             Gi0/0/1    10.0.121.1

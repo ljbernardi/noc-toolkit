@@ -1,0 +1,6 @@
+L2VPN Name      VPN ID Flags  Services Name   Peer IP         State Flags
+--------------- ------ ------ --------------- --------------- ----- --------
+VPLS-CLIENTE-A  200    EAX-C  vlan-cli-a      10.255.0.1      UP    SNLX----
+                                              10.255.0.2      Sgnl  SNL-----
+
+Flags: (Admin State) E-Enable, D-Disable, (Oper State) A-Active, I-Inactive

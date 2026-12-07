@@ -1,0 +1,23 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <vpls-connection-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-l2vpn">
+        <instance>
+            <instance-name>VPLS-CLIENTE-A</instance-name>
+            <vpls-id>200</vpls-id>
+            <connection>
+                <connection-id>10.255.0.1(vpls-id 200)</connection-id>
+                <connection-type>rmt</connection-type>
+                <connection-status>Up</connection-status>
+                <last-change>__JN_AGO_4320m__</last-change>
+                <up-transitions>7</up-transitions>
+            </connection>
+            <connection>
+                <connection-id>10.255.0.61(vpls-id 200)</connection-id>
+                <connection-type>rmt</connection-type>
+                <connection-status>OL</connection-status>
+                <last-change>__JN_AGO_9000m__</last-change>
+                <up-transitions>1</up-transitions>
+            </connection>
+        </instance>
+    </vpls-connection-information>
+    <cli><banner>{master}</banner></cli>
+</rpc-reply>

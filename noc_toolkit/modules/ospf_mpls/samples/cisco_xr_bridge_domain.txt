@@ -1,0 +1,12 @@
+Legend: pp = Partially Programmed.
+Bridge group: CLIENTES, bridge-domain: VPLS-CLIENTE-A, id: 0, state: up, ShgId: 0, MSTi: 0
+  Aging: 300 s, MAC limit: 4000, Action: none, Notification: syslog
+  Filter MAC addresses: 0
+  ACs: 1 (1 up), VFIs: 1, PWs: 2 (2 up), PBBs: 0 (0 up), VNIs: 0 (0 up)
+  List of ACs:
+    Gi0/0/0/3.200, state: up, Static MAC addresses: 0
+  List of Access PWs:
+  List of VFIs:
+    VFI VPLS-CLIENTE-A (up)
+      Neighbor 10.255.0.1 pw-id 200, state: up, Static MAC addresses: 0
+      Neighbor 10.255.0.61 pw-id 200, state: up, Static MAC addresses: 0

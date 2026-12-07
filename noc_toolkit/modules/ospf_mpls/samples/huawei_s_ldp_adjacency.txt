@@ -1,0 +1,9 @@
+
+ LDP Adjacency(s) in Public Network
+ Codes: R: Remote Adjacency, L: Local Adjacency
+ -------------------------------------------------------------------------------
+ PeerID           Interface/Remote Peer        Type  AdjAge(DDDD:HH:MM)
+ -------------------------------------------------------------------------------
+ 10.255.0.1:0     Vlanif100                    L     0030:00:10
+ -------------------------------------------------------------------------------
+ TOTAL: 1 Adjacency(s) Found.
