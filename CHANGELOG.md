@@ -15,6 +15,14 @@ _Nada ainda._
 
 ---
 
+## [0.9.1] — 2026-12-07
+
+### Corrigido
+- `web/nginx.conf.example`: o `try_files` dentro do `location = /` duplicava o do `snippets/fastcgi-php.conf` do Debian e o `nginx -t` falhava. Agora há um único `location = /` para o painel e bloqueios explícitos para outros `.php` e arquivos ocultos (configuração validada em servidor Debian com PHP 8.4)
+- Exemplo traz o socket do PHP-FPM por versão (Debian 13: `php8.4-fpm.sock`, Debian 12: `php8.2`, Ubuntu 24.04: `php8.3`) e a adaptação para Fedora/RHEL
+
+---
+
 ## [0.9.0] — 2026-12-07
 
 **Painel web** para navegar pelos relatórios (nginx + PHP).

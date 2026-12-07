@@ -379,11 +379,13 @@ sudo chmod 755 /opt/noc-toolkit /opt/noc-toolkit/web
 cp /opt/noc-toolkit/web/config.example.php /opt/noc-toolkit/web/config.php   # edite reports_dir e title
 sudo cp /opt/noc-toolkit/web/nginx.conf.example /etc/nginx/sites-available/noc-toolkit
 sudo ln -s ../sites-available/noc-toolkit /etc/nginx/sites-enabled/noc-toolkit
-# edite server_name e o socket do PHP-FPM (ls /run/php/) no arquivo copiado
+# edite server_name e o socket do PHP-FPM no fastcgi_pass (ls /run/php/: php8.4 no Debian 13, php8.2 no Debian 12)
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-**Fedora/RHEL:** `sudo dnf install nginx php-fpm`; o usuário do PHP-FPM é `apache` (ou `nginx`, conforme `/etc/php-fpm.d/www.conf`), o socket é `/run/php-fpm/www.sock` e não existe `snippets/fastcgi-php.conf` (use `include fastcgi_params;` e `fastcgi_param SCRIPT_FILENAME $document_root/index.php;`). Com SELinux: `sudo chcon -R -t httpd_sys_content_t /opt/noc-toolkit/web /opt/noc-toolkit/reports`.
+O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>.html`. Qualquer outro caminho (inclusive `/index.php` e `/config.php`) responde 404.
+
+**Fedora/RHEL:** `sudo dnf install nginx php-fpm`; o usuário do PHP-FPM é `apache` (ou `nginx`, conforme `/etc/php-fpm.d/www.conf`), o socket é `/run/php-fpm/www.sock` e não existe `snippets/fastcgi-php.conf` (use `include fastcgi_params;`; o `fastcgi_param SCRIPT_FILENAME` do exemplo continua igual). Com SELinux: `sudo chcon -R -t httpd_sys_content_t /opt/noc-toolkit/web /opt/noc-toolkit/reports`.
 
 **Configuração** do painel (`web/config.php` ou variáveis de ambiente do pool PHP-FPM): `reports_dir` / `NOC_REPORTS_DIR` (mesma pasta de `general.output_dir`), `title` / `NOC_TITLE`, `timezone` / `NOC_TIMEZONE`, `max_files` / `NOC_MAX_FILES`.
 
@@ -453,6 +455,7 @@ commit
 | `gpon` demora em OLT grande | Limite a 2ª rodada com `max_ports` ou fixe as PONs em `gpon.ports`; ou rode `-C status` |
 | Painel: "Pasta de relatórios não encontrada" | `reports_dir` em `web/config.php` (ou `NOC_REPORTS_DIR`) errado, ou o PHP-FPM sem permissão de leitura na pasta |
 | Painel lista a pasta, mas não os relatórios novos | Relatórios gerados em outra pasta (use `general.output_dir` absoluto) ou sem o grupo do PHP-FPM (`chmod 2750` + `chgrp` na pasta) |
+| `nginx -t`: "try_files directive is duplicate" | Exemplo antigo (v0.9.0): remova o `try_files` do `location = /`, pois o `snippets/fastcgi-php.conf` já o define. Use o `web/nginx.conf.example` atual |
 | Painel: 502 Bad Gateway | Socket do PHP-FPM errado no `fastcgi_pass` (veja `ls /run/php/`) ou serviço parado (`systemctl status php*-fpm`) |
 | `executive-report` vazio | Ainda não há `state/events.jsonl`: rode `bgp`/`ospf-mpls` sem `--no-history` |
 
