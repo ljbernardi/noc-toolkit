@@ -164,3 +164,23 @@ def test_record_metrics_optics(tmp_path):
     s.save()
     ev = load_events(tmp_path / "events.jsonl")
     assert ev[0]["optics"] == {"xe-0/0/0": [-7.12, -14.4]} and "values" not in ev[0]   # sem luz fica de fora
+
+
+def test_sub_trends_status_and_drop():
+    from noc_toolkit.core.executive import build_sub_trends, rx_chart
+    def ev(dev, day, hh, n):
+        return {"ts": f"2026-12-0{day}T{hh}:00:00", "device": dev, "module": "bng", "type": "metrica",
+                "values": {"subscribers": n}}
+    evs = []
+    for d in range(1, 8):
+        evs += [ev("A", d, "08", 5000 - 120 * d), ev("A", d, "17", 5050 - 120 * d)]      # cai ~16%
+        evs += [ev("B", d, "08", 3000), ev("B", d, "17", 1500 if d == 4 else 3010)]     # derruba 50% uma vez
+        evs += [ev("C", d, "08", 1000 + 20 * d)]                                        # cresce ~12%
+        evs += [ev("D", d, "08", 800)]
+    t = {x["device"]: x for x in build_sub_trends(evs, date(2026, 12, 1), date(2026, 12, 7))}
+    assert t["A"]["status"] == "queda" and t["A"]["delta_pct"] <= -10
+    assert t["B"]["status"] == "instável" and t["B"]["drop_pct"] == 50.0 and t["B"]["drop_to"] == 1500
+    assert t["B"]["series"][3] == 3000                       # pico do dia não esconde a queda: ela vai na coluna
+    assert t["C"]["status"] == "crescendo" and t["D"]["status"] == "estável"
+    c = rx_chart(list(t.values()), unit="assinantes", decimals=0)
+    assert c["ticks"][0][0] == 0 and c["ticks"][-1][0] >= 5000 and "4.930 assinantes" in c["hits"][0]["tip"]

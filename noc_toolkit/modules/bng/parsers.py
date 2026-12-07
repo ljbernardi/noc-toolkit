@@ -318,12 +318,50 @@ def parse_domains(text: str) -> dict[str, list[str]]:
     return {d: list(dict.fromkeys(p)) for d, p in out.items() if p}
 
 
+def parse_pool_links(text: str) -> dict[str, list[str]]:
+    """Pools encadeados do Junos (`link`): quando um pool esgota, o próximo da cadeia passa a ser usado.
+    Aceita `set access address-assignment pool A link B` (`| display set`) e o formato hierárquico
+    (`pool A { link B; ... }`). Devolve {primeiro pool da cadeia: [A, B, C, ...]}."""
+    nxt: dict[str, str] = {}
+    cur: str | None = None
+    for line in text.splitlines():
+        m = re.search(r"\baddress-assignment\s+pool\s+(\S+)\s+link\s+([^\s;]+)", line)
+        if m:
+            nxt[m[1]] = m[2]
+            continue
+        m = re.match(r"^\s*pool\s+(\S+)\s*\{", line)
+        if m:
+            cur = m[1]
+            continue
+        m = re.match(r"^\s*link\s+([^\s;]+)\s*;", line)
+        if m and cur:
+            nxt[cur] = m[1]
+    if not nxt:
+        return {}
+    targets = set(nxt.values())
+    heads = [a for a in nxt if a not in targets] or [sorted(nxt)[0]]     # sem início claro (ciclo): o menor nome
+    out: dict[str, list[str]] = {}
+    seen: set[str] = set()
+    for h in heads + sorted(nxt):
+        if h in seen:
+            continue
+        chain = [h]
+        seen.add(h)
+        while chain[-1] in nxt and nxt[chain[-1]] not in chain:
+            chain.append(nxt[chain[-1]])
+            seen.add(chain[-1])
+        if len(chain) >= 2:
+            out[h] = chain
+    return out
+
+
 def group_pools(pools: list[Pool], cfg: dict[str, Any],
-                domains: dict[str, list[str]] | None = None) -> list[PoolGroup]:
+                domains: dict[str, list[str]] | None = None,
+                chains: dict[str, list[str]] | None = None) -> list[PoolGroup]:
     """Agrupa pools que atendem o mesmo domínio, nesta ordem de prioridade:
     1. grupos explícitos (`pool_groups`);
-    2. domínios lidos do equipamento (Huawei `domain X` → `ip-pool Y`); domínios com o mesmo conjunto de pools
-       viram um grupo só;
+    2. pools encadeados (Junos `link`) e domínios lidos do equipamento (Huawei `domain X` → `ip-pool Y`);
+       domínios com o mesmo conjunto de pools viram um grupo só;
     3. nome sem sufixo numérico (`pool_group_auto`).
     Grupos automáticos e de domínio só existem com 2 pools ou mais."""
     groups: dict[str, PoolGroup] = {}
@@ -335,6 +373,11 @@ def group_pools(pools: list[Pool], cfg: dict[str, Any],
                                                                     for r in rx)]
         if members:
             groups[str(gname)] = PoolGroup(str(gname), members, "config")
+            taken.update(p.name for p in members)
+    for head, names in (chains or {}).items():
+        members = [by_name[n] for n in names if n in by_name and n not in taken]
+        if len(members) >= 2:
+            groups[head] = PoolGroup(head, members, "link")
             taken.update(p.name for p in members)
     if domains:
         sets: dict[tuple[str, ...], list[str]] = {}
@@ -496,5 +539,5 @@ def command_error(output: str) -> bool:
                           r"Unrecognized command)", head, re.I | re.M))
 
 
-__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "parse_domains", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
+__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "parse_domains", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
                       "parse_pools", "parse_radius", "parse_license", "parse_sessions", "parse_cards", "command_error"]

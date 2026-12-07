@@ -10,7 +10,7 @@ Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Da
 | Environment Health Check | `noc-toolkit environment` | Fontes, ventiladores, temperatura por sensor, sinal dos ópticos (GBIC/SFP), taxa de erros e CRC | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS), Datacom, Extreme |
 | GPON Health Check | `noc-toolkit gpon` | ONUs offline (LOS, dying-gasp) e sinal ruim por PON; PON inteira fora; falta de energia em região | OLTs Huawei (MA5600T/MA5800), ZTE (C300/C320/C600), Nokia ISAM, FiberHome (AN5516 RP1000+/AN6000), Datacom |
 | BNG Health Check | `noc-toolkit bng` | Assinantes PPPoE/IPoE e quedas em massa, pools de IP, RADIUS, licenças; CGNAT opcional (pools NAT, portas, sessões, placas de serviço) | Huawei ME60/NE40E/NE8000, Juniper MX (SPC3 e MS-MPC) |
-| Relatório executivo | `noc-toolkit executive-report` | Quedas por dia, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace; capacidade dos pools de IP | — (usa o histórico local) |
+| Relatório executivo | `noc-toolkit executive-report` | Quedas por dia, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace; assinantes por BNG e capacidade dos pools de IP | — (usa o histórico local) |
 
 **Linhas suportadas:** Huawei **NE** (roteadores), **linha S** (switches) e **OLT** SmartAX; Juniper **MX** (roteadores), **QFX** e **EX** (switches). Cisco IOS/IOS-XE/IOS-XR/NX-OS, Datacom DmOS (roteadores/switches e OLTs), Extreme EXOS / Switch Engine, ZTE ZXA10 C300/C320/C600, Nokia ISAM e FiberHome AN5516 (RP1000+)/AN6000.
 
@@ -406,7 +406,7 @@ Com execuções do `system` no período, mostra também a **tendência de CPU e 
 
 Com execuções do `environment` e do `gpon`, mostra a **evolução do Rx por enlace** (cada óptico e a mediana de cada PON): variação no período, tendência em dB/dia, margem até o limite e **em quantos dias chega ao alarme**, para pegar fibra ou conector degradando antes de cair.
 
-Com execuções do `bng`, mostra a **capacidade dos pools de IP** (grupos do mesmo domínio somados): crescimento no período, pontos por dia e **em quantos dias esgota**.
+Com execuções do `bng`, mostra os **assinantes online por BNG** (variação no período e maior queda entre verificações) e a **capacidade dos pools de IP** (grupos do mesmo domínio ou cadeia `link` somados): crescimento no período, pontos por dia e **em quantos dias esgota**.
 
 ```bash
 noc-toolkit executive-report --open                      # últimos 7 dias

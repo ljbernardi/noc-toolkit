@@ -65,6 +65,7 @@ class Executive:
     trends: list[dict[str, Any]] = field(default_factory=list)   # CPU/memória/disco (módulo system)
     rx_links: list[dict[str, Any]] = field(default_factory=list)  # evolução do Rx por enlace (environment/gpon)
     rx_chart: list[dict[str, Any]] = field(default_factory=list)  # até 5 enlaces que mais degradaram
+    sub_trends: list[dict[str, Any]] = field(default_factory=list)   # assinantes online por BNG (bng)
     pool_trends: list[dict[str, Any]] = field(default_factory=list)  # uso de grupos/pools de IP (bng)
     pool_chart: list[dict[str, Any]] = field(default_factory=list)   # até 5 que mais preocupam
 
@@ -131,6 +132,8 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
     ex.rx_links = build_rx_trends([e for e in period if e.get("type") == "metrica" and e.get("optics")],
                                   since, until)
     ex.rx_chart = [x for x in ex.rx_links if x["status"] != "estável"][:5]
+    ex.sub_trends = build_sub_trends([e for e in period if e.get("type") == "metrica"
+                                      and (e.get("values") or {}).get("subscribers") is not None], since, until)
     ex.pool_trends = build_pool_trends([e for e in period if e.get("type") == "metrica" and e.get("pools")],
                                        since, until)
     ex.pool_chart = [x for x in ex.pool_trends if x["status"] != "estável"][:5]
@@ -276,6 +279,57 @@ def _slope(pts: list[tuple[date, float]]) -> float | None:
     return sum((x - mx_) * (y - my_) for x, y in zip(xs, ys)) / den if den else None
 
 
+SUB_DROP_PCT = 10.0        # queda do pico diário no período (%)
+SUB_GROWTH_PCT = 5.0       # crescimento do pico diário no período (%)
+SUB_STEP_DROP_PCT = 30.0   # queda entre duas leituras seguidas (%) — indica instabilidade (RADIUS, uplink, reboot)
+SUB_STEP_MIN = 200         # abaixo disso a queda entre leituras não conta
+
+
+def build_sub_trends(metrics: list[dict[str, Any]], since: date, until: date) -> list[dict[str, Any]]:
+    """Por BNG: pico diário de assinantes online, variação no período e maior queda entre leituras seguidas."""
+    days = []
+    d = since
+    while d <= until:
+        days.append(d)
+        d += timedelta(days=1)
+    reads: dict[str, list[tuple[str, int]]] = defaultdict(list)
+    for e in metrics:
+        reads[e["device"]].append((e["ts"], int(e["values"]["subscribers"])))
+    out = []
+    for dev, rs in reads.items():
+        rs.sort()
+        peak: dict[date, int] = {}
+        for ts, n in rs:
+            day = _d(ts)
+            peak[day] = max(peak.get(day, n), n)
+        pts = sorted(peak.items())
+        first, last = pts[0][1], pts[-1][1]
+        delta_pct = round(100.0 * (last - first) / first, 1) if first else None
+        drop_pct, drop_ts, drop_from, drop_to = 0.0, None, None, None
+        for (_, a), (ts, b) in zip(rs, rs[1:]):
+            if a >= SUB_STEP_MIN and b < a:
+                pct = 100.0 * (a - b) / a
+                if pct > drop_pct:
+                    drop_pct, drop_ts, drop_from, drop_to = pct, ts, a, b
+        if delta_pct is not None and delta_pct <= -SUB_DROP_PCT:
+            status = "queda"
+        elif drop_pct >= SUB_STEP_DROP_PCT:
+            status = "instável"
+        elif delta_pct is not None and delta_pct >= SUB_GROWTH_PCT:
+            status = "crescendo"
+        else:
+            status = "estável"
+        out.append({"device": dev, "link": "", "first": first, "last": last, "now": rs[-1][1],
+                    "peak": max(peak.values()), "low": min(n for _, n in rs), "delta": last - first,
+                    "delta_pct": delta_pct, "drop_pct": round(drop_pct, 1), "drop_ts": drop_ts,
+                    "drop_from": drop_from, "drop_to": drop_to, "status": status,
+                    "series": [peak.get(day) for day in days],
+                    "labels": [f"{WEEKDAY[day.weekday()]} {day:%d/%m}" for day in days]})
+    order = {"queda": 0, "instável": 1, "crescendo": 2, "estável": 3}
+    out.sort(key=lambda x: (order[x["status"]], -x["last"], x["device"]))
+    return out
+
+
 def build_pool_trends(metrics: list[dict[str, Any]], since: date, until: date) -> list[dict[str, Any]]:
     """Por grupo de pools (domínio) ou pool fora de grupo: maior uso do dia, crescimento e previsão de esgotamento."""
     days = []
@@ -328,6 +382,11 @@ def build_pool_trends(metrics: list[dict[str, Any]], since: date, until: date) -
     return out
 
 
+def _num(v: float, decimals: int) -> str:
+    """Número no padrão brasileiro: milhar com ponto quando inteiro (5.610), ponto decimal nos demais."""
+    return f"{v:,.0f}".replace(",", ".") if decimals == 0 else f"{v:.{decimals}f}"
+
+
 def rx_chart(links: list[dict[str, Any]], W: int = 1100, H: int = 260, L: int = 52, R: int = 270, T: int = 14,
              B: int = 34, unit: str = "dBm", decimals: int = 2,
              y_range: tuple[int, int, int] | None = None) -> dict[str, Any] | None:
@@ -338,6 +397,17 @@ def rx_chart(links: list[dict[str, Any]], W: int = 1100, H: int = 260, L: int = 
     vals = [v for x in links for v in x["series"] if v is not None]
     if y_range:
         lo_v, hi_v, step = y_range
+    elif unit != "dBm":
+        lo_d, hi_d = min(vals), max(vals)
+        span = max(hi_d - lo_d, 1)
+        step = 1
+        while step * 5 < span:
+            for m in (2, 5, 10):
+                if step * m * 5 >= span or m == 10:
+                    step = step * m
+                    break
+        lo_v = max(0, step * math.floor(lo_d / step) - step)
+        hi_v = step * math.ceil(hi_d / step) + step
     else:
         lo_v, hi_v = math.floor(min(vals) - 1), math.ceil(max(vals) + 1)
         step = 1 if hi_v - lo_v <= 8 else 2 if hi_v - lo_v <= 16 else 5
@@ -361,7 +431,7 @@ def rx_chart(links: list[dict[str, Any]], W: int = 1100, H: int = 260, L: int = 
             pts.append({"x": px, "y": y(v), "v": v})
             pen = True
         series.append({"cls": f"s{i + 1}", "path": " ".join(d), "points": pts, "link": x,
-                       "label": f"{x['device']} {x['link']}"})
+                       "label": f"{x['device']} {x['link']}".strip()})
     # rótulos diretos no fim das linhas, afastados para não colidir
     ends = sorted((s for s in series if s["points"]), key=lambda s: s["points"][-1]["y"])
     last_y = -100.0
@@ -374,7 +444,7 @@ def rx_chart(links: list[dict[str, Any]], W: int = 1100, H: int = 260, L: int = 
                if n <= 16 or j % 2 == 0]
     hits = [{"x": round(L + slot * j, 1), "w": slot,
              "tip": links[0]["labels"][j] + " — " + " · ".join(
-                 f"{s['label']}: {x['series'][j]:.{decimals}f}{'' if unit == '%' else ' '}{unit}" for s, x in zip(series, links)
+                 f"{s['label']}: {_num(x['series'][j], decimals)}{'' if unit == '%' else ' '}{unit}" for s, x in zip(series, links)
                  if x["series"][j] is not None)}
             for j in range(n)]
     return {"W": W, "H": H, "L": L, "R": R, "T": T, "B": B, "series": series, "ticks": ticks, "xlabels": xlabels,
@@ -487,6 +557,10 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
                                "subject": "", "count": 1, "detail": "", "optics": optics})
         ts = datetime(day.year, day.month, day.day, 8, 45).isoformat(timespec="seconds")
         bng: dict[str, dict[str, list[Any]]] = defaultdict(dict)
+        subs: dict[str, int] = {}
+        for dev, n0, per_day, dip_t, dip_pct in DEMO_SUBS:
+            n = n0 + per_day * t + orx.randint(-25, 25)
+            subs[dev] = int(n * (1 - dip_pct / 100) if t == dip_t else n)
         for dev, name, kind, avail, used0, per_day in DEMO_POOLS:
             used = min(avail, int(used0 + per_day * t + orx.uniform(-0.004, 0.004) * avail))
             bng[dev][name] = [used, avail, kind]
@@ -495,7 +569,8 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
                        "warning": orx.randint(1, 5), "unreachable": 0})
         for dev, pools in bng.items():
             events.append({"ts": ts, "module": "bng", "device": dev, "type": "metrica", "category": "Métrica",
-                           "subject": "", "count": 1, "detail": "", "pools": pools})
+                           "subject": "", "count": 1, "detail": "", "pools": pools,
+                           "values": {"subscribers": subs[dev]}})
         if d in (3, 9):
             ts = datetime(day.year, day.month, day.day, 17, 30).isoformat(timespec="seconds")
             events.append({"ts": ts, "module": "ospf-mpls", "device": "AGG-DM-01", "type": "inacessivel",
@@ -526,6 +601,14 @@ DEMO_RX = (   # equipamento, enlace, Rx inicial, dB/dia, dia do degrau, degrau (
     ("OLT-HW-01", "PON 0/1/3", -24.6, -0.17, None, 0.0, -26.0),
     ("OLT-ZTE-01", "PON 1/2/1", -21.5, 0.0, None, 0.0, -26.0),
     ("OLT-NOK-01", "PON 1/1/1/2", -20.6, 0.0, 10, -1.6, -26.0),
+)
+
+
+DEMO_SUBS = (   # equipamento, assinantes no início, variação por dia, dia da queda (None = sem), queda (%)
+    ("BNG-HW-01", 11500, 25, None, 0),
+    ("BNG-HW-02", 6300, 8, None, 0),
+    ("BNG-JN-01", 5600, 2, 10, 42),
+    ("BNG-JN-02", 3600, -60, None, 0),
 )
 
 
@@ -567,4 +650,5 @@ def render(ex: Executive, settings: dict[str, Any], events_path: Path, has_event
         run=run, ex=ex, header=settings["general"].get("report_header", ""), version=__version__,
         type_label=TYPE_LABEL, events_path=str(events_path), has_events=has_events, demo=demo,
         y_step=step, y_top=top, rx=rx_chart(ex.rx_chart),
-        poolc=rx_chart(ex.pool_chart, unit="%", decimals=1, y_range=(0, 100, 25)), trend_charts=[(t, trend_chart(t["series"], W=560, H=250, R=86)) for t in ex.trends])
+        poolc=rx_chart(ex.pool_chart, unit="%", decimals=1, y_range=(0, 100, 25)),
+        subc=rx_chart(ex.sub_trends[:5], unit="assinantes", decimals=0, R=200), trend_charts=[(t, trend_chart(t["series"], W=560, H=250, R=86)) for t in ex.trends])

@@ -265,3 +265,33 @@ def test_pool_metrics_and_executive_trend():
     t = {x["link"]: x for x in build_pool_trends(ev, date(2026, 12, 1), date(2026, 12, 7))}
     assert t["g"]["status"] == "atenção" and t["g"]["last"] == 84.0 and t["g"]["slope"] == 2.0 and t["g"]["eta_days"] == 8
     assert t["s"]["status"] == "estável" and t["s"]["eta_days"] is None
+
+
+def test_juniper_pool_links():
+    from noc_toolkit.modules.bng.parsers import group_pools, parse_pool_links
+    assert parse_pool_links(sample("juniper_pool_links.txt")) == {"pool-pppoe-1": ["pool-pppoe-1", "pool-pppoe-ovf"]}
+    ch = parse_pool_links("set access address-assignment pool a link b\nset access address-assignment pool b link c\n")
+    assert ch == {"a": ["a", "b", "c"]}
+    hier = parse_pool_links("pool a {\n    link b;\n    family inet { network 10.0.0.0/16; }\n}\npool b {\n  link a;\n}\n")
+    assert hier == {"a": ["a", "b"]}                     # ciclo não trava
+    assert parse_pool_links("") == {}
+    pools = {p.name: p for p in parse_pools(sample("juniper_address_pools.txt"))}
+    gs = group_pools(list(pools.values()), {}, None, parse_pool_links(sample("juniper_pool_links.txt")))
+    assert [(g.name, g.source, len(g.pools)) for g in gs] == [("pool-pppoe-1", "link", 2)]
+    # configurado continua com prioridade
+    gc = group_pools(list(pools.values()), {"pool_groups": {"x": ["^pool-pppoe"]}}, None,
+                     parse_pool_links(sample("juniper_pool_links.txt")))
+    assert [g.source for g in gc] == ["config"]
+
+
+def test_juniper_link_command_and_demo():
+    from noc_toolkit.core.connection import assert_read_only
+    from noc_toolkit.modules.bng.module import LINK_CMD
+    assert_read_only(LINK_CMD)
+    m = BngHealthModule()
+    assert LINK_CMD in m.commands_for(Device("J", "1", "juniper", series="mx"), load_settings(None))
+    m, run = _run(BngHealthModule().demo_state(datetime(2026, 12, 7, 9, 0)))
+    f = {(x.device, x.subject): x for x in run.findings}
+    jn = f[("BNG-JN-01", "Pool pool-pppoe-1")]
+    assert jn.severity == Severity.WARNING and "cadeia pool-pppoe-1" in jn.message
+    assert "não recebem IP" not in jn.message

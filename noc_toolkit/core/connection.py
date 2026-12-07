@@ -15,7 +15,7 @@ log = logging.getLogger(__name__)
 # Somente comandos de leitura: show/display (ou "dir" para listar o flash), com até dois
 # pipes de filtro/formatação inofensivos. Pipes que gravam ou desviam a saída (save,
 # redirect, tee, append, ...) não estão na lista e são bloqueados.
-_PIPE = (r"\|\s*(?:display\s+(?:xml|json)|no-more|nomore|last\s+\d{1,5}"
+_PIPE = (r"\|\s*(?:display\s+(?:xml|json|set)|no-more|nomore|last\s+\d{1,5}"
          r"|(?:include|match|exclude|except)\s+[\w .:%\-]+)")
 _READ_ONLY = re.compile(
     r"^(?:(?:show|display)\s+[\w\s.:/\-]+|dir(?:\s+[\w.:/\-]+)?)(?:\s*" + _PIPE + r"){0,2}\s*$",

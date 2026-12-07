@@ -115,7 +115,7 @@
     <div class="sect">Grupos de pools (mesmo domínio)</div>
     <table><thead><tr><th>Status</th><th>Grupo / domínio</th><th>Pools</th><th class="n">Capacidade</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
     {% for g in r.data.pool_groups %}
-      <tr class="sev-{{ g.severity.css }}" data-item><td>{{ statuspill(g.severity) }}</td><td class="mono">{{ g.name }}{% if g.source == 'auto' %} <span class="muted small">(pelo nome)</span>{% elif g.source == 'domain' %} <span class="muted small">(domínio)</span>{% else %} <span class="muted small">(configurado)</span>{% endif %}</td>
+      <tr class="sev-{{ g.severity.css }}" data-item><td>{{ statuspill(g.severity) }}</td><td class="mono">{{ g.name }}{% if g.source == 'auto' %} <span class="muted small">(pelo nome)</span>{% elif g.source == 'domain' %} <span class="muted small">(domínio)</span>{% elif g.source == 'link' %} <span class="muted small">(encadeado)</span>{% else %} <span class="muted small">(configurado)</span>{% endif %}</td>
         <td class="mono small">{% for p in g.pools %}{{ p.name }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
         <td class="n">{{ n(g.available) }}</td><td class="n">{{ n(g.used) }}</td><td class="n">{{ n(g.free) }}</td>
         <td>{{ meter(g.usage, g.severity) }}</td><td>{% for sv, m in g.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>

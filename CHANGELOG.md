@@ -15,6 +15,22 @@ _Nada ainda._
 
 ---
 
+## [0.14.0] - 2026-12-07
+
+### Adicionado
+- **bng — pools encadeados do Juniper (`link`):** novo comando
+  `show configuration access address-assignment | display set | match link` monta as cadeias (`A → B → C`) e as
+  agrupa (origem "encadeado"). Pool esgotado com a cadeia ainda com folga vira alerta, com a mensagem de que os
+  próximos pools do link seguem entregando IP. Também lê o formato hierárquico (`pool A { link B; }`).
+- **executive-report — assinantes online por BNG:** pico diário, variação no período, maior pico, menor leitura e
+  maior queda entre duas verificações seguidas (com horário). Situações queda/instável/crescendo/estável e gráfico,
+  logo acima da capacidade dos pools.
+
+### Alterado
+- Lista de comandos somente leitura: `| display set` (formatação do Junos) passa a ser permitido.
+- Mensagem de pool esgotado dentro de grupo com folga não diz mais "novos assinantes não recebem IP".
+- Gráfico de linhas do executivo: escala automática "redonda" para unidades que não são dBm e números com milhar.
+
 ## [0.13.0] - 2026-12-07
 
 ### Adicionado

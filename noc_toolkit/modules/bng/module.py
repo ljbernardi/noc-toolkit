@@ -10,14 +10,15 @@ from ...core.settings import deep_merge, module_settings
 from ..base import BaseModule
 from ...core.utils import unparsed_excerpt
 from .parsers import (License, Pool, PoolGroup, RadiusServer, ServiceCard, Subscribers, command_error,
-                      group_pools, parse_cards, parse_domains, parse_license, parse_pools, parse_radius,
-                      parse_sessions, parse_subscribers)
+                      group_pools, parse_cards, parse_domains, parse_license, parse_pool_links, parse_pools,
+                      parse_radius, parse_sessions, parse_subscribers)
 
 CHECKS = ("subscribers", "pools", "radius", "license", "cgnat")
 BNG_KINDS = ("subscribers", "pools", "radius", "license")
 CGNAT_KINDS = ("nat_pools", "sessions", "cards")
 
 AAA_CMD = "display current-configuration configuration aaa | exclude cipher"
+LINK_CMD = "show configuration access address-assignment | display set | match link"
 
 # Perfis de comando: huawei (ME60 / NE40E / NE8000 com BRAS), juniper (MX com subscriber management)
 # CGNAT: huawei_cgnat (placa CGN/VSU), juniper_cgnat_spc3 (MX-SPC3 / vms-), juniper_cgnat_msmpc (MS-MPC / ms-)
@@ -30,6 +31,7 @@ PROFILES: dict[str, dict[str, list[str]]] = {
                      "cards": ["display nat instance"]},
     "juniper": {"subscribers": ["show subscribers summary"],
                 "pools": ["show network-access address-assignment address-pools"],
+                "domains": [LINK_CMD],      # pools encadeados (link) → grupo
                 "radius": ["show network-access aaa radius-servers"], "license": ["show system license usage"]},
     "juniper_cgnat_spc3": {"nat_pools": ["show services nat source pool all"],
                            "sessions": ["show services sessions count"],
@@ -67,7 +69,7 @@ class BngHealthModule(BaseModule):
         #   auto: agrupa por nome sem o sufixo numérico (pool-cgnat-01 + pool-cgnat-02 → pool-cgnat)
         #   pool_groups: grupos explícitos {nome_do_grupo: [regex, ...]} — têm prioridade sobre o auto
         "pool_group_auto": True,
-        "pool_group_domain": True,      # Huawei: lê domínio → pools da configuração AAA (prioridade sobre o auto)
+        "pool_group_domain": True,      # lê da configuração: Huawei domínio → pools; Juniper pools encadeados (link)
         "pool_groups": {},
         "commands": {},
     }
@@ -133,7 +135,8 @@ class BngHealthModule(BaseModule):
             for k, cmds in prof.items():
                 for c in cmds:
                     kind_of.setdefault(c, k)
-        data: dict[str, Any] = {"subscribers": None, "pools": [], "domains": {}, "radius": [], "license": [],
+        data: dict[str, Any] = {"subscribers": None, "pools": [], "domains": {}, "chains": {}, "radius": [],
+                                "license": [],
                                 "nat_pools": [],
                                 "nat_sessions": None, "nat_sessions_per": {}, "cards": [], "notes": [],
                                 "kinds": set()}
@@ -151,12 +154,15 @@ class BngHealthModule(BaseModule):
                 got = parse_pools(out, "ip")
                 data["pools"] += got
             elif kind == "domains":
+                if "address-assignment" in cmd:
+                    data["chains"].update(parse_pool_links(out))   # Junos: sem link = sem cadeia, não é erro
+                    continue
                 got = parse_domains(out)
                 data["domains"].update(got)
                 if not got and out.strip():
                     data["notes"].append((Severity.INFO, cmd, "nenhum domínio com ip-pool encontrado; "
                                                               "agrupando pools pelo nome"))
-                continue                    # nunca anexa a saída bruta (configuração AAA)
+                continue                    # nunca anexa a saída bruta (configuração)
             elif kind == "radius":
                 got = parse_radius(out)
                 data["radius"] += got
@@ -209,7 +215,7 @@ class BngHealthModule(BaseModule):
 
         ign = [re.compile(p) for p in cfg.get("ignore_pools") or []]
         pools = [p for p in data["pools"] if not any(r.search(p.name) for r in ign)]
-        data["pool_groups"] = groups_ip = group_pools(pools, cfg, data.get("domains"))
+        data["pool_groups"] = groups_ip = group_pools(pools, cfg, data.get("domains"), data.get("chains"))
         warn, crit = float(cfg["pool_warning"]), float(cfg["pool_critical"])
         for g in groups_ip:
             u = g.usage
@@ -244,8 +250,13 @@ class BngHealthModule(BaseModule):
                 g = gs[0]
                 # o grupo ainda tem folga: o domínio segue entregando IP pelos outros pools
                 sev = Severity.WARNING
-                msg += (f" — grupo {g.name} com {g.usage:.0f}% ({g.free} livres); "
-                        f"confira a ordem de uso dos pools no domínio")
+                head = f"pool esgotado ({u:.0f}%)" if (u >= 100 or p.free == 0) else f"{u:.0f}% em uso"
+                if g.source == "link":
+                    msg = (f"{head} — cadeia {g.name} com {g.usage:.0f}% ({g.free} livres): os próximos pools "
+                           f"do link seguem entregando IP")
+                else:
+                    msg = (f"{head} — grupo {g.name} com {g.usage:.0f}% ({g.free} livres); "
+                           f"confira a ordem de uso dos pools no domínio")
             p.flag(sev, msg)
             for sv, m in p.issues:
                 add(sv, f"Pool {p.name}", m)
@@ -469,6 +480,7 @@ class BngHealthModule(BaseModule):
                           "display license resource usage": read("huawei2_license.txt")},
             "BNG-JN-01": {"show subscribers summary": read("juniper_subscribers_summary.txt"),
                           "show network-access address-assignment address-pools": read("juniper_address_pools.txt"),
+                          LINK_CMD: read("juniper_pool_links.txt"),
                           "show network-access aaa radius-servers": read("juniper_radius.txt"),
                           "show system license usage": read("juniper_license.txt"),
                           "show services nat source pool all": read("juniper_nat_pool_spc3.txt"),
@@ -476,6 +488,7 @@ class BngHealthModule(BaseModule):
                           "show services service-sets summary": read("juniper_service_sets.txt")},
             "BNG-JN-02": {"show subscribers summary": read("juniper2_subscribers_summary.txt"),
                           "show network-access address-assignment address-pools": read("juniper2_address_pools.txt"),
+                          LINK_CMD: "",
                           "show network-access aaa radius-servers": read("juniper2_radius.txt"),
                           "show system license usage": read("juniper2_license.txt")},
             "CGNAT-JN-01": {"show services nat pool detail": read("cgnat_nat_pool_detail.txt"),
@@ -487,7 +500,7 @@ class BngHealthModule(BaseModule):
 
 def _guess_kind(cmd: str) -> str:
     c = cmd.lower()
-    if "domain" in c or "configuration aaa" in c:
+    if "domain" in c or "configuration aaa" in c or ("address-assignment" in c and "link" in c):
         return "domains"
     if "nat" in c and ("pool" in c or "address-group" in c):
         return "nat_pools"

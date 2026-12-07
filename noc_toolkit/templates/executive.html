@@ -240,6 +240,53 @@
 </div>
 {% endif %}
 
+{% macro br(v) -%}{{ '{:,}'.format(v | int).replace(',', '.') }}{%- endmacro %}
+{% macro subrow(x) -%}
+  {% set css = {'queda': 'critical', 'instável': 'warning', 'crescendo': 'info', 'estável': 'ok'}[x.status] %}
+  <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
+    <td><span class="pill {{ css }}">{{ x.status }}</span></td><td class="nw">{{ x.device }}</td>
+    <td class="n">{{ br(x.first) }}</td><td class="n"><b>{{ br(x.last) }}</b></td>
+    <td class="n">{{ ('%+d'|format(x.delta)) }} <span class="muted">({{ ('%+.1f%%'|format(x.delta_pct)) if x.delta_pct is not none else '—' }})</span></td>
+    <td class="n">{{ br(x.peak) }}</td><td class="n">{{ br(x.low) }}</td>
+    <td class="nw">{% if x.drop_pct >= 5 %}−{{ '%.0f'|format(x.drop_pct) }}% <span class="muted">({{ br(x.drop_from) }} → {{ br(x.drop_to) }}, {{ x.drop_ts[8:10] }}/{{ x.drop_ts[5:7] }} {{ x.drop_ts[11:16] }})</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{{ rxspark(x.series) }}</td>
+  </tr>
+{%- endmacro %}
+{% if ex.sub_trends %}
+<h2>Assinantes online por BNG</h2>
+<p class="muted">Pico diário de assinantes online de cada BNG (módulo <code>bng</code>). <b>Queda</b>: o pico caiu 10% ou mais no período. <b>Instável</b>: caiu 30% ou mais entre duas verificações seguidas (RADIUS, uplink ou reinício derrubando sessões), mesmo que tenha voltado. <b>Crescendo</b>: subiu 5% ou mais. Junto com a capacidade dos pools logo abaixo, mostra se o crescimento cabe nos endereços disponíveis.</p>
+{% if subc %}
+<div class="panel chart trend rxchart">
+  <div class="legend"><b>Assinantes online (pico do dia)</b>&nbsp; {% for sr in subc.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
+  <svg viewBox="0 0 {{ subc.W }} {{ subc.H }}" role="img" aria-label="Pico diário de assinantes online por BNG">
+    {% for v, y in subc.ticks %}
+      <line x1="{{ subc.L }}" x2="{{ subc.W - subc.R }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
+      <text x="{{ subc.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ br(v) }}</text>
+    {% endfor %}
+    {% for sr in subc.series %}
+      <path d="{{ sr.path }}" class="line {{ sr.cls }}"/>
+      {% for pt in sr.points %}<circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4" class="pt {{ sr.cls }}"/>{% endfor %}
+      {% if sr.points %}<text x="{{ sr.points[-1].x + 10 }}" y="{{ sr.label_y + 4 }}" class="dl">{{ sr.label }} · {{ br(sr.points[-1].v) }}</text>{% endif %}
+    {% endfor %}
+    {% for xl, lbl in subc.xlabels %}<text x="{{ xl }}" y="{{ subc.H - subc.B + 18 }}" class="tick" text-anchor="middle">{{ lbl }}</text>{% endfor %}
+    {% for h in subc.hits %}<rect class="hit" x="{{ h.x - h.w / 2 }}" y="{{ subc.T }}" width="{{ h.w }}" height="{{ subc.H - subc.B - subc.T }}" fill="transparent" data-x="{{ h.x }}" data-tip="{{ h.tip }}"/>{% endfor %}
+    <line class="cross" x1="0" x2="0" y1="{{ subc.T }}" y2="{{ subc.H - subc.B }}" visibility="hidden"/>
+  </svg>
+  <details class="data"><summary>Ver dados</summary>
+    <table><thead><tr><th>Dia</th>{% for sr in subc.series %}<th class="n">{{ sr.label }}</th>{% endfor %}</tr></thead><tbody>
+    {% for lbl in ex.sub_trends[0].labels %}{% set j = loop.index0 %}<tr><td>{{ lbl }}</td>{% for x in ex.sub_trends[:5] %}<td class="n">{{ br(x.series[j]) if x.series[j] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}
+    </tbody></table>
+  </details>
+</div>
+{% endif %}
+<div class="panel">
+<table>
+  <thead><tr><th>Situação</th><th>BNG</th><th class="n">Pico início</th><th class="n">Pico atual</th><th class="n">Variação</th><th class="n">Maior pico</th><th class="n">Menor leitura</th><th>Maior queda entre verificações</th><th>Evolução</th></tr></thead>
+  <tbody>{% for x in ex.sub_trends %}{{ subrow(x) }}{% endfor %}</tbody>
+</table>
+</div>
+{% endif %}
+
 {% macro poolrow(x) -%}
   {% set css = {'esgotado': 'critical', 'crítico': 'critical', 'atenção': 'warning', 'crescendo': 'info', 'estável': 'ok'}[x.status] %}
   <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">

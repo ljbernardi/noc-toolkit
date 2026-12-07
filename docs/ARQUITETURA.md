@@ -97,7 +97,7 @@
 |---|---|
 | Senha em arquivo versionado | Settings e inventário **recusam** as chaves `password/secret/passphrase`; `.gitignore` exclui `.env`, settings e inventário reais |
 | Vazamento em log | `SecretRedactor` mascara toda senha carregada; `session_log` do Netmiko desativado |
-| Execução acidental de configuração | Allowlist por regex: apenas `show`/`display` e `dir`, sem `;` nem quebras de linha, com no máximo dois pipes de uma lista fechada (`include`, `match`, `exclude`, `except`, `last N`, `no-more`/`nomore`, `display xml/json`). `save`, `redirect`, `tee`, `append` e qualquer outro pipe são bloqueados |
+| Execução acidental de configuração | Allowlist por regex: apenas `show`/`display` e `dir`, sem `;` nem quebras de linha, com no máximo dois pipes de uma lista fechada (`include`, `match`, `exclude`, `except`, `last N`, `no-more`/`nomore`, `display xml/json/set`). `save`, `redirect`, `tee`, `append` e qualquer outro pipe são bloqueados |
 | MITM no SSH | `strict_host_key_checking: true` (RejectPolicy + known_hosts) por padrão |
 | XML malicioso (Junos) | Parsing via `defusedxml` |
 | HTML injetado via description/hostname | Jinja2 com autoescape + Content-Security-Policy no relatório |
@@ -195,7 +195,7 @@ PHP sem dependências e somente leitura. Lista os `.html` de `reports_dir` (mais
 | 2 | **ospf-mpls** ✅ | OSPF, OSPFv3, IS-IS, LDP, RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS, EVPN (5 fabricantes) + `ospf-mpls-discover` |
 | 3 | **system** ✅ | CPU, memória, disco, logs (severidade, hardware, reinício) e alarmes ativos |
 | 4 | **environment** ✅ | Fontes, ventiladores, temperatura por sensor, ópticos (DDM) e erros/CRC entre execuções (5 fabricantes) |
-| 5 | **executive-report** ✅ | Quedas por período, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace; capacidade dos pools de IP |
+| 5 | **executive-report** ✅ | Quedas por período, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace; assinantes por BNG e capacidade dos pools de IP |
 | 6 | interfaces | Up/down inesperado, flaps de enlace, utilização e descartes |
 | 7 | **gpon** ✅ | ONUs offline e sinal ruim por PON (Huawei, ZTE, Nokia, FiberHome, Datacom) |
 | 8 | **bng** ✅ | Assinantes, pools de IP, RADIUS, licenças e CGNAT (Huawei e Juniper MX) |
