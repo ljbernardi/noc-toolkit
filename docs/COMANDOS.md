@@ -1671,3 +1671,23 @@ python scripts/check_docs.py --doc outro.md     # verifica outro arquivo
 ```
 
 Saída `0` = documentação completa; `1` = lista os itens faltando. A mesma verificação roda no `pytest` (`tests/test_docs.py`). Assim, um módulo ou opção novo sem documentação faz os testes falharem.
+
+### Publicar uma versão (tag e release automáticas)
+
+1. Atualize a versão nos três arquivos: `pyproject.toml`, `noc_toolkit/__init__.py` e `web/index.php` (`const VERSION`).
+2. Escreva a seção `## [X.Y.Z] - AAAA-MM-DD` no `CHANGELOG.md`.
+3. Faça o push para o `main`.
+
+Quando o CI passa, o fluxo **Release** (`.github/workflows/release.yml`) cria a tag `vX.Y.Z` no commit testado e a
+release no GitHub com a seção do CHANGELOG como notas. Se a tag já existir, não faz nada. Para notas escritas à mão
+(ex.: uma release que junta várias versões), crie `.github/release-notes/vX.Y.Z.md` — ele tem prioridade.
+
+Conferir antes do push:
+
+```bash
+python scripts/release_notes.py --check     # versão igual nos 3 arquivos
+python scripts/release_notes.py             # notas que irão para a release
+```
+
+Os testes (`tests/test_release.py`) falham se a versão divergir entre os arquivos ou se faltar a seção no CHANGELOG,
+então o CI barra uma versão sem notas. Também dá para disparar o fluxo manualmente em *Actions → Release → Run workflow*.

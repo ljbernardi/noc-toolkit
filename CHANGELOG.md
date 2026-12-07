@@ -17,6 +17,11 @@ _Nada ainda._
 
 ## [0.15.1] - 2026-12-07
 
+### Adicionado
+- **Release automática:** `.github/workflows/release.yml` cria a tag `vX.Y.Z` e a release no GitHub quando uma versão
+  nova chega ao `main` e o CI passa. Notas de `.github/release-notes/vX.Y.Z.md` (se existir) ou da seção da versão no
+  `CHANGELOG.md` (`scripts/release_notes.py`). Testes garantem versão igual nos 3 arquivos e nota no CHANGELOG.
+
 ### Corrigido
 - **bng:** em equipamento com cadeias `link`, o agrupamento pelo nome fica desligado. Antes, num MX com pools
   "pool-N", os pools fora da cadeia (ex.: pool-43, pool-98..125) eram juntados num grupo "pool" indevido.
