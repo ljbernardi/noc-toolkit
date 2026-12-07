@@ -1,0 +1,149 @@
+from datetime import datetime, timedelta
+from importlib import resources
+
+import pytest
+
+from noc_toolkit.core.models import Device, DeviceResult, RunResult, Severity
+from noc_toolkit.core.settings import load_settings
+from noc_toolkit.modules.bng.module import BngHealthModule
+from noc_toolkit.modules.bng.parsers import (parse_cards, parse_license, parse_pools, parse_radius, parse_sessions,
+                                             parse_subscribers)
+
+S = resources.files("noc_toolkit.modules.bng") / "samples"
+
+
+def sample(name):
+    return (S / name).read_text(encoding="utf-8")
+
+
+def test_subscribers():
+    hw = parse_subscribers(sample("huawei_access_user_total.txt"))
+    assert hw.total == 11846 and hw.by_type["PPPoE"] == 10212 and hw.by_type["IPoE"] == 1634
+    jn = parse_subscribers(sample("juniper_subscribers_summary.txt"))
+    assert jn.total == 5536 and jn.by_state["INIT"] == 412 and jn.stuck == 515 and jn.by_type["DHCP"] == 812
+    assert parse_subscribers("The total number of online users is: 1234\n").total == 1234
+    assert parse_subscribers("nada aqui\n") is None
+
+
+def test_pools():
+    hw = {p.name: p for p in parse_pools(sample("huawei_ip_pool.txt"))}
+    assert hw["ipoe-pub-1"].usage == 100 and hw["ipoe-pub-1"].free == 0 and hw["pppoe-cgn-1"].used == 13940
+    jn = {p.name: p for p in parse_pools(sample("juniper_address_pools.txt"))}
+    assert jn["pool-dhcp-1"].usage == 79.5 and jn["pool-pppoe-1"].total == 8190
+    nat = {p.name: p for p in parse_pools(sample("huawei_nat_address_group.txt"), "nat")}
+    assert nat["cgn-pub-1"].usage == 91 and nat["cgn-pub-1"].ports_pct == 74
+    spc3 = {p.name: p for p in parse_pools(sample("juniper_nat_pool_spc3.txt"), "nat")}
+    assert spc3["cgn-pool-1"].used == 101 and spc3["cgn-pool-1"].ports_pct == pytest.approx(81.4, abs=0.1)
+    ms = parse_pools(sample("cgnat_nat_pool_detail.txt"), "nat")
+    assert ms[0].name == "cgn-msmpc-1" and ms[0].usage == pytest.approx(77.3, abs=0.1)
+
+
+def test_radius_license_sessions_cards():
+    hw = parse_radius(sample("huawei_radius.txt"))
+    assert [(r.address, r.port, r.role, r.state) for r in hw][2] == ("10.10.1.11", "1812", "autenticação", "down")
+    jn = parse_radius(sample("juniper_radius.txt"))
+    assert {r.group for r in jn} == {"aaa-vero", "aaa-backup"} and sum(r.state == "down" for r in jn) == 2
+    lic = {x.feature.split(" · ")[0]: x for x in parse_license(sample("huawei_license.txt"))}
+    assert lic["BAS user"].pct == 92.5 and "IPv6" not in lic                 # 0/0 descartado
+    assert {x.feature for x in parse_license(sample("juniper_license.txt"))} >= {"scale-subscriber", "services-cgnat"}
+    assert parse_sessions(sample("huawei_nat_session.txt")) == (1802211, {})
+    total, per = parse_sessions(sample("juniper_sessions_count.txt"))
+    assert total == 810412 and per["vms-1/1/0"] == 398112
+    cards = {c.name: c for c in parse_cards(sample("juniper_service_sets.txt"))}
+    assert cards["vms-1/1/0"].cpu_pct == 91.4
+    assert parse_cards("ms-1/0/0   down\n")[0].state == "down"
+
+
+def _run(state=None, settings=None):
+    m = BngHealthModule()
+    s = settings or load_settings(None)
+    devices, outputs, _ = m.demo()
+    run = RunResult("bng", "x", started_at=datetime(2026, 12, 7, 9, 0))
+    for d in devices:
+        if d.name in outputs:
+            cmds = m.commands_for(d, s)
+            assert all(c in outputs[d.name] for c in cmds), d.name
+            dr = DeviceResult(d, reachable=True)
+            dr.data = m.parse(d, {c: outputs[d.name][c] for c in cmds})
+            dr.findings = m.evaluate(d, dr.data, s)
+            run.results.append(dr)
+    m.post_run(run, s, state)
+    return m, run
+
+
+def test_demo_rules():
+    m, run = _run(BngHealthModule().demo_state(datetime(2026, 12, 7, 9, 0)))
+    f = {(x.device, x.subject): x for x in run.findings}
+    assert f[("BNG-HW-01", "Pool ipoe-pub-1")].severity == Severity.CRITICAL
+    assert f[("BNG-HW-01", "Pool pppoe-cgn-1")].severity == Severity.WARNING
+    assert f[("BNG-HW-01", "RADIUS radius-vero")].severity == Severity.WARNING
+    assert f[("BNG-HW-01", "Pool NAT cgn-pub-1")].severity == Severity.CRITICAL
+    assert "queda de 35%" in f[("BNG-HW-01", "Assinantes")].message
+    assert f[("BNG-JN-01", "RADIUS aaa-vero")].severity == Severity.CRITICAL
+    assert f[("BNG-JN-01", "CGNAT vms-1/1/0")].severity == Severity.CRITICAL
+    assert "fora de ACTIVE" in f[("BNG-JN-01", "Assinantes")].message
+    assert f[("CGNAT-JN-01", "Sessões NAT")].severity == Severity.CRITICAL
+    assert not any(x.device in ("BNG-HW-02", "BNG-JN-02") and x.severity >= Severity.WARNING for x in run.findings)
+    s = m.summarize(run)
+    assert s["subscribers"] == 11846 + 6402 + 5536 + 3210 and s["cgnat_devices"] == 3 and "VLAN" not in s["by_type"]
+
+
+def test_first_run_no_drop_and_state_saved():
+    state = {}
+    m, run = _run(state)
+    assert not any("queda" in x.message for x in run.findings)
+    assert state["counts"]["BNG-HW-01"]["subscribers"] == 11846
+    assert state["counts"]["CGNAT-JN-01"]["subscribers"] is None
+
+
+def test_commands_with_and_without_cgnat():
+    m = BngHealthModule()
+    s = load_settings(None)
+    plain = m.commands_for(Device("B", "1", "huawei", series="ne"), s)
+    assert plain == ["display access-user online-total-number", "display ip pool",
+                     "display radius-server configuration", "display license resource usage"]
+    cg = m.commands_for(Device("B", "1", "juniper", vars={"bng": {"cgnat": True, "cgnat_card": "msmpc"}}), s)
+    assert "show services nat pool detail" in cg and "show subscribers summary" in cg
+    only = m.commands_for(Device("C", "1", "juniper", vars={"bng": {"cgnat": True, "subscribers": False}}), s)
+    assert only == ["show services nat source pool all", "show services sessions count",
+                    "show services service-sets summary"]
+    s["modules"] = {"bng": {"_force_cgnat": True, "checks": ["cgnat"]}}
+    assert m.commands_for(Device("B", "1", "huawei"), s) == ["display nat address-group usage",
+                                                             "display nat session table size", "display nat instance"]
+
+
+def test_supports():
+    m = BngHealthModule()
+    assert m.supports(Device("A", "1", "huawei", series="ne", role="bng"))
+    assert m.supports(Device("A", "1", "juniper", series="mx", tags=["cgnat"]))
+    assert m.supports(Device("A", "1", "juniper", vars={"bng": {"cgnat": True}}))
+    assert not m.supports(Device("A", "1", "huawei", series="ne", role="borda"))      # roteador comum: fora
+    assert not m.supports(Device("A", "1", "huawei", series="s", role="bng"))
+    assert not m.supports(Device("A", "1", "juniper", series="qfx", role="bng"))
+    assert not m.supports(Device("A", "1", "huawei", series="olt", role="bng"))
+    assert not m.supports(Device("A", "1", "cisco_xr", role="bng"))
+
+
+def test_min_subscribers_and_zero_nat_sessions():
+    m = BngHealthModule()
+    s = load_settings(None)
+    d = Device("B", "1", "juniper", vars={"bng": {"min_subscribers": 10000, "cgnat": True}})
+    data = m.parse(d, {"show subscribers summary": sample("juniper2_subscribers_summary.txt"),
+                       "show services sessions count": "Interface    Session Count\nvms-1/0/0    0\n"})
+    subj = {(x.subject, x.severity) for x in m.evaluate(d, data, s)}
+    assert ("Assinantes", Severity.CRITICAL) in subj and ("CGNAT", Severity.CRITICAL) in subj
+
+
+@pytest.mark.parametrize("cmd", ["display access-user online-total-number", "display nat address-group usage",
+                                 "show subscribers summary", "show network-access aaa radius-servers",
+                                 "show services nat source pool all", "show services service-sets summary"])
+def test_bng_commands_allowed(cmd):
+    from noc_toolkit.core.connection import assert_read_only
+    assert_read_only(cmd)
+
+
+def test_bng_cli_demo(tmp_path):
+    from noc_toolkit.cli import main
+    assert main(["bng", "--demo", "-q", "-o", str(tmp_path)]) == 2
+    html = next(tmp_path.glob("bng_health_*_DEMO.html")).read_text()
+    assert "Visão por equipamento" in html and "CGNAT-JN-01" in html and "cgn-pool-1" in html

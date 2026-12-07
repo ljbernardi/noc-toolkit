@@ -1,0 +1,3 @@
+  The used number of access user              : 6402
+  PPPoE users                                 : 6402
+  IPoE users                                  : 0

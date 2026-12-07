@@ -1,4 +1,4 @@
-# Referência de comandos — NOC Automation Toolkit v0.10.0
+# Referência de comandos — NOC Automation Toolkit v0.11.0
 
 Todos os comandos rodam a partir da pasta do projeto, com o ambiente virtual ativo:
 
@@ -21,16 +21,17 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 8. [`system` — System Health Check](#8-system--system-health-check)
 9. [`environment` — Environment Health Check](#9-environment--environment-health-check)
 10. [`gpon` — GPON Health Check](#10-gpon--gpon-health-check)
-11. [`executive-report` — relatório executivo de quedas](#11-executive-report--relatório-executivo-de-quedas)
-12. [`inventory-import` — gerar o inventário a partir de um TXT](#12-inventory-import--gerar-o-inventário-a-partir-de-um-txt)
-13. [`check-config` — validar configuração](#13-check-config--validar-configuração)
-14. [`keyring-set` — gravar senha no cofre](#14-keyring-set--gravar-senha-no-cofre)
-15. [`list-modules` — listar módulos](#15-list-modules--listar-módulos)
-16. [Variáveis de ambiente](#16-variáveis-de-ambiente)
-17. [Códigos de saída](#17-códigos-de-saída)
-18. [Arquivos gerados](#18-arquivos-gerados)
-19. [Receitas do dia a dia](#19-receitas-do-dia-a-dia)
-20. [Manutenção desta documentação](#20-manutenção-desta-documentação)
+11. [`bng` — BNG Health Check (com e sem CGNAT)](#11-bng--bng-health-check-com-e-sem-cgnat)
+12. [`executive-report` — relatório executivo de quedas](#12-executive-report--relatório-executivo-de-quedas)
+13. [`inventory-import` — gerar o inventário a partir de um TXT](#13-inventory-import--gerar-o-inventário-a-partir-de-um-txt)
+14. [`check-config` — validar configuração](#14-check-config--validar-configuração)
+15. [`keyring-set` — gravar senha no cofre](#15-keyring-set--gravar-senha-no-cofre)
+16. [`list-modules` — listar módulos](#16-list-modules--listar-módulos)
+17. [Variáveis de ambiente](#17-variáveis-de-ambiente)
+18. [Códigos de saída](#18-códigos-de-saída)
+19. [Arquivos gerados](#19-arquivos-gerados)
+20. [Receitas do dia a dia](#20-receitas-do-dia-a-dia)
+21. [Manutenção desta documentação](#21-manutenção-desta-documentação)
 
 ---
 
@@ -50,6 +51,7 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `system` | Verifica CPU, memória, disco, logs e alarmes ativos dos equipamentos | Sim (só leitura) | Relatórios e `state/events.jsonl` (inclui métricas para a tendência) |
 | `environment` | Verifica fontes, ventiladores, temperatura por sensor, módulos ópticos e erros/CRC de interfaces | Sim (só leitura) | Relatórios e `state/` (contadores por interface, Rx por óptico) |
 | `gpon` | Verifica ONUs offline e sinal ruim por PON nas OLTs (Huawei, ZTE, Nokia, FiberHome, Datacom) | Sim (só leitura) | Relatórios e `state/` (PONs, Rx mediano por PON) |
+| `bng` | Verifica BNGs Huawei e Juniper MX: assinantes, pools de IP, RADIUS, licenças e CGNAT (opcional) | Sim (só leitura) | Relatórios e `state/` (assinantes e sessões NAT por execução) |
 | `executive-report` | Relatório executivo de quedas por período, a partir do log de eventos | Não | Só o relatório |
 | `check-config` | Valida settings, inventário, credenciais e known_hosts | Não | Não |
 | `keyring-set` | Grava a senha de um perfil no keyring do sistema | Não | Não (grava no cofre do SO) |
@@ -626,7 +628,7 @@ Vale para `bgp` e `ospf-mpls`. Como a execução é manual, uma sessão que cai 
 - **Equipamento inalcançável:** mantém o histórico anterior.
 - **Desligar:** `--no-history` desliga para aquela execução, e `--demo` nunca usa histórico.
 - **Pasta:** `general.state_dir` (padrão `state`).
-- **Log de eventos:** cada queda, retorno, recuperação, equipamento inacessível e cada execução (com totais) é anexada a `state/events.jsonl` (permissão 600, uma linha JSON por evento). É a base do [`executive-report`](#11-executive-report--relatório-executivo-de-quedas). O módulo `system` grava o registro da execução e os equipamentos inacessíveis.
+- **Log de eventos:** cada queda, retorno, recuperação, equipamento inacessível e cada execução (com totais) é anexada a `state/events.jsonl` (permissão 600, uma linha JSON por evento). É a base do [`executive-report`](#12-executive-report--relatório-executivo-de-quedas). O módulo `system` grava o registro da execução e os equipamentos inacessíveis.
 
 ---
 
@@ -915,7 +917,7 @@ Em módulos multi-lane (QSFP/100G) vale a **pior lane**.
 
 Interfaces lógicas e agregadas (Eth-Trunk, Port-channel, Bundle-Ether, ae, Vlanif, Loopback, subinterfaces...) ficam de fora: os erros aparecem nas portas físicas membro. Ajuste com `interface_exclude` (regex) e `ignore_interfaces`.
 
-**Histórico:** fontes, ventiladores e ópticos entram no histórico entre execuções; fonte que falhou, ventilador que parou ou óptico que perdeu luz viram eventos de queda (categorias **Fonte**, **Ventilador** e **Óptico**) no [`executive-report`](#11-executive-report--relatório-executivo-de-quedas).
+**Histórico:** fontes, ventiladores e ópticos entram no histórico entre execuções; fonte que falhou, ventilador que parou ou óptico que perdeu luz viram eventos de queda (categorias **Fonte**, **Ventilador** e **Óptico**) no [`executive-report`](#12-executive-report--relatório-executivo-de-quedas).
 
 ### Configuração
 
@@ -1070,7 +1072,7 @@ ONUs desativadas administrativamente não contam como fora.
 
 As ocorrências são por PON, para não gerar milhares de linhas; a lista de ONUs com problema fica no detalhe de cada OLT (até `report_onu_limit`).
 
-**Histórico:** cada PON entra no histórico entre execuções; PON que ficou sem ONU online vira queda (categoria **PON**) no [`executive-report`](#11-executive-report--relatório-executivo-de-quedas). A **mediana do Rx das ONUs** de cada PON também é gravada a cada execução, para a evolução do sinal no relatório executivo.
+**Histórico:** cada PON entra no histórico entre execuções; PON que ficou sem ONU online vira queda (categoria **PON**) no [`executive-report`](#12-executive-report--relatório-executivo-de-quedas). A **mediana do Rx das ONUs** de cada PON também é gravada a cada execução, para a evolução do sinal no relatório executivo.
 
 ### Configuração
 
@@ -1128,7 +1130,177 @@ noc-toolkit gpon --demo --open                     # exemplo
 
 ---
 
-## 11. `executive-report` — relatório executivo de quedas
+## 11. `bng` — BNG Health Check (com e sem CGNAT)
+
+Verifica concentradores de assinantes **Huawei** (ME60, NE40E, NE8000 com BRAS — `huawei_ne`) e **Juniper MX** (subscriber management — `juniper_mx`): **assinantes online** (PPPoE, IPoE/DHCP, L2TP) e quedas bruscas, **pools de IP**, **servidores RADIUS**, **licenças** e, quando habilitado, **CGNAT**: pools NAT (endereços e portas), sessões NAT e placas de serviço.
+
+```
+noc-toolkit bng [filtros] [-C CHECK ...] [--cgnat] [-w N] [-o DIR] [--json] [--include-raw] [--open]
+                [--dry-run] [--demo] [--no-history] [-q]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| *filtros* | Ver [seção 3](#3-filtros-de-seleção-de-equipamentos) (ex.: `-r bng`) | todos os Huawei NE e Juniper MX marcados como BNG/CGNAT |
+| `-C`, `--check CHECK` | Verifica só estes itens (repetível): `subscribers`, `pools`, `radius`, `license`, `cgnat` | todos |
+| `--cgnat` | Verifica CGNAT também nos equipamentos sem `bng.cgnat: true` | só onde o inventário habilita |
+| `-w`, `--workers N` | Conexões SSH simultâneas | `general.workers` (10) |
+| `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
+| `--json` | Também exporta JSON | desligado |
+| `--include-raw` | Inclui as saídas brutas no relatório | desligado |
+| `--open` | Abre o relatório no navegador | desligado |
+| `--dry-run` | Lista alvos e comandos sem conectar | desligado |
+| `--demo` | Dados fictícios: 6 equipamentos (Huawei com e sem CGNAT, Juniper com CGNAT SPC3 e sem, CGNAT dedicado MS-MPC, 1 inalcançável) | desligado |
+| `--no-history` | Não compara com a execução anterior (queda de assinantes/sessões) nem grava o histórico | gravação ligada |
+| `-q`, `--quiet` | Sem progresso no terminal | desligado |
+
+### Com e sem CGNAT (inventário)
+
+O módulo só atende equipamentos `huawei`/`huawei_ne` e `juniper`/`juniper_mx` **marcados como BNG/CGNAT**: com a seção `bng:` no inventário, ou com função (`role`) ou tag `bng`, `bras`, `cgnat`, `nat` ou `cgn`. Roteadores de núcleo e borda são ignorados com aviso, sem receber comandos de BNG. O CGNAT é ligado **por equipamento**:
+
+```yaml
+  - name: BNG-CENTRO-01          # BNG Huawei sem CGNAT
+    host: 10.20.0.2
+    platform: huawei_ne
+    role: bng
+
+  - name: BNG-CENTRO-02          # BNG Huawei com CGNAT na própria caixa (placa CGN/VSU)
+    host: 10.20.0.1
+    platform: huawei_ne
+    role: bng
+    bng:
+      cgnat: true
+
+  - name: BNG-MX-01              # MX com assinantes e CGNAT em MX-SPC3 (interfaces vms-)
+    host: 10.20.0.11
+    platform: juniper_mx
+    role: bng
+    bng:
+      cgnat: true
+      cgnat_card: spc3           # ou msmpc (MS-MPC, interfaces ms-)
+
+  - name: CGNAT-MX-01            # CGNAT dedicado: sem assinantes
+    host: 10.20.0.21
+    platform: juniper_mx
+    role: cgnat
+    bng:
+      subscribers: false
+      cgnat: true
+      cgnat_card: msmpc
+```
+
+### Comandos executados
+
+| Item | Huawei (ME60 / NE40E / NE8000) | Juniper MX |
+|---|---|---|
+| Assinantes | `display access-user online-total-number` | `show subscribers summary` (por estado e por tipo) |
+| Pools de IP | `display ip pool` | `show network-access address-assignment address-pools` ⚠ |
+| RADIUS | `display radius-server configuration` | `show network-access aaa radius-servers` |
+| Licenças | `display license resource usage` | `show system license usage` |
+| CGNAT — pools NAT | `display nat address-group usage` ⚠ | SPC3: `show services nat source pool all` · MS-MPC: `show services nat pool detail` |
+| CGNAT — sessões | `display nat session table size` ⚠ | `show services sessions count` |
+| CGNAT — placas | `display nat instance` ⚠ | `show services service-sets summary` (CPU e memória por `vms-`/`ms-`) |
+
+⚠ = comando/formato **ainda não validado em equipamento real**; os parsers procuram rótulos estáveis (Total, Used, Usage, "x/y", percentuais, IP + estado) em vez de posições fixas. Rode com `--include-raw` no primeiro uso. Um comando que não existir na versão vira INFO; saída com dados que nada reconheceu vira ALERTA "saída não reconhecida".
+
+**Trocar comandos** (tipos: `subscribers`, `pools`, `radius`, `license`, `nat_pools`, `sessions`, `cards`; perfis: `huawei`, `juniper`, `huawei_cgnat`, `juniper_cgnat_spc3`, `juniper_cgnat_msmpc`):
+
+```yaml
+modules:
+  bng:
+    commands:
+      huawei:
+        radius: ["display radius-server configuration template radius-vero"]
+      huawei_cgnat:
+        nat_pools: ["display nat address-group"]
+```
+
+### Regras de avaliação
+
+**Assinantes**
+
+| Situação | Severidade |
+|---|---|
+| Queda desde a execução anterior ≥ `drop_pct_critical` (30%) / `drop_pct_warning` (15%), com pelo menos `drop_min_subscribers` (200) antes | CRÍTICO / ALERTA — desconexão em massa |
+| Menos assinantes que `min_subscribers` (se configurado) | CRÍTICO |
+| Junos: sessões fora de ACTIVE (INIT, CONFIGURED, TERMINATING) ≥ `stuck_pct_warning` (5%) | ALERTA — RADIUS lento, pool cheio ou sessões presas |
+
+**Pools, RADIUS e licença**
+
+| Situação | Severidade |
+|---|---|
+| Pool de IP esgotado (100% ou nenhum livre) | CRÍTICO — novos assinantes não recebem IP |
+| Pool de IP ≥ `pool_critical` (90%) / `pool_warning` (80%) | CRÍTICO / ALERTA |
+| Todos os servidores RADIUS de um grupo/perfil down | CRÍTICO — novas autenticações falham |
+| Parte dos servidores RADIUS down | ALERTA — grupo sem redundância |
+| Licença (usuários BAS, `scale-subscriber`, sessões CGN...) ≥ `license_critical` (90%) / `license_warning` (80%) | CRÍTICO / ALERTA |
+
+**CGNAT**
+
+| Situação | Severidade |
+|---|---|
+| Pool NAT com endereços públicos ≥ `nat_pool_critical` (90%) / `nat_pool_warning` (80%) | CRÍTICO / ALERTA |
+| Portas do pool NAT ≥ `nat_ports_critical` (90%) / `nat_ports_warning` (80%) | CRÍTICO / ALERTA — risco de falha de tradução |
+| Placa/instância de serviço fora de operação | CRÍTICO |
+| CPU da placa de serviço ≥ `card_cpu_critical` (90%) / `card_cpu_warning` (80%) | CRÍTICO / ALERTA |
+| Queda de sessões NAT ≥ `nat_sessions_drop_pct` (40%) desde a execução anterior | CRÍTICO |
+| Zero sessões NAT com assinantes online | CRÍTICO — CGNAT não está traduzindo |
+
+**Histórico:** servidores RADIUS e placas de serviço CGNAT entram no histórico entre execuções (RADIUS que caiu, placa que sumiu viram eventos no [`executive-report`](#12-executive-report--relatório-executivo-de-quedas), categorias **RADIUS** e **CGNAT**). O total de assinantes e de sessões NAT de cada execução fica em `state/history.json` para a regra de queda, e também é gravado como métrica em `state/events.jsonl`.
+
+### Configuração
+
+```yaml
+# settings.yaml
+modules:
+  bng:
+    checks: [subscribers, pools, radius, license, cgnat]
+    subscribers: true              # padrão; false no equipamento = só CGNAT
+    cgnat: false                   # padrão; true no equipamento (bng.cgnat) liga o CGNAT
+    cgnat_card: spc3               # Juniper: spc3 | msmpc
+    drop_pct_warning: 15
+    drop_pct_critical: 30
+    drop_min_subscribers: 200
+    min_subscribers: 0
+    stuck_pct_warning: 5
+    pool_warning: 80
+    pool_critical: 90
+    license_warning: 80
+    license_critical: 90
+    nat_pool_warning: 80
+    nat_pool_critical: 90
+    nat_ports_warning: 80
+    nat_ports_critical: 90
+    card_cpu_warning: 80
+    card_cpu_critical: 90
+    nat_sessions_drop_pct: 40
+    ignore_pools: []               # regex (pools de IP ou NAT)
+    commands: {}
+```
+
+Todas as chaves também podem ir no equipamento (`bng:` no inventário), por exemplo `min_subscribers: 5000` num BNG grande ou `pool_warning: 70` num pool apertado.
+
+### Relatório HTML
+
+- **Cards:** equipamentos OK, inalcançáveis, assinantes online (com a variação desde a execução anterior), assinantes por tipo (PPPoE, IPoE, DHCP, L2TP), pools com problema, servidores RADIUS down, sessões NAT e pools NAT com problema.
+- **Visão por equipamento:** função (BNG, CGNAT ou os dois), assinantes e variação, pior pool de IP, RADIUS up/total, maior uso de licença, sessões NAT e pior pool NAT.
+- **Por equipamento:** assinantes por tipo e estado, pools de IP (total, em uso, livres), servidores RADIUS por grupo, licenças, pools NAT (endereços e portas), placas de serviço (sessões, CPU, memória).
+
+### Variações
+
+```bash
+noc-toolkit bng -r bng                          # todos os BNGs
+noc-toolkit bng -r bng -r cgnat --open          # BNGs e CGNATs dedicados
+noc-toolkit bng -d BNG-MX-01 -C subscribers     # só assinantes (rápido)
+noc-toolkit bng -r bng -C radius                # só RADIUS
+noc-toolkit bng -r bng --cgnat -C cgnat         # só CGNAT, inclusive onde o inventário não habilita
+noc-toolkit bng -p huawei_ne --include-raw      # Huawei com saídas brutas (validação)
+noc-toolkit bng --demo --open                   # exemplo
+```
+
+---
+
+## 12. `executive-report` — relatório executivo de quedas
 
 Consolida o log de eventos (`state/events.jsonl`, gravado pelo `bgp`, `ospf-mpls`, `system`, `environment` e `gpon`) num relatório para gestão: quantas quedas houve no período, quando, em quê, em quais equipamentos e quais objetos reincidem, além da **tendência de CPU e disco** e da **evolução do Rx por enlace**. Não acessa a rede.
 
@@ -1142,7 +1314,7 @@ noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD
 | `--days N` | Período em dias até hoje (inclusive) | 7 |
 | `--since AAAA-MM-DD` | Início do período; substitui `--days` | — |
 | `--until AAAA-MM-DD` | Fim do período | hoje |
-| `-m`, `--module MÓDULO` | Só eventos destes módulos (repetível): `bgp`, `ospf-mpls`, `system`, `environment`, `gpon` | todos |
+| `-m`, `--module MÓDULO` | Só eventos destes módulos (repetível): `bgp`, `ospf-mpls`, `system`, `environment`, `gpon`, `bng` | todos |
 | `-o`, `--output-dir DIR` | Pasta do relatório | `general.output_dir` (`reports`) |
 | `--json` | Também exporta os dados agregados em JSON | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
@@ -1187,7 +1359,7 @@ Arquivo gerado: `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` (e `
 
 ---
 
-## 12. `inventory-import` — gerar o inventário a partir de um TXT
+## 13. `inventory-import` — gerar o inventário a partir de um TXT
 
 Cria ou atualiza o `devices.yaml` a partir de um arquivo texto com uma linha por equipamento: **nome, IP, plataforma, grupo, site e porta SSH**. A porta fica gravada em cada equipamento (`port:`) e é a usada na conexão SSH por todos os módulos.
 
@@ -1269,7 +1441,7 @@ noc-toolkit --inventory /opt/noc/inventory/devices.yaml inventory-import lista.t
 
 ---
 
-## 13. `check-config` — validar configuração
+## 14. `check-config` — validar configuração
 
 Valida tudo **sem conectar** nos equipamentos.
 
@@ -1291,7 +1463,7 @@ Verifica:
 
 ---
 
-## 14. `keyring-set` — gravar senha no cofre
+## 15. `keyring-set` — gravar senha no cofre
 
 ```
 noc-toolkit keyring-set profile
@@ -1315,7 +1487,7 @@ noc-toolkit keyring-set juniper      # perfil usado pelos Juniper
 
 ---
 
-## 15. `list-modules` — listar módulos
+## 16. `list-modules` — listar módulos
 
 ```bash
 noc-toolkit list-modules
@@ -1325,7 +1497,7 @@ Mostra nome, título e descrição de cada módulo disponível. Hoje: `bgp` e `o
 
 ---
 
-## 16. Variáveis de ambiente
+## 17. Variáveis de ambiente
 
 Podem ficar no arquivo `.env` na pasta do projeto (proteja com `chmod 600 .env`).
 
@@ -1341,9 +1513,9 @@ Ordem de busca da senha: **variável de ambiente → keyring → prompt interati
 
 ---
 
-## 17. Códigos de saída
+## 18. Códigos de saída
 
-| Código | `bgp`, `ospf-mpls`, `system`, `environment`, `gpon` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report`, `inventory-import` / outros |
+| Código | `bgp`, `ospf-mpls`, `system`, `environment`, `gpon`, `bng` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report`, `inventory-import` / outros |
 |---|---|---|---|
 | `0` | Tudo OK (ou só INFO) / `--dry-run` | Gravado com sucesso / `--dry-run` / `--demo` | OK |
 | `1` | Há ALERTAS | Gravado, mas algum equipamento falhou | — |
@@ -1357,7 +1529,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 18. Arquivos gerados
+## 19. Arquivos gerados
 
 | Arquivo | Gerado por | Permissão |
 |---|---|---|
@@ -1370,14 +1542,15 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 | `state/history.json` | `bgp`, `ospf-mpls` e `environment` (sem `--no-history`; inclui os contadores de interface do `environment`) | 600 |
 | `reports/environment_health_AAAAMMDD_HHMMSS.html` / `.json` | `environment` / `environment --json` | 640 |
 | `reports/gpon_health_AAAAMMDD_HHMMSS.html` / `.json` | `gpon` / `gpon --json` | 640 |
-| `state/events.jsonl` | `bgp`, `ospf-mpls`, `system`, `environment` e `gpon` (sem `--no-history`) | 600 |
+| `reports/bng_health_AAAAMMDD_HHMMSS.html` / `.json` | `bng` / `bng --json` | 640 |
+| `state/events.jsonl` | `bgp`, `ospf-mpls`, `system`, `environment`, `gpon` e `bng` (sem `--no-history`) | 600 |
 | `inventory/devices.yaml` (criado ou atualizado) | `bgp-discover`, `ospf-mpls-discover`, `inventory-import` | mantém a original (640 se criado) |
 | `inventory/devices.yaml.bak-AAAAMMDD_HHMMSS` | `bgp-discover`, `ospf-mpls-discover`, `inventory-import` (sem `--no-backup`) | mantém a original |
 | `logs/noc-toolkit.log` (rotação 5 × 5 MB, senhas mascaradas) | todos | — |
 
 ---
 
-## 19. Receitas do dia a dia
+## 20. Receitas do dia a dia
 
 ```bash
 # Primeira configuração
@@ -1405,6 +1578,9 @@ noc-toolkit environment -r core -r borda --open
 
 # OLTs: PONs fora, ONUs em LOS/dying-gasp e sinal ruim
 noc-toolkit gpon -r olt --open
+
+# BNGs e CGNAT: assinantes, pools, RADIUS, licenças, sessões NAT
+noc-toolkit bng -r bng -r cgnat --open
 
 # Saúde do núcleo MPLS (IGP + LDP + TE + SR)
 noc-toolkit ospf-mpls -r core --open
@@ -1434,7 +1610,7 @@ tail -50 logs/noc-toolkit.log
 
 ---
 
-## 20. Manutenção desta documentação
+## 21. Manutenção desta documentação
 
 O script `scripts/check_docs.py` lê a CLI real e confere se este arquivo menciona:
 

@@ -32,4 +32,5 @@ jobs:
           noc-toolkit system --demo -q || test $? -le 2
           noc-toolkit environment --demo -q || test $? -le 2
           noc-toolkit gpon --demo -q || test $? -le 2
+          noc-toolkit bng --demo -q || test $? -le 2
           noc-toolkit executive-report --demo --json

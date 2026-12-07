@@ -193,7 +193,7 @@ def _supported(module, devices, quiet: bool = False):
     skipped = [d for d in devices if not module.supports(d)]
     if skipped and not quiet:
         names = ", ".join(f"{d.name} ({d.platform})" for d in skipped)
-        print(f"Ignorados — plataforma não suportada por '{module.name}': {names}", file=sys.stderr)
+        print(f"Ignorados — não atendidos por '{module.name}' (plataforma, série ou função): {names}", file=sys.stderr)
     return ok
 
 

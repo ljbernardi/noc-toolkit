@@ -1,0 +1,2 @@
+  Pool-Name        Pool-No  Position Status    Type      Ip-Num    Used     Usage
+  pppoe-pub-a      0        Local    Unlocked  Normal    8128      6402     78%

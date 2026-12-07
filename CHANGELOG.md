@@ -15,6 +15,25 @@ _Nada ainda._
 
 ---
 
+## [0.11.0] — 2026-12-07
+
+Novo módulo **`bng`** para concentradores de assinantes **Huawei** (ME60/NE40E/NE8000) e **Juniper MX**, **com e sem CGNAT**.
+
+### Adicionado
+- **Módulo `bng`** (BNG Health Check):
+  - Assinantes online por tipo (PPPoE, IPoE, DHCP, L2TP) e estado (Junos); **queda brusca** desde a execução anterior (desconexão em massa), mínimo esperado e sessões presas fora de ACTIVE
+  - Pools de IP (esgotado, 80/90%), servidores RADIUS por grupo (todos down = crítico; parte down = alerta) e licenças (usuários BAS, `scale-subscriber`, sessões CGN)
+  - **CGNAT opcional por equipamento** (`bng.cgnat: true`; `cgnat_card: spc3|msmpc` no Juniper; `subscribers: false` para CGNAT dedicado): uso de endereços e **portas** dos pools NAT, sessões NAT (queda e zero sessões com assinantes), placas de serviço (fora de operação, CPU)
+  - RADIUS e placas CGNAT no histórico (categorias RADIUS e CGNAT no relatório executivo); totais de assinantes e sessões NAT gravados como métricas
+  - Só atende Huawei NE / Juniper MX marcados como BNG/CGNAT (seção `bng:`, ou função/tag `bng`, `bras`, `cgnat`), para não enviar comandos de BNG a roteadores de núcleo e borda
+  - `-C/--check`, `--cgnat`, `ignore_pools`, comandos por perfil (`huawei`, `juniper`, `huawei_cgnat`, `juniper_cgnat_spc3`, `juniper_cgnat_msmpc`)
+- 15 testes novos (210 no total)
+
+### A validar em equipamento real
+- Huawei CGNAT (`display nat address-group usage`, `display nat session table size`, `display nat instance`) e Junos `show network-access address-assignment address-pools`
+
+---
+
 ## [0.10.0] — 2026-12-07
 
 ### Adicionado

@@ -1,0 +1,2 @@
+  FeatureName              ConfigureItemName            ResourceUsage
+  BAS user                 LME0BASUSR00                 6402/16000

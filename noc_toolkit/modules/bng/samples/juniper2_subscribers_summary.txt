@@ -1,0 +1,8 @@
+Subscribers by State
+   Active: 3210
+   Total: 3210
+
+Subscribers by Client Type
+   PPPoE: 3210
+   VLAN: 3210
+   Total: 6420

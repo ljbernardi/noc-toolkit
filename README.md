@@ -9,6 +9,7 @@ Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Da
 | System Health Check | `noc-toolkit system` | CPU, memória, disco/flash, logs recentes e alarmes ativos | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS), Datacom DmOS |
 | Environment Health Check | `noc-toolkit environment` | Fontes, ventiladores, temperatura por sensor, sinal dos ópticos (GBIC/SFP), taxa de erros e CRC | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS), Datacom, Extreme |
 | GPON Health Check | `noc-toolkit gpon` | ONUs offline (LOS, dying-gasp) e sinal ruim por PON; PON inteira fora; falta de energia em região | OLTs Huawei (MA5600T/MA5800), ZTE (C300/C320/C600), Nokia ISAM, FiberHome (AN5516 RP1000+/AN6000), Datacom |
+| BNG Health Check | `noc-toolkit bng` | Assinantes PPPoE/IPoE e quedas em massa, pools de IP, RADIUS, licenças; CGNAT opcional (pools NAT, portas, sessões, placas de serviço) | Huawei ME60/NE40E/NE8000, Juniper MX (SPC3 e MS-MPC) |
 | Relatório executivo | `noc-toolkit executive-report` | Quedas por dia, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace | — (usa o histórico local) |
 
 **Linhas suportadas:** Huawei **NE** (roteadores), **linha S** (switches) e **OLT** SmartAX; Juniper **MX** (roteadores), **QFX** e **EX** (switches). Cisco IOS/IOS-XE/IOS-XR/NX-OS, Datacom DmOS (roteadores/switches e OLTs), Extreme EXOS / Switch Engine, ZTE ZXA10 C300/C320/C600, Nokia ISAM e FiberHome AN5516 (RP1000+)/AN6000.
@@ -26,7 +27,7 @@ Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/C
 
 - Python **3.10+**
 - Acesso SSH aos equipamentos a partir da máquina que executa o toolkit
-- Usuário somente leitura nos equipamentos (seção 12)
+- Usuário somente leitura nos equipamentos (seção 13)
 
 ## 2. Instalação
 
@@ -61,6 +62,7 @@ noc-toolkit ospf-mpls --demo --open  # relatório OSPF/MPLS com dados fictícios
 noc-toolkit system --demo --open     # relatório CPU/memória/disco/logs/alarmes com dados fictícios
 noc-toolkit environment --demo --open  # fontes, ventiladores, temperatura, ópticos e CRC com dados fictícios
 noc-toolkit gpon --demo --open       # OLTs: ONUs offline e sinal por PON com dados fictícios
+noc-toolkit bng --demo --open        # BNGs com e sem CGNAT com dados fictícios
 noc-toolkit executive-report --demo --open   # relatório executivo de quedas (14 dias fictícios)
 ```
 
@@ -150,7 +152,8 @@ noc-toolkit ospf-mpls -r core --open         # OSPF + LDP do núcleo (seção 6)
 noc-toolkit system -r core --open            # CPU, memória, disco, logs e alarmes (seção 7)
 noc-toolkit environment -r core --open       # fontes, ventiladores, temperatura, ópticos e CRC (seção 8)
 noc-toolkit gpon -r olt --open               # ONUs offline e sinal ruim por PON (seção 9)
-noc-toolkit executive-report --days 7 --open # quedas e tendências da semana para a gestão (seção 10)
+noc-toolkit bng -r bng --open                # BNG: assinantes, pools, RADIUS, CGNAT (seção 10)
+noc-toolkit executive-report --days 7 --open # quedas e tendências da semana para a gestão (seção 11)
 ```
 
 Os relatórios ficam em `reports/bgp_health_AAAAMMDD_HHMMSS.html`. Os logs ficam em `logs/noc-toolkit.log`, com rotação e senhas mascaradas.
@@ -283,7 +286,7 @@ Campos manuais e comentários são preservados; objetos fora do ar há mais de 3
 
 `bgp` e `ospf-mpls` gravam o estado e o uptime de cada objeto em `state/history.json` e comparam com a execução seguinte. Assim, uma sessão ou PW que caiu e voltou **entre** duas verificações manuais aparece como ALERTA, junto com objetos que sumiram e contadores de queda que aumentaram. Use `--no-history` para um teste pontual que não deve afetar o histórico.
 
-Cada mudança também é anexada a `state/events.jsonl`, a base do relatório executivo (seção 10).
+Cada mudança também é anexada a `state/events.jsonl`, a base do relatório executivo (seção 11).
 
 ## 7. System Health Check (`system`)
 
@@ -359,7 +362,28 @@ noc-toolkit gpon --demo --open                   # exemplo
 
 Comandos, regras e configuração: [docs/COMANDOS.md](docs/COMANDOS.md#10-gpon--gpon-health-check).
 
-## 10. Relatório executivo de quedas (`executive-report`)
+## 10. BNG Health Check (`bng`)
+
+Concentradores de assinantes **Huawei** (ME60, NE40E, NE8000 — `huawei_ne`) e **Juniper MX** (`juniper_mx`), **com ou sem CGNAT**.
+
+```bash
+noc-toolkit bng -r bng                       # BNGs do inventário
+noc-toolkit bng -r bng -C subscribers        # só assinantes (rápido)
+noc-toolkit bng -r bng --cgnat -C cgnat      # só CGNAT
+noc-toolkit bng --demo --open                # exemplo
+```
+
+| Item | Principais alertas |
+|---|---|
+| Assinantes | **Queda brusca** desde a execução anterior (15% alerta / 30% crítico) = desconexão em massa; mínimo esperado; Junos: sessões presas fora de ACTIVE |
+| Pools de IP | Pool esgotado (crítico); uso ≥ 80/90% |
+| RADIUS | Todos os servidores do grupo down (crítico); parte down (alerta, sem redundância) |
+| Licenças | Usuários BAS / `scale-subscriber` / sessões CGN ≥ 80/90% |
+| CGNAT | Endereços e **portas** dos pools NAT ≥ 80/90%; placa de serviço fora ou com CPU alta; queda de sessões NAT; zero sessões com assinantes online |
+
+O módulo só atende equipamentos marcados como BNG/CGNAT (seção `bng:` no inventário, ou função/tag `bng`, `bras`, `cgnat`); roteadores de núcleo e borda ficam de fora. **CGNAT por equipamento**, no inventário: `bng: {cgnat: true}` (na própria caixa), `cgnat_card: spc3` ou `msmpc` (Juniper) e `subscribers: false` para um CGNAT dedicado. Os comandos de CGNAT da Huawei e o de pools de IP do Junos ainda **precisam ser validados em equipamento real**: rode com `--include-raw` no primeiro uso. Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#11-bng--bng-health-check-com-e-sem-cgnat).
+
+## 11. Relatório executivo de quedas (`executive-report`)
 
 Lê `state/events.jsonl` e gera um relatório HTML para a gestão: total de quedas no período com variação sobre o período anterior, gráfico de quedas por dia, quedas por categoria (BGP, OSPF, LDP, VPWS, Fonte, Óptico...), top equipamentos, objetos **reincidentes** e lista filtrável de eventos.
 
@@ -376,7 +400,7 @@ noc-toolkit executive-report --demo --open               # exemplo
 
 O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`, `system`, `environment` e `gpon` em todo turno para capturar as quedas entre execuções e ter pontos suficientes para as tendências.
 
-## 11. Painel web dos relatórios (nginx + PHP)
+## 12. Painel web dos relatórios (nginx + PHP)
 
 `web/index.php` lista todos os relatórios HTML da pasta `reports/`, com o mesmo visual dos relatórios:
 
@@ -411,7 +435,7 @@ O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>
 
 **Validar sem nginx:** `NOC_REPORTS_DIR=reports php -S 127.0.0.1:8080 -t web` e abra `http://127.0.0.1:8080`.
 
-## 12. Usuário somente leitura nos equipamentos (recomendado)
+## 13. Usuário somente leitura nos equipamentos (recomendado)
 
 **Juniper**
 ```
@@ -444,7 +468,7 @@ aaa user noc-ro password <senha> group audit
 commit
 ```
 
-## 13. Solução de problemas
+## 14. Solução de problemas
 
 | Sintoma | Causa provável |
 |---|---|
@@ -475,9 +499,11 @@ commit
 | Painel lista a pasta, mas não os relatórios novos | Relatórios gerados em outra pasta (use `general.output_dir` absoluto) ou sem o grupo do PHP-FPM (`chmod 2750` + `chgrp` na pasta) |
 | `nginx -t`: "try_files directive is duplicate" | Exemplo antigo (v0.9.0): remova o `try_files` do `location = /`, pois o `snippets/fastcgi-php.conf` já o define. Use o `web/nginx.conf.example` atual |
 | Painel: 502 Bad Gateway | Socket do PHP-FPM errado no `fastcgi_pass` (veja `ls /run/php/`) ou serviço parado (`systemctl status php*-fpm`) |
+| `bng`: queda de assinantes logo após manutenção planejada | Esperado: a comparação é com a execução anterior. Rode de novo após o retorno, ou use `--no-history` durante a janela |
+| `bng`: CGNAT não aparece | Falta `bng: {cgnat: true}` no equipamento (ou use `--cgnat`); no Juniper, confira `cgnat_card` (`spc3` ou `msmpc`) |
 | `executive-report` vazio | Ainda não há `state/events.jsonl`: rode `bgp`/`ospf-mpls` sem `--no-history` |
 
-## 14. Estrutura
+## 15. Estrutura
 
 ```
 noc-toolkit/
@@ -495,8 +521,9 @@ noc-toolkit/
 │   │   ├── ospf_mpls/ module, parsers (IGP/LDP), te_sr, srte_evpn, l2vpn, evaluator, discovery, samples/
 │   │   ├── system/    module, parsers (CPU, memória, disco, logs, alarmes), samples/
 │   │   ├── environment/ module, parsers (fontes, ventiladores, sensores, ópticos, contadores), samples/
-│   │   └── gpon/      module, parsers (Huawei, ZTE, Nokia, FiberHome, Datacom), samples/
-│   └── templates/     base, bgp_health, ospf_mpls_health, system_health, environment_health, gpon_health, executive
+│   │   ├── gpon/      module, parsers (Huawei, ZTE, Nokia, FiberHome, Datacom), samples/
+│   │   └── bng/       module, parsers (assinantes, pools, RADIUS, licença, CGNAT), samples/
+│   └── templates/     base, bgp_health, ospf_mpls_health, system_health, environment_health, gpon_health, bng_health, executive
 ├── web/                index.php (painel de relatórios), config.example.php, nginx.conf.example
 ├── scripts/check_docs.py   confere se docs/COMANDOS.md cobre toda a CLI
 └── tests/

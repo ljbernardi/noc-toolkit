@@ -1,0 +1,12 @@
+Subscribers by State
+   Init: 412
+   Configured: 15
+   Active: 5021
+   Terminating: 88
+   Total: 5536
+
+Subscribers by Client Type
+   DHCP: 812
+   PPPoE: 4724
+   VLAN: 4724
+   Total: 10260

@@ -15,7 +15,7 @@
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ CLI  (noc_toolkit/cli.py)                                                │
 │  bgp | bgp-discover | ospf-mpls | ospf-mpls-discover | system | environ. │
-│  gpon                                                                    │
+│  gpon | bng                                                              │
 │  executive-report | list-modules | check-config | keyring-set            │
 └───────────────┬──────────────────────────────────────────────────────────┘
                 │
@@ -37,6 +37,8 @@
 │  environment/ fontes, fans, temp,│
 │               ópticos, erros/CRC │
 │  gpon/        ONUs e PONs (OLTs) │
+│  bng/         assinantes, pools, │
+│               RADIUS, CGNAT      │
 │  */samples/   saídas demo        │
 └───────────────┬──────────────────┘
                 │
@@ -162,6 +164,10 @@ Os contadores são cumulativos, então a avaliação de CRC e taxa de erros acon
 - **Parsers** específicos para Huawei, ZTE e Nokia; para FiberHome e Datacom, um parser de tabela que lê o cabeçalho (títulos compostos como "Oper State", colunas `OST`/`Why`) e associa cada valor à coluna pela posição. Tudo vira `Onu` (estado normalizado: online, offline, LOS, dying-gasp, desativada; Rx/Tx da ONU, Rx na OLT) e é agregado em `Pon`.
 - As regras são por PON, para separar o problema de um cliente (alerta com a pior ONU) do problema da rede (PON fora, rajada de LOS, sinal ruim generalizado).
 
+## Módulo `bng`
+
+Perfis de comando por fabricante (`huawei`, `juniper`) e, quando o equipamento tem `bng.cgnat: true`, um perfil de CGNAT (`huawei_cgnat`, `juniper_cgnat_spc3`, `juniper_cgnat_msmpc`); `bng.subscribers: false` deixa só o CGNAT (caixa dedicada). Os parsers procuram rótulos estáveis em vez de posições: total de assinantes e por tipo/estado, tabelas de pool com colunas Total/Used/Usage (ou blocos "chave : valor"), servidores RADIUS (IP + estado), licenças ("x/y" ou colunas used/installed), contagem de sessões por placa e CPU das placas `vms-`/`ms-`. A queda de assinantes e de sessões NAT é calculada no `post_run`, contra o total da execução anterior guardado em `history.json`.
+
 ## Tendência no relatório executivo
 
 O `system` implementa `metrics()` (maior uso de CPU, memória e disco do equipamento). O `HistoryStore` grava uma linha `metrica` por equipamento a cada execução, e o `executive.py` agrega por dia (maior valor do dia por equipamento → máximo e média da rede), calcula a variação e a inclinação (regressão linear) por equipamento e estima os dias até o limite de 90%.
@@ -192,6 +198,7 @@ PHP sem dependências e somente leitura. Lista os `.html` de `reports_dir` (mais
 | 5 | **executive-report** ✅ | Quedas por período, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace |
 | 6 | interfaces | Up/down inesperado, flaps de enlace, utilização e descartes |
 | 7 | **gpon** ✅ | ONUs offline e sinal ruim por PON (Huawei, ZTE, Nokia, FiberHome, Datacom) |
-| 8 | gpon-discover | Cadastro das PONs e limites por PON a partir da OLT |
+| 8 | **bng** ✅ | Assinantes, pools de IP, RADIUS, licenças e CGNAT (Huawei e Juniper MX) |
+| 9 | gpon-discover | Cadastro das PONs e limites por PON a partir da OLT |
 
 O log `state/events.jsonl` é a base do relatório executivo; a exportação `--json` de cada execução guarda o detalhe completo.

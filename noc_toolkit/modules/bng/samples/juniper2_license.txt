@@ -1,0 +1,2 @@
+  Feature name                       used    installed      needed
+  scale-subscriber                   3210        8000           0    permanent

@@ -1,0 +1,5 @@
+                                 Licenses     Licenses    Licenses    Expiry
+  Feature name                       used    installed      needed
+  scale-subscriber                   5536        16000           0    permanent
+  scale-l2tp                            0         1000           0    permanent
+  services-cgnat                     4800         8000           0    permanent

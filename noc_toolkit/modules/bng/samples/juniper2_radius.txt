@@ -1,0 +1,4 @@
+Profile: aaa-vero
+Server address        Port    Status       Retries
+10.10.1.10            1812    UP           0
+10.10.1.11            1812    UP           0

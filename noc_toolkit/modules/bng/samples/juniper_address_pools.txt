@@ -1,0 +1,4 @@
+Pool Name        Family    Total     Used      Used(%)
+pool-pppoe-1     inet      8190      4100      50.1
+pool-dhcp-1      inet      1022      812       79.5
+pool-v6-pd       inet6     65536     5021      7.7

@@ -1,0 +1,449 @@
+"""Módulo BNG Health: assinantes, pools de IP, RADIUS e licença; CGNAT opcional (Huawei e Juniper MX)."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from importlib import resources
+from typing import Any
+
+from ...core.models import Device, Finding, RunResult, Severity
+from ...core.settings import deep_merge, module_settings
+from ..base import BaseModule
+from .parsers import (License, Pool, RadiusServer, ServiceCard, Subscribers, command_error, parse_cards,
+                      parse_license, parse_pools, parse_radius, parse_sessions, parse_subscribers)
+
+CHECKS = ("subscribers", "pools", "radius", "license", "cgnat")
+BNG_KINDS = ("subscribers", "pools", "radius", "license")
+CGNAT_KINDS = ("nat_pools", "sessions", "cards")
+
+# Perfis de comando: huawei (ME60 / NE40E / NE8000 com BRAS), juniper (MX com subscriber management)
+# CGNAT: huawei_cgnat (placa CGN/VSU), juniper_cgnat_spc3 (MX-SPC3 / vms-), juniper_cgnat_msmpc (MS-MPC / ms-)
+PROFILES: dict[str, dict[str, list[str]]] = {
+    "huawei": {"subscribers": ["display access-user online-total-number"], "pools": ["display ip pool"],
+               "radius": ["display radius-server configuration"], "license": ["display license resource usage"]},
+    "huawei_cgnat": {"nat_pools": ["display nat address-group usage"], "sessions": ["display nat session table size"],
+                     "cards": ["display nat instance"]},
+    "juniper": {"subscribers": ["show subscribers summary"],
+                "pools": ["show network-access address-assignment address-pools"],
+                "radius": ["show network-access aaa radius-servers"], "license": ["show system license usage"]},
+    "juniper_cgnat_spc3": {"nat_pools": ["show services nat source pool all"],
+                           "sessions": ["show services sessions count"],
+                           "cards": ["show services service-sets summary"]},
+    "juniper_cgnat_msmpc": {"nat_pools": ["show services nat pool detail"],
+                            "sessions": ["show services sessions count"],
+                            "cards": ["show services service-sets summary"]},
+}
+
+
+class BngHealthModule(BaseModule):
+    name = "bng"
+    title = "BNG Health Check"
+    description = "Assinantes PPPoE/IPoE, pools de IP, RADIUS e licenças; CGNAT opcional (Huawei e Juniper MX)"
+    template = "bng_health.html"
+    platforms = frozenset({"huawei", "juniper"})
+    default_settings: dict[str, Any] = {
+        "checks": list(CHECKS),
+        "subscribers": True,            # False = equipamento só de CGNAT (sem assinantes)
+        "cgnat": False,                 # True = verifica CGNAT neste equipamento
+        "cgnat_card": "spc3",           # Juniper: spc3 (MX-SPC3, vms-) | msmpc (MS-MPC, ms-)
+        "drop_pct_warning": 15,         # queda de assinantes desde a execução anterior (%)
+        "drop_pct_critical": 30,
+        "drop_min_subscribers": 200,    # abaixo disso a queda percentual não alarma
+        "min_subscribers": 0,           # mínimo esperado (0 = não verifica)
+        "stuck_pct_warning": 5,         # Junos: % de sessões fora de ACTIVE (INIT, TERMINATING...)
+        "pool_warning": 80, "pool_critical": 90,          # uso de pools de IP (%)
+        "license_warning": 80, "license_critical": 90,
+        "nat_pool_warning": 80, "nat_pool_critical": 90,  # uso de endereços públicos do pool NAT (%)
+        "nat_ports_warning": 80, "nat_ports_critical": 90,
+        "card_cpu_warning": 80, "card_cpu_critical": 90,  # CPU das placas de serviço CGNAT
+        "nat_sessions_drop_pct": 40,    # queda de sessões NAT desde a execução anterior (%)
+        "ignore_pools": [],             # regex de pools ignorados (IP ou NAT)
+        "commands": {},
+    }
+
+    def supports(self, device: Device) -> bool:
+        """Huawei NE / Juniper MX marcados como BNG ou CGNAT: seção `bng:` no inventário, ou função/tag
+        bng, bras, cgnat ou nat. Roteadores de núcleo e borda não recebem comandos de BNG."""
+        if device.platform == "huawei":
+            ok = device.series in ("", "ne")
+        else:
+            ok = device.platform == "juniper" and device.series in ("", "mx")
+        marks = {device.role.lower(), *(t.lower() for t in device.tags)}
+        return ok and ("bng" in device.vars or bool(marks & {"bng", "bras", "cgnat", "nat", "cgn"}))
+
+    # ------------------------------------------------------------------ CLI
+    def add_arguments(self, parser) -> None:
+        parser.add_argument("-C", "--check", action="append", choices=CHECKS,
+                            help="verifica só estes itens (repetível): " + ", ".join(CHECKS))
+        parser.add_argument("--cgnat", action="store_true", help="verifica CGNAT também nos equipamentos sem "
+                                                                 "'bng.cgnat: true' no inventário")
+
+    def configure(self, args, settings: dict[str, Any]) -> None:
+        mod = settings.setdefault("modules", {}).setdefault(self.name, {}) or {}
+        settings["modules"][self.name] = mod
+        if getattr(args, "check", None):
+            mod["checks"] = list(dict.fromkeys(args.check))
+        if getattr(args, "cgnat", False):
+            mod["_force_cgnat"] = True
+
+    def config_for(self, device: Device, settings: dict[str, Any]) -> dict[str, Any]:
+        cfg = module_settings(settings, self.name, self.default_settings)
+        cfg = deep_merge(cfg, device.vars.get("bng") or {})
+        if cfg.get("_force_cgnat"):
+            cfg["cgnat"] = True
+        return cfg
+
+    def _table(self, device: Device, cfg: dict[str, Any]) -> dict[str, list[str]]:
+        user = cfg.get("commands") or {}
+        table: dict[str, list[str]] = {}
+        checks = set(cfg.get("checks") or CHECKS)
+        if cfg.get("subscribers", True):
+            base = dict(PROFILES[device.platform])
+            base.update(user.get(device.platform) or {})
+            table.update({k: v for k, v in base.items() if k in checks})
+        if cfg.get("cgnat") and "cgnat" in checks:
+            prof = ("huawei_cgnat" if device.platform == "huawei" else
+                    "juniper_cgnat_msmpc" if str(cfg.get("cgnat_card")).lower() in ("msmpc", "ms-mpc") else
+                    "juniper_cgnat_spc3")
+            nat = dict(PROFILES[prof])
+            nat.update(user.get(prof) or {})
+            table.update(nat)
+        return table
+
+    def commands_for(self, device: Device, settings: dict[str, Any]) -> list[str]:
+        cfg = self.config_for(device, settings)
+        return list(dict.fromkeys(c for cmds in self._table(device, cfg).values() for c in cmds or []))
+
+    # ------------------------------------------------------------------ parsing
+    def parse(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
+        kind_of = {}
+        for prof in PROFILES.values():
+            for k, cmds in prof.items():
+                for c in cmds:
+                    kind_of.setdefault(c, k)
+        data: dict[str, Any] = {"subscribers": None, "pools": [], "radius": [], "license": [], "nat_pools": [],
+                                "nat_sessions": None, "nat_sessions_per": {}, "cards": [], "notes": [],
+                                "kinds": set()}
+        for cmd, out in outputs.items():
+            kind = kind_of.get(cmd) or _guess_kind(cmd)
+            data["kinds"].add(kind)
+            if command_error(out):
+                data["notes"].append((Severity.INFO, cmd, "comando não suportado nesta versão; ajuste "
+                                                          f"modules.bng.commands"))
+                continue
+            got: Any = None
+            if kind == "subscribers":
+                got = data["subscribers"] = parse_subscribers(out)
+            elif kind == "pools":
+                got = parse_pools(out, "ip")
+                data["pools"] += got
+            elif kind == "radius":
+                got = parse_radius(out)
+                data["radius"] += got
+            elif kind == "license":
+                got = parse_license(out)
+                data["license"] += got
+            elif kind == "nat_pools":
+                got = parse_pools(out, "nat")
+                data["nat_pools"] += got
+            elif kind == "sessions":
+                total, per = parse_sessions(out)
+                got = total
+                if total is not None:
+                    data["nat_sessions"] = (data["nat_sessions"] or 0) + total
+                    data["nat_sessions_per"].update(per)
+            elif kind == "cards":
+                got = parse_cards(out)
+                data["cards"] += got
+            if not got and got != 0 and out.strip() and kind != "license":
+                data["notes"].append((Severity.WARNING, cmd, "saída não reconhecida — nada foi interpretado; "
+                                                             "rode com --include-raw e ajuste o comando"))
+        data["kinds"] = sorted(data["kinds"])
+        return data
+
+    # ------------------------------------------------------------------ regras
+    def evaluate(self, device: Device, data: dict[str, Any], settings: dict[str, Any]) -> list[Finding]:
+        import re
+        cfg = self.config_for(device, settings)
+        f: list[Finding] = [Finding(s, device.name, c, m) for s, c, m in data.get("notes", [])]
+
+        def add(sev: Severity, subject: str, msg: str) -> None:
+            f.append(Finding(sev, device.name, subject, msg))
+
+        s: Subscribers | None = data.get("subscribers")
+        if s is not None:
+            mn = int(cfg.get("min_subscribers") or 0)
+            if mn and s.total < mn:
+                s.flag(Severity.CRITICAL, f"{s.total} assinantes online, abaixo do mínimo esperado ({mn})")
+            if s.by_state and s.total:
+                pct = 100.0 * s.stuck / s.total
+                if pct >= float(cfg["stuck_pct_warning"]):
+                    detail = ", ".join(f"{k} {v}" for k, v in s.by_state.items() if k != "ACTIVE" and v)
+                    s.flag(Severity.WARNING, f"{s.stuck} sessões fora de ACTIVE ({pct:.1f}%: {detail}) — "
+                                             f"RADIUS lento, pool cheio ou sessões presas")
+            for sev, msg in s.issues:
+                add(sev, "Assinantes", msg)
+        elif "subscribers" in data.get("kinds", []):
+            add(Severity.WARNING, "Assinantes", "total de assinantes não encontrado na saída")
+
+        ign = [re.compile(p) for p in cfg.get("ignore_pools") or []]
+        for p in data["pools"]:
+            if any(r.search(p.name) for r in ign):
+                continue
+            u = p.usage
+            if u is None:
+                continue
+            if u >= 100 or p.free == 0:
+                p.flag(Severity.CRITICAL, f"pool esgotado ({u:.0f}%): novos assinantes não recebem IP")
+            elif u >= float(cfg["pool_critical"]):
+                p.flag(Severity.CRITICAL, f"{u:.0f}% em uso (≥ {cfg['pool_critical']}%)")
+            elif u >= float(cfg["pool_warning"]):
+                p.flag(Severity.WARNING, f"{u:.0f}% em uso (≥ {cfg['pool_warning']}%)")
+            for sev, msg in p.issues:
+                add(sev, f"Pool {p.name}", msg)
+
+        groups: dict[str, list[RadiusServer]] = {}
+        for r in data["radius"]:
+            groups.setdefault(r.group, []).append(r)
+        for g, servers in groups.items():
+            down = [r for r in servers if r.state == "down"]
+            if not down:
+                continue
+            if len(down) == len(servers):
+                for r in down:
+                    r.flag(Severity.CRITICAL, "servidor RADIUS down")
+                add(Severity.CRITICAL, f"RADIUS {g}", f"todos os servidores do grupo estão down "
+                                                      f"({', '.join(sorted({r.address for r in down}))}): "
+                                                      f"novas autenticações falham")
+            else:
+                for r in down:
+                    r.flag(Severity.WARNING, "servidor RADIUS down (há outro no grupo)")
+                add(Severity.WARNING, f"RADIUS {g}", f"{len({r.address for r in down})} servidor(es) down "
+                                                     f"({', '.join(sorted({r.address for r in down}))}); "
+                                                     f"grupo sem redundância")
+
+        for lic in data["license"]:
+            if lic.pct is None:
+                continue
+            if lic.pct >= float(cfg["license_critical"]):
+                lic.flag(Severity.CRITICAL, f"{lic.used}/{lic.installed} ({lic.pct:.0f}%)")
+            elif lic.pct >= float(cfg["license_warning"]):
+                lic.flag(Severity.WARNING, f"{lic.used}/{lic.installed} ({lic.pct:.0f}%)")
+            for sev, msg in lic.issues:
+                add(sev, f"Licença {lic.feature}", f"licença perto do limite: {msg}")
+
+        for p in data["nat_pools"]:
+            if any(r.search(p.name) for r in ign):
+                continue
+            u = p.usage
+            if u is not None:
+                if u >= float(cfg["nat_pool_critical"]):
+                    p.flag(Severity.CRITICAL, f"{u:.0f}% dos endereços públicos em uso")
+                elif u >= float(cfg["nat_pool_warning"]):
+                    p.flag(Severity.WARNING, f"{u:.0f}% dos endereços públicos em uso")
+            if p.ports_pct is not None:
+                if p.ports_pct >= float(cfg["nat_ports_critical"]):
+                    p.flag(Severity.CRITICAL, f"{p.ports_pct:.0f}% das portas em uso (risco de falha de tradução)")
+                elif p.ports_pct >= float(cfg["nat_ports_warning"]):
+                    p.flag(Severity.WARNING, f"{p.ports_pct:.0f}% das portas em uso")
+            for sev, msg in p.issues:
+                add(sev, f"Pool NAT {p.name}", msg)
+
+        for c in data["cards"]:
+            if c.state == "down":
+                c.flag(Severity.CRITICAL, "placa/instância de serviço CGNAT fora de operação")
+            if c.cpu_pct is not None:
+                if c.cpu_pct >= float(cfg["card_cpu_critical"]):
+                    c.flag(Severity.CRITICAL, f"CPU {c.cpu_pct:.0f}% (≥ {cfg['card_cpu_critical']}%)")
+                elif c.cpu_pct >= float(cfg["card_cpu_warning"]):
+                    c.flag(Severity.WARNING, f"CPU {c.cpu_pct:.0f}% (≥ {cfg['card_cpu_warning']}%)")
+            for sev, msg in c.issues:
+                add(sev, f"CGNAT {c.name}", msg)
+
+        if "sessions" in data.get("kinds", []) and data.get("nat_sessions") == 0 and s is not None and s.total:
+            add(Severity.CRITICAL, "CGNAT", f"nenhuma sessão NAT com {s.total} assinantes online: CGNAT não está "
+                                            f"traduzindo")
+        return f
+
+    # ------------------------------------------------------------------ comparação com a execução anterior
+    def post_run(self, run: RunResult, settings: dict[str, Any], state: dict[str, Any] | None) -> None:
+        store = state.setdefault("counts", {}) if state is not None else None
+        for dr in run.results:
+            if dr.error or not dr.data:
+                continue
+            cfg = self.config_for(dr.device, settings)
+            prev = (store or {}).get(dr.device.name) or {}
+            s: Subscribers | None = dr.data.get("subscribers")
+            ts = prev.get("ts", "")
+            since = ""
+            if ts:
+                try:
+                    since = _span((run.started_at - datetime.fromisoformat(ts)).total_seconds())
+                except ValueError:
+                    since = ""
+            if s is not None and prev.get("subscribers"):
+                p = int(prev["subscribers"])
+                s.previous, s.previous_ts = p, ts
+                if p >= int(cfg["drop_min_subscribers"]) and s.total < p:
+                    drop = 100.0 * (p - s.total) / p
+                    sev = (Severity.CRITICAL if drop >= float(cfg["drop_pct_critical"]) else
+                           Severity.WARNING if drop >= float(cfg["drop_pct_warning"]) else None)
+                    if sev:
+                        msg = (f"queda de {drop:.0f}% nos assinantes: {p} → {s.total}"
+                               f"{f' em {since}' if since else ''} — desconexão em massa (enlace, OLT, RADIUS "
+                               f"ou o próprio BNG)")
+                        s.flag(sev, msg)
+                        dr.findings.append(Finding(sev, dr.device.name, "Assinantes", msg))
+            n = dr.data.get("nat_sessions")
+            if n is not None and prev.get("nat_sessions"):
+                p = int(prev["nat_sessions"])
+                dr.data["nat_sessions_previous"] = p
+                if p >= 1000 and n < p and 100.0 * (p - n) / p >= float(cfg["nat_sessions_drop_pct"]):
+                    dr.findings.append(Finding(Severity.CRITICAL, dr.device.name, "Sessões NAT",
+                                               f"queda de {100.0 * (p - n) / p:.0f}% nas sessões NAT: {p} → {n}"
+                                               f"{f' em {since}' if since else ''}"))
+            if store is not None:
+                store[dr.device.name] = {"ts": run.started_at.isoformat(timespec="seconds"),
+                                         "subscribers": s.total if s is not None else None, "nat_sessions": n}
+
+    def demo_state(self, now: datetime) -> dict[str, Any]:
+        ts = (now - timedelta(hours=1)).isoformat(timespec="seconds")
+        return {"counts": {"BNG-HW-01": {"ts": ts, "subscribers": 18240, "nat_sessions": 1790000},
+                           "BNG-HW-02": {"ts": ts, "subscribers": 6390},
+                           "BNG-JN-01": {"ts": ts, "subscribers": 5610, "nat_sessions": 805000},
+                           "BNG-JN-02": {"ts": ts, "subscribers": 3200},
+                           "CGNAT-JN-01": {"ts": ts, "nat_sessions": 760000}}}
+
+    # ------------------------------------------------------------------ histórico, métricas, resumo
+    def history_objects(self, result) -> dict[str, tuple[str, Any]]:
+        objs: dict[str, tuple[str, Any]] = {}
+        for r in result.data.get("radius", []):
+            objs[f"radius|{r.key}"] = (f"RADIUS {r.address}:{r.port} ({r.group})", r)
+        for c in result.data.get("cards", []):
+            objs[f"card|{c.name}"] = (f"CGNAT {c.name}", c)
+        return objs
+
+    def metrics(self, result) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        s = result.data.get("subscribers")
+        if s is not None:
+            out["subscribers"] = s.total
+        if result.data.get("nat_sessions") is not None:
+            out["nat_sessions"] = result.data["nat_sessions"]
+        return out
+
+    def summarize(self, run: RunResult) -> dict[str, Any]:
+        subs = [r.data.get("subscribers") for r in run.results if r.data.get("subscribers") is not None]
+        pools = [p for r in run.results for p in r.data.get("pools", [])]
+        nat = [p for r in run.results for p in r.data.get("nat_pools", [])]
+        radius = [x for r in run.results for x in r.data.get("radius", [])]
+        by_type: dict[str, int] = {}
+        for s in subs:
+            for k, v in s.by_type.items():
+                if k != "VLAN":
+                    by_type[k] = by_type.get(k, 0) + v
+        findings = run.findings
+        return {
+            "devices_total": len(run.results),
+            "devices_ok": sum(1 for r in run.results if r.severity <= Severity.INFO),
+            "devices_unreachable": sum(1 for r in run.results if r.error),
+            "subscribers": sum(s.total for s in subs),
+            "subscribers_prev": sum(s.previous for s in subs if s.previous is not None) if any(
+                s.previous is not None for s in subs) else None,
+            "by_type": by_type,
+            "pools_bad": sum(1 for p in pools if p.severity >= Severity.WARNING),
+            "pools_total": len(pools),
+            "pool_max": max(((p.usage, p.name) for p in pools if p.usage is not None), default=None),
+            "radius_down": sum(1 for r in radius if r.state == "down"),
+            "radius_total": len(radius),
+            "nat_sessions": sum(r.data.get("nat_sessions") or 0 for r in run.results),
+            "nat_pools_bad": sum(1 for p in nat if p.severity >= Severity.WARNING),
+            "nat_pools_total": len(nat),
+            "cgnat_devices": sum(1 for r in run.results if "nat_pools" in r.data.get("kinds", [])),
+            "critical": sum(1 for x in findings if x.severity == Severity.CRITICAL),
+            "warning": sum(1 for x in findings if x.severity == Severity.WARNING),
+        }
+
+    def summary_line(self, s: dict[str, Any]) -> str:
+        return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
+                f"{s['subscribers']} assinantes · pools {s['pools_bad']}/{s['pools_total']} com problema · "
+                f"RADIUS {s['radius_down']}/{s['radius_total']} down · CGNAT em {s['cgnat_devices']} "
+                f"({s['nat_sessions']} sessões, pools NAT {s['nat_pools_bad']}/{s['nat_pools_total']} com problema) · "
+                f"{s['critical']} críticos · {s['warning']} alertas")
+
+    def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:
+        return {"cfg": module_settings(settings, self.name, self.default_settings)}
+
+    # ------------------------------------------------------------------ demo
+    def demo(self):
+        samples = resources.files("noc_toolkit.modules.bng") / "samples"
+
+        def read(name: str) -> str:
+            return (samples / name).read_text(encoding="utf-8")
+
+        devices = [
+            Device("BNG-HW-01", "10.20.0.1", "huawei", series="ne", site="Matriz", role="bng", tags=["bng"],
+                   vars={"bng": {"cgnat": True}}),
+            Device("BNG-HW-02", "10.20.0.2", "huawei", series="ne", site="Filial Norte", role="bng", tags=["bng"]),
+            Device("BNG-JN-01", "10.20.0.11", "juniper", series="mx", site="Matriz", role="bng", tags=["bng"],
+                   vars={"bng": {"cgnat": True, "cgnat_card": "spc3"}}),
+            Device("BNG-JN-02", "10.20.0.12", "juniper", series="mx", site="Filial Sul", role="bng", tags=["bng"]),
+            Device("CGNAT-JN-01", "10.20.0.21", "juniper", series="mx", site="Datacenter", role="cgnat",
+                   tags=["cgnat"], vars={"bng": {"subscribers": False, "cgnat": True, "cgnat_card": "msmpc"}}),
+            Device("BNG-HW-03", "10.20.0.3", "huawei", series="ne", site="Filial Sul", role="bng", tags=["bng"]),
+        ]
+        hw = {"display access-user online-total-number": read("huawei_access_user_total.txt"),
+              "display ip pool": read("huawei_ip_pool.txt"),
+              "display radius-server configuration": read("huawei_radius.txt"),
+              "display license resource usage": read("huawei_license.txt"),
+              "display nat address-group usage": read("huawei_nat_address_group.txt"),
+              "display nat session table size": read("huawei_nat_session.txt"),
+              "display nat instance": read("huawei_nat_instance.txt")}
+        outputs = {
+            "BNG-HW-01": hw,
+            "BNG-HW-02": {"display access-user online-total-number": read("huawei2_access_user_total.txt"),
+                          "display ip pool": read("huawei2_ip_pool.txt"),
+                          "display radius-server configuration": read("huawei2_radius.txt"),
+                          "display license resource usage": read("huawei2_license.txt")},
+            "BNG-JN-01": {"show subscribers summary": read("juniper_subscribers_summary.txt"),
+                          "show network-access address-assignment address-pools": read("juniper_address_pools.txt"),
+                          "show network-access aaa radius-servers": read("juniper_radius.txt"),
+                          "show system license usage": read("juniper_license.txt"),
+                          "show services nat source pool all": read("juniper_nat_pool_spc3.txt"),
+                          "show services sessions count": read("juniper_sessions_count.txt"),
+                          "show services service-sets summary": read("juniper_service_sets.txt")},
+            "BNG-JN-02": {"show subscribers summary": read("juniper2_subscribers_summary.txt"),
+                          "show network-access address-assignment address-pools": read("juniper2_address_pools.txt"),
+                          "show network-access aaa radius-servers": read("juniper2_radius.txt"),
+                          "show system license usage": read("juniper2_license.txt")},
+            "CGNAT-JN-01": {"show services nat pool detail": read("cgnat_nat_pool_detail.txt"),
+                            "show services sessions count": read("cgnat_sessions_count.txt"),
+                            "show services service-sets summary": read("cgnat_service_sets.txt")},
+        }
+        return devices, outputs, {"BNG-HW-03"}
+
+
+def _guess_kind(cmd: str) -> str:
+    c = cmd.lower()
+    if "nat" in c and ("pool" in c or "address-group" in c):
+        return "nat_pools"
+    if "session" in c:
+        return "sessions"
+    if "service-set" in c or "nat instance" in c:
+        return "cards"
+    if "subscriber" in c or "access-user" in c:
+        return "subscribers"
+    if "pool" in c:
+        return "pools"
+    if "radius" in c:
+        return "radius"
+    if "license" in c:
+        return "license"
+    return "other"
+
+
+def _span(seconds: float) -> str:
+    m = int(seconds // 60)
+    return f"{m // 60}h{m % 60:02d}min" if m >= 60 else f"{m} min"
+
+
+__all__ = ["BngHealthModule", "Pool", "License", "ServiceCard"]

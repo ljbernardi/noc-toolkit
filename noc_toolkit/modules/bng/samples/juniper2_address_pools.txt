@@ -1,0 +1,2 @@
+Pool Name        Family    Total     Used      Used(%)
+pool-pppoe-a     inet      8190      3210      39.2

@@ -1,0 +1,7 @@
+NAT pool: cgn-msmpc-1, Translation type: dynamic
+  Address range: 200.0.10.0-200.0.10.255
+  Port range: 1024-65535, Ports in use: 3211002, Out of port errors: 0
+  Total addresses    : 256
+  Addresses in use   : 198
+  Total ports        : 16515072
+  Max ports used: 3500212

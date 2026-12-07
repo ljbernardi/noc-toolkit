@@ -1,0 +1,18 @@
+Total pools: 2
+Pool name          : cgn-pool-1
+Pool id            : 1
+Routing instance   : default
+Host address base  : 0.0.0.0
+Port               : [1024, 65535]
+Total addresses    : 128
+Addresses in use   : 101
+Total used ports   : 6721220
+Total ports        : 8257536
+Translation hits   : 1290874110
+
+Pool name          : cgn-pool-2
+Pool id            : 2
+Total addresses    : 128
+Addresses in use   : 44
+Total used ports   : 2101100
+Total ports        : 8257536

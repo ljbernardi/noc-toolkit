@@ -144,3 +144,29 @@ modules:
     # commands:
     #   huawei_olt:
     #     status: ["display ont info 0 all", "display ont info 1 all"]
+
+  bng:
+    checks: [subscribers, pools, radius, license, cgnat]   # -C na CLI restringe a execução
+    subscribers: true               # false no equipamento = CGNAT dedicado (sem assinantes)
+    cgnat: false                    # true no equipamento (bng.cgnat) liga a verificação de CGNAT
+    cgnat_card: spc3                # Juniper: spc3 (MX-SPC3, vms-) | msmpc (MS-MPC, ms-)
+    drop_pct_warning: 15            # queda de assinantes desde a execução anterior (%)
+    drop_pct_critical: 30
+    drop_min_subscribers: 200       # abaixo disso a queda percentual não alarma
+    min_subscribers: 0              # mínimo esperado (0 = não verifica; útil por equipamento)
+    stuck_pct_warning: 5            # Junos: % de sessões fora de ACTIVE
+    pool_warning: 80                # pools de IP (%)
+    pool_critical: 90
+    license_warning: 80
+    license_critical: 90
+    nat_pool_warning: 80            # endereços públicos do pool NAT (%)
+    nat_pool_critical: 90
+    nat_ports_warning: 80           # portas do pool NAT (%)
+    nat_ports_critical: 90
+    card_cpu_warning: 80            # CPU das placas de serviço CGNAT (%)
+    card_cpu_critical: 90
+    nat_sessions_drop_pct: 40       # queda de sessões NAT desde a execução anterior (%)
+    ignore_pools: []                # regex
+    # commands:                     # perfis: huawei, juniper, huawei_cgnat, juniper_cgnat_spc3, juniper_cgnat_msmpc
+    #   huawei_cgnat:
+    #     nat_pools: ["display nat address-group"]

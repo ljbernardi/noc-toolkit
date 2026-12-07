@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% macro statuspill(s) -%}<span class="pill {{ s.css }}">{{ s.label }}</span>{%- endmacro %}
+{% macro n(v) -%}{%- if v is none -%}—{%- else -%}{{ "{:,}".format(v).replace(",", ".") }}{%- endif -%}{%- endmacro %}
+{% macro meter(pct, sev) -%}
+  {%- if pct is not none -%}
+  <div class="meter"><div class="track"><div class="fill {{ sev.css }}" style="width:{{ [[pct, 0] | max, 100] | min }}%"></div></div><span class="val">{{ '%.0f'|format(pct) }}%</span></div>
+  {%- else -%}<span class="muted">—</span>{%- endif -%}
+{%- endmacro %}
+{% macro delta(cur, prev) -%}
+  {%- if prev -%}{%- set d = cur - prev -%}<span class="{{ 'down' if d < 0 else 'up' }}">{{ '+' if d > 0 else '' }}{{ n(d) }} ({{ '%+.1f'|format(100.0 * d / prev) }}%)</span>{%- endif -%}
+{%- endmacro %}
+{% block content %}
+{% if run.demo %}<div class="banner demo">Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado. Os totais "anteriores" são simulados 1 hora antes.</div>{% endif %}
+{% set sev = run.severity %}
+<div class="banner {{ sev.css }}">
+  {% if sev.name == 'CRITICAL' %}Status geral: CRÍTICO — {{ summary.critical }} ocorrência(s) crítica(s) exigem ação.
+  {% elif sev.name == 'WARNING' %}Status geral: ALERTA — {{ summary.warning }} ponto(s) de atenção.
+  {% else %}Status geral: OK — assinantes, pools, RADIUS e CGNAT dentro dos limites.{% endif %}
+</div>
+
+<div class="cards">
+  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">Equipamentos sem problemas</div></div>
+  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">Inalcançáveis / erro</div></div>
+  <div class="card"><div class="v">{{ n(summary.subscribers) }}</div><div class="l">Assinantes online{% if summary.subscribers_prev %}<br><span class="muted">anterior: {{ n(summary.subscribers_prev) }} · {{ delta(summary.subscribers, summary.subscribers_prev) }}</span>{% endif %}</div></div>
+  {% for t, v in summary.by_type.items() if v %}<div class="card"><div class="v">{{ n(v) }}</div><div class="l">{{ t }}</div></div>{% endfor %}
+  <div class="card {{ 'warning' if summary.pools_bad else 'ok' }}"><div class="v">{{ summary.pools_bad }}/{{ summary.pools_total }}</div><div class="l">Pools de IP com problema{% if summary.pool_max %}<br><span class="muted">maior: {{ '%.0f'|format(summary.pool_max[0]) }}% · {{ summary.pool_max[1] }}</span>{% endif %}</div></div>
+  <div class="card {{ 'critical' if summary.radius_down else 'ok' }}"><div class="v">{{ summary.radius_down }}/{{ summary.radius_total }}</div><div class="l">Servidores RADIUS down</div></div>
+  {% if summary.cgnat_devices %}
+  <div class="card"><div class="v">{{ n(summary.nat_sessions) }}</div><div class="l">Sessões NAT (CGNAT)<br><span class="muted">{{ summary.cgnat_devices }} equipamento(s) com CGNAT</span></div></div>
+  <div class="card {{ 'warning' if summary.nat_pools_bad else 'ok' }}"><div class="v">{{ summary.nat_pools_bad }}/{{ summary.nat_pools_total }}</div><div class="l">Pools NAT com problema</div></div>
+  {% endif %}
+  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
+  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
+</div>
+
+<h2>Ocorrências</h2>
+{% set issues = run.findings | selectattr('severity', 'ge', 2) | list %}
+{% if issues %}
+<div class="panel"><table>
+  <thead><tr><th>Severidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th></tr></thead>
+  <tbody>
+  {% for f in issues %}
+    <tr class="sev-{{ f.severity.css }}"><td>{{ statuspill(f.severity) }}</td>
+      <td class="nw"><a href="#device-{{ f.device }}" data-jump="{{ f.device }}">{{ f.device }}</a></td>
+      <td class="mono">{{ f.subject }}</td><td>{{ f.message }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="muted">Nenhuma ocorrência crítica ou de alerta.</p>{% endif %}
+
+<h2>Visão por equipamento</h2>
+<p class="muted">Limites: pools de IP {{ cfg.pool_warning }}/{{ cfg.pool_critical }}% · licença {{ cfg.license_warning }}/{{ cfg.license_critical }}% · pools NAT {{ cfg.nat_pool_warning }}/{{ cfg.nat_pool_critical }}% (endereços) e {{ cfg.nat_ports_warning }}/{{ cfg.nat_ports_critical }}% (portas) · queda de assinantes {{ cfg.drop_pct_warning }}/{{ cfg.drop_pct_critical }}% desde a execução anterior.</p>
+<div class="panel"><table class="overview">
+  <thead><tr><th>Equipamento</th><th>Função</th><th class="n">Assinantes</th><th>Variação</th><th>Pior pool de IP</th><th class="n">RADIUS</th><th>Maior licença</th><th class="n">Sessões NAT</th><th>Pior pool NAT</th></tr></thead>
+  <tbody>
+  {% for r in run.results %}
+    {% set s = r.data.get('subscribers') %}
+    {% set pools = r.data.get('pools', []) | selectattr('usage', 'ne', none) | sort(attribute='usage') | list %}
+    {% set nat = r.data.get('nat_pools', []) | list %}
+    {% set lics = r.data.get('license', []) | selectattr('pct', 'ne', none) | sort(attribute='pct') | list %}
+    {% set rad = r.data.get('radius', []) %}
+    <tr data-sev="{{ r.severity.css }}">
+      <td class="nw">{{ statuspill(r.severity) }} <a href="#device-{{ r.device.name }}" data-jump="{{ r.device.name }}">{{ r.device.name }}</a><div class="muted small">{{ r.device.platform_label }}</div></td>
+      {% if r.error %}<td colspan="8" class="muted">falha na coleta: {{ r.error }}</td>{% else %}
+      <td class="nw">{{ 'BNG' if s is not none else '' }}{{ ' + ' if s is not none and 'nat_pools' in r.data.get('kinds', []) else '' }}{{ 'CGNAT' if 'nat_pools' in r.data.get('kinds', []) else '' }}</td>
+      <td class="n">{{ n(s.total) if s is not none else '—' }}</td>
+      <td class="nw">{{ delta(s.total, s.previous) if s is not none else '' }}</td>
+      <td>{% if pools %}{% set p = pools[-1] %}{{ meter(p.usage, p.severity) }}<div class="muted small">{{ p.name }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="n">{% if rad %}{{ rad | selectattr('state', 'ne', 'down') | list | length }}/{{ rad | length }} up{% else %}—{% endif %}</td>
+      <td>{% if lics %}{% set l = lics[-1] %}{{ meter(l.pct, l.severity) }}<div class="muted small">{{ l.feature }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="n">{{ n(r.data.get('nat_sessions')) }}</td>
+      <td>{% if nat %}{% set p = nat | sort(attribute='severity.value') | last %}{{ meter(p.usage if p.usage is not none else p.ports_pct, p.severity) }}<div class="muted small">{{ p.name }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Detalhe por equipamento</h2>
+<div class="toolbar">
+  <input type="search" id="q" placeholder="Filtrar por equipamento, pool, servidor RADIUS...">
+  <button type="button" id="expand">Expandir tudo</button>
+  <button type="button" id="collapse">Recolher tudo</button>
+</div>
+{% for r in run.results %}
+{% set d = r.device %}
+{% set s = r.data.get('subscribers') %}
+<details class="device" id="device-{{ d.name }}" data-sev="{{ r.severity.css }}" {% if r.severity.value >= 2 %}open{% endif %}>
+  <summary>
+    {{ statuspill(r.severity) }}
+    <span class="name">{{ d.name }}</span>
+    <span class="muted mono">{{ d.host }}</span>
+    <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
+    <span class="right">{% if r.error %}falha na coleta{% else %}{{ n(s.total) if s is not none else 'sem assinantes' }}{{ ' assinantes' if s is not none else '' }}{% if r.data.get('nat_sessions') is not none %} · {{ n(r.data.nat_sessions) }} sessões NAT{% endif %}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
+  </summary>
+  <div class="body">
+  {% if r.error %}<div class="err">{{ r.error }}</div>
+  {% else %}
+    {% for sv, cmd, msg in r.data.get('notes', []) %}<div class="note"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
+    {% if s is not none %}
+    <div class="sect">Assinantes</div>
+    <div class="kv">
+      <div><span class="muted">Online</span><b>{{ n(s.total) }}</b>{% if s.previous %} <span class="muted small">anterior {{ n(s.previous) }}</span> {{ delta(s.total, s.previous) }}{% endif %}</div>
+      {% for t, v in s.by_type.items() %}<div><span class="muted">{{ t }}</span><b>{{ n(v) }}</b></div>{% endfor %}
+      {% for t, v in s.by_state.items() %}<div><span class="muted">{{ t }}</span><b>{{ n(v) }}</b></div>{% endfor %}
+    </div>
+    {% for sv, m in s.issues %}<div class="note {{ sv.css }}">{{ statuspill(sv) }} {{ m }}</div>{% endfor %}
+    {% endif %}
+    {% if r.data.get('pools') %}
+    <div class="sect">Pools de IP</div>
+    <table><thead><tr><th>Status</th><th>Pool</th><th class="n">Total</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
+    {% for p in r.data.pools %}
+      <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono">{{ p.name }}</td>
+        <td class="n">{{ n(p.total) }}</td><td class="n">{{ n(p.used) }}</td><td class="n">{{ n(p.free) }}</td>
+        <td>{{ meter(p.usage, p.severity) }}</td><td>{% for sv, m in p.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
+    {% if r.data.get('radius') %}
+    <div class="sect">Servidores RADIUS</div>
+    <table><thead><tr><th>Status</th><th>Grupo / perfil</th><th>Servidor</th><th>Porta</th><th>Função</th><th>Estado informado</th></tr></thead><tbody>
+    {% for x in r.data.radius %}
+      <tr class="sev-{{ x.severity.css }}" data-item><td>{{ statuspill(x.severity) }}</td><td>{{ x.group }}</td><td class="mono">{{ x.address }}</td><td class="mono">{{ x.port or '—' }}</td><td>{{ x.role or '—' }}</td><td>{{ x.state_raw }}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
+    {% if r.data.get('license') %}
+    <div class="sect">Licenças</div>
+    <table><thead><tr><th>Status</th><th>Recurso</th><th class="n">Em uso</th><th class="n">Instalado</th><th style="min-width:200px">Uso</th></tr></thead><tbody>
+    {% for l in r.data.license %}
+      <tr class="sev-{{ l.severity.css }}" data-item><td>{{ statuspill(l.severity) }}</td><td class="mono">{{ l.feature }}</td><td class="n">{{ n(l.used) }}</td><td class="n">{{ n(l.installed) }}</td><td>{{ meter(l.pct, l.severity) }}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
+    {% if 'nat_pools' in r.data.get('kinds', []) or 'sessions' in r.data.get('kinds', []) %}
+    <div class="sect">CGNAT{% if r.data.get('nat_sessions') is not none %} — {{ n(r.data.nat_sessions) }} sessões{% if r.data.get('nat_sessions_previous') %} <span class="muted small">(anterior {{ n(r.data.nat_sessions_previous) }})</span> {{ delta(r.data.nat_sessions, r.data.nat_sessions_previous) }}{% endif %}{% endif %}</div>
+    {% if r.data.get('nat_pools') %}
+    <table><thead><tr><th>Status</th><th>Pool NAT</th><th class="n">Endereços</th><th class="n">Em uso</th><th style="min-width:180px">Uso de endereços</th><th style="min-width:180px">Uso de portas</th><th>Observações</th></tr></thead><tbody>
+    {% for p in r.data.nat_pools %}
+      <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono">{{ p.name }}</td><td class="n">{{ n(p.total) }}</td><td class="n">{{ n(p.used) }}</td>
+        <td>{{ meter(p.usage, p.severity) }}</td><td>{{ meter(p.ports_pct, p.severity) }}</td>
+        <td>{% for sv, m in p.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
+    {% if r.data.get('cards') %}
+    <table><thead><tr><th>Status</th><th>Placa / instância de serviço</th><th class="n">Sessões</th><th style="min-width:180px">CPU</th><th class="n">Memória</th><th>Observações</th></tr></thead><tbody>
+    {% for c in r.data.cards %}
+      <tr class="sev-{{ c.severity.css }}" data-item><td>{{ statuspill(c.severity) }}</td><td class="mono">{{ c.name }}</td>
+        <td class="n">{{ n(r.data.nat_sessions_per.get(c.name)) }}</td><td>{{ meter(c.cpu_pct, c.severity) }}</td>
+        <td class="n">{{ ('%.1f%%'|format(c.mem_pct)) if c.mem_pct is not none else '—' }}</td>
+        <td>{% for sv, m in c.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
+    {% endif %}
+  {% endif %}
+  {% if include_raw and r.raw_outputs %}
+    <details class="raw"><summary>Saídas brutas</summary>
+    {% for cmd, out in r.raw_outputs.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    </details>
+  {% endif %}
+  </div>
+</details>
+{% endfor %}
+
+<style>
+.sect{padding:12px 14px 4px;font-weight:600;border-top:1px solid var(--border)}
+.small{font-size:11.5px}
+.note{margin:8px 14px;font-size:13px}
+.kv{display:flex;flex-wrap:wrap;gap:8px 22px;padding:6px 14px 10px}
+.kv div{display:flex;flex-direction:column} .kv b{font-size:18px;font-variant-numeric:tabular-nums}
+.meter{display:flex;align-items:center;gap:8px;min-width:140px}
+.meter .track{flex:1;height:8px;border-radius:4px;background:var(--head);border:1px solid var(--border);overflow:hidden;min-width:60px}
+.meter .fill{height:100%;border-radius:4px;background:var(--ok)}
+.meter .fill.warning{background:var(--warning)} .meter .fill.critical{background:var(--critical)}
+.meter .val{font-variant-numeric:tabular-nums;min-width:40px;text-align:right}
+.down{color:var(--critical);font-weight:600} .up{color:var(--ok);font-weight:600}
+table.overview td{vertical-align:top}
+details.raw{margin:6px 14px 12px} details.raw pre{max-height:360px;overflow:auto;font-size:12px;white-space:pre-wrap}
+</style>
+<script>
+(function(){
+  const q = document.getElementById('q');
+  const devices = Array.from(document.querySelectorAll('details.device'));
+  q.addEventListener('input', function(){
+    const t = q.value.trim().toLowerCase();
+    devices.forEach(function(dev){
+      const devMatch = !t || dev.querySelector('summary').textContent.toLowerCase().includes(t);
+      let visible = 0;
+      dev.querySelectorAll('tr[data-item]').forEach(function(tr){
+        tr.hidden = !(devMatch || tr.textContent.toLowerCase().includes(t));
+        if (!tr.hidden) visible++;
+      });
+      dev.hidden = !(devMatch || visible);
+      if (t && !dev.hidden) dev.open = true;
+    });
+  });
+  document.getElementById('expand').onclick = function(){ devices.forEach(function(d){ d.open = true; }); };
+  document.getElementById('collapse').onclick = function(){ devices.forEach(function(d){ d.open = false; }); };
+  document.querySelectorAll('a[data-jump]').forEach(function(a){
+    a.addEventListener('click', function(ev){
+      ev.preventDefault();
+      const el = document.getElementById('device-' + a.dataset.jump);
+      if (el){ el.hidden = false; el.open = true; el.scrollIntoView({behavior:'smooth', block:'start'}); }
+    });
+  });
+})();
+</script>
+{% endblock %}

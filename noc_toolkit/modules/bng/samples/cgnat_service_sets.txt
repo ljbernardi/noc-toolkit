@@ -1,0 +1,4 @@
+                            Service sets                                          CPU
+Interface                   configured      Bytes used       Policy bytes used    utilization
+ms-2/0/0                             1      45678912 (4.12%)     123456 (0.01%)        22.10 %
+ms-2/1/0                             1      45678912 (4.12%)     123456 (0.01%)        24.80 %

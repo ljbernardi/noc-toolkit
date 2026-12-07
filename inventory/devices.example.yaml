@@ -179,3 +179,32 @@ devices:
     platform: datacom_olt          # DM4610 / DM4612 / DM4615
     role: olt
     site: Matriz
+
+  # ------------------------------------------------------------------ BNG / CGNAT (noc-toolkit bng)
+  - name: BNG-CENTRO-01
+    host: 10.20.0.1
+    platform: huawei_ne            # ME60 / NE40E / NE8000 com BRAS
+    role: bng
+    site: Matriz
+    bng:
+      cgnat: true                  # CGNAT na própria caixa (placa CGN/VSU)
+
+  - name: BNG-MX-01
+    host: 10.20.0.11
+    platform: juniper_mx
+    role: bng
+    site: Matriz
+    bng:
+      cgnat: true
+      cgnat_card: spc3             # MX-SPC3 (vms-); msmpc para MS-MPC (ms-)
+      min_subscribers: 3000        # alarma se ficar abaixo disso
+
+  - name: CGNAT-MX-01
+    host: 10.20.0.21
+    platform: juniper_mx
+    role: cgnat
+    site: Datacenter
+    bng:
+      subscribers: false           # CGNAT dedicado
+      cgnat: true
+      cgnat_card: msmpc

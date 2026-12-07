@@ -1,0 +1,5 @@
+  FeatureName              ConfigureItemName            ResourceUsage
+  ------------------------------------------------------------------------
+  BAS user                 LME0BASUSR00                 11846/12800
+  CGN session              LME0CGNSES00                 1802211/4000000
+  IPv6                     LME0IPV600                   0/0

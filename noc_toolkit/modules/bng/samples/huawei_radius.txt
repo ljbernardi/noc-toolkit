@@ -1,0 +1,11 @@
+  ------------------------------------------------------------------------------
+  Server-template-name          :  radius-vero
+  Protocol-version              :  standard
+  Traffic-unit                  :  B
+  Shared-secret-key             :  ******
+  Timeout-interval(in second)   :  5
+  Primary-authentication-server :  10.10.1.10      :1812  LoopBack0  Vpn: -  [state: up]
+  Primary-accounting-server     :  10.10.1.10      :1813  LoopBack0  Vpn: -  [state: up]
+  Secondary-authentication-server:  10.10.1.11     :1812  LoopBack0  Vpn: -  [state: down]
+  Secondary-accounting-server   :  10.10.1.11      :1813  LoopBack0  Vpn: -  [state: down]
+  ------------------------------------------------------------------------------

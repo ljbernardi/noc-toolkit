@@ -1,0 +1,9 @@
+  -----------------------------------------------------------------------------------
+  Pool-Name        Pool-No  Position Status    Type      Ip-Num    Used     Usage
+  -----------------------------------------------------------------------------------
+  pppoe-cgn-1      0        Local    Unlocked  Normal    16128     13940    86%
+  pppoe-cgn-2      1        Local    Unlocked  Normal    16128     9120     56%
+  ipoe-pub-1       2        Local    Unlocked  Normal    1016      1016     100%
+  pppoe-pub-1      3        Local    Unlocked  Normal    4064      2210     54%
+  -----------------------------------------------------------------------------------
+  Total: 4
