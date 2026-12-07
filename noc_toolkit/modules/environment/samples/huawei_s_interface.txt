@@ -1,0 +1,81 @@
+GigabitEthernet0/0/25 current state : UP
+Line protocol current state : UP
+Description: uplink
+Route Port,The Maximum Transmit Unit is 1500
+Internet Address is 10.0.12.1/30
+Current system time: 2026-12-07 06:40:12-03:00
+    Port Mode: COMMON FIBER
+    Speed : 1000,  Loopback: NONE
+Statistics last cleared:never
+    Last 300 seconds input rate: 51234567 bits/sec, 6123 packets/sec
+    Last 300 seconds output rate: 41234567 bits/sec, 5123 packets/sec
+    Input: 55123000 packets, 38586100000 bytes
+      Unicast:                55121000,  Multicast:                1500
+      Broadcast:                   500,  Jumbo:                       0
+      Discard:                       0,  Pause:                       0
+      Frames:                        0
+
+      Total Error:              0
+      CRC:                      0,  Giants:                      0
+      Jabbers:                       0,  Fragments:                   0
+      Runts:                         0,  DropEvents:                  0
+      Alignments:                    0,  Symbols:                     0
+      Ignoreds:                      0
+
+    Output: 61200000 packets, 42840000000 bytes
+      Unicast:                61199000,  Multicast:                 800
+      Broadcast:                   200,  Jumbo:                       0
+      Discard:                       0,  Pause:                       0
+
+      Total Error:              0
+      Collisions:                    0,  ExcessiveCollisions:         0
+      Late Collisions:               0,  Deferreds:                   0
+      Buffers Purged:                0
+
+    Input bandwidth utilization threshold : 80.00%
+    Output bandwidth utilization threshold: 80.00%
+    Input bandwidth utilization  :    5.12%
+    Output bandwidth utilization :    4.12%
+
+GigabitEthernet0/0/26 current state : DOWN
+Line protocol current state : DOWN
+Description: uplink
+Route Port,The Maximum Transmit Unit is 1500
+Internet Address is 10.0.12.1/30
+Current system time: 2026-12-07 06:40:12-03:00
+    Port Mode: COMMON FIBER
+    Speed : 1000,  Loopback: NONE
+Statistics last cleared:never
+    Last 300 seconds input rate: 51234567 bits/sec, 6123 packets/sec
+    Last 300 seconds output rate: 41234567 bits/sec, 5123 packets/sec
+    Input: 1200 packets, 840000 bytes
+      Unicast:                -800,  Multicast:                1500
+      Broadcast:                   500,  Jumbo:                       0
+      Discard:                       0,  Pause:                       0
+      Frames:                        0
+
+      Total Error:              0
+      CRC:                      0,  Giants:                      0
+      Jabbers:                       0,  Fragments:                   0
+      Runts:                         0,  DropEvents:                  0
+      Alignments:                    0,  Symbols:                     0
+      Ignoreds:                      0
+
+    Output: 1300 packets, 910000 bytes
+      Unicast:                300,  Multicast:                 800
+      Broadcast:                   200,  Jumbo:                       0
+      Discard:                       0,  Pause:                       0
+
+      Total Error:              0
+      Collisions:                    0,  ExcessiveCollisions:         0
+      Late Collisions:               0,  Deferreds:                   0
+      Buffers Purged:                0
+
+    Input bandwidth utilization threshold : 80.00%
+    Output bandwidth utilization threshold: 80.00%
+    Input bandwidth utilization  :    5.12%
+    Output bandwidth utilization :    4.12%
+
+Vlanif210 current state : UP
+Line protocol current state : UP
+

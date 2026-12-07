@@ -1,0 +1,57 @@
+GigabitEthernet0/3/0 transceiver information:
+-------------------------------------------------------------
+Common information:
+  Transceiver Type                      :1000_BASE_LX_SFP
+  Connector Type                        :LC
+  Wavelength (nm)                       :1310
+  Transfer Distance (m)                 :10000(9um)
+  Vendor Name                           :HUAWEI
+-------------------------------------------------------------
+Diagnostic information:
+  Temperature (°C)                      :36
+  Temperature High Threshold (°C)       :78.00
+  Temperature Low Threshold (°C)        :-13.00
+  Voltage (V)                           :3.29
+  Bias Current (mA)                     :14.53
+  RX Power (dBm)                        :-7.85
+  RX Power High Threshold (dBm)         :-3.00
+  RX Power Low Threshold (dBm)          :-20.00
+  TX Power (dBm)                        :-5.70
+  TX Power High Threshold (dBm)         :-3.00
+  TX Power Low Threshold (dBm)          :-9.50
+-------------------------------------------------------------
+GigabitEthernet0/3/1 transceiver information:
+-------------------------------------------------------------
+Common information:
+  Transceiver Type                      :1000_BASE_LX_SFP
+-------------------------------------------------------------
+Diagnostic information:
+  Temperature (°C)                      :41
+  Temperature High Threshold (°C)       :78.00
+  Temperature Low Threshold (°C)        :-13.00
+  Voltage (V)                           :3.28
+  Bias Current (mA)                     :18.02
+  RX Power (dBm)                        :-18.92
+  RX Power High Threshold (dBm)         :-3.00
+  RX Power Low Threshold (dBm)          :-20.00
+  TX Power (dBm)                        :-5.91
+  TX Power High Threshold (dBm)         :-3.00
+  TX Power Low Threshold (dBm)          :-9.50
+-------------------------------------------------------------
+GigabitEthernet0/3/2 transceiver information:
+-------------------------------------------------------------
+Common information:
+  Transceiver Type                      :1000_BASE_ZX_SFP
+-------------------------------------------------------------
+Diagnostic information:
+  Temperature (°C)                      :83
+  Temperature High Threshold (°C)       :80.00
+  Temperature Low Threshold (°C)        :-13.00
+  Voltage (V)                           :3.27
+  Bias Current (mA)                     :48.10
+  RX Power (dBm)                        :-12.40
+  RX Power High Threshold (dBm)         :0.00
+  RX Power Low Threshold (dBm)          :-24.00
+  TX Power (dBm)                        :2.10
+  TX Power High Threshold (dBm)         :5.00
+  TX Power Low Threshold (dBm)          :0.00

@@ -1,0 +1,17 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <environment-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-chassis">
+        <environment-item><name>PEM 0</name><class>Temp</class><status>OK</status><temperature junos:celsius="40">40 degrees C / 104 degrees F</temperature></environment-item>
+        <environment-item><name>PEM 1</name><class>Temp</class><status>OK</status><temperature junos:celsius="41">41 degrees C / 105 degrees F</temperature></environment-item>
+        <environment-item><name>Routing Engine 0</name><class>Temp</class><status>OK</status><temperature junos:celsius="38">38 degrees C / 100 degrees F</temperature></environment-item>
+        <environment-item><name>Routing Engine 0 CPU</name><class>Temp</class><status>OK</status><temperature junos:celsius="52">52 degrees C / 125 degrees F</temperature></environment-item>
+        <environment-item><name>FPC 0 Intake</name><class>Temp</class><status>OK</status><temperature junos:celsius="33">33 degrees C / 91 degrees F</temperature></environment-item>
+        <environment-item><name>FPC 0 Exhaust A</name><class>Temp</class><status>OK</status><temperature junos:celsius="47">47 degrees C / 116 degrees F</temperature></environment-item>
+        <environment-item><name>FPC 0 XL 0 TSen</name><class>Temp</class><status>OK</status><temperature junos:celsius="61">61 degrees C / 141 degrees F</temperature></environment-item>
+        <environment-item><name>Fan Tray 0 Fan 1</name><class>Fans</class><status>OK</status><comment>Spinning at normal speed</comment></environment-item>
+        <environment-item><name>Fan Tray 0 Fan 2</name><class>Fans</class><status>OK</status><comment>Spinning at normal speed</comment></environment-item>
+        <environment-item><name>Fan Tray 1 Fan 1</name><class>Fans</class><status>OK</status><comment>Spinning at intermediate-speed</comment></environment-item>
+        <environment-item><name>Fan Tray 1 Fan 2</name><class>Fans</class><status>Failed</status><comment>Spinning at normal speed</comment></environment-item>
+        <environment-item><name>PEM 0</name><class>Power</class><status>OK</status></environment-item>
+        <environment-item><name>PEM 1</name><class>Power</class><status>OK</status></environment-item>
+    </environment-information>
+</rpc-reply>

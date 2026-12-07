@@ -71,7 +71,7 @@ def test_build_aggregations():
     ex = build(ev, today - timedelta(days=6), today)
     assert len(ex.by_day) == 7 and sum(v for _, _, v in ex.by_day) == ex.total_quedas
     assert sum(c for _, c in ex.by_category) == ex.total_quedas
-    assert ex.previous_total is not None and ex.execucoes == 28
+    assert ex.previous_total is not None and ex.execucoes == 42      # bgp + ospf-mpls + system
     assert ex.recurrent and all(r["count"] >= 2 for r in ex.recurrent)
     assert ex.by_device[0][1] >= ex.by_device[-1][1]
     only_bgp = build(ev, today - timedelta(days=6), today, ["bgp"])
@@ -97,3 +97,39 @@ def test_executive_cli(tmp_path, monkeypatch):
     data = json.loads(next((tmp_path / "out").glob("*.json")).read_text())
     assert data["total_quedas"] > 0
     assert main(["executive-report", "--since", "2026-12-10", "--until", "2026-12-01"]) == 3
+
+
+def test_trends_and_metrics(tmp_path):
+    from noc_toolkit.core.executive import build_trends
+    today = date(2026, 12, 6)
+    ex = build(demo_events(today), today - timedelta(days=6), today)
+    keys = [t["key"] for t in ex.trends]
+    assert keys == ["cpu", "disk"]
+    disk = ex.trends[1]
+    assert len(disk["series"]) == 7 and disk["devices"][0]["device"] == "CORE-JN-01"
+    assert all(e["type"] != "metrica" for e in ex.events)
+    growing = next(d for d in disk["devices"] if d["device"] == "DC-NX-01")
+    assert growing["eta_days"] and growing["slope"] > 0
+    # dia sem coleta vira lacuna, não zero
+    ev = [{"ts": "2026-12-01T08:00:00", "module": "system", "device": "R1", "type": "metrica",
+           "values": {"cpu": 50, "disk": 70}},
+          {"ts": "2026-12-03T08:00:00", "module": "system", "device": "R1", "type": "metrica",
+           "values": {"cpu": 60, "disk": 72}}]
+    t = build_trends(ev, date(2026, 12, 1), date(2026, 12, 3))
+    assert [p["max"] for p in t[0]["series"]] == [50, None, 60]
+    assert build_trends([], date(2026, 12, 1), date(2026, 12, 3)) == []
+
+
+def test_record_metrics(tmp_path):
+    from noc_toolkit.modules.system.module import SystemHealthModule
+    from noc_toolkit.modules.system.parsers import Resource
+    m = SystemHealthModule()
+    dr = DeviceResult(Device("R1", "1.1.1.1", "huawei"), reachable=True)
+    dr.data = {"resources": [Resource("cpu", "CPU", 41.0), Resource("disk", "cfcard:", 80.0),
+                             Resource("disk", "flash:", 92.5)]}
+    run = RunResult("system", "x", started_at=datetime(2026, 12, 7, 8, 0), results=[dr])
+    s = HistoryStore(tmp_path / "history.json")
+    s.record_metrics(m, run)
+    s.save()
+    ev = load_events(tmp_path / "events.jsonl")
+    assert ev[0]["type"] == "metrica" and ev[0]["values"] == {"cpu": 41.0, "disk": 92.5}

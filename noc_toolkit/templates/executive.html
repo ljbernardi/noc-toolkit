@@ -14,7 +14,7 @@
 {% block content %}
 {% if demo %}<div class="banner demo">Modo demonstração — eventos fictícios gerados para exemplo.</div>{% endif %}
 {% if not has_events %}
-<div class="banner info">Nenhum evento registrado ainda. O relatório se alimenta do histórico gravado por <span class="mono">noc-toolkit bgp</span> e <span class="mono">noc-toolkit ospf-mpls</span> (sem <span class="mono">--no-history</span>) em <span class="mono">{{ events_path }}</span>.</div>
+<div class="banner info">Nenhum evento registrado ainda. O relatório se alimenta do histórico gravado por <span class="mono">bgp</span>, <span class="mono">ospf-mpls</span>, <span class="mono">system</span> e <span class="mono">environment</span> (sem <span class="mono">--no-history</span>) em <span class="mono">{{ events_path }}</span>.</div>
 {% endif %}
 
 <p class="lead">Período de <b>{{ ex.since.strftime('%d/%m/%Y') }}</b> a <b>{{ ex.until.strftime('%d/%m/%Y') }}</b>
@@ -106,6 +106,73 @@
 </div>
 {% else %}<p class="muted">Nenhum objeto com 2 ou mais quedas no período.</p>{% endif %}
 
+{% macro spark(values) -%}
+  {%- set vals = values | reject('none') | list -%}
+  {%- if vals | length >= 2 -%}
+  {%- set n = values | length -%}{%- set w = 96 -%}{%- set h = 22 -%}
+  {%- set lo = vals | min -%}{%- set span = [(vals | max) - lo, 5] | max -%}
+  <svg class="spark" viewBox="0 0 {{ w }} {{ h }}" width="{{ w }}" height="{{ h }}" aria-hidden="true">
+    <polyline points="{% for v in values %}{% if v is not none %}{{ (loop.index0 * (w - 4) / ([n - 1, 1] | max) + 2) | round(1) }},{{ (h - 2 - (h - 4) * (v - lo) / span) | round(1) }} {% endif %}{% endfor %}"/>
+  </svg>
+  {%- endif -%}
+{%- endmacro %}
+{% if trend_charts %}
+<h2>Tendência de recursos (módulo system)</h2>
+<p class="muted">Valor diário = maior leitura do dia em cada equipamento. <b>Máximo</b> = equipamento mais carregado do dia; <b>média</b> = média entre os equipamentos verificados. Passe o mouse sobre o gráfico para ver o dia.</p>
+<div class="grid2">
+{% for t, g in trend_charts %}
+  <div>
+  <h3>{{ t.label }} (%)</h3>
+  <div class="panel chart trend" data-key="{{ t.key }}">
+    <div class="legend"><span class="key s1"></span>Máximo <span class="key s2"></span>Média <span class="key ref"></span>Limite crítico ({{ t.limit | int }}%)</div>
+    <svg viewBox="0 0 {{ g.W }} {{ g.H }}" role="img" aria-label="Tendência diária de {{ t.label }}: máximo e média">
+      {% for v, y in g.grid %}
+        <line x1="{{ g.L }}" x2="{{ g.W - g.R }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
+        <text x="{{ g.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ v }}%</text>
+      {% endfor %}
+      {% set ry = g.y(t.limit) %}
+      <line x1="{{ g.L }}" x2="{{ g.W - g.R }}" y1="{{ ry }}" y2="{{ ry }}" class="ref"/>
+      <path d="{{ g.path_avg }}" class="line s2"/>
+      <path d="{{ g.path_max }}" class="line s1"/>
+      {% for p in g.points %}
+        {% if p.y_avg is not none %}<circle cx="{{ p.x }}" cy="{{ p.y_avg }}" r="4" class="pt s2"/>{% endif %}
+        {% if p.y_max is not none %}<circle cx="{{ p.x }}" cy="{{ p.y_max }}" r="4" class="pt s1"/>{% endif %}
+        {% if p.show_label %}<text x="{{ p.x }}" y="{{ g.H - g.B + 18 }}" class="tick" text-anchor="middle">{{ p.label }}</text>{% endif %}
+        <rect class="hit" x="{{ p.x - g.slot / 2 }}" y="{{ g.T }}" width="{{ g.slot }}" height="{{ g.H - g.B - g.T }}" fill="transparent"
+          data-x="{{ p.x }}" data-tip="{{ p.label }} — {% if p.max is not none %}máximo {{ '%.0f'|format(p.max) }}% ({{ p.max_dev }}) · média {{ '%.0f'|format(p.avg) }}%{% else %}sem coleta{% endif %}"/>
+      {% endfor %}
+      {% if g.last %}
+        <text x="{{ g.last.x + 10 }}" y="{{ g.last.y_max + 4 }}" class="dl">Máx {{ '%.0f'|format(g.last.max) }}%</text>
+        <text x="{{ g.last.x + 10 }}" y="{{ g.last.y_avg + 4 }}" class="dl">Média {{ '%.0f'|format(g.last.avg) }}%</text>
+      {% endif %}
+      <line class="cross" x1="0" x2="0" y1="{{ g.T }}" y2="{{ g.H - g.B }}" visibility="hidden"/>
+      <line x1="{{ g.L }}" x2="{{ g.W - g.R }}" y1="{{ g.H - g.B }}" y2="{{ g.H - g.B }}" class="axis"/>
+    </svg>
+    <details class="data"><summary>Ver dados</summary>
+      <table><thead><tr><th>Dia</th><th class="n">Máximo</th><th>Equipamento</th><th class="n">Média</th><th class="n">Equip.</th></tr></thead><tbody>
+      {% for p in t.series %}<tr><td>{{ p.label }}</td><td class="n">{{ '%.1f'|format(p.max) if p.max is not none else '—' }}</td><td>{{ p.max_dev }}</td><td class="n">{{ '%.1f'|format(p.avg) if p.avg is not none else '—' }}</td><td class="n">{{ p.n }}</td></tr>{% endfor %}
+      </tbody></table>
+    </details>
+  </div>
+  <div class="panel">
+    <table>
+      <thead><tr><th>Equipamento</th><th class="n">Atual</th><th class="n">Máx.</th><th class="n">Variação</th><th title="Escala própria de cada equipamento (mín. 5 p.p.)">Evolução</th>{% if t.key != 'cpu' %}<th>Previsão {{ t.limit | int }}%</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for d in t.devices %}
+        {% set cls = 'sev-critical' if d.last >= t.limit else ('sev-warning' if d.last >= t.limit - 10 else '') %}
+        <tr class="{{ cls }}"><td class="nw">{{ d.device }}</td><td class="n"><b>{{ '%.0f'|format(d.last) }}%</b></td><td class="n">{{ '%.0f'|format(d.max) }}%</td>
+          <td class="n">{{ '%+.1f'|format(d.delta) }} p.p.</td><td>{{ spark(d.spark) }}</td>
+          {% if t.key != 'cpu' %}<td class="nw">{% if d.last >= t.limit %}<span class="pill critical">já acima</span>{% elif d.eta_days is not none %}~{{ d.eta_days }} dia(s){% if d.eta_days <= 30 %} <span class="pill warning">atenção</span>{% endif %}{% else %}<span class="muted">estável</span>{% endif %}</td>{% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  </div>
+{% endfor %}
+</div>
+{% endif %}
+
 <h2>Situação na última verificação de cada módulo</h2>
 {% if ex.last_runs %}
 <div class="panel">
@@ -144,8 +211,8 @@
 
 {% block scripts %}
 <style>
-:root{ --series-1:#257de0; }
-@media (prefers-color-scheme: dark){ :root{ --series-1:#338ced; } }
+:root{ --series-1:#257de0; --series-2:#f47230; }
+@media (prefers-color-scheme: dark){ :root{ --series-1:#338ced; --series-2:#e76624; } }
 .lead{color:var(--muted);margin:0 0 16px}
 .card.hero .v{font-size:40px}
 .delta{font-size:12.5px;margin-top:4px;color:var(--muted)} .delta.up{color:var(--critical)} .delta.down{color:var(--ok)}
@@ -166,6 +233,18 @@
 .hval{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 details.data{margin-top:8px} details.data summary{cursor:pointer;color:var(--muted);font-size:12.5px}
 details.data table{max-width:360px;margin-top:6px}
+h3{font-size:14px;margin:18px 0 8px}
+.trend .legend{display:flex;gap:6px 14px;align-items:center;font-size:12.5px;color:var(--muted);margin-bottom:6px;flex-wrap:wrap}
+.trend .legend .key{display:inline-block;width:16px;height:2px;margin-right:-8px;vertical-align:middle}
+.trend .legend .key.s1{background:var(--series-1)} .trend .legend .key.s2{background:var(--series-2)}
+.trend .legend .key.ref{background:var(--critical);height:1px}
+.trend .line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.trend .line.s1{stroke:var(--series-1)} .trend .line.s2{stroke:var(--series-2)}
+.trend .pt{stroke:var(--panel);stroke-width:2} .trend .pt.s1{fill:var(--series-1)} .trend .pt.s2{fill:var(--series-2)}
+.trend .ref{stroke:var(--critical);stroke-width:1;opacity:.6}
+.trend .dl{fill:var(--text);font-size:12px}
+.trend .cross{stroke:var(--muted);stroke-width:1}
+svg.spark polyline{fill:none;stroke:var(--series-1);stroke-width:1.5}
 .tip{position:fixed;pointer-events:none;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.12);z-index:10}
 </style>
 <script>
@@ -177,6 +256,13 @@ details.data table{max-width:360px;margin-top:6px}
       tip.style.left = (ev.clientX + 14) + 'px'; tip.style.top = (ev.clientY + 14) + 'px';
     });
     el.addEventListener('mouseleave', function(){ tip.hidden = true; });
+  });
+  document.querySelectorAll('.trend svg').forEach(function(svg){
+    const cross = svg.querySelector('.cross');
+    svg.querySelectorAll('.hit').forEach(function(h){
+      h.addEventListener('mouseenter', function(){ cross.setAttribute('x1', h.dataset.x); cross.setAttribute('x2', h.dataset.x); cross.setAttribute('visibility', 'visible'); });
+      h.addEventListener('mouseleave', function(){ cross.setAttribute('visibility', 'hidden'); });
+    });
   });
   const q = document.getElementById('q');
   if (q) q.addEventListener('input', function(){

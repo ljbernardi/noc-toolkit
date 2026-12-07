@@ -61,6 +61,10 @@ class Executive:
     last_runs: list[dict[str, Any]] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
     previous_total: int | None = None
+    trends: list[dict[str, Any]] = field(default_factory=list)   # CPU/memória/disco (módulo system)
+
+
+TREND_METRICS = (("cpu", "CPU"), ("disk", "Disco"))
 
 
 def _d(ts: str) -> date:
@@ -116,7 +120,9 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
             if e["module"] not in last or e["ts"] > last[e["module"]]["ts"]:
                 last[e["module"]] = e
     ex.last_runs = [last[k] for k in sorted(last)]
-    ex.events = sorted((e for e in period if e.get("type") != "execucao"), key=lambda e: e["ts"], reverse=True)[:300]
+    ex.events = sorted((e for e in period if e.get("type") not in ("execucao", "metrica")),
+                       key=lambda e: e["ts"], reverse=True)[:300]
+    ex.trends = build_trends([e for e in period if e.get("type") == "metrica"], since, until)
 
     span = (until - since).days + 1
     prev_since, prev_until = since - timedelta(days=span), since - timedelta(days=1)
@@ -126,10 +132,99 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
     return ex
 
 
+def build_trends(metrics: list[dict[str, Any]], since: date, until: date,
+                 limits: dict[str, float] | None = None) -> list[dict[str, Any]]:
+    """Por métrica: valor diário (maior do dia por equipamento), média e máximo da rede e ranking."""
+    limits = limits or {"cpu": 90, "disk": 90, "memory": 90}
+    days = []
+    d = since
+    while d <= until:
+        days.append(d)
+        d += timedelta(days=1)
+    out = []
+    for key, label in TREND_METRICS:
+        per_dev: dict[str, dict[date, float]] = defaultdict(dict)
+        for e in metrics:
+            v = (e.get("values") or {}).get(key)
+            if v is None:
+                continue
+            day = _d(e["ts"])
+            per_dev[e["device"]][day] = max(per_dev[e["device"]].get(day, v), v)
+        if not per_dev:
+            continue
+        series = []
+        for day in days:
+            vals = [(v[day], dev) for dev, v in per_dev.items() if day in v]
+            if vals:
+                mx = max(vals)
+                series.append({"iso": day.isoformat(), "label": f"{WEEKDAY[day.weekday()]} {day:%d/%m}",
+                               "avg": round(sum(v for v, _ in vals) / len(vals), 1), "max": mx[0],
+                               "max_dev": mx[1], "n": len(vals)})
+            else:
+                series.append({"iso": day.isoformat(), "label": f"{WEEKDAY[day.weekday()]} {day:%d/%m}",
+                               "avg": None, "max": None, "max_dev": "", "n": 0})
+        lim = float(limits.get(key, 90))
+        devs = []
+        for dev, v in per_dev.items():
+            pts = sorted(v.items())
+            first, last = pts[0][1], pts[-1][1]
+            slope = None
+            if len(pts) >= 3:
+                xs = [(p[0] - pts[0][0]).days for p in pts]
+                ys = [p[1] for p in pts]
+                mx_, my_ = sum(xs) / len(xs), sum(ys) / len(ys)
+                den = sum((x - mx_) ** 2 for x in xs)
+                slope = sum((x - mx_) * (y - my_) for x, y in zip(xs, ys)) / den if den else None
+            eta = None
+            if slope and slope > 0.05 and last < lim:
+                eta = int((lim - last) / slope)
+            devs.append({"device": dev, "first": first, "last": last, "max": max(v.values()),
+                         "delta": round(last - first, 1), "slope": round(slope, 2) if slope is not None else None,
+                         "eta_days": eta, "spark": [v.get(day) for day in days]})
+        devs.sort(key=lambda x: (-x["last"], x["device"]))
+        out.append({"key": key, "label": label, "limit": lim,
+                    "series": series, "devices": devs[:10]})
+    return out
+
+
+def trend_chart(series: list[dict[str, Any]], W: int = 1100, H: int = 230, L: int = 44, R: int = 80, T: int = 12,
+                B: int = 34, top: float = 100.0) -> dict[str, Any]:
+    """Geometria SVG das linhas máximo/média (quebra a linha em dias sem dado)."""
+    n = len(series)
+    slot = (W - L - R) / max(n - 1, 1)
+
+    def xy(i: int, v: float) -> tuple[float, float]:
+        return round(L + slot * i, 1), round(H - B - (H - B - T) * v / top, 1)
+
+    def path(key: str) -> str:
+        d, pen = [], False
+        for i, p in enumerate(series):
+            if p[key] is None:
+                pen = False
+                continue
+            x, y = xy(i, p[key])
+            d.append(f"{'L' if pen else 'M'}{x},{y}")
+            pen = True
+        return " ".join(d)
+
+    pts = []
+    for i, p in enumerate(series):
+        x = xy(i, 0)[0]
+        pts.append({"x": x, "label": p["label"], "avg": p["avg"], "max": p["max"], "max_dev": p["max_dev"],
+                    "y_avg": xy(i, p["avg"])[1] if p["avg"] is not None else None,
+                    "y_max": xy(i, p["max"])[1] if p["max"] is not None else None,
+                    "show_label": n <= 16 or i % 2 == 0})
+    last = next((pt for pt in reversed(pts) if pt["max"] is not None), None)
+    return {"W": W, "H": H, "L": L, "R": R, "T": T, "B": B, "slot": slot, "path_max": path("max"),
+            "path_avg": path("avg"), "points": pts, "last": last,
+            "grid": [(v, xy(0, v)[1]) for v in (0, 25, 50, 75, 100)], "y": lambda v: xy(0, v)[1]}
+
+
 def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any]]:
     """Eventos fictícios e reproduzíveis (semente fixa) para `executive-report --demo`."""
     today = today or date.today()
     rnd = random.Random(42)
+    mrnd = random.Random(7)
     objs = [
         ("bgp", "BORDA-HW-01", "BGP", "203.0.113.9 AS64500 [ipv4]"),
         ("bgp", "BORDA-HW-01", "BGP", "192.0.2.33 AS64510 [ipv4]"),
@@ -165,12 +260,37 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
                 if t == "caiu" and rnd.random() < 0.7:
                     events.append({"ts": ts, "module": m, "device": dev, "type": "recuperado", "category": cat,
                                    "subject": subj, "count": 1, "detail": ""})
+        for hour in (8, 17):
+            ts = datetime(day.year, day.month, day.day, hour, 35).isoformat(timespec="seconds")
+            events.append({"ts": ts, "module": "system", "device": "*", "type": "execucao", "category": "",
+                           "subject": "", "count": 1, "detail": "System Health Check", "devices": 8,
+                           "critical": mrnd.randint(2, 6), "warning": mrnd.randint(4, 12), "unreachable": 0})
+            t = days - 1 - d                       # 0 .. days-1
+            for dev, cpu0, cpu_slope, disk0, disk_slope in DEMO_METRICS:
+                cpu = cpu0 + cpu_slope * t + mrnd.uniform(-4, 4) + (8 if hour == 17 else 0)
+                disk = disk0 + disk_slope * t + mrnd.uniform(-0.3, 0.3)
+                mem = 45 + (sum(map(ord, dev)) % 30) + mrnd.uniform(-2, 2)
+                events.append({"ts": ts, "module": "system", "device": dev, "type": "metrica", "category": "Métrica",
+                               "subject": "", "count": 1, "detail": "",
+                               "values": {"cpu": round(max(1, min(99, cpu)), 1), "disk": round(min(99, disk), 1),
+                                          "memory": round(mem, 1)}})
         if d in (3, 9):
             ts = datetime(day.year, day.month, day.day, 17, 30).isoformat(timespec="seconds")
             events.append({"ts": ts, "module": "ospf-mpls", "device": "AGG-DM-01", "type": "inacessivel",
                            "category": "Equipamento", "subject": "AGG-DM-01", "count": 1,
                            "detail": "Timeout — equipamento inalcançável ou porta SSH bloqueada"})
     return events
+
+
+DEMO_METRICS = (   # equipamento, CPU inicial, CPU/dia, disco inicial, disco/dia
+    ("CORE-HW-01", 30, 0.2, 84, 0.12),
+    ("AGG-HW-S-01", 55, 0.3, 40, 0.0),
+    ("CORE-JN-01", 9, 0.0, 78, 0.95),
+    ("PE-XR-01", 52, 2.6, 55, 0.05),
+    ("PE-CSC-01", 12, 0.0, 63, 0.02),
+    ("DC-NX-01", 7, 0.0, 80, 0.15),
+    ("OLT-DM-01", 22, 0.1, 30, 0.0),
+)
 
 
 def y_axis(max_value: int, ticks: int = 4) -> tuple[int, int]:
@@ -201,4 +321,4 @@ def render(ex: Executive, settings: dict[str, Any], events_path: Path, has_event
     return env.get_template("executive.html").render(
         run=run, ex=ex, header=settings["general"].get("report_header", ""), version=__version__,
         type_label=TYPE_LABEL, events_path=str(events_path), has_events=has_events, demo=demo,
-        y_step=step, y_top=top)
+        y_step=step, y_top=top, trend_charts=[(t, trend_chart(t["series"], W=560, H=250, R=86)) for t in ex.trends])

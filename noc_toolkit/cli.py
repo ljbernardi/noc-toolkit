@@ -279,10 +279,17 @@ def cmd_run_module(args) -> int:
     run = run_module(module, devices, credentials, settings, factory, workers, filters,
                      demo=args.demo, quiet=args.quiet)
 
+    store = None
     if not args.demo and not args.no_history:
         store = HistoryStore(Path(general.get("state_dir", "state")).expanduser() / "history.json")
+    state = (store.module_state(module.name) if store else
+             module.demo_state(run.started_at) if args.demo else None)
+    module.post_run(run, settings, state)
+
+    if store:
         n = store.apply(module, run)
         store.record_run(module, run, module.summarize(run))
+        store.record_metrics(module, run)
         store.save()
         if n and not args.quiet:
             print(f"Histórico: {n} mudança(s) desde a última verificação", file=sys.stderr)

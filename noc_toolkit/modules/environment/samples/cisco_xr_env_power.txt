@@ -1,0 +1,14 @@
+================================================================================
+CHASSIS LEVEL POWER INFO: 0
+================================================================================
+   Total output power capacity (Group 0 + Group 1) :    1100W +        0W
+   Total output power required                     :     612W
+   Total power input                               :     398W
+   Total power output                              :     352W
+
+================================================================================
+   Location     Card Type               Supply Type     Input     Output   Status
+                                                        (V/A)     (V/A)
+================================================================================
+   0/PM0        NCS-1100W-ACFW          AC             227.0/1.7  12.1/29.0  OK
+   0/PM1        NCS-1100W-ACFW          AC             0.0/0.0    0.0/0.0    FAILED

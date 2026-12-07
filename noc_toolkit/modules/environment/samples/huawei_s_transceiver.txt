@@ -1,0 +1,35 @@
+GigabitEthernet0/0/25 transceiver information:
+-------------------------------------------------------------
+Common information:
+  Transceiver Type                      :1000_BASE_LX_SFP
+-------------------------------------------------------------
+Diagnostic information:
+  Temperature (°C)                      :34
+  Temperature High Threshold (°C)       :78.00
+  Temperature Low Threshold (°C)        :-13.00
+  Voltage (V)                           :3.30
+  Bias Current (mA)                     :12.11
+  RX Power (dBm)                        :-9.12
+  RX Power High Threshold (dBm)         :-3.00
+  RX Power Low Threshold (dBm)          :-20.00
+  TX Power (dBm)                        :-6.01
+  TX Power High Threshold (dBm)         :-3.00
+  TX Power Low Threshold (dBm)          :-9.50
+-------------------------------------------------------------
+GigabitEthernet0/0/26 transceiver information:
+-------------------------------------------------------------
+Common information:
+  Transceiver Type                      :1000_BASE_LX_SFP
+-------------------------------------------------------------
+Diagnostic information:
+  Temperature (°C)                      :31
+  Temperature High Threshold (°C)       :78.00
+  Temperature Low Threshold (°C)        :-13.00
+  Voltage (V)                           :3.30
+  Bias Current (mA)                     :12.40
+  RX Power (dBm)                        :-40.00
+  RX Power High Threshold (dBm)         :-3.00
+  RX Power Low Threshold (dBm)          :-20.00
+  TX Power (dBm)                        :-6.20
+  TX Power High Threshold (dBm)         :-3.00
+  TX Power Low Threshold (dBm)          :-9.50

@@ -15,6 +15,34 @@ _Nada ainda._
 
 ---
 
+## [0.7.0] — 2026-12-07
+
+Novo módulo **`environment`** (fontes, ventiladores, temperatura, módulos ópticos e erros/CRC de interface) e **tendência de CPU e disco** no relatório executivo.
+
+### Adicionado
+- **Módulo `environment`** (Environment Health Check) para Huawei NE/S, Juniper MX/QFX/EX, Cisco IOS/IOS-XE/IOS-XR/NX-OS, Datacom e Extreme EXOS:
+  - **Fontes e ventiladores:** falha = crítico, ausente = alerta (`absent_severity`), rotação 0 rpm no IOS-XR = falha
+  - **Temperatura por sensor** com os limiares do próprio equipamento (Huawei Minor/Major/Fatal e Upper, NX-OS, IOS-XR, IOS-XE, EXOS); sem limiar informado, 70/85 °C
+  - **Módulos ópticos (GBIC/SFP/SFP+/QSFP):** Rx, Tx, temperatura, tensão e corrente comparados aos limiares de alarme e aviso do próprio módulo (ou às indicações `++`/`--`/`LOW ALARM`); Rx perto do alarme baixo (margem < 2 dB); sem luz; pior lane em módulos multi-lane
+  - **Taxa de erros e CRC:** os contadores de cada interface física ficam em `state/history.json` e a execução seguinte calcula CRCs novos e erros ÷ pacotes no intervalo; a primeira execução mostra o acumulado (INFO); clear/reboot reinicia a base
+  - Interfaces lógicas e agregadas excluídas (`interface_exclude`), `ignore_interfaces`, `ignore_components`, `-C/--check`
+  - Fontes, ventiladores e ópticos entram no histórico: falha ou perda de luz vira queda no relatório executivo (categorias Fonte, Ventilador e Óptico)
+  - Relatório com visão consolidada de ópticos fora da faixa (posição do Rx na faixa do módulo) e de interfaces com erros/CRC
+- **Relatório executivo — tendência de recursos:** o `system` grava métricas (CPU, memória e disco por equipamento) em `state/events.jsonl`; o `executive-report` mostra gráficos diários de CPU e disco (máximo e média da rede, limite crítico), ranking por equipamento com variação e mini-gráfico, e **previsão de dias até 90% de disco**
+- Contrato de módulo: `post_run()`, `demo_state()` e `metrics()`; `HistoryStore.module_state()` e `record_metrics()`
+- 19 testes novos (155 no total)
+
+### Alterado
+- Demo do `executive-report` inclui execuções e métricas do `system`
+- `README.md`, `docs/COMANDOS.md` (seção nova do `environment`, seções renumeradas), `docs/ARQUITETURA.md`, exemplos e CI atualizados
+
+### A validar em equipamento real
+- Datacom: `show environment`, `show interface transceivers` e `show interface statistics` (parsers genéricos)
+- Huawei NE40E: `display interface transceiver verbose` (alternativa: `display optical-module brief`)
+- IOS-XR: ópticos exigem comando por porta (`show controllers optics R/S/I/P`)
+
+---
+
 ## [0.6.0] — 2026-12-06
 
 Descoberta automática para o `ospf-mpls`, **SR-TE** e **EVPN** no mesmo módulo, **relatório executivo de quedas** e o novo módulo **`system`** (CPU, memória, disco, logs e alarmes).

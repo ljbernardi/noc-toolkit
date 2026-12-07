@@ -1,0 +1,25 @@
+Ethernet1/1 is up
+admin state is up, Dedicated Interface
+  Hardware: 1000/10000 Ethernet, address: 00de.fb12.3401 (bia 00de.fb12.3401)
+  MTU 9216 bytes, BW 10000000 Kbit , DLY 10 usec
+  RX
+    2213401234 unicast packets  1234 multicast packets  12 broadcast packets
+    2213402480 input packets  1770721984000 bytes
+    0 jumbo packets  0 storm suppression packets
+    0 runts  0 giants  0 CRC  0 no buffer
+    0 input error  0 short frame  0 overrun   0 underrun  0 ignored
+  TX
+    1913401234 unicast packets  1200 multicast packets  10 broadcast packets
+    1913402444 output packets  1530721984000 bytes
+    0 output error  0 collision  0 deferred  0 late collision
+
+Ethernet1/2 is up
+admin state is up, Dedicated Interface
+  RX
+    1213401234 unicast packets  1234 multicast packets  12 broadcast packets
+    1213402480 input packets  970721984000 bytes
+    0 runts  0 giants  2311 CRC  0 no buffer
+    2311 input error  0 short frame  0 overrun   0 underrun  0 ignored
+  TX
+    1113402444 output packets  890721984000 bytes
+    0 output error  0 collision  0 deferred  0 late collision

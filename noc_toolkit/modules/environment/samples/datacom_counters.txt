@@ -1,0 +1,14 @@
+Interface gigabit-ethernet-1/1/1
+  Link status           : up
+  Rx packets            : 812300123
+  Rx errors             : 0
+  Rx CRC errors         : 0
+  Tx packets            : 712300456
+  Tx errors             : 0
+Interface gigabit-ethernet-1/1/2
+  Link status           : up
+  Rx packets            : 22300123
+  Rx errors             : 913
+  Rx CRC errors         : 913
+  Tx packets            : 20300456
+  Tx errors             : 0

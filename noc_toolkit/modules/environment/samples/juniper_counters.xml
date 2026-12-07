@@ -1,0 +1,34 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <interface-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-interface" junos:style="detail">
+        <physical-interface><name>xe-0/1/0</name><admin-status junos:format="Enabled">up</admin-status><oper-status>up</oper-status>
+            <traffic-statistics junos:style="verbose"><input-bytes>7049876000800</input-bytes><output-bytes>6169872009600</output-bytes><input-packets>8812345001</input-packets><output-packets>7712340012</output-packets></traffic-statistics>
+            <input-error-list><input-errors>15230</input-errors><input-drops>0</input-drops><framing-errors>15230</framing-errors><input-runts>0</input-runts><input-discards>0</input-discards></input-error-list>
+            <output-error-list><carrier-transitions>3</carrier-transitions><output-errors>0</output-errors><output-collisions>0</output-collisions><output-drops>0</output-drops></output-error-list>
+        </physical-interface>
+        <physical-interface><name>xe-0/1/1</name><admin-status junos:format="Enabled">up</admin-status><oper-status>down</oper-status>
+            <traffic-statistics junos:style="verbose"><input-bytes>89600000</input-bytes><output-bytes>78400000</output-bytes><input-packets>112000</input-packets><output-packets>98000</output-packets></traffic-statistics>
+            <input-error-list><input-errors>0</input-errors><input-drops>0</input-drops><framing-errors>0</framing-errors><input-runts>0</input-runts><input-discards>0</input-discards></input-error-list>
+            <output-error-list><carrier-transitions>3</carrier-transitions><output-errors>0</output-errors><output-collisions>0</output-collisions><output-drops>0</output-drops></output-error-list>
+        </physical-interface>
+        <physical-interface><name>xe-0/1/2</name><admin-status junos:format="Enabled">up</admin-status><oper-status>up</oper-status>
+            <traffic-statistics junos:style="verbose"><input-bytes>4418720799200</input-bytes><output-bytes>3538720088800</output-bytes><input-packets>5523400999</input-packets><output-packets>4423400111</output-packets></traffic-statistics>
+            <input-error-list><input-errors>0</input-errors><input-drops>0</input-drops><framing-errors>0</framing-errors><input-runts>0</input-runts><input-discards>0</input-discards></input-error-list>
+            <output-error-list><carrier-transitions>3</carrier-transitions><output-errors>0</output-errors><output-collisions>0</output-collisions><output-drops>0</output-drops></output-error-list>
+        </physical-interface>
+        <physical-interface><name>et-0/0/0</name><admin-status junos:format="Enabled">up</admin-status><oper-status>up</oper-status>
+            <traffic-statistics junos:style="verbose"><input-bytes>16978720799200</input-bytes><output-bytes>15538720088800</output-bytes><input-packets>21223400999</input-packets><output-packets>19423400111</output-packets></traffic-statistics>
+            <input-error-list><input-errors>2</input-errors><input-drops>0</input-drops><framing-errors>2</framing-errors><input-runts>0</input-runts><input-discards>0</input-discards></input-error-list>
+            <output-error-list><carrier-transitions>3</carrier-transitions><output-errors>0</output-errors><output-collisions>0</output-collisions><output-drops>0</output-drops></output-error-list>
+        </physical-interface>
+        <physical-interface><name>ae1</name><admin-status junos:format="Enabled">up</admin-status><oper-status>up</oper-status>
+            <traffic-statistics junos:style="verbose"><input-bytes>24028640800000</input-bytes><output-bytes>21708592098400</output-bytes><input-packets>30035801000</input-packets><output-packets>27135740123</output-packets></traffic-statistics>
+            <input-error-list><input-errors>15232</input-errors><input-drops>0</input-drops><framing-errors>15232</framing-errors><input-runts>0</input-runts><input-discards>0</input-discards></input-error-list>
+            <output-error-list><carrier-transitions>3</carrier-transitions><output-errors>0</output-errors><output-collisions>0</output-collisions><output-drops>0</output-drops></output-error-list>
+        </physical-interface>
+        <physical-interface><name>lo0</name><admin-status junos:format="Enabled">up</admin-status><oper-status>up</oper-status>
+            <traffic-statistics junos:style="verbose"><input-bytes>9600000</input-bytes><output-bytes>9600000</output-bytes><input-packets>12000</input-packets><output-packets>12000</output-packets></traffic-statistics>
+            <input-error-list><input-errors>0</input-errors><input-drops>0</input-drops><framing-errors>0</framing-errors><input-runts>0</input-runts><input-discards>0</input-discards></input-error-list>
+            <output-error-list><carrier-transitions>3</carrier-transitions><output-errors>0</output-errors><output-collisions>0</output-collisions><output-drops>0</output-drops></output-error-list>
+        </physical-interface>
+    </interface-information>
+</rpc-reply>

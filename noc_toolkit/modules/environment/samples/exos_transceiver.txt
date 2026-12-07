@@ -1,0 +1,25 @@
+Port :  49
+    Media Type             :  SFP+
+    Vendor Name            :  EXTREME NETWORKS
+    Temp (Celsius)         :  32.50        Status : -
+        Low Warn Threshold :  -5.00        High Warn Threshold :  70.00
+        Low Alarm Threshold:  -10.00       High Alarm Threshold:  75.00
+    Voltage AUX-1/Vcc (Volts):  3.29       Status : -
+    Tx Bias Current (mA)   :  6.12         Status : -
+    Tx Power (dBm)         :  -2.31        Status : -
+        Low Warn Threshold :  -7.30        High Warn Threshold :  -1.00
+        Low Alarm Threshold:  -11.30       High Alarm Threshold:  1.70
+    Rx Power (dBm)         :  -3.12        Status : -
+        Low Warn Threshold :  -9.90        High Warn Threshold :  -1.00
+        Low Alarm Threshold:  -13.90       High Alarm Threshold:  2.00
+Port :  50
+    Media Type             :  SFP+
+    Temp (Celsius)         :  33.10        Status : -
+        Low Warn Threshold :  -5.00        High Warn Threshold :  70.00
+        Low Alarm Threshold:  -10.00       High Alarm Threshold:  75.00
+    Tx Power (dBm)         :  -2.40        Status : -
+        Low Warn Threshold :  -7.30        High Warn Threshold :  -1.00
+        Low Alarm Threshold:  -11.30       High Alarm Threshold:  1.70
+    Rx Power (dBm)         :  -14.80       Status : LOW ALARM
+        Low Warn Threshold :  -9.90        High Warn Threshold :  -1.00
+        Low Alarm Threshold:  -13.90       High Alarm Threshold:  2.00

@@ -1,0 +1,76 @@
+GigabitEthernet0/0/0 is up, line protocol is up
+  Interface state transitions: 3
+  Hardware is TenGigE, address is 00a2.eeb1.5e04 (bia 00a2.eeb1.5e04)
+  Internet address is 10.0.31.1/30
+  MTU 9216 bytes, BW 10000000 Kbit (Max: 10000000 Kbit)
+     reliability 255/255, txload 12/255, rxload 14/255
+  Last clearing of "show interface" counters never
+  5 minute input rate 551234000 bits/sec, 61234 packets/sec
+  5 minute output rate 471234000 bits/sec, 52234 packets/sec
+     912300120 packets input, 729840096000 bytes, 0 total input drops
+     0 drops for unrecognized upper-level protocol
+     Received 12 broadcast packets, 3301 multicast packets
+              0 runts, 0 giants, 0 throttles, 0 parity
+     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored, 0 abort
+     812341212 packets output, 649872969600 bytes, 0 total output drops
+     Output 5 broadcast packets, 3300 multicast packets
+     0 output errors, 0 underruns, 0 applique, 0 resets
+     0 output buffer failures, 0 output buffers swapped out
+     3 carrier transitions
+GigabitEthernet0/0/1 is up, line protocol is up
+  Interface state transitions: 3
+  Hardware is TenGigE, address is 00a2.eeb1.5e04 (bia 00a2.eeb1.5e04)
+  Internet address is 10.0.31.1/30
+  MTU 9216 bytes, BW 10000000 Kbit (Max: 10000000 Kbit)
+     reliability 255/255, txload 12/255, rxload 14/255
+  Last clearing of "show interface" counters never
+  5 minute input rate 551234000 bits/sec, 61234 packets/sec
+  5 minute output rate 471234000 bits/sec, 52234 packets/sec
+     11230120 packets input, 8984096000 bytes, 0 total input drops
+     0 drops for unrecognized upper-level protocol
+     Received 12 broadcast packets, 3301 multicast packets
+              0 runts, 0 giants, 0 throttles, 0 parity
+     412 input errors, 410 CRC, 0 frame, 0 overrun, 0 ignored, 0 abort
+     10234121 packets output, 8187296800 bytes, 0 total output drops
+     Output 5 broadcast packets, 3300 multicast packets
+     0 output errors, 0 underruns, 0 applique, 0 resets
+     0 output buffer failures, 0 output buffers swapped out
+     3 carrier transitions
+TenGigabitEthernet0/1/0 is up, line protocol is up
+  Interface state transitions: 3
+  Hardware is TenGigE, address is 00a2.eeb1.5e04 (bia 00a2.eeb1.5e04)
+  Internet address is 10.0.31.1/30
+  MTU 9216 bytes, BW 10000000 Kbit (Max: 10000000 Kbit)
+     reliability 255/255, txload 12/255, rxload 14/255
+  Last clearing of "show interface" counters never
+  5 minute input rate 551234000 bits/sec, 61234 packets/sec
+  5 minute output rate 471234000 bits/sec, 52234 packets/sec
+     4412300120 packets input, 3529840096000 bytes, 0 total input drops
+     0 drops for unrecognized upper-level protocol
+     Received 12 broadcast packets, 3301 multicast packets
+              0 runts, 0 giants, 0 throttles, 0 parity
+     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored, 0 abort
+     3312341212 packets output, 2649872969600 bytes, 0 total output drops
+     Output 5 broadcast packets, 3300 multicast packets
+     0 output errors, 0 underruns, 0 applique, 0 resets
+     0 output buffer failures, 0 output buffers swapped out
+     3 carrier transitions
+GigabitEthernet0/0/2 is administratively down, line protocol is down
+  Interface state transitions: 3
+  Hardware is TenGigE, address is 00a2.eeb1.5e04 (bia 00a2.eeb1.5e04)
+  Internet address is 10.0.31.1/30
+  MTU 9216 bytes, BW 10000000 Kbit (Max: 10000000 Kbit)
+     reliability 255/255, txload 12/255, rxload 14/255
+  Last clearing of "show interface" counters never
+  5 minute input rate 551234000 bits/sec, 61234 packets/sec
+  5 minute output rate 471234000 bits/sec, 52234 packets/sec
+     0 packets input, 0 bytes, 0 total input drops
+     0 drops for unrecognized upper-level protocol
+     Received 12 broadcast packets, 3301 multicast packets
+              0 runts, 0 giants, 0 throttles, 0 parity
+     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored, 0 abort
+     0 packets output, 0 bytes, 0 total output drops
+     Output 5 broadcast packets, 3300 multicast packets
+     0 output errors, 0 underruns, 0 applique, 0 resets
+     0 output buffer failures, 0 output buffers swapped out
+     3 carrier transitions

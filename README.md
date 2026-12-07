@@ -7,7 +7,8 @@ Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Da
 | BGP Health Check | `noc-toolkit bgp` / `bgp-discover` | Sessões BGP IPv4/IPv6/VPNv4/VPNv6 | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS) |
 | IGP & MPLS Health Check | `noc-toolkit ospf-mpls` / `ospf-mpls-discover` | OSPF, OSPFv3, IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS, EVPN | Huawei, Juniper, Cisco, **Datacom DmOS**, **Extreme EXOS** |
 | System Health Check | `noc-toolkit system` | CPU, memória, disco/flash, logs recentes e alarmes ativos | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS), Datacom DmOS |
-| Relatório executivo | `noc-toolkit executive-report` | Quedas por dia, categoria, equipamento e reincidência no período | — (usa o histórico local) |
+| Environment Health Check | `noc-toolkit environment` | Fontes, ventiladores, temperatura por sensor, sinal dos ópticos (GBIC/SFP), taxa de erros e CRC | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS), Datacom, Extreme |
+| Relatório executivo | `noc-toolkit executive-report` | Quedas por dia, categoria, equipamento e reincidência; tendência semanal de CPU e disco | — (usa o histórico local) |
 
 **Linhas suportadas:** Huawei **NE** (roteadores) e **linha S** (switches); Juniper **MX** (roteadores), **QFX** e **EX** (switches). Cisco IOS/IOS-XE/IOS-XR/NX-OS, Datacom DmOS e Extreme EXOS / Switch Engine.
 
@@ -24,7 +25,7 @@ Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/C
 
 - Python **3.10+**
 - Acesso SSH aos equipamentos a partir da máquina que executa o toolkit
-- Usuário somente leitura nos equipamentos (seção 9)
+- Usuário somente leitura nos equipamentos (seção 10)
 
 ## 2. Instalação
 
@@ -57,6 +58,7 @@ pytest -q                        # testes dos parsers e regras
 noc-toolkit bgp --demo --open        # relatório BGP com dados fictícios
 noc-toolkit ospf-mpls --demo --open  # relatório OSPF/MPLS com dados fictícios
 noc-toolkit system --demo --open     # relatório CPU/memória/disco/logs/alarmes com dados fictícios
+noc-toolkit environment --demo --open  # fontes, ventiladores, temperatura, ópticos e CRC com dados fictícios
 noc-toolkit executive-report --demo --open   # relatório executivo de quedas (14 dias fictícios)
 ```
 
@@ -126,7 +128,8 @@ noc-toolkit bgp -w 20                        # 20 conexões simultâneas
 noc-toolkit -v bgp                           # logs detalhados no console
 noc-toolkit ospf-mpls -r core --open         # OSPF + LDP do núcleo (seção 6)
 noc-toolkit system -r core --open            # CPU, memória, disco, logs e alarmes (seção 7)
-noc-toolkit executive-report --days 7 --open # quedas da semana para a gestão (seção 8)
+noc-toolkit environment -r core --open       # fontes, ventiladores, temperatura, ópticos e CRC (seção 8)
+noc-toolkit executive-report --days 7 --open # quedas e tendência da semana para a gestão (seção 9)
 ```
 
 Os relatórios ficam em `reports/bgp_health_AAAAMMDD_HHMMSS.html`. Os logs ficam em `logs/noc-toolkit.log`, com rotação e senhas mascaradas.
@@ -259,7 +262,7 @@ Campos manuais e comentários são preservados; objetos fora do ar há mais de 3
 
 `bgp` e `ospf-mpls` gravam o estado e o uptime de cada objeto em `state/history.json` e comparam com a execução seguinte. Assim, uma sessão ou PW que caiu e voltou **entre** duas verificações manuais aparece como ALERTA, junto com objetos que sumiram e contadores de queda que aumentaram. Use `--no-history` para um teste pontual que não deve afetar o histórico.
 
-Cada mudança também é anexada a `state/events.jsonl`, a base do relatório executivo (seção 8).
+Cada mudança também é anexada a `state/events.jsonl`, a base do relatório executivo (seção 9).
 
 ## 7. System Health Check (`system`)
 
@@ -284,9 +287,36 @@ noc-toolkit system --demo --open                 # exemplo
 
 Comandos por fabricante, regras e configuração: [docs/COMANDOS.md](docs/COMANDOS.md#8-system--system-health-check).
 
-## 8. Relatório executivo de quedas (`executive-report`)
+## 8. Environment Health Check (`environment`)
 
-Lê `state/events.jsonl` e gera um relatório HTML para a gestão: total de quedas no período com variação sobre o período anterior, gráfico de quedas por dia, quedas por categoria (BGP, OSPF, LDP, VPWS...), top equipamentos, objetos **reincidentes** e lista filtrável de eventos.
+Hardware e camada física numa execução: **fontes**, **ventiladores**, **temperatura por sensor**, **módulos ópticos** (Rx, Tx, temperatura, tensão, corrente) e **erros/CRC** das interfaces físicas.
+
+```bash
+noc-toolkit environment                                  # inventário inteiro
+noc-toolkit environment -C power -C fans -C temperature  # só hardware
+noc-toolkit environment -C optics -t borda               # só sinal óptico
+noc-toolkit environment -C errors -d PE-XR-01            # erros/CRC desde a última execução
+noc-toolkit environment --demo --open                    # exemplo
+```
+
+| Item | Principais alertas |
+|---|---|
+| Fontes / ventiladores | Falha = crítico; ausente = alerta (ajustável); rotação 0 rpm (IOS-XR) = falha |
+| Temperatura | Limiares do próprio equipamento (Minor/Major/Fatal, Upper, Crit Hi...); sem limiar informado: 70/85 °C |
+| Ópticos (GBIC/SFP/QSFP) | Rx/Tx/temperatura além dos limiares de **alarme** (crítico) ou **aviso** (alerta) do próprio módulo; Rx a menos de 2 dB do alarme baixo; **sem luz**; pior lane em módulos multi-lane |
+| Erros e CRC | **CRCs novos** e **taxa de erros** desde a última execução (os contadores são guardados em `state/`); na primeira execução, só o acumulado (INFO) |
+
+- **Contadores:** a taxa de erros só é calculada a partir da **segunda** execução; rode com frequência (ex.: a cada turno) para que o intervalo seja curto e o CRC apareça cedo.
+- **Interfaces lógicas** (Eth-Trunk, Port-channel, Bundle-Ether, ae, Vlanif, subinterfaces) ficam de fora: os erros aparecem nas portas físicas.
+- **A validar em equipamento real:** comandos do Datacom e `display interface transceiver verbose` no NE40E. **No IOS-XR**, configure os ópticos por porta (`show controllers optics R/S/I/P`) em `modules.environment.commands.cisco_xr.optics`.
+
+Comandos por fabricante, regras e configuração: [docs/COMANDOS.md](docs/COMANDOS.md#9-environment--environment-health-check).
+
+## 9. Relatório executivo de quedas (`executive-report`)
+
+Lê `state/events.jsonl` e gera um relatório HTML para a gestão: total de quedas no período com variação sobre o período anterior, gráfico de quedas por dia, quedas por categoria (BGP, OSPF, LDP, VPWS, Fonte, Óptico...), top equipamentos, objetos **reincidentes** e lista filtrável de eventos.
+
+Com execuções do `system` no período, mostra também a **tendência de CPU e disco**: máximo e média da rede por dia, ranking por equipamento com variação e mini-gráfico e, para disco, **em quantos dias cada equipamento chega a 90%** no ritmo atual.
 
 ```bash
 noc-toolkit executive-report --open                      # últimos 7 dias
@@ -295,9 +325,9 @@ noc-toolkit executive-report --since 2026-11-01 --until 2026-11-30 -m bgp
 noc-toolkit executive-report --demo --open               # exemplo
 ```
 
-O relatório depende da frequência das verificações: rode `bgp` e `ospf-mpls` em todo turno para capturar as quedas entre execuções.
+O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls` e `system` em todo turno para capturar as quedas entre execuções e ter pontos suficientes para a tendência.
 
-## 9. Usuário somente leitura nos equipamentos (recomendado)
+## 10. Usuário somente leitura nos equipamentos (recomendado)
 
 **Juniper**
 ```
@@ -315,7 +345,7 @@ ssh user noc-ro service-type stelnet
 ```
 Os comandos `display bgp` costumam funcionar no nível 1. Se algum for negado, ajuste o nível com `command-privilege` conforme a versão do VRP.
 
-**Cisco**: IOS/XE com usuário `privilege 1` (ou parser view restrita a `show bgp`, `show ip ospf`, `show mpls ldp`, `show processes`, `show logging` e `show file systems`); NX-OS com role `network-operator`; IOS-XR com usergroup somente leitura (ex.: `read-only-tg`).
+**Cisco**: IOS/XE com usuário `privilege 1` (ou parser view restrita a `show bgp`, `show ip ospf`, `show mpls ldp`, `show processes`, `show logging` `show file systems`, `show environment` e `show interfaces`); NX-OS com role `network-operator`; IOS-XR com usergroup somente leitura (ex.: `read-only-tg`).
 
 **Extreme EXOS**
 ```
@@ -330,7 +360,7 @@ aaa user noc-ro password <senha> group audit
 commit
 ```
 
-## 10. Solução de problemas
+## 11. Solução de problemas
 
 | Sintoma | Causa provável |
 |---|---|
@@ -351,9 +381,12 @@ commit
 | `system`: logs fora da janela ou vazios | Relógio do equipamento fora de sincronia (NTP) ou buffer de log pequeno; aumente o buffer ou a janela com `--hours` |
 | `system`: alarme conhecido sempre presente | Adicione o texto em `modules.system.alarm_ignore` (ou `system.alarm_ignore` no equipamento) |
 | `system`: Cisco IOS `show logging` lento | Buffer grande; use `modules.system.commands.cisco_ios.logs: ["show logging \| include %"]` |
+| `environment`: óptico "sem luz" em porta sem uso | Adicione a porta em `ignore_interfaces` ou use `no_light_severity: info` (settings ou no equipamento) |
+| `environment`: fonte ausente de propósito | `ignore_components: ["PWR2"]` no equipamento ou `absent_severity: info` |
+| `environment`: CRC só como INFO | Primeira execução (sem base) ou `--no-history`: rode de novo para ver o delta |
 | `executive-report` vazio | Ainda não há `state/events.jsonl`: rode `bgp`/`ospf-mpls` sem `--no-history` |
 
-## 11. Estrutura
+## 12. Estrutura
 
 ```
 noc-toolkit/
@@ -369,8 +402,9 @@ noc-toolkit/
 │   │   ├── base.py    contrato dos módulos
 │   │   ├── bgp/       module, parsers, evaluator, discovery, samples/
 │   │   ├── ospf_mpls/ module, parsers (IGP/LDP), te_sr, srte_evpn, l2vpn, evaluator, discovery, samples/
-│   │   └── system/    module, parsers (CPU, memória, disco, logs, alarmes), samples/
-│   └── templates/     base, bgp_health, ospf_mpls_health, system_health, executive (.html)
+│   │   ├── system/    module, parsers (CPU, memória, disco, logs, alarmes), samples/
+│   │   └── environment/ module, parsers (fontes, ventiladores, sensores, ópticos, contadores), samples/
+│   └── templates/     base, bgp_health, ospf_mpls_health, system_health, environment_health, executive (.html)
 ├── scripts/check_docs.py   confere se docs/COMANDOS.md cobre toda a CLI
 └── tests/
 ```

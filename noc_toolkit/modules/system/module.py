@@ -248,6 +248,14 @@ class SystemHealthModule(BaseModule):
             "warning": sum(1 for x in findings if x.severity == Severity.WARNING),
         }
 
+    def metrics(self, result) -> dict[str, float]:
+        """Maior uso de CPU, memória e disco do equipamento (tendência no relatório executivo)."""
+        out: dict[str, float] = {}
+        for x in result.data.get("resources", []):
+            if x.used_pct > out.get(x.kind, -1):
+                out[x.kind] = x.used_pct
+        return out
+
     def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:
         return {"thresholds": module_settings(settings, self.name, self.default_settings)}
 

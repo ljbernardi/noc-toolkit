@@ -1,0 +1,11 @@
+Chassis/Slot  Sensor         Temperature  Status
+1/1           CPU            52 C         normal
+1/1           Board          41 C         normal
+
+Power Supply  Status
+PSU1          ok
+PSU2          fail
+
+Fan           Status    Speed
+FAN1          ok        60%
+FAN2          ok        60%

@@ -1,0 +1,10 @@
+Slot 17 :
+FanNum     Status      Speed
+[1]        Normal      55%
+[2]        Normal      55%
+[3]        Normal      55%
+Slot 18 :
+FanNum     Status      Speed
+[1]        Normal      55%
+[2]        Abnormal    0%
+[3]        Normal      55%

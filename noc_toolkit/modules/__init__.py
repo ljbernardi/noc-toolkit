@@ -5,5 +5,6 @@ from .base import BaseModule
 from .bgp.module import BgpHealthModule
 from .ospf_mpls.module import OspfMplsHealthModule
 from .system.module import SystemHealthModule
+from .environment.module import EnvironmentHealthModule
 
-REGISTRY: dict[str, BaseModule] = {m.name: m for m in [BgpHealthModule(), OspfMplsHealthModule(), SystemHealthModule()]}
+REGISTRY: dict[str, BaseModule] = {m.name: m for m in [BgpHealthModule(), OspfMplsHealthModule(), SystemHealthModule(), EnvironmentHealthModule()]}

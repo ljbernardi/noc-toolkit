@@ -120,6 +120,9 @@ devices:
     system:
       cpu_warning: 60                   # switch de acesso: alerta de CPU mais cedo
       log_ignore: ["ARP_RATE_LIMIT"]
+    environment:
+      ignore_components: ["PWR2"]       # fonte única, por projeto
+      ignore_interfaces: ["GigabitEthernet0/0/(1|2)[0-9]$"]   # portas de cliente sem fibra
 
   - name: LEAF-QFX-01
     host: 10.255.0.81

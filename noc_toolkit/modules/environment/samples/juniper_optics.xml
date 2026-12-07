@@ -1,0 +1,68 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <interface-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-interface-optics-diagnostics">
+        <physical-interface><name>xe-0/1/0</name><optics-diagnostics>
+            <laser-bias-current>32.1</laser-bias-current><laser-output-power-dbm>-2.2</laser-output-power-dbm>
+            <module-temperature junos:celsius="38">38 degrees C / 95 degrees F</module-temperature>
+            <module-voltage>3.29</module-voltage><rx-signal-avg-optical-power-dbm>-12.61</rx-signal-avg-optical-power-dbm>
+            <laser-tx-power-high-alarm-threshold-dbm>2.00</laser-tx-power-high-alarm-threshold-dbm>
+            <laser-tx-power-low-alarm-threshold-dbm>-8.20</laser-tx-power-low-alarm-threshold-dbm>
+            <laser-tx-power-high-warn-threshold-dbm>1.00</laser-tx-power-high-warn-threshold-dbm>
+            <laser-tx-power-low-warn-threshold-dbm>-7.20</laser-tx-power-low-warn-threshold-dbm>
+            <laser-rx-power-high-alarm-threshold-dbm>0.50</laser-rx-power-high-alarm-threshold-dbm>
+            <laser-rx-power-low-alarm-threshold-dbm>-14.40</laser-rx-power-low-alarm-threshold-dbm>
+            <laser-rx-power-high-warn-threshold-dbm>-1.00</laser-rx-power-high-warn-threshold-dbm>
+            <laser-rx-power-low-warn-threshold-dbm>-12.00</laser-rx-power-low-warn-threshold-dbm>
+            <module-temperature-high-alarm-threshold junos:celsius="90">90 degrees C / 194 degrees F</module-temperature-high-alarm-threshold>
+            <module-temperature-high-warn-threshold junos:celsius="85">85 degrees C / 185 degrees F</module-temperature-high-warn-threshold>
+            
+        </optics-diagnostics></physical-interface>
+        <physical-interface><name>xe-0/1/1</name><optics-diagnostics>
+            <laser-bias-current>32.1</laser-bias-current><laser-output-power-dbm>-2.31</laser-output-power-dbm>
+            <module-temperature junos:celsius="35">35 degrees C / 95 degrees F</module-temperature>
+            <module-voltage>3.29</module-voltage><rx-signal-avg-optical-power-dbm>- Inf</rx-signal-avg-optical-power-dbm>
+            <laser-tx-power-high-alarm-threshold-dbm>2.00</laser-tx-power-high-alarm-threshold-dbm>
+            <laser-tx-power-low-alarm-threshold-dbm>-8.20</laser-tx-power-low-alarm-threshold-dbm>
+            <laser-tx-power-high-warn-threshold-dbm>1.00</laser-tx-power-high-warn-threshold-dbm>
+            <laser-tx-power-low-warn-threshold-dbm>-7.20</laser-tx-power-low-warn-threshold-dbm>
+            <laser-rx-power-high-alarm-threshold-dbm>0.50</laser-rx-power-high-alarm-threshold-dbm>
+            <laser-rx-power-low-alarm-threshold-dbm>-14.40</laser-rx-power-low-alarm-threshold-dbm>
+            <laser-rx-power-high-warn-threshold-dbm>-1.00</laser-rx-power-high-warn-threshold-dbm>
+            <laser-rx-power-low-warn-threshold-dbm>-12.00</laser-rx-power-low-warn-threshold-dbm>
+            <module-temperature-high-alarm-threshold junos:celsius="90">90 degrees C / 194 degrees F</module-temperature-high-alarm-threshold>
+            <module-temperature-high-warn-threshold junos:celsius="85">85 degrees C / 185 degrees F</module-temperature-high-warn-threshold>
+            
+        </optics-diagnostics></physical-interface>
+        <physical-interface><name>xe-0/1/2</name><optics-diagnostics>
+            <laser-bias-current>32.1</laser-bias-current><laser-output-power-dbm>-2.05</laser-output-power-dbm>
+            <module-temperature junos:celsius="36">36 degrees C / 95 degrees F</module-temperature>
+            <module-voltage>3.29</module-voltage><rx-signal-avg-optical-power-dbm>-4.1</rx-signal-avg-optical-power-dbm>
+            <laser-tx-power-high-alarm-threshold-dbm>2.00</laser-tx-power-high-alarm-threshold-dbm>
+            <laser-tx-power-low-alarm-threshold-dbm>-8.20</laser-tx-power-low-alarm-threshold-dbm>
+            <laser-tx-power-high-warn-threshold-dbm>1.00</laser-tx-power-high-warn-threshold-dbm>
+            <laser-tx-power-low-warn-threshold-dbm>-7.20</laser-tx-power-low-warn-threshold-dbm>
+            <laser-rx-power-high-alarm-threshold-dbm>0.50</laser-rx-power-high-alarm-threshold-dbm>
+            <laser-rx-power-low-alarm-threshold-dbm>-14.40</laser-rx-power-low-alarm-threshold-dbm>
+            <laser-rx-power-high-warn-threshold-dbm>-1.00</laser-rx-power-high-warn-threshold-dbm>
+            <laser-rx-power-low-warn-threshold-dbm>-12.00</laser-rx-power-low-warn-threshold-dbm>
+            <module-temperature-high-alarm-threshold junos:celsius="90">90 degrees C / 194 degrees F</module-temperature-high-alarm-threshold>
+            <module-temperature-high-warn-threshold junos:celsius="85">85 degrees C / 185 degrees F</module-temperature-high-warn-threshold>
+            
+        </optics-diagnostics></physical-interface>
+        <physical-interface><name>et-0/0/0</name><optics-diagnostics>
+            <laser-bias-current>32.1</laser-bias-current>
+            <module-temperature junos:celsius="44">44 degrees C / 95 degrees F</module-temperature>
+            <module-voltage>3.29</module-voltage>
+            <laser-tx-power-high-alarm-threshold-dbm>2.00</laser-tx-power-high-alarm-threshold-dbm>
+            <laser-tx-power-low-alarm-threshold-dbm>-8.20</laser-tx-power-low-alarm-threshold-dbm>
+            <laser-tx-power-high-warn-threshold-dbm>1.00</laser-tx-power-high-warn-threshold-dbm>
+            <laser-tx-power-low-warn-threshold-dbm>-7.20</laser-tx-power-low-warn-threshold-dbm>
+            <laser-rx-power-high-alarm-threshold-dbm>0.50</laser-rx-power-high-alarm-threshold-dbm>
+            <laser-rx-power-low-alarm-threshold-dbm>-10.60</laser-rx-power-low-alarm-threshold-dbm>
+            <laser-rx-power-high-warn-threshold-dbm>-1.00</laser-rx-power-high-warn-threshold-dbm>
+            <laser-rx-power-low-warn-threshold-dbm>-9.60</laser-rx-power-low-warn-threshold-dbm>
+            <module-temperature-high-alarm-threshold junos:celsius="90">90 degrees C / 194 degrees F</module-temperature-high-alarm-threshold>
+            <module-temperature-high-warn-threshold junos:celsius="85">85 degrees C / 185 degrees F</module-temperature-high-warn-threshold>
+            <optics-diagnostics-lane-values><lane-index>0</lane-index><laser-bias-current>40.1</laser-bias-current><laser-output-power-dbm>0.8</laser-output-power-dbm><laser-receiver-power-dbm>-3.1</laser-receiver-power-dbm></optics-diagnostics-lane-values><optics-diagnostics-lane-values><lane-index>1</lane-index><laser-bias-current>40.1</laser-bias-current><laser-output-power-dbm>0.7</laser-output-power-dbm><laser-receiver-power-dbm>-3.4</laser-receiver-power-dbm></optics-diagnostics-lane-values><optics-diagnostics-lane-values><lane-index>2</lane-index><laser-bias-current>40.1</laser-bias-current><laser-output-power-dbm>0.75</laser-output-power-dbm><laser-receiver-power-dbm>-9.95</laser-receiver-power-dbm></optics-diagnostics-lane-values><optics-diagnostics-lane-values><lane-index>3</lane-index><laser-bias-current>40.1</laser-bias-current><laser-output-power-dbm>0.81</laser-output-power-dbm><laser-receiver-power-dbm>-3.22</laser-receiver-power-dbm></optics-diagnostics-lane-values>
+        </optics-diagnostics></physical-interface>
+    </interface-information>
+</rpc-reply>

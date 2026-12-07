@@ -1,0 +1,120 @@
+GigabitEthernet0/3/0 current state : UP
+Line protocol current state : UP
+Description: uplink
+Route Port,The Maximum Transmit Unit is 1500
+Internet Address is 10.0.12.1/30
+Current system time: 2026-12-07 06:40:12-03:00
+    Port Mode: COMMON FIBER
+    Speed : 1000,  Loopback: NONE
+Statistics last cleared:never
+    Last 300 seconds input rate: 51234567 bits/sec, 6123 packets/sec
+    Last 300 seconds output rate: 41234567 bits/sec, 5123 packets/sec
+    Input: 982340012 packets, 687638008400 bytes
+      Unicast:                982338012,  Multicast:                1500
+      Broadcast:                   500,  Jumbo:                       0
+      Discard:                       0,  Pause:                       0
+      Frames:                        0
+
+      Total Error:              0
+      CRC:                      0,  Giants:                      0
+      Jabbers:                       0,  Fragments:                   0
+      Runts:                         0,  DropEvents:                  0
+      Alignments:                    0,  Symbols:                     0
+      Ignoreds:                      0
+
+    Output: 871234556 packets, 609864189200 bytes
+      Unicast:                871233556,  Multicast:                 800
+      Broadcast:                   200,  Jumbo:                       0
+      Discard:                       0,  Pause:                       0
+
+      Total Error:              0
+      Collisions:                    0,  ExcessiveCollisions:         0
+      Late Collisions:               0,  Deferreds:                   0
+      Buffers Purged:                0
+
+    Input bandwidth utilization threshold : 80.00%
+    Output bandwidth utilization threshold: 80.00%
+    Input bandwidth utilization  :    5.12%
+    Output bandwidth utilization :    4.12%
+
+GigabitEthernet0/3/1 current state : UP
+Line protocol current state : UP
+Description: uplink
+Route Port,The Maximum Transmit Unit is 1500
+Internet Address is 10.0.12.1/30
+Current system time: 2026-12-07 06:40:12-03:00
+    Port Mode: COMMON FIBER
+    Speed : 1000,  Loopback: NONE
+Statistics last cleared:never
+    Last 300 seconds input rate: 51234567 bits/sec, 6123 packets/sec
+    Last 300 seconds output rate: 41234567 bits/sec, 5123 packets/sec
+    Input: 1204556120 packets, 843189284000 bytes
+      Unicast:                1204554120,  Multicast:                1500
+      Broadcast:                   500,  Jumbo:                       0
+      Discard:                       0,  Pause:                       0
+      Frames:                        0
+
+      Total Error:              48211
+      CRC:                      48211,  Giants:                      0
+      Jabbers:                       0,  Fragments:                   0
+      Runts:                         0,  DropEvents:                  0
+      Alignments:                    0,  Symbols:                     0
+      Ignoreds:                      0
+
+    Output: 1100023400 packets, 770016380000 bytes
+      Unicast:                1100022400,  Multicast:                 800
+      Broadcast:                   200,  Jumbo:                       0
+      Discard:                       0,  Pause:                       0
+
+      Total Error:              0
+      Collisions:                    0,  ExcessiveCollisions:         0
+      Late Collisions:               0,  Deferreds:                   0
+      Buffers Purged:                0
+
+    Input bandwidth utilization threshold : 80.00%
+    Output bandwidth utilization threshold: 80.00%
+    Input bandwidth utilization  :    5.12%
+    Output bandwidth utilization :    4.12%
+
+GigabitEthernet0/3/2 current state : UP
+Line protocol current state : UP
+Description: uplink
+Route Port,The Maximum Transmit Unit is 1500
+Internet Address is 10.0.12.1/30
+Current system time: 2026-12-07 06:40:12-03:00
+    Port Mode: COMMON FIBER
+    Speed : 1000,  Loopback: NONE
+Statistics last cleared:never
+    Last 300 seconds input rate: 51234567 bits/sec, 6123 packets/sec
+    Last 300 seconds output rate: 41234567 bits/sec, 5123 packets/sec
+    Input: 33411200 packets, 23387840000 bytes
+      Unicast:                33409200,  Multicast:                1500
+      Broadcast:                   500,  Jumbo:                       0
+      Discard:                       0,  Pause:                       0
+      Frames:                        0
+
+      Total Error:              12
+      CRC:                      12,  Giants:                      0
+      Jabbers:                       0,  Fragments:                   0
+      Runts:                         0,  DropEvents:                  0
+      Alignments:                    0,  Symbols:                     0
+      Ignoreds:                      0
+
+    Output: 35500120 packets, 24850084000 bytes
+      Unicast:                35499120,  Multicast:                 800
+      Broadcast:                   200,  Jumbo:                       0
+      Discard:                       0,  Pause:                       0
+
+      Total Error:              0
+      Collisions:                    0,  ExcessiveCollisions:         0
+      Late Collisions:               0,  Deferreds:                   0
+      Buffers Purged:                0
+
+    Input bandwidth utilization threshold : 80.00%
+    Output bandwidth utilization threshold: 80.00%
+    Input bandwidth utilization  :    5.12%
+    Output bandwidth utilization :    4.12%
+
+LoopBack0 current state : UP (ifindex: 3)
+Line protocol current state : UP (spoofing)
+

@@ -1,0 +1,6 @@
+PowerSupply 1 information:
+ State:             Powered On
+ PartInfo:          PS-AC 1234A-56789 800-1234-56 ...
+ Input:             227.00 V AC
+PowerSupply 2 information:
+ State:             Empty

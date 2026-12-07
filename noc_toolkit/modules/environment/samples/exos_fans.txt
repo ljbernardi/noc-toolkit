@@ -1,0 +1,6 @@
+FanTray information:
+ State:                 Operational
+ NumFan:                3
+ Fan-1:                 Operational at 4980 RPM
+ Fan-2:                 Operational at 4950 RPM
+ Fan-3:                 Failed

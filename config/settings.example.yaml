@@ -95,3 +95,28 @@ modules:
     #     alarms: ["show alarm"]
     #   cisco_ios:
     #     logs: ["show logging | include %"]
+
+  environment:
+    checks: [power, fans, temperature, optics, errors]   # -C na CLI restringe a execução
+    absent_severity: warning        # fonte/ventilador ausente: warning | critical | info
+    ignore_components: []           # regex de componentes ignorados, ex.: ["PWR2"]
+    temp_warning: 70                # °C — sensores sem limiar informado pelo equipamento
+    temp_critical: 85
+    optic_temp_warning: 70          # °C — módulo óptico sem limiar próprio
+    optic_temp_critical: 80
+    rx_low_warning: -20.0           # dBm — módulo óptico sem limiar próprio
+    rx_low_critical: -25.0
+    rx_margin_db: 2.0               # Rx a menos disso do alarme baixo do módulo = ALERTA (0 desliga)
+    no_light_severity: warning      # porta com óptico e sem luz: warning | critical | info
+    ignore_interfaces: []           # regex (ópticos e contadores), ex.: ["GigabitEthernet0/0/2[0-4]"]
+    crc_warning: 1                  # CRCs novos desde a execução anterior
+    crc_critical: 1000
+    error_rate_warning: 1.0e-5      # erros / pacotes no intervalo entre execuções
+    error_rate_critical: 1.0e-3
+    min_errors: 10                  # abaixo disso a taxa não alarma
+    # Sobrescreve comandos por plataforma e tipo (power, fans, temperature, optics, errors):
+    # commands:
+    #   cisco_xr:
+    #     optics: ["show controllers optics 0/0/0/0", "show controllers optics 0/0/0/1"]
+    #   huawei:
+    #     optics: ["display optical-module brief"]

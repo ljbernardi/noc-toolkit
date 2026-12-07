@@ -45,6 +45,20 @@ class BaseModule(ABC):
         is_up, uptime_seconds, flaps e flag(). Vazio = módulo não usa histórico."""
         return {}
 
+    def post_run(self, run, settings: dict[str, Any], state: dict[str, Any] | None) -> None:
+        """Depois da coleta: comparação com dados guardados da execução anterior (opcional).
+
+        `state` é um dicionário persistido em history.json só para este módulo (None com --no-history).
+        """
+
+    def demo_state(self, now) -> dict[str, Any] | None:
+        """Estado fictício da "execução anterior" usado no --demo (opcional)."""
+        return None
+
+    def metrics(self, result) -> dict[str, float]:
+        """Métricas numéricas do equipamento gravadas no log de eventos (tendência no relatório executivo)."""
+        return {}
+
     def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:
         """Variáveis extras para o template do relatório (opcional)."""
         return {}

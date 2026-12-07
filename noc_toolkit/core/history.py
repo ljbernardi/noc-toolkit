@@ -17,6 +17,7 @@ Cada mudança também vira um EVENTO em <state_dir>/events.jsonl (uma linha JSON
 base do relatório executivo (`noc-toolkit executive-report`). Tipos:
   caiu · caiu_e_voltou · novas_quedas (count = N) · desapareceu · recuperado
   inacessivel · acessivel (equipamento) · execucao (resumo de cada verificação)
+  metrica (valores numéricos por equipamento, ex.: CPU/memória/disco do módulo system)
 """
 from __future__ import annotations
 
@@ -59,6 +60,19 @@ class HistoryStore:
                     devices=len(run.results), critical=int(summary.get("critical", 0)),
                     warning=int(summary.get("warning", 0)),
                     unreachable=sum(1 for r in run.results if r.error))
+
+    def module_state(self, module_name: str) -> dict[str, Any]:
+        """Área livre e persistente de um módulo (ex.: contadores de interface do environment)."""
+        return self.data.setdefault("_state", {}).setdefault(module_name, {})
+
+    def record_metrics(self, module, run: RunResult) -> None:
+        """Uma linha "metrica" por equipamento com os valores de module.metrics() (ex.: CPU e disco)."""
+        for dr in run.results:
+            if dr.error:
+                continue
+            values = {k: round(float(v), 1) for k, v in (module.metrics(dr) or {}).items() if v is not None}
+            if values:
+                self._event(run, module.name, dr.device.name, "metrica", "Métrica", **{"values": values})
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

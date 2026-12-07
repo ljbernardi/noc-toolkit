@@ -14,7 +14,7 @@
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ CLI  (noc_toolkit/cli.py)                                                │
-│  bgp | bgp-discover | ospf-mpls | ospf-mpls-discover | system            │
+│  bgp | bgp-discover | ospf-mpls | ospf-mpls-discover | system | environ. │
 │  executive-report | list-modules | check-config | keyring-set            │
 └───────────────┬──────────────────────────────────────────────────────────┘
                 │
@@ -33,6 +33,8 @@
 │    discovery  objetos → YAML     │   │  models.py       Device/Finding     │
 │  system/      CPU, mem, disco,   │   │  logging_setup   logs mascarados    │
 │               logs, alarmes      │   └─────────────────────────────────────┘
+│  environment/ fontes, fans, temp,│
+│               ópticos, erros/CRC │
 │  */samples/   saídas demo        │
 └───────────────┬──────────────────┘
                 │
@@ -40,7 +42,8 @@
 │ TEMPLATES (Jinja2)               │   │ ESTADO (state/)                     │
 │  base · bgp_health ·             │   │  history.json   último estado       │
 │  ospf_mpls_health ·              │   │  events.jsonl   log de eventos ───► │
-│  system_health · executive       │   │                 executive-report    │
+│  system_health · environment ·   │
+│  executive                       │   │                 executive-report    │
 └──────────────────────────────────┘   └─────────────────────────────────────┘
 ```
 
@@ -70,6 +73,9 @@
 | `history_objects(result)` | Objetos acompanhados pelo histórico entre execuções |
 | `history_category(label)` | Categoria do objeto no log de eventos (ex.: `BGP`, `VPWS`); padrão: 1ª palavra do rótulo |
 | `report_context(settings)` | Variáveis extras para o template (ex.: limites do `system`) |
+| `post_run(run, settings, state)` | Depois da coleta, compara com dados guardados da execução anterior (`state` persistido em `history.json`; `None` com `--no-history`). Usado pelo `environment` para o delta de CRC/erros |
+| `demo_state(now)` | "Execução anterior" fictícia para o `--demo` |
+| `metrics(result)` | Valores numéricos por equipamento gravados como eventos `metrica` (tendência no relatório executivo) |
 
 ### Como adicionar um módulo novo
 
@@ -135,6 +141,20 @@ A cada execução, `HistoryStore` anexa a `state/events.jsonl` (600) uma linha J
 
 Classifica cada comando pelo texto (`cpu`, `memory`, `disk`, `logs`, `alarms`), então comandos personalizados funcionam sem mudar código. Os parsers produzem três tipos genéricos: `Resource` (componente + % de uso), `LogEntry` (data, severidade 0–7, mnemônico) e `Alarm`. A severidade vem do formato do fabricante (`%%01MOD/3/...`, `%FAC-3-...`, `[error]`) ou, no Junos, de palavras-chave. A janela de logs é calculada no `evaluate`, com os limites do `settings.yaml` sobrescritos pelos do equipamento.
 
+## Módulo `environment`
+
+Três famílias de parser, escolhidas pelo texto do comando (`kinds_of`):
+
+- **Componentes** (`Component`: fonte, ventilador ou sensor, com estado normalizado `ok/warning/fail/absent` e limiares): XML do Junos, tabelas com cabeçalho (posição das colunas numéricas lida do próprio cabeçalho), blocos "chave: valor" (EXOS) e linhas "X is OK" (Cisco).
+- **Ópticos** (`Optic`: Rx/Tx/temperatura/tensão/corrente e os limiares alto/baixo de alarme e aviso do próprio módulo): XML do Junos (inclusive por lane), tabela com flags do IOS/XE, tabela de diagnóstico do NX-OS e um parser "chave : valor" comum a Huawei, EXOS e Datacom.
+- **Contadores** (`IfCounters`): blocos de `show interfaces`/`display interface`, XML do Junos, tabelas do EXOS e "chave : valor" (Datacom).
+
+Os contadores são cumulativos, então a avaliação de CRC e taxa de erros acontece no `post_run`: o módulo lê do `history.json` (`_state.environment.counters`) os valores e o horário da execução anterior, calcula os deltas e grava a nova base. Contador menor que o anterior indica *clear* ou reboot e reinicia a base.
+
+## Tendência no relatório executivo
+
+O `system` implementa `metrics()` (maior uso de CPU, memória e disco do equipamento). O `HistoryStore` grava uma linha `metrica` por equipamento a cada execução, e o `executive.py` agrega por dia (maior valor do dia por equipamento → máximo e média da rede), calcula a variação e a inclinação (regressão linear) por equipamento e estima os dias até o limite de 90%.
+
 ## Severidades
 
 | Nível | Uso no módulo BGP |
@@ -149,12 +169,11 @@ Classifica cada comando pelo texto (`cpu`, `memory`, `disk`, `logs`, `alarms`), 
 | # | Módulo | Verificações principais |
 |---|---|---|
 | 1 | **bgp** ✅ | Sessões, flaps, prefixos, peers esperados + descoberta automática (`bgp-discover`) |
-| 2 | interfaces | Up/down inesperado, erros/CRC, descards, utilização |
-| 3 | optics | DDM: potência RX/TX, temperatura fora de faixa |
-| 4 | **ospf-mpls** ✅ | OSPF, OSPFv3, IS-IS, LDP, RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS, EVPN (5 fabricantes) + `ospf-mpls-discover` |
-| 5 | **system** ✅ | CPU, memória, disco, logs (severidade, hardware, reinício) e alarmes ativos |
-| 6 | gpon | ONUs offline por PON, sinal ruim |
-| 7 | **executive-report** ✅ | Quedas por período, categoria, equipamento e reincidência (`state/events.jsonl`) |
-| 8 | environment | Fontes, ventiladores e temperatura por sensor (`display device`, `show chassis environment`) |
+| 2 | **ospf-mpls** ✅ | OSPF, OSPFv3, IS-IS, LDP, RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS, EVPN (5 fabricantes) + `ospf-mpls-discover` |
+| 3 | **system** ✅ | CPU, memória, disco, logs (severidade, hardware, reinício) e alarmes ativos |
+| 4 | **environment** ✅ | Fontes, ventiladores, temperatura por sensor, ópticos (DDM) e erros/CRC entre execuções (5 fabricantes) |
+| 5 | **executive-report** ✅ | Quedas por período, categoria, equipamento e reincidência; tendência de CPU e disco |
+| 6 | interfaces | Up/down inesperado, flaps de enlace, utilização e descartes |
+| 7 | gpon | ONUs offline por PON, sinal ruim |
 
 O log `state/events.jsonl` é a base do relatório executivo; a exportação `--json` de cada execução guarda o detalhe completo.

@@ -1,0 +1,14 @@
+Interface gigabit-ethernet-1/1/1
+  Transceiver type      : SFP 1000BASE-LX
+  Temperature (C)       : 39.2
+  Voltage (V)           : 3.31
+  Bias current (mA)     : 15.1
+  Tx power (dBm)        : -5.80
+  Rx power (dBm)        : -8.40
+Interface gigabit-ethernet-1/1/2
+  Transceiver type      : SFP 1000BASE-LX
+  Temperature (C)       : 40.1
+  Voltage (V)           : 3.30
+  Bias current (mA)     : 15.9
+  Tx power (dBm)        : -6.02
+  Rx power (dBm)        : -21.70

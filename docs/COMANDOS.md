@@ -1,4 +1,4 @@
-# Referência de comandos — NOC Automation Toolkit v0.6.0
+# Referência de comandos — NOC Automation Toolkit v0.7.0
 
 Todos os comandos rodam a partir da pasta do projeto, com o ambiente virtual ativo:
 
@@ -19,15 +19,16 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 6. [`ospf-mpls` — IGP & MPLS Health Check](#6-ospf-mpls--igp--mpls-health-check)
 7. [`ospf-mpls-discover` — descoberta de IGP, MPLS e serviços](#7-ospf-mpls-discover--descoberta-de-igp-mpls-e-serviços)
 8. [`system` — System Health Check](#8-system--system-health-check)
-9. [`executive-report` — relatório executivo de quedas](#9-executive-report--relatório-executivo-de-quedas)
-10. [`check-config` — validar configuração](#10-check-config--validar-configuração)
-11. [`keyring-set` — gravar senha no cofre](#11-keyring-set--gravar-senha-no-cofre)
-12. [`list-modules` — listar módulos](#12-list-modules--listar-módulos)
-13. [Variáveis de ambiente](#13-variáveis-de-ambiente)
-14. [Códigos de saída](#14-códigos-de-saída)
-15. [Arquivos gerados](#15-arquivos-gerados)
-16. [Receitas do dia a dia](#16-receitas-do-dia-a-dia)
-17. [Manutenção desta documentação](#17-manutenção-desta-documentação)
+9. [`environment` — Environment Health Check](#9-environment--environment-health-check)
+10. [`executive-report` — relatório executivo de quedas](#10-executive-report--relatório-executivo-de-quedas)
+11. [`check-config` — validar configuração](#11-check-config--validar-configuração)
+12. [`keyring-set` — gravar senha no cofre](#12-keyring-set--gravar-senha-no-cofre)
+13. [`list-modules` — listar módulos](#13-list-modules--listar-módulos)
+14. [Variáveis de ambiente](#14-variáveis-de-ambiente)
+15. [Códigos de saída](#15-códigos-de-saída)
+16. [Arquivos gerados](#16-arquivos-gerados)
+17. [Receitas do dia a dia](#17-receitas-do-dia-a-dia)
+18. [Manutenção desta documentação](#18-manutenção-desta-documentação)
 
 ---
 
@@ -43,7 +44,8 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `bgp-discover` | Descobre os peers BGP e grava em `expected_peers` no inventário | Sim (só leitura) | **Sim**: `devices.yaml` |
 | `ospf-mpls` | Verifica OSPF/OSPFv3/IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS e EVPN | Sim (só leitura) | Relatórios e histórico (`state/`) |
 | `ospf-mpls-discover` | Descobre vizinhos IGP, peers LDP, LSPs, SIDs, policies SR-TE e serviços L2VPN/EVPN e grava como esperados no inventário | Sim (só leitura) | **Sim**: `devices.yaml` |
-| `system` | Verifica CPU, memória, disco, logs e alarmes ativos dos equipamentos | Sim (só leitura) | Relatórios e `state/events.jsonl` |
+| `system` | Verifica CPU, memória, disco, logs e alarmes ativos dos equipamentos | Sim (só leitura) | Relatórios e `state/events.jsonl` (inclui métricas para a tendência) |
+| `environment` | Verifica fontes, ventiladores, temperatura por sensor, módulos ópticos e erros/CRC de interfaces | Sim (só leitura) | Relatórios e `state/` (contadores por interface) |
 | `executive-report` | Relatório executivo de quedas por período, a partir do log de eventos | Não | Só o relatório |
 | `check-config` | Valida settings, inventário, credenciais e known_hosts | Não | Não |
 | `keyring-set` | Grava a senha de um perfil no keyring do sistema | Não | Não (grava no cofre do SO) |
@@ -619,7 +621,7 @@ Vale para `bgp` e `ospf-mpls`. Como a execução é manual, uma sessão que cai 
 - **Equipamento inalcançável:** mantém o histórico anterior.
 - **Desligar:** `--no-history` desliga para aquela execução, e `--demo` nunca usa histórico.
 - **Pasta:** `general.state_dir` (padrão `state`).
-- **Log de eventos:** cada queda, retorno, recuperação, equipamento inacessível e cada execução (com totais) é anexada a `state/events.jsonl` (permissão 600, uma linha JSON por evento). É a base do [`executive-report`](#9-executive-report--relatório-executivo-de-quedas). O módulo `system` grava o registro da execução e os equipamentos inacessíveis.
+- **Log de eventos:** cada queda, retorno, recuperação, equipamento inacessível e cada execução (com totais) é anexada a `state/events.jsonl` (permissão 600, uma linha JSON por evento). É a base do [`executive-report`](#10-executive-report--relatório-executivo-de-quedas). O módulo `system` grava o registro da execução e os equipamentos inacessíveis.
 
 ---
 
@@ -819,9 +821,156 @@ noc-toolkit system --demo --open                     # exemplo
 
 ---
 
-## 9. `executive-report` — relatório executivo de quedas
+## 9. `environment` — Environment Health Check
 
-Consolida o log de eventos (`state/events.jsonl`, gravado pelo `bgp` e pelo `ospf-mpls`) num relatório para gestão: quantas quedas houve no período, quando, em quê, em quais equipamentos e quais objetos reincidem. Não acessa a rede.
+Verifica o hardware e a camada física: **fontes**, **ventiladores**, **temperatura por sensor**, **módulos ópticos** (GBIC/SFP/SFP+/QSFP: Rx, Tx, temperatura, tensão e corrente) e **erros/CRC das interfaces**. Plataformas: Huawei (NE e linha S), Juniper (MX, QFX, EX), Cisco IOS, IOS-XE, IOS-XR, NX-OS, Datacom e Extreme EXOS.
+
+```
+noc-toolkit environment [filtros] [-C CHECK ...] [-w N] [-o DIR] [--json] [--include-raw] [--open]
+                        [--dry-run] [--demo] [--no-history] [-q]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| *filtros* | Ver [seção 3](#3-filtros-de-seleção-de-equipamentos) | todo o inventário |
+| `-C`, `--check CHECK` | Verifica só estes itens (repetível): `power`, `fans`, `temperature`, `optics`, `errors` | todos |
+| `-w`, `--workers N` | Conexões SSH simultâneas | `general.workers` (10) |
+| `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
+| `--json` | Também exporta JSON | desligado |
+| `--include-raw` | Inclui as saídas brutas no relatório | desligado |
+| `--open` | Abre o relatório no navegador | desligado |
+| `--dry-run` | Lista alvos e comandos sem conectar | desligado |
+| `--demo` | Dados fictícios: 9 equipamentos (Huawei NE e S, Juniper MX, Cisco XR, XE e NX-OS, Datacom, Extreme, 1 inalcançável), com contadores "anteriores" simulados 4 horas antes | desligado |
+| `--no-history` | Não compara com a execução anterior (erros/CRC viram só "acumulado") nem grava o histórico | gravação ligada |
+| `-q`, `--quiet` | Sem progresso no terminal | desligado |
+
+### Comandos executados
+
+| Plataforma | Fontes / ventiladores / temperatura | Ópticos | Erros e CRC |
+|---|---|---|---|
+| `huawei_ne` / `huawei` | `display power`, `display fan`, `display temperature` | `display interface transceiver verbose` ⚠ | `display interface` |
+| `huawei_s` | `display power`, `display fan`, `display temperature all` | `display transceiver verbose` | `display interface` |
+| `juniper` (MX/QFX/EX) | `show chassis environment \| display xml` | `show interfaces diagnostics optics \| display xml` | `show interfaces statistics detail \| display xml` |
+| `cisco_ios` / `cisco_xe` | `show environment all` | `show interfaces transceiver` | `show interfaces` |
+| `cisco_xr` | `show environment power`, `show environment fan`, `show environment temperatures` | — (ver abaixo) | `show interfaces` |
+| `cisco_nxos` | `show environment` | `show interface transceiver details` | `show interface` |
+| `datacom` | `show environment \| nomore` ⚠ | `show interface transceivers \| nomore` ⚠ | `show interface statistics \| nomore` ⚠ |
+| `extreme_exos` | `show power`, `show fans`, `show temperature` | `show ports transceiver information detail` | `show ports rxerrors no-refresh`, `show ports statistics no-refresh` |
+
+⚠ = comando/formato ainda não validado em equipamento real; os parsers de tabela e de "chave : valor" são genéricos. **No IOS-XR** os ópticos são lidos por porta (`show controllers optics R/S/I/P`), sem comando único para todas; configure as portas desejadas em `modules.environment.commands.cisco_xr.optics`. **No NE40E**, se `display interface transceiver verbose` não existir na versão, use `display optical-module brief` (sem temperatura).
+
+`display interface` / `show interfaces` geram saídas grandes em equipamentos com muitas interfaces; ajuste `ssh.read_timeout` se necessário.
+
+**Trocar comandos** (tipos: `power`, `fans`, `temperature`, `optics`, `errors`; chave `huawei_s` vale para a linha S):
+
+```yaml
+modules:
+  environment:
+    commands:
+      cisco_xr:
+        optics: ["show controllers optics 0/0/0/0", "show controllers optics 0/0/0/1"]
+      huawei:
+        optics: ["display optical-module brief"]
+```
+
+### Regras de avaliação
+
+**Fontes e ventiladores**
+
+| Situação | Severidade |
+|---|---|
+| Falha (Failed, Faulty, Abnormal, Shutdown, rotação 0 rpm...) | CRÍTICO |
+| Ausente (Absent, Empty, Not present) | `absent_severity` (ALERTA) |
+| Estado de aviso (Minor, Warning, Degraded) | ALERTA |
+
+**Temperatura por sensor:** usa os limiares do próprio equipamento quando a saída os informa (Huawei Minor/Major/Fatal ou Upper, NX-OS Minor/Major, IOS-XR Minor/Crit Hi, IOS-XE Minor/Critical, EXOS Max). Sem limiar informado (ex.: Junos), usa `temp_warning` (70 °C) e `temp_critical` (85 °C). Sensor em estado de falha é CRÍTICO.
+
+**Módulos ópticos**
+
+| Situação | Severidade |
+|---|---|
+| Rx, Tx ou temperatura além do **alarme** alto/baixo do próprio módulo (ou indicação `++`/`--`/`LOW ALARM` do equipamento) | CRÍTICO |
+| Além do **aviso** alto/baixo do módulo (ou `+`/`-`) | ALERTA |
+| Rx a menos de `rx_margin_db` (2 dB) do alarme baixo, sem outro alerta | ALERTA |
+| Sem luz (Rx ≤ −30 dBm ou −Inf) | `no_light_severity` (ALERTA); INFO se a interface está desativada |
+| Módulo sem limiares (ex.: Datacom): Rx ≤ `rx_low_warning` (−20) / `rx_low_critical` (−25); temperatura ≥ `optic_temp_warning` (70) / `optic_temp_critical` (80) | ALERTA / CRÍTICO |
+
+Em módulos multi-lane (QSFP/100G) vale a **pior lane**.
+
+**Erros e CRC** — os contadores são cumulativos, então o toolkit guarda os valores de cada interface física em `state/history.json` e compara com a execução seguinte:
+
+| Situação | Severidade |
+|---|---|
+| CRCs novos desde a execução anterior ≥ `crc_critical` (1000) | CRÍTICO |
+| CRCs novos ≥ `crc_warning` (1) | ALERTA |
+| Taxa de erros no intervalo (erros ÷ pacotes) ≥ `error_rate_critical` (1e-3), com ao menos `min_errors` (10) erros | CRÍTICO |
+| Taxa ≥ `error_rate_warning` (1e-5) | ALERTA |
+| Primeira execução (ou `--no-history`): erros/CRC acumulados desde o último *clear counters* | INFO |
+| Contador menor que o anterior (clear ou reboot) | INFO, nova base |
+
+Interfaces lógicas e agregadas (Eth-Trunk, Port-channel, Bundle-Ether, ae, Vlanif, Loopback, subinterfaces...) ficam de fora: os erros aparecem nas portas físicas membro. Ajuste com `interface_exclude` (regex) e `ignore_interfaces`.
+
+**Histórico:** fontes, ventiladores e ópticos entram no histórico entre execuções; fonte que falhou, ventilador que parou ou óptico que perdeu luz viram eventos de queda (categorias **Fonte**, **Ventilador** e **Óptico**) no [`executive-report`](#10-executive-report--relatório-executivo-de-quedas).
+
+### Configuração
+
+```yaml
+# settings.yaml
+modules:
+  environment:
+    checks: [power, fans, temperature, optics, errors]
+    absent_severity: warning        # fonte/ventilador ausente: warning | critical | info
+    ignore_components: []           # regex, ex.: ["PWR2"] (slot vazio de propósito)
+    temp_warning: 70                # °C, sensores sem limiar informado
+    temp_critical: 85
+    optic_temp_warning: 70          # °C, módulo óptico sem limiar próprio
+    optic_temp_critical: 80
+    rx_low_warning: -20.0           # dBm, módulo óptico sem limiar próprio
+    rx_low_critical: -25.0
+    rx_margin_db: 2.0               # Rx perto do alarme baixo = ALERTA (0 desliga)
+    no_light_severity: warning      # warning | critical | info
+    ignore_interfaces: []           # regex (ópticos e contadores)
+    crc_warning: 1                  # CRCs novos desde a última execução
+    crc_critical: 1000
+    error_rate_warning: 1.0e-5
+    error_rate_critical: 1.0e-3
+    min_errors: 10
+    # interface_exclude: "<regex>"  # padrão: interfaces lógicas/agregadas
+    commands: {}
+
+# inventário, por equipamento (sobrescreve o settings)
+  - name: AGG-HW-S-01
+    platform: huawei_s
+    environment:
+      ignore_components: ["PWR2"]          # uma fonte só, por projeto
+      ignore_interfaces: ["GigabitEthernet0/0/2[0-4]"]   # portas de cliente sem fibra
+      no_light_severity: info
+```
+
+### Relatório HTML
+
+- **Cards:** equipamentos OK, inalcançáveis, fontes, ventiladores e sensores com problema (com a maior temperatura), ópticos fora da faixa (e quantos sem luz), interfaces com erros/CRC, críticos e alertas.
+- **Ópticos fora da faixa ou com pouca margem** e **Interfaces com erros e CRC**: visão consolidada de todos os equipamentos, com a posição do Rx dentro da faixa do módulo, Δ CRC, Δ erros, taxa e intervalo.
+- **Por equipamento:** fontes e ventiladores, temperatura por sensor (barra até o limiar crítico), todos os ópticos e todas as interfaces físicas.
+
+### Variações
+
+```bash
+noc-toolkit environment                                  # inventário inteiro
+noc-toolkit environment -r core --open                   # núcleo
+noc-toolkit environment -C power -C fans -C temperature  # só hardware (rápido)
+noc-toolkit environment -C optics -t borda               # só sinal óptico nas bordas
+noc-toolkit environment -C errors -d PE-XR-01            # erros/CRC desde a última execução
+noc-toolkit environment -p extreme_exos --include-raw    # EXOS com saídas brutas
+noc-toolkit environment --dry-run -p huawei_s            # alvos e comandos, sem conectar
+noc-toolkit environment --demo --open                    # exemplo
+```
+
+---
+
+## 10. `executive-report` — relatório executivo de quedas
+
+Consolida o log de eventos (`state/events.jsonl`, gravado pelo `bgp`, `ospf-mpls`, `system` e `environment`) num relatório para gestão: quantas quedas houve no período, quando, em quê, em quais equipamentos e quais objetos reincidem, além da **tendência de CPU e disco** do módulo `system`. Não acessa a rede.
 
 ```
 noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD] [-m MÓDULO ...]
@@ -833,7 +982,7 @@ noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD
 | `--days N` | Período em dias até hoje (inclusive) | 7 |
 | `--since AAAA-MM-DD` | Início do período; substitui `--days` | — |
 | `--until AAAA-MM-DD` | Fim do período | hoje |
-| `-m`, `--module MÓDULO` | Só eventos destes módulos (repetível): `bgp`, `ospf-mpls`, `system` | todos |
+| `-m`, `--module MÓDULO` | Só eventos destes módulos (repetível): `bgp`, `ospf-mpls`, `system`, `environment` | todos |
 | `-o`, `--output-dir DIR` | Pasta do relatório | `general.output_dir` (`reports`) |
 | `--json` | Também exporta os dados agregados em JSON | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
@@ -857,9 +1006,10 @@ noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD
 - **Quedas por dia:** gráfico de barras (passe o mouse para ver o valor; "Ver dados" mostra a tabela).
 - **Por categoria** (BGP, OSPF, IS-IS, LDP, TE, SR-TE, VPLS, VPWS, EVPN...), **por tipo de evento** e **top 10 equipamentos**.
 - **Reincidentes:** objetos com 2 ou mais quedas no período (até 15).
+- **Tendência de recursos (módulo `system`):** gráficos diários de CPU e disco com o **máximo** (equipamento mais carregado do dia) e a **média** da rede, linha do limite crítico, e uma tabela por equipamento com valor atual, máximo, variação no período, mini-gráfico de evolução e, para disco, a **previsão de quando chega a 90%** (regressão linear dos valores diários). Aparece quando há execuções do `system` no período.
 - **Últimas verificações** e a **lista de eventos** (até 300, com filtro).
 
-O relatório só é tão completo quanto a frequência das verificações: rode `bgp` e `ospf-mpls` regularmente (ex.: no início de cada turno) para que as quedas entre execuções sejam capturadas.
+O relatório só é tão completo quanto a frequência das verificações: rode `bgp`, `ospf-mpls` e `system` regularmente (ex.: no início de cada turno) para que as quedas entre execuções sejam capturadas.
 
 ### Variações
 
@@ -876,7 +1026,7 @@ Arquivo gerado: `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` (e `
 
 ---
 
-## 10. `check-config` — validar configuração
+## 11. `check-config` — validar configuração
 
 Valida tudo **sem conectar** nos equipamentos.
 
@@ -898,7 +1048,7 @@ Verifica:
 
 ---
 
-## 11. `keyring-set` — gravar senha no cofre
+## 12. `keyring-set` — gravar senha no cofre
 
 ```
 noc-toolkit keyring-set profile
@@ -922,7 +1072,7 @@ noc-toolkit keyring-set juniper      # perfil usado pelos Juniper
 
 ---
 
-## 12. `list-modules` — listar módulos
+## 13. `list-modules` — listar módulos
 
 ```bash
 noc-toolkit list-modules
@@ -932,7 +1082,7 @@ Mostra nome, título e descrição de cada módulo disponível. Hoje: `bgp` e `o
 
 ---
 
-## 13. Variáveis de ambiente
+## 14. Variáveis de ambiente
 
 Podem ficar no arquivo `.env` na pasta do projeto (proteja com `chmod 600 .env`).
 
@@ -948,9 +1098,9 @@ Ordem de busca da senha: **variável de ambiente → keyring → prompt interati
 
 ---
 
-## 14. Códigos de saída
+## 15. Códigos de saída
 
-| Código | `bgp`, `ospf-mpls`, `system` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report` / outros |
+| Código | `bgp`, `ospf-mpls`, `system`, `environment` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report` / outros |
 |---|---|---|---|
 | `0` | Tudo OK (ou só INFO) / `--dry-run` | Gravado com sucesso / `--dry-run` / `--demo` | OK |
 | `1` | Há ALERTAS | Gravado, mas algum equipamento falhou | — |
@@ -964,7 +1114,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 15. Arquivos gerados
+## 16. Arquivos gerados
 
 | Arquivo | Gerado por | Permissão |
 |---|---|---|
@@ -974,15 +1124,16 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 | `reports/ospf-mpls_health_AAAAMMDD_HHMMSS.html` / `.json` | `ospf-mpls` / `ospf-mpls --json` | 640 |
 | `reports/system_health_AAAAMMDD_HHMMSS.html` / `.json` | `system` / `system --json` | 640 |
 | `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` / `.json` | `executive-report` | 640 |
-| `state/history.json` | `bgp` e `ospf-mpls` (sem `--no-history`) | 600 |
-| `state/events.jsonl` | `bgp`, `ospf-mpls` e `system` (sem `--no-history`) | 600 |
+| `state/history.json` | `bgp`, `ospf-mpls` e `environment` (sem `--no-history`; inclui os contadores de interface do `environment`) | 600 |
+| `reports/environment_health_AAAAMMDD_HHMMSS.html` / `.json` | `environment` / `environment --json` | 640 |
+| `state/events.jsonl` | `bgp`, `ospf-mpls`, `system` e `environment` (sem `--no-history`) | 600 |
 | `inventory/devices.yaml` (atualizado) | `bgp-discover`, `ospf-mpls-discover` | mantém a original |
 | `inventory/devices.yaml.bak-AAAAMMDD_HHMMSS` | `bgp-discover`, `ospf-mpls-discover` (sem `--no-backup`) | mantém a original |
 | `logs/noc-toolkit.log` (rotação 5 × 5 MB, senhas mascaradas) | todos | — |
 
 ---
 
-## 16. Receitas do dia a dia
+## 17. Receitas do dia a dia
 
 ```bash
 # Primeira configuração
@@ -1004,6 +1155,9 @@ noc-toolkit bgp -r borda --open
 
 # Saúde das caixas (CPU, memória, disco, logs, alarmes)
 noc-toolkit system -r core -r borda --open
+
+# Hardware e camada física: fontes, ventiladores, temperatura, sinal óptico e CRC
+noc-toolkit environment -r core -r borda --open
 
 # Saúde do núcleo MPLS (IGP + LDP + TE + SR)
 noc-toolkit ospf-mpls -r core --open
@@ -1033,7 +1187,7 @@ tail -50 logs/noc-toolkit.log
 
 ---
 
-## 17. Manutenção desta documentação
+## 18. Manutenção desta documentação
 
 O script `scripts/check_docs.py` lê a CLI real e confere se este arquivo menciona:
 
