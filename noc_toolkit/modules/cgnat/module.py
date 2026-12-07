@@ -11,6 +11,7 @@ CGNAT em placa de roteador (Huawei CGN/VSU, Juniper MX MS-MPC/SPC3) fica no mód
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 from importlib import resources
 from typing import Any
@@ -115,6 +116,10 @@ class CgnatHealthModule(BaseModule):
             c = cmd.lower()
             if command_error(out):
                 # comando inexistente: em A10 sem Fixed-NAT licenciado, `show cgnv6 fixed-nat` falha — normal
+                if re.search(r"authori[sz]ation failed", out, re.I):
+                    data["notes"].append((Severity.WARNING, cmd, "comando não autorizado (TACACS) — libere os "
+                                                                 "comandos show para o usuário do toolkit"))
+                    continue
                 what = "NAT fixo não configurado" if "fixed-nat" in c else "comando não aceito pelo equipamento"
                 data["notes"].append((Severity.INFO, cmd, what))
                 continue

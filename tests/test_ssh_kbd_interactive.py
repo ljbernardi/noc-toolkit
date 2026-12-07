@@ -173,7 +173,7 @@ def test_a10_uses_kbd_first(monkeypatch):
             pass
 
     from netmiko.ssh_dispatcher import CLASS_MAPPER
-    monkeypatch.setitem(CLASS_MAPPER, "a10", Fake)
+    monkeypatch.setattr("noc_toolkit.core.drivers.A10AcosSSH", Fake)      # A10 usa driver próprio
     monkeypatch.setitem(CLASS_MAPPER, "huawei", Fake)
     cred, cfg = Credential("default", "u", "p"), {"strict_host_key_checking": False}
     for d in (Device("A", "1", "a10"), Device("H", "1", "huawei")):

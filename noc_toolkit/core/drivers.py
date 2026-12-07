@@ -1,7 +1,14 @@
 """Drivers SSH para plataformas sem suporte nativo no Netmiko."""
 from __future__ import annotations
 
+import logging
+import re
+import time
+
+from netmiko.a10.a10_ssh import A10SSH
 from netmiko.cisco_base_connection import CiscoSSHConnection
+
+log = logging.getLogger(__name__)
 
 
 class DatacomDmosSSH(CiscoSSHConnection):
@@ -53,3 +60,61 @@ class FiberhomeOltSSH(CiscoSSHConnection):
 
     def check_config_mode(self, *args, **kwargs) -> bool:  # pragma: no cover
         return False
+
+
+AUTHZ_FAILED = re.compile(r"command authori[sz]ation failed|authori[sz]ation (?:failed|denied)", re.I)
+
+
+class A10AcosSSH(A10SSH):
+    """A10 Thunder (ACOS) com autorização de comandos por TACACS.
+
+    O `enable` (senha em branco no ACOS) é necessário para os `show` de CGNAT. Com TACACS, o 1º pedido de
+    autorização da sessão pode falhar ("% Command authorization failed") ou demorar; o driver padrão esperava o
+    eco do comando e travava. Aqui: lê até o prompt ou o pedido de senha com espera longa, e repete o `enable`
+    se a autorização falhar. A paginação também é desligada com nova tentativa. Nenhum comando de configuração
+    é enviado.
+    """
+
+    enable_attempts = 3
+    enable_timeout = 40.0         # a autorização TACACS do A10 pode levar ~15 s
+
+    def session_preparation(self) -> None:
+        self._test_channel_read(pattern=r"[>#]")
+        self.set_base_prompt()
+        self.a10_enable()
+        self.a10_paging()
+
+    def _prompt_or(self, extra: str) -> str:
+        return rf"(?:{re.escape(self.base_prompt)}[^\n]*[>#]\s*$|{extra})"
+
+    def a10_enable(self) -> None:
+        if self.check_enable_mode():
+            return
+        last = ""
+        for attempt in range(1, self.enable_attempts + 1):
+            self.write_channel(self.normalize_cmd("enable"))
+            out = self.read_until_pattern(pattern=self._prompt_or(r"[Pp]assword:?\s*$"),
+                                          read_timeout=self.enable_timeout, re_flags=re.M)
+            if re.search(r"[Pp]assword:?\s*$", out, re.M):
+                self.write_channel(self.normalize_cmd(self.secret or ""))      # ACOS: senha de enable em branco
+                out += self.read_until_pattern(pattern=self._prompt_or(r"$^"), read_timeout=self.enable_timeout,
+                                               re_flags=re.M)
+            last = out
+            if self.check_enable_mode():
+                log.debug("A10: enable ok (tentativa %d)", attempt)
+                return
+            log.debug("A10: enable sem sucesso (tentativa %d): %s", attempt,
+                      "autorização recusada" if AUTHZ_FAILED.search(out) else out.strip()[-80:])
+            time.sleep(1.0)
+        reason = "autorização do comando recusada (TACACS)" if AUTHZ_FAILED.search(last) else "prompt não mudou para #"
+        raise ValueError(f"Failed to enter enable mode after {self.enable_attempts} attempts: {reason}")
+
+    def a10_paging(self) -> None:
+        for _ in range(2):
+            self.write_channel(self.normalize_cmd("terminal length 0"))
+            out = self.read_until_pattern(pattern=self._prompt_or(r"$^"), read_timeout=self.enable_timeout,
+                                          re_flags=re.M)
+            if not AUTHZ_FAILED.search(out):
+                return
+            time.sleep(1.0)
+        log.warning("A10: 'terminal length 0' não autorizado — saídas longas podem vir paginadas")
