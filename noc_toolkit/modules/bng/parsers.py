@@ -390,7 +390,9 @@ def group_pools(pools: list[Pool], cfg: dict[str, Any],
             groups[gname] = PoolGroup(gname, [by_name[n] for n in members], "domain")
         for members in sets:
             taken.update(members)            # pool compartilhado entre domínios fica nos grupos de domínio
-    if cfg.get("pool_group_auto", True):
+    # com cadeias `link` no equipamento, é o link que define os grupos: pools fora da cadeia (ex.: pool-43,
+    # pool-98..125 num MX com pools "pool-N") são independentes e não devem ser juntados pelo nome
+    if cfg.get("pool_group_auto", True) and not chains:
         auto: dict[str, list[Pool]] = {}
         for p in pools:
             if p.name in taken:

@@ -1302,7 +1302,8 @@ Como os grupos são formados, em ordem de prioridade:
      pools em sequência é o funcionamento normal: **quem alarma é a cadeia** (uso somado), e os pools cheios aparecem
      só como INFO. No relatório, os pools da cadeia ficam recolhidos numa linha expansível. Sem `link`, nada muda.
    - Essas saídas de configuração nunca são anexadas ao relatório.
-3. **Pelo nome** (`pool_group_auto`) — pools com o mesmo nome e sufixo numérico diferente.
+3. **Pelo nome** (`pool_group_auto`) — pools com o mesmo nome e sufixo numérico diferente. Fica desligado em
+   equipamento com cadeias `link`: lá é o link que define os grupos.
 
 Quando nem a configuração nem os nomes resolvem, declare os grupos no arquivo
 `config/settings.yaml` (em `modules: bng:`) ou no equipamento, em `bng:`:

@@ -15,6 +15,12 @@ _Nada ainda._
 
 ---
 
+## [0.15.1] - 2026-12-07
+
+### Corrigido
+- **bng:** em equipamento com cadeias `link`, o agrupamento pelo nome fica desligado. Antes, num MX com pools
+  "pool-N", os pools fora da cadeia (ex.: pool-43, pool-98..125) eram juntados num grupo "pool" indevido.
+
 ## [0.15.0] - 2026-12-07
 
 ### Adicionado

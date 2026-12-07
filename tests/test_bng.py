@@ -333,3 +333,12 @@ def test_subscriber_license_and_metric():
     hw1 = next(r for r in run.results if r.device.name == "BNG-HW-01")
     mt = m.metrics(hw1)
     assert mt["subscribers"] == 11846 and mt["sub_license"] == 12800
+
+
+def test_no_name_grouping_when_device_has_links():
+    from noc_toolkit.modules.bng.parsers import Pool, group_pools, parse_pool_links
+    ch = parse_pool_links(sample("juniper_pool_links_mx204.txt"))
+    names = ch["pool-1"] + ["pool-43", "pool-98", "pool-99", "pool-139"]
+    gs = group_pools([Pool(n, total=254, used=10) for n in names], {}, None, ch)
+    assert [g.name for g in gs] == ["pool-1"]                  # sem grupo "pool" com os que estão fora da cadeia
+    assert len(group_pools([Pool(n, total=254, used=10) for n in ("pool-43", "pool-98")], {})) == 1   # sem link: pelo nome
