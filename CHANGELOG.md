@@ -15,6 +15,19 @@ _Nada ainda._
 
 ---
 
+## [0.17.3] - 2026-12-07
+
+### Corrigido
+- **A10: conexão encerrada logo após o login.** O log com `-v` mostrou o A10 recusando a senha pelo método
+  `password`, aceitando por keyboard-interactive e, em seguida, fechando a conexão ao abrir a sessão (`EOFError`).
+  O `ssh` do terminal tenta keyboard-interactive antes de `password` e não passa pela recusa. Agora, nos A10, o
+  toolkit também usa keyboard-interactive primeiro e só cai para `password` se o equipamento não oferecer o método.
+  `ssh.keyboard_interactive: first` aplica essa ordem a todas as plataformas.
+- Conexão encerrada pelo equipamento (`EOFError`) passa a ser explicada: "o equipamento encerrou a conexão SSH logo
+  após o login — tempo de login esgotado, limite de sessões SSH ou política do equipamento".
+
+---
+
 ## [0.17.2] - 2026-12-07
 
 ### Alterado

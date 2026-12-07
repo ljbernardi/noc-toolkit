@@ -90,10 +90,14 @@ class SSHSession:
             from netmiko.ssh_dispatcher import CLASS_MAPPER  # import tardio: CLI inicia mais rápido
 
             cls = CLASS_MAPPER[params["device_type"]]
-        if self.cfg.get("keyboard_interactive", True) and self.credential.password:
-            from .sshauth import with_kbd_interactive
+        mode = self.cfg.get("keyboard_interactive", True)
+        if mode and self.credential.password:
+            from .sshauth import KBD_FIRST_PLATFORMS, with_kbd_interactive
 
-            cls = with_kbd_interactive(cls)
+            # true = fallback (password, depois keyboard-interactive) — exceto nas plataformas que exigem
+            # keyboard-interactive primeiro (A10); "first" = keyboard-interactive primeiro em todas
+            first = str(mode).lower() == "first" or self.device.platform in KBD_FIRST_PLATFORMS
+            cls = with_kbd_interactive(cls, first)
         self.conn = cls(**params)
         return self
 
@@ -135,6 +139,9 @@ def classify_error(exc: BaseException, stage: str = "") -> str:
                     f"(aumente ssh.read_timeout) ou prompt diferente do esperado; rode com -v para ver o diálogo")
         return ("Login aceito, mas o equipamento não mostrou o prompt esperado ao preparar a sessão (enable / "
                 "paginação) — rode com -v para ver o diálogo")
+    if name == "EOFError" or "socket is closed" in low or "connection reset" in low:
+        return ("O equipamento encerrou a conexão SSH" + (f" durante {stage}" if stage else " logo após o login") +
+                " — tempo de login esgotado, limite de sessões SSH ou política do equipamento; rode com -v")
     if "tcp connection to device failed" in low:
         return "Timeout na conexão TCP — equipamento inalcançável ou porta SSH bloqueada"
     if "Connection refused" in text:
