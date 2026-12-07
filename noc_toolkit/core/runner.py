@@ -33,17 +33,20 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
                session_factory: SessionFactory) -> DeviceResult:
     t0 = time.monotonic()
     dr = DeviceResult(device=device)
+    stage = ""      # etapa em que a sessão estava, para a mensagem de erro dizer onde parou
     try:
         commands = module.commands_for(device, settings)
         with session_factory(device, credential, settings["ssh"]) as session:
             dr.reachable = True
             for cmd in commands:
+                stage = f"o comando '{cmd}'"
                 dr.raw_outputs[cmd] = session.run(cmd)
             for cmd in module.followup_commands(device, dict(dr.raw_outputs), settings):
                 if cmd not in dr.raw_outputs:
+                    stage = f"o comando '{cmd}'"
                     dr.raw_outputs[cmd] = session.run(cmd)
     except Exception as exc:  # noqa: BLE001 - qualquer falha vira resultado, nunca derruba a execução
-        dr.error = classify_error(exc)
+        dr.error = classify_error(exc, stage)
         log.warning("%s (%s): %s", device.name, device.host, dr.error)
         log.debug("detalhe", exc_info=True)
     else:

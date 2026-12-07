@@ -78,7 +78,7 @@ Aceitas em qualquer comando, antes ou depois dele (exceto `--version`, que vem a
 |---|---|---|
 | `--settings ARQUIVO` | Arquivo de configurações | `config/settings.yaml` (ou `$NOC_TOOLKIT_SETTINGS`) |
 | `--inventory ARQUIVO` | Arquivo de inventário | `inventory/devices.yaml` (ou `$NOC_TOOLKIT_INVENTORY`) |
-| `-v`, `--verbose` | Mostra logs detalhados no console (o arquivo de log sempre é gravado) | desligado |
+| `-v`, `--verbose` | Mostra logs detalhados no console, inclusive o diálogo SSH com cada equipamento (o que foi enviado e lido, métodos de autenticação; senhas mascaradas). Use com `-d NOME` para diagnosticar um equipamento (o arquivo de log sempre é gravado) | desligado |
 | `--version` | Mostra a versão e sai | — |
 | `-h`, `--help` | Ajuda | — |
 

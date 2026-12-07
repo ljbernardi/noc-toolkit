@@ -110,19 +110,39 @@ class SSHSession:
         return self.conn.send_command(command, read_timeout=self.cfg.get("read_timeout", 90))
 
 
-def classify_error(exc: BaseException) -> str:
+def classify_error(exc: BaseException, stage: str = "") -> str:
+    """Mensagem curta para o relatório. `stage` vazio = falhou ao abrir a sessão (conexão, login, preparação
+    da sessão — enable, paginação); preenchido = falhou durante um comando, com a sessão já aberta."""
     name = type(exc).__name__
     text = str(exc)
+    low = text.lower()
+    first = text.strip().splitlines()[0] if text.strip() else ""
     if isinstance(exc, UnsafeCommandError):
         return str(exc)
     if "known_hosts" in text or "not found in known_hosts" in text:
         return ("Host key desconhecida. Valide a fingerprint e adicione ao known_hosts "
                 "(veja README: 'Host keys').")
-    if "Authentication" in name or "authentication" in text.lower():
+    if "authentication timeout" in low:
+        return "Timeout na autenticação — o equipamento não concluiu o login a tempo (aumente ssh.auth_timeout)"
+    if "Authentication" in name or "authentication" in low:
         return ("Falha de autenticação (usuário, senha ou chave incorretos / sem permissão; "
                 "tentados os métodos password e keyboard-interactive)")
-    if "Timeout" in name or "timed out" in text.lower():
-        return "Timeout — equipamento inalcançável ou porta SSH bloqueada"
+    if "failed to enter enable mode" in low:
+        return "Login aceito, mas o modo enable foi recusado (senha de enable?) — rode com -v para ver o diálogo"
+    if name == "ReadTimeout" or "pattern not detected" in low:
+        if stage:
+            return (f"Sessão aberta, mas o equipamento parou de responder durante {stage} — saída muito grande "
+                    f"(aumente ssh.read_timeout) ou prompt diferente do esperado; rode com -v para ver o diálogo")
+        return ("Login aceito, mas o equipamento não mostrou o prompt esperado ao preparar a sessão (enable / "
+                "paginação) — rode com -v para ver o diálogo")
+    if "tcp connection to device failed" in low:
+        return "Timeout na conexão TCP — equipamento inalcançável ou porta SSH bloqueada"
     if "Connection refused" in text:
         return "Conexão recusada na porta SSH"
-    return f"{name}: {text.splitlines()[0] if text else 'erro desconhecido'}"
+    if "Timeout" in name or "timed out" in low or "timeout" in low:
+        if stage:
+            return f"Timeout durante {stage}, com a sessão já aberta — rode com -v para ver o diálogo"
+        if "banner" in low:
+            return "Timeout esperando o banner SSH — o equipamento aceitou a conexão mas não respondeu"
+        return "Timeout — equipamento inalcançável ou porta SSH bloqueada"
+    return f"{name}: {first or 'erro desconhecido'}"
