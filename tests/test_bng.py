@@ -38,6 +38,16 @@ def test_pools():
     assert ms[0].name == "cgn-msmpc-1" and ms[0].usage == pytest.approx(77.3, abs=0.1)
 
 
+def test_pools_huawei_ne40_detail():
+    """`display ip pool` em blocos (NE40, saída real) — o resumo global final não pode virar pool."""
+    pools = parse_pools(sample("huawei_ip_pool_ne40.txt"))
+    hw = {p.name: p for p in pools}
+    assert list(hw) == ["pool-cgnat-pppoe-dynamic-01", "pool-cgnat-pppoe-dynamic-02", "debito", "suspenso"]
+    assert hw["pool-cgnat-pppoe-dynamic-01"].usage == 99 and hw["pool-cgnat-pppoe-dynamic-01"].free == 1
+    assert hw["pool-cgnat-pppoe-dynamic-02"].used == 267 and hw["pool-cgnat-pppoe-dynamic-02"].usage == 4
+    assert hw["suspenso"].total == 510 and hw["debito"].usage == 0
+
+
 def test_radius_license_sessions_cards():
     hw = parse_radius(sample("huawei_radius.txt"))
     assert [(r.address, r.port, r.role, r.state) for r in hw][2] == ("10.10.1.11", "1812", "autenticação", "down")

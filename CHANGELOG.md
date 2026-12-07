@@ -15,6 +15,14 @@ _Nada ainda._
 
 ---
 
+## [0.11.3] - 2026-12-07
+
+### Corrigido
+- **bng (Huawei):** `display ip pool` no formato em blocos do NE40 (`Pool-Name :` / `IP address Statistic` / `Ratio :`)
+  não era reconhecido ("saída não reconhecida"). Agora lê total, usados e `Ratio` de cada pool, e o resumo global
+  do fim da saída (`IP address pool Statistic`) não é mais confundido com o último pool.
+- Amostra real adicionada em `modules/bng/samples/huawei_ip_pool_ne40.txt` com teste de regressão.
+
 ## [0.11.2] — 2026-12-07
 
 ### Corrigido

@@ -1,0 +1,85 @@
+  -----------------------------------------------------------------------------------------
+  Pool-Name      : pool-cgnat-pppoe-dynamic-01
+  Pool-No        : 0
+  Pool-constant-index: -
+  Position       : Local           Status            : Unlocked
+  RUI-Flag       : -
+  Gateway        : 100.127.0.1     Mask              : 255.255.224.0
+  Vpn instance   : --              Unnumbered gateway: -
+
+  IP address Statistic
+    Total       :8189
+    Used        :8188       Free      :1
+    Conflicted  :0          Disable   :0
+    Designated  :0          Gateway   :0
+    Delayed     :0
+    Ratio       :99%
+    Isolated    :0
+
+  -----------------------------------------------------------------------------------------
+  Pool-Name      : pool-cgnat-pppoe-dynamic-02
+  Pool-No        : 1
+  Pool-constant-index: -
+  Position       : Local           Status            : Unlocked
+  RUI-Flag       : -
+  Gateway        : 100.127.32.1    Mask              : 255.255.224.0
+  Vpn instance   : --              Unnumbered gateway: -
+
+  IP address Statistic
+    Total       :8189
+    Used        :267        Free      :7795
+    Conflicted  :0          Disable   :127
+    Designated  :0          Gateway   :0
+    Delayed     :0
+    Ratio       :4%
+    Isolated    :0
+
+  -----------------------------------------------------------------------------------------
+  Pool-Name      : debito
+  Pool-No        : 2
+  Pool-constant-index: -
+  Position       : Local           Status            : Unlocked
+  RUI-Flag       : -
+  Gateway        : 192.168.78.1    Mask              : 255.255.254.0
+  Vpn instance   : --              Unnumbered gateway: -
+
+  IP address Statistic
+    Total       :509
+    Used        :0          Free      :509
+    Conflicted  :0          Disable   :0
+    Designated  :0          Gateway   :0
+    Delayed     :0
+    Ratio       :0%
+    Isolated    :0
+
+  -----------------------------------------------------------------------------------------
+  Pool-Name      : suspenso
+  Pool-No        : 6
+  Pool-constant-index: -
+  Position       : Local           Status            : Unlocked
+  RUI-Flag       : -
+  Gateway        : 192.168.108.1   Mask              : 255.255.254.0
+  Vpn instance   : --              Unnumbered gateway: -
+
+  IP address Statistic
+    Total       :510
+    Used        :46         Free      :464
+    Conflicted  :0          Disable   :0
+    Designated  :0          Gateway   :0
+    Delayed     :0
+    Ratio       :9%
+    Isolated    :0
+
+
+  IP address pool Statistic
+    Local       :4          Remote    :0          Server    :0
+    Dynamic     :0
+
+  IP address Statistic
+    Total       :17397
+    Used        :8501       Free      :8769
+    Conflicted  :0          Disable   :127
+    Designated  :0          Gateway   :0
+    Delayed     :0
+    Ratio       :49%
+    Isolated    :0

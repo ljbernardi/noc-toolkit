@@ -180,6 +180,13 @@ def _parse_pool_blocks(text: str, kind: str) -> list[Pool]:
     cur: Pool | None = None
     ports_used = ports_total = None
     for line in text.splitlines():
+        if re.match(r"^\s*IP address pool Statistic", line, re.I):
+            # Huawei: resumo global ao final do `display ip pool` — não pertence ao último pool
+            if cur and ports_used is not None and ports_total:
+                cur.ports_pct = round(100.0 * ports_used / ports_total, 1)
+            cur = None
+            ports_used = ports_total = None
+            continue
         m = re.match(r"^\s*(?:NAT\s+)?pool(?:[-_ ]?name)?\s*:\s*(\S+)", line, re.I) or \
             re.match(r"^\s*address[-_ ]?group(?:[-_ ]?name)?\s*:\s*(\S+)", line, re.I)
         if m:
@@ -199,11 +206,11 @@ def _parse_pool_blocks(text: str, kind: str) -> list[Pool]:
             num = float(v)
         except ValueError:
             continue
-        if re.search(r"total (addresses|ip)|^addresses$|address(es)? total|total number of address", k):
+        if re.search(r"^total$|total (addresses|ip)|^addresses$|address(es)? total|total number of address", k):
             cur.total = int(num)
         elif re.search(r"addresses in use|used addresses|address(es)? used|^used$|in use", k) and "port" not in k:
             cur.used = int(num)
-        elif re.search(r"(address )?(usage|utili[sz]ation)", k) and "port" not in k:
+        elif re.search(r"(address )?(usage|utili[sz]ation)|^ratio$", k) and "port" not in k:
             cur.pct = num
         elif re.search(r"ports? (in use|used)|used ports|total used ports|allocated ports", k):
             ports_used = num
