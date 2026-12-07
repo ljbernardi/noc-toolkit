@@ -292,6 +292,44 @@ def test_juniper_link_command_and_demo():
     assert LINK_CMD in m.commands_for(Device("J", "1", "juniper", series="mx"), load_settings(None))
     m, run = _run(BngHealthModule().demo_state(datetime(2026, 12, 7, 9, 0)))
     f = {(x.device, x.subject): x for x in run.findings}
-    jn = f[("BNG-JN-01", "Pool pool-pppoe-1")]
-    assert jn.severity == Severity.WARNING and "cadeia pool-pppoe-1" in jn.message
-    assert "não recebem IP" not in jn.message
+    # pool cheio dentro de cadeia `link` é normal: não vira achado, só observação no pool
+    assert ("BNG-JN-01", "Pool pool-pppoe-1") not in f
+    jn = next(r for r in run.results if r.device.name == "BNG-JN-01")
+    p1 = next(p for p in jn.data["pools"] if p.name == "pool-pppoe-1")
+    assert p1.severity == Severity.INFO and "normal em cadeia" in p1.issues[0][1]
+
+
+def test_juniper_pool_links_real_mx204():
+    """Saída real de um MX204: uma cadeia de 125 pools, linhas fora de ordem e saltos (42→44, 97→126, 138→141)."""
+    from noc_toolkit.modules.bng.parsers import Pool, group_pools, parse_pool_links
+    ch = parse_pool_links(sample("juniper_pool_links_mx204.txt"))
+    assert list(ch) == ["pool-1"]
+    c = ch["pool-1"]
+    assert len(c) == 125 and c[:3] == ["pool-1", "pool-12", "pool-13"] and c[-1] == "pool-166"
+    assert c[c.index("pool-42") + 1] == "pool-44" and c[c.index("pool-97") + 1] == "pool-126"
+    assert c[c.index("pool-138") + 1] == "pool-141" and "pool-43" not in c and "pool-98" not in c
+    pools = [Pool(n, total=254, used=254 if i < 100 else 10) for i, n in enumerate(c)]
+    g = group_pools(pools, {}, None, ch)
+    assert len(g) == 1 and g[0].source == "link" and len(g[0].pools) == 125 and g[0].free == 25 * 244
+    # avaliação: 100 pools cheios não geram 100 achados — só a cadeia alarma
+    m = BngHealthModule()
+    d = Device("MX", "10.0.0.1", "juniper", series="mx", role="bng")
+    rows = ["Pool Name        Family    Total     Used      Used(%)"] + \
+        [f"{n:<16} inet      254       {254 if i < 100 else 10:<9} 0" for i, n in enumerate(c)]
+    from noc_toolkit.modules.bng.module import LINK_CMD
+    data = m.parse(d, {"show network-access address-assignment address-pools": "\n".join(rows),
+                       LINK_CMD: sample("juniper_pool_links_mx204.txt")})
+    fs = m.evaluate(d, data, load_settings(None))
+    assert [x.subject for x in fs] == ["Cadeia de pools pool-1"]
+    assert fs[0].severity == Severity.WARNING and fs[0].message == "81% em uso na cadeia (≥ 80%)"
+
+
+def test_subscriber_license_and_metric():
+    from noc_toolkit.modules.bng.parsers import License, parse_license, subscriber_license
+    assert subscriber_license(parse_license(sample("huawei_license.txt"))).installed == 12800
+    assert subscriber_license(parse_license(sample("juniper_license.txt"))).feature == "scale-subscriber"
+    assert subscriber_license([License("scale-l2tp", 0, 1000), License("services-cgnat", 1, 10)]) is None
+    m, run = _run(BngHealthModule().demo_state(datetime(2026, 12, 7, 9, 0)))
+    hw1 = next(r for r in run.results if r.device.name == "BNG-HW-01")
+    mt = m.metrics(hw1)
+    assert mt["subscribers"] == 11846 and mt["sub_license"] == 12800

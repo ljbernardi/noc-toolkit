@@ -11,7 +11,7 @@ from ..base import BaseModule
 from ...core.utils import unparsed_excerpt
 from .parsers import (License, Pool, PoolGroup, RadiusServer, ServiceCard, Subscribers, command_error,
                       group_pools, parse_cards, parse_domains, parse_license, parse_pool_links, parse_pools,
-                      parse_radius, parse_sessions, parse_subscribers)
+                      parse_radius, parse_sessions, parse_subscribers, subscriber_license)
 
 CHECKS = ("subscribers", "pools", "radius", "license", "cgnat")
 BNG_KINDS = ("subscribers", "pools", "radius", "license")
@@ -221,14 +221,16 @@ class BngHealthModule(BaseModule):
             u = g.usage
             if u is None:
                 continue
+            onde = "na cadeia" if g.source == "link" else "no grupo"
             if g.free == 0:
-                g.flag(Severity.CRITICAL, f"grupo esgotado ({u:.0f}%): novos assinantes não recebem IP")
+                g.flag(Severity.CRITICAL, f"{'cadeia' if g.source == 'link' else 'grupo'} esgotado ({u:.0f}%): "
+                                          f"novos assinantes não recebem IP")
             elif u >= crit:
-                g.flag(Severity.CRITICAL, f"{u:.0f}% em uso no grupo (≥ {cfg['pool_critical']}%)")
+                g.flag(Severity.CRITICAL, f"{u:.0f}% em uso {onde} (≥ {cfg['pool_critical']}%)")
             elif u >= warn:
-                g.flag(Severity.WARNING, f"{u:.0f}% em uso no grupo (≥ {cfg['pool_warning']}%)")
+                g.flag(Severity.WARNING, f"{u:.0f}% em uso {onde} (≥ {cfg['pool_warning']}%)")
             for sev, msg in g.issues:
-                add(sev, f"Grupo de pools {g.name}", msg)
+                add(sev, f"{'Cadeia de pools' if g.source == 'link' else 'Grupo de pools'} {g.name}", msg)
         by_group: dict[str, list] = {}
         for g in groups_ip:
             for p in g.pools:
@@ -246,17 +248,19 @@ class BngHealthModule(BaseModule):
                 sev, msg = Severity.WARNING, f"{u:.0f}% em uso (≥ {cfg['pool_warning']}%)"
             else:
                 continue
+            if any(x.source == "link" for x in gs):
+                # cadeia `link`: encher os pools em sequência é o funcionamento normal — quem alarma é a cadeia
+                g = next(x for x in gs if x.source == "link")
+                p.flag(Severity.INFO, f"{u:.0f}% em uso — normal em cadeia: o próximo pool do link assume "
+                                      f"(cadeia {g.name} com {g.usage:.0f}%)")
+                continue
             if gs and all(x.severity < Severity.WARNING for x in gs) and sev > Severity.WARNING:
                 g = gs[0]
                 # o grupo ainda tem folga: o domínio segue entregando IP pelos outros pools
                 sev = Severity.WARNING
                 head = f"pool esgotado ({u:.0f}%)" if (u >= 100 or p.free == 0) else f"{u:.0f}% em uso"
-                if g.source == "link":
-                    msg = (f"{head} — cadeia {g.name} com {g.usage:.0f}% ({g.free} livres): os próximos pools "
-                           f"do link seguem entregando IP")
-                else:
-                    msg = (f"{head} — grupo {g.name} com {g.usage:.0f}% ({g.free} livres); "
-                           f"confira a ordem de uso dos pools no domínio")
+                msg = (f"{head} — grupo {g.name} com {g.usage:.0f}% ({g.free} livres); "
+                       f"confira a ordem de uso dos pools no domínio")
             p.flag(sev, msg)
             for sv, m in p.issues:
                 add(sv, f"Pool {p.name}", m)
@@ -387,6 +391,9 @@ class BngHealthModule(BaseModule):
         s = result.data.get("subscribers")
         if s is not None:
             out["subscribers"] = s.total
+            lic = subscriber_license(result.data.get("license") or [])
+            if lic is not None:
+                out["sub_license"] = lic.installed      # limite da licença de assinantes (executivo)
         if result.data.get("nat_sessions") is not None:
             out["nat_sessions"] = result.data["nat_sessions"]
         # capacidade dos pools de IP para a tendência no executivo: grupos (domínio) e pools fora de grupo

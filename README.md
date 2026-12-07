@@ -406,7 +406,7 @@ Com execuções do `system` no período, mostra também a **tendência de CPU e 
 
 Com execuções do `environment` e do `gpon`, mostra a **evolução do Rx por enlace** (cada óptico e a mediana de cada PON): variação no período, tendência em dB/dia, margem até o limite e **em quantos dias chega ao alarme**, para pegar fibra ou conector degradando antes de cair.
 
-Com execuções do `bng`, mostra os **assinantes online por BNG** (variação no período e maior queda entre verificações) e a **capacidade dos pools de IP** (grupos do mesmo domínio ou cadeia `link` somados): crescimento no período, pontos por dia e **em quantos dias esgota**.
+Com execuções do `bng`, mostra os **assinantes online por BNG** (variação no período, maior queda entre verificações e **em quantos dias chega ao limite da licença**) e a **capacidade dos pools de IP** (grupos do mesmo domínio ou cadeia `link` somados): crescimento no período, pontos por dia e **em quantos dias esgota**.
 
 ```bash
 noc-toolkit executive-report --open                      # últimos 7 dias

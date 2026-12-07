@@ -283,6 +283,8 @@ SUB_DROP_PCT = 10.0        # queda do pico diário no período (%)
 SUB_GROWTH_PCT = 5.0       # crescimento do pico diário no período (%)
 SUB_STEP_DROP_PCT = 30.0   # queda entre duas leituras seguidas (%) — indica instabilidade (RADIUS, uplink, reboot)
 SUB_STEP_MIN = 200         # abaixo disso a queda entre leituras não conta
+LIC_WARNING = 80.0         # uso da licença de assinantes (%) que já merece atenção
+LIC_ETA_DAYS = 60          # chega ao limite em até N dias (compra de licença costuma levar semanas)
 
 
 def build_sub_trends(metrics: list[dict[str, Any]], since: date, until: date) -> list[dict[str, Any]]:
@@ -293,8 +295,12 @@ def build_sub_trends(metrics: list[dict[str, Any]], since: date, until: date) ->
         days.append(d)
         d += timedelta(days=1)
     reads: dict[str, list[tuple[str, int]]] = defaultdict(list)
+    lic: dict[str, tuple[str, int]] = {}
     for e in metrics:
         reads[e["device"]].append((e["ts"], int(e["values"]["subscribers"])))
+        li = e["values"].get("sub_license")
+        if li and (e["device"] not in lic or e["ts"] >= lic[e["device"]][0]):
+            lic[e["device"]] = (e["ts"], int(li))
     out = []
     for dev, rs in reads.items():
         rs.sort()
@@ -311,10 +317,20 @@ def build_sub_trends(metrics: list[dict[str, Any]], since: date, until: date) ->
                 pct = 100.0 * (a - b) / a
                 if pct > drop_pct:
                     drop_pct, drop_ts, drop_from, drop_to = pct, ts, a, b
-        if delta_pct is not None and delta_pct <= -SUB_DROP_PCT:
+        limit = lic.get(dev, (None, None))[1]
+        slope = _slope(pts)
+        lic_pct = round(100.0 * last / limit, 1) if limit else None
+        lic_eta = None
+        if limit and slope is not None and slope > 0.5 and last < limit:
+            lic_eta = int((limit - last) / slope)
+        if lic_pct is not None and lic_pct >= 100:
+            status = "no limite"
+        elif delta_pct is not None and delta_pct <= -SUB_DROP_PCT:
             status = "queda"
         elif drop_pct >= SUB_STEP_DROP_PCT:
             status = "instável"
+        elif (lic_pct is not None and lic_pct >= LIC_WARNING) or (lic_eta is not None and lic_eta <= LIC_ETA_DAYS):
+            status = "licença"
         elif delta_pct is not None and delta_pct >= SUB_GROWTH_PCT:
             status = "crescendo"
         else:
@@ -323,9 +339,11 @@ def build_sub_trends(metrics: list[dict[str, Any]], since: date, until: date) ->
                     "peak": max(peak.values()), "low": min(n for _, n in rs), "delta": last - first,
                     "delta_pct": delta_pct, "drop_pct": round(drop_pct, 1), "drop_ts": drop_ts,
                     "drop_from": drop_from, "drop_to": drop_to, "status": status,
+                    "slope": round(slope, 1) if slope is not None else None, "license": limit,
+                    "license_pct": lic_pct, "license_eta": lic_eta,
                     "series": [peak.get(day) for day in days],
                     "labels": [f"{WEEKDAY[day.weekday()]} {day:%d/%m}" for day in days]})
-    order = {"queda": 0, "instável": 1, "crescendo": 2, "estável": 3}
+    order = {"no limite": 0, "queda": 1, "instável": 2, "licença": 3, "crescendo": 4, "estável": 5}
     out.sort(key=lambda x: (order[x["status"]], -x["last"], x["device"]))
     return out
 
@@ -558,7 +576,8 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
         ts = datetime(day.year, day.month, day.day, 8, 45).isoformat(timespec="seconds")
         bng: dict[str, dict[str, list[Any]]] = defaultdict(dict)
         subs: dict[str, int] = {}
-        for dev, n0, per_day, dip_t, dip_pct in DEMO_SUBS:
+        lic = {x[0]: x[5] for x in DEMO_SUBS}
+        for dev, n0, per_day, dip_t, dip_pct, _ in DEMO_SUBS:
             n = n0 + per_day * t + orx.randint(-25, 25)
             subs[dev] = int(n * (1 - dip_pct / 100) if t == dip_t else n)
         for dev, name, kind, avail, used0, per_day in DEMO_POOLS:
@@ -570,7 +589,7 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
         for dev, pools in bng.items():
             events.append({"ts": ts, "module": "bng", "device": dev, "type": "metrica", "category": "Métrica",
                            "subject": "", "count": 1, "detail": "", "pools": pools,
-                           "values": {"subscribers": subs[dev]}})
+                           "values": {"subscribers": subs[dev], "sub_license": lic[dev]}})
         if d in (3, 9):
             ts = datetime(day.year, day.month, day.day, 17, 30).isoformat(timespec="seconds")
             events.append({"ts": ts, "module": "ospf-mpls", "device": "AGG-DM-01", "type": "inacessivel",
@@ -604,11 +623,11 @@ DEMO_RX = (   # equipamento, enlace, Rx inicial, dB/dia, dia do degrau, degrau (
 )
 
 
-DEMO_SUBS = (   # equipamento, assinantes no início, variação por dia, dia da queda (None = sem), queda (%)
-    ("BNG-HW-01", 11500, 25, None, 0),
-    ("BNG-HW-02", 6300, 8, None, 0),
-    ("BNG-JN-01", 5600, 2, 10, 42),
-    ("BNG-JN-02", 3600, -60, None, 0),
+DEMO_SUBS = (   # equipamento, assinantes no início, variação/dia, dia da queda (None = sem), queda (%), licença
+    ("BNG-HW-01", 11500, 25, None, 0, 12800),
+    ("BNG-HW-02", 6300, 8, None, 0, 16000),
+    ("BNG-JN-01", 5600, 2, 10, 42, 16000),
+    ("BNG-JN-02", 3600, -60, None, 0, 8000),
 )
 
 

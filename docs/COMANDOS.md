@@ -1195,7 +1195,7 @@ O módulo só atende equipamentos `huawei`/`huawei_ne` e `juniper`/`juniper_mx` 
 |---|---|---|
 | Assinantes | `display access-user online-total-number` | `show subscribers summary` (por estado e por tipo) |
 | Pools de IP | `display ip pool` (formato em blocos do NE40 validado) | `show network-access address-assignment address-pools` ⚠ |
-| Domínio / cadeia de pools | `display current-configuration configuration aaa \| exclude cipher` ⚠ | `show configuration access address-assignment \| display set \| match link` ⚠ |
+| Domínio / cadeia de pools | `display current-configuration configuration aaa \| exclude cipher` ⚠ | `show configuration access address-assignment \| display set \| match link` (validado em MX204) |
 | RADIUS | `display radius-server configuration` | `show network-access aaa radius-servers` |
 | Licenças | `display license resource usage` | `show system license usage` |
 | CGNAT — pools NAT | `display nat address-group usage` ⚠ | SPC3: `show services nat source pool all` · MS-MPC: `show services nat pool detail` |
@@ -1298,8 +1298,9 @@ Como os grupos são formados, em ordem de prioridade:
      que usam exatamente os mesmos pools viram um grupo só (ex.: `pppoe-vero, pppoe-empresas`). Domínio com um pool só
      não vira grupo. O `| exclude cipher` tira da saída as linhas com senha de `local-user`.
    - **Juniper — pools encadeados (`link`):** `pool A link B` e `pool B link C` formam a cadeia `A → B → C`, que vira
-     um grupo com o nome do primeiro pool. Pool esgotado com a cadeia ainda com folga vira alerta ("os próximos pools
-     do link seguem entregando IP"). Sem `link` configurado, nada muda.
+     um grupo com o nome do primeiro pool (as linhas podem vir fora de ordem e com saltos). Numa cadeia, encher os
+     pools em sequência é o funcionamento normal: **quem alarma é a cadeia** (uso somado), e os pools cheios aparecem
+     só como INFO. No relatório, os pools da cadeia ficam recolhidos numa linha expansível. Sem `link`, nada muda.
    - Essas saídas de configuração nunca são anexadas ao relatório.
 3. **Pelo nome** (`pool_group_auto`) — pools com o mesmo nome e sufixo numérico diferente.
 
@@ -1382,7 +1383,7 @@ noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD
 - **Reincidentes:** objetos com 2 ou mais quedas no período (até 15).
 - **Tendência de recursos (módulo `system`):** gráficos diários de CPU e disco com o **máximo** (equipamento mais carregado do dia) e a **média** da rede, linha do limite crítico, e uma tabela por equipamento com valor atual, máximo, variação no período, mini-gráfico de evolução e, para disco, a **previsão de quando chega a 90%** (regressão linear dos valores diários). Aparece quando há execuções do `system` no período.
 - **Evolução do Rx por enlace (módulos `environment` e `gpon`):** pior Rx do dia de cada óptico com luz e mediana do Rx das ONUs de cada PON. Para cada enlace: Rx no início e agora, variação (dB), tendência (dB/dia, regressão linear), margem até o limite e **em quantos dias chega ao limite** no ritmo atual. Situações: **no alarme** (já passou do limite), **atenção** (chega em até 30 dias ou margem < 2 dB), **degradando** (caiu 1 dB ou mais no período, ou piora de 0,1 dB/dia) e **estável**. Um gráfico mostra os 5 enlaces mais críticos. O limite é o alarme baixo do próprio módulo óptico ou, para PONs, o `onu_rx_warning`. É o que pega fibra/conector degradando **antes** de cair.
-- **Assinantes online por BNG (módulo `bng`):** pico diário de assinantes de cada BNG, com pico no início e agora, variação (absoluta e %), maior pico, menor leitura e **maior queda entre duas verificações seguidas** (com horário). Situações: **queda** (o pico caiu 10% ou mais no período), **instável** (caiu 30% ou mais entre duas verificações, mesmo que tenha voltado — RADIUS, uplink ou reinício derrubando sessões), **crescendo** (subiu 5% ou mais) e **estável**. Fica logo acima da capacidade dos pools, para ver se o crescimento cabe nos endereços.
+- **Assinantes online por BNG (módulo `bng`):** pico diário de assinantes de cada BNG, com pico atual, variação no período (absoluta e %), **licença de assinantes** (Huawei "BAS user"/`LME0BASUSR`, Junos `scale-subscriber`), uso da licença, **em quantos dias chega ao limite** (tendência do pico diário) e **maior queda entre duas verificações seguidas** (com horário). Situações, por prioridade: **no limite** (o pico alcançou a licença — novos assinantes recusados), **queda** (o pico caiu 10% ou mais no período), **instável** (caiu 30% ou mais entre duas verificações, mesmo que tenha voltado — RADIUS, uplink ou reinício derrubando sessões), **licença** (80% ou mais da licença, ou chega ao limite em até 60 dias — prazo pensado para a compra), **crescendo** (subiu 5% ou mais) e **estável**. Precisa que o `bng` rode com o check `license` (padrão). Fica logo acima da capacidade dos pools, para ver se o crescimento cabe nos endereços.
 - **Capacidade dos pools de IP (módulo `bng`):** maior uso do dia de cada grupo de pools (mesmo domínio, somados) e de cada pool fora de grupo, descontando endereços desabilitados. Para cada um: uso no início e agora, variação (pontos percentuais), tendência (pontos/dia, regressão linear), livres e **em quantos dias esgota** no ritmo atual. Situações: **esgotado**, **crítico** (≥ 90%), **atenção** (≥ 80% ou esgota em até 30 dias), **crescendo** (subiu 5 pontos ou mais no período, ou 0,5 ponto/dia) e **estável**. Um gráfico mostra os 5 que mais preocupam.
 - **Últimas verificações** e a **lista de eventos** (até 300, com filtro).
 

@@ -481,6 +481,16 @@ def parse_license(text: str) -> list[License]:
     return [x for x in out if x.installed > 0]
 
 
+_SUB_LIC = re.compile(r"scale[-_ ]?subscriber|bas[-_ ]?user|basusr|subscriber|access[-_ ]?user|pppoe[-_ ]?user", re.I)
+_NOT_SUB_LIC = re.compile(r"l2tp|nat|cgn|session|ipv6|lns|lac", re.I)
+
+
+def subscriber_license(licenses: list[License]) -> License | None:
+    """Licença de assinantes do BNG (Huawei "BAS user"/LME0BASUSR, Junos scale-subscriber)."""
+    cands = [x for x in licenses if _SUB_LIC.search(x.feature) and not _NOT_SUB_LIC.search(x.feature)]
+    return max(cands, key=lambda x: x.installed) if cands else None
+
+
 # --------------------------------------------------------------------------- CGNAT: sessões e placas de serviço
 def parse_sessions(text: str) -> tuple[int | None, dict[str, int]]:
     per: dict[str, int] = {}
@@ -539,5 +549,5 @@ def command_error(output: str) -> bool:
                           r"Unrecognized command)", head, re.I | re.M))
 
 
-__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "parse_domains", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
+__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_domains", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
                       "parse_pools", "parse_radius", "parse_license", "parse_sessions", "parse_cards", "command_error"]

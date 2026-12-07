@@ -242,19 +242,21 @@
 
 {% macro br(v) -%}{{ '{:,}'.format(v | int).replace(',', '.') }}{%- endmacro %}
 {% macro subrow(x) -%}
-  {% set css = {'queda': 'critical', 'instável': 'warning', 'crescendo': 'info', 'estável': 'ok'}[x.status] %}
+  {% set css = {'no limite': 'critical', 'queda': 'critical', 'instável': 'warning', 'licença': 'warning', 'crescendo': 'info', 'estável': 'ok'}[x.status] %}
   <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
     <td><span class="pill {{ css }}">{{ x.status }}</span></td><td class="nw">{{ x.device }}</td>
-    <td class="n">{{ br(x.first) }}</td><td class="n"><b>{{ br(x.last) }}</b></td>
-    <td class="n">{{ ('%+d'|format(x.delta)) }} <span class="muted">({{ ('%+.1f%%'|format(x.delta_pct)) if x.delta_pct is not none else '—' }})</span></td>
-    <td class="n">{{ br(x.peak) }}</td><td class="n">{{ br(x.low) }}</td>
+    <td class="n"><b>{{ br(x.last) }}</b></td>
+    <td class="n nw">{{ ('%+d'|format(x.delta)) }} <span class="muted">({{ ('%+.1f%%'|format(x.delta_pct)) if x.delta_pct is not none else '—' }})</span></td>
+    <td class="n">{% if x.license %}{{ br(x.license) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="n">{% if x.license_pct is not none %}<b>{{ '%.0f%%'|format(x.license_pct) }}</b>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="nw">{% if x.license_pct is not none and x.license_pct >= 100 %}já no limite{% elif x.license_eta is not none and x.license_eta > 365 %}<span class="muted">mais de 1 ano</span>{% elif x.license_eta is not none %}~{{ x.license_eta }} dia(s) <span class="muted">({{ '%+.0f'|format(x.slope) }}/dia)</span>{% elif x.license %}<span class="muted">sem crescimento</span>{% else %}<span class="muted">—</span>{% endif %}</td>
     <td class="nw">{% if x.drop_pct >= 5 %}−{{ '%.0f'|format(x.drop_pct) }}% <span class="muted">({{ br(x.drop_from) }} → {{ br(x.drop_to) }}, {{ x.drop_ts[8:10] }}/{{ x.drop_ts[5:7] }} {{ x.drop_ts[11:16] }})</span>{% else %}<span class="muted">—</span>{% endif %}</td>
     <td>{{ rxspark(x.series) }}</td>
   </tr>
 {%- endmacro %}
 {% if ex.sub_trends %}
 <h2>Assinantes online por BNG</h2>
-<p class="muted">Pico diário de assinantes online de cada BNG (módulo <code>bng</code>). <b>Queda</b>: o pico caiu 10% ou mais no período. <b>Instável</b>: caiu 30% ou mais entre duas verificações seguidas (RADIUS, uplink ou reinício derrubando sessões), mesmo que tenha voltado. <b>Crescendo</b>: subiu 5% ou mais. Junto com a capacidade dos pools logo abaixo, mostra se o crescimento cabe nos endereços disponíveis.</p>
+<p class="muted">Pico diário de assinantes online de cada BNG (módulo <code>bng</code>). <b>Queda</b>: o pico caiu 10% ou mais no período. <b>Instável</b>: caiu 30% ou mais entre duas verificações seguidas (RADIUS, uplink ou reinício derrubando sessões), mesmo que tenha voltado. <b>Licença</b>: o pico usa 80% ou mais da licença de assinantes, ou chega ao limite em até 60 dias no ritmo atual (tendência do pico diário). <b>No limite</b>: o pico já alcançou a licença — novos assinantes são recusados. <b>Crescendo</b>: subiu 5% ou mais. Junto com a capacidade dos pools logo abaixo, mostra se o crescimento cabe na licença e nos endereços disponíveis.</p>
 {% if subc %}
 <div class="panel chart trend rxchart">
   <div class="legend"><b>Assinantes online (pico do dia)</b>&nbsp; {% for sr in subc.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
@@ -279,9 +281,9 @@
   </details>
 </div>
 {% endif %}
-<div class="panel">
+<div class="panel" style="overflow-x:auto">
 <table>
-  <thead><tr><th>Situação</th><th>BNG</th><th class="n">Pico início</th><th class="n">Pico atual</th><th class="n">Variação</th><th class="n">Maior pico</th><th class="n">Menor leitura</th><th>Maior queda entre verificações</th><th>Evolução</th></tr></thead>
+  <thead><tr><th>Situação</th><th>BNG</th><th class="n">Pico atual</th><th class="n">Variação no período</th><th class="n">Licença</th><th class="n">Uso da licença</th><th>Chega ao limite</th><th>Maior queda entre verificações</th><th>Evolução</th></tr></thead>
   <tbody>{% for x in ex.sub_trends %}{{ subrow(x) }}{% endfor %}</tbody>
 </table>
 </div>

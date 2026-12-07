@@ -112,11 +112,12 @@
     {% for sv, m in s.issues %}<div class="note {{ sv.css }}">{{ statuspill(sv) }} {{ m }}</div>{% endfor %}
     {% endif %}
     {% if r.data.get('pool_groups') %}
-    <div class="sect">Grupos de pools (mesmo domínio)</div>
+    <div class="sect">Grupos e cadeias de pools</div>
     <table><thead><tr><th>Status</th><th>Grupo / domínio</th><th>Pools</th><th class="n">Capacidade</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
     {% for g in r.data.pool_groups %}
       <tr class="sev-{{ g.severity.css }}" data-item><td>{{ statuspill(g.severity) }}</td><td class="mono">{{ g.name }}{% if g.source == 'auto' %} <span class="muted small">(pelo nome)</span>{% elif g.source == 'domain' %} <span class="muted small">(domínio)</span>{% elif g.source == 'link' %} <span class="muted small">(encadeado)</span>{% else %} <span class="muted small">(configurado)</span>{% endif %}</td>
-        <td class="mono small">{% for p in g.pools %}{{ p.name }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+        <td class="mono small">{% set sep = ' → ' if g.source == 'link' else ', ' %}{% if g.pools | length <= 6 %}{% for p in g.pools %}{{ p.name }}{% if not loop.last %}{{ ' →' if g.source == 'link' else '' }}<br>{% endif %}{% endfor %}{% else %}{{ g.pools[0].name }}{{ sep }}{{ g.pools[1].name }}{{ sep }}…{{ sep }}{{ g.pools[-1].name }}
+          <details class="plist"><summary>{{ g.pools | length }} pools{% if g.source == 'link' %} na cadeia{% endif %}{% set full = g.pools | selectattr('free', 'eq', 0) | list %}{% if full %} · {{ full | length }} esgotado(s){% endif %}</summary>{% for p in g.pools %}{{ p.name }}{% if not loop.last %}{{ sep }}{% endif %}{% endfor %}</details>{% endif %}</td>
         <td class="n">{{ n(g.available) }}</td><td class="n">{{ n(g.used) }}</td><td class="n">{{ n(g.free) }}</td>
         <td>{{ meter(g.usage, g.severity) }}</td><td>{% for sv, m in g.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
     {% endfor %}
@@ -124,11 +125,18 @@
     {% endif %}
     {% if r.data.get('pools') %}
     <div class="sect">Pools de IP</div>
-    <table><thead><tr><th>Status</th><th>Pool</th><th>Grupo</th><th class="n">Total</th><th class="n">Desabilitados</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
-    {% for p in r.data.pools %}
+    {% set chains = r.data.get('pool_groups', []) | selectattr('source', 'eq', 'link') | list %}
+    {% set in_chain = [] %}{% for g in chains %}{% for p in g.pools %}{% set _ = in_chain.append(p.name) %}{% endfor %}{% endfor %}
+    {% macro poolrow(p) -%}
       <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono">{{ p.name }}</td>
         <td class="mono small">{{ p.group or '—' }}</td><td class="n">{{ n(p.total) }}</td><td class="n">{{ n(p.disabled) if p.disabled else '—' }}</td><td class="n">{{ n(p.used) }}</td><td class="n">{{ n(p.free) }}</td>
         <td>{{ meter(p.usage, p.severity) }}</td><td>{% for sv, m in p.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+    {%- endmacro %}
+    <table><thead><tr><th>Status</th><th>Pool</th><th>Grupo</th><th class="n">Total</th><th class="n">Desabilitados</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
+    {% for p in r.data.pools if p.name not in in_chain %}{{ poolrow(p) }}{% endfor %}
+    {% for g in chains %}
+      <tr><td colspan="9" class="chainrow"><details><summary>Cadeia <b class="mono">{{ g.name }}</b> — {{ g.pools | length }} pools na ordem do <code>link</code> · {{ g.pools | selectattr('free', 'eq', 0) | list | length }} esgotado(s) · {{ '%.0f'|format(g.usage) if g.usage is not none else '—' }}% em uso</summary>
+        <table><tbody>{% for p in g.pools %}{{ poolrow(p) }}{% endfor %}</tbody></table></details></td></tr>
     {% endfor %}
     </tbody></table>
     {% endif %}
@@ -194,6 +202,8 @@
 .down{color:var(--critical);font-weight:600} .up{color:var(--ok);font-weight:600}
 table.overview td{vertical-align:top}
 details.raw{margin:6px 14px 12px} details.raw pre{max-height:360px;overflow:auto;font-size:12px;white-space:pre-wrap}
+details.plist{margin-top:4px;max-width:420px} details.plist summary{cursor:pointer;color:var(--muted);font-family:var(--sans,inherit)}
+td.chainrow{padding:6px 10px} td.chainrow summary{cursor:pointer} td.chainrow table{margin-top:6px}
 </style>
 <script>
 (function(){

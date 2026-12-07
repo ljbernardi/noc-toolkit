@@ -184,3 +184,17 @@ def test_sub_trends_status_and_drop():
     assert t["C"]["status"] == "crescendo" and t["D"]["status"] == "estável"
     c = rx_chart(list(t.values()), unit="assinantes", decimals=0)
     assert c["ticks"][0][0] == 0 and c["ticks"][-1][0] >= 5000 and "4.930 assinantes" in c["hits"][0]["tip"]
+
+
+def test_sub_trends_license():
+    from noc_toolkit.core.executive import build_sub_trends
+    def ev(dev, day, n, lic):
+        return {"ts": f"2026-12-0{day}T08:00:00", "device": dev, "module": "bng", "type": "metrica",
+                "values": {"subscribers": n, "sub_license": lic}}
+    evs = [ev("A", d, 9000 + 100 * d, 12000) for d in range(1, 8)]     # +100/dia, 9.700 de 12.000
+    evs += [ev("B", d, 5000, 5000) for d in range(1, 8)]               # já no limite
+    evs += [ev("C", d, 1000 + 2 * d, 16000) for d in range(1, 8)]      # longe
+    t = {x["device"]: x for x in build_sub_trends(evs, date(2026, 12, 1), date(2026, 12, 7))}
+    assert t["A"]["status"] == "licença" and t["A"]["license_pct"] == 80.8 and t["A"]["license_eta"] == 23
+    assert t["B"]["status"] == "no limite" and t["B"]["license_pct"] == 100
+    assert t["C"]["status"] == "estável" and t["C"]["license_eta"] > 365

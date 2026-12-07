@@ -15,6 +15,21 @@ _Nada ainda._
 
 ---
 
+## [0.15.0] - 2026-12-07
+
+### Adicionado
+- **executive-report — licença de assinantes por BNG:** o `bng` grava o limite da licença de assinantes
+  (Huawei "BAS user"/`LME0BASUSR`, Junos `scale-subscriber`); o executivo mostra licença, uso da licença e
+  **em quantos dias o BNG chega ao limite** pela tendência do pico diário. Novas situações: **no limite** (crítico)
+  e **licença** (≥ 80% ou limite em até 60 dias).
+- Amostra real `juniper_pool_links_mx204.txt` (cadeia de 125 pools, fora de ordem e com saltos) com testes.
+
+### Alterado
+- **bng — cadeias `link`:** pools cheios dentro de uma cadeia não geram mais um achado cada (com 110 pools cheios
+  eram 110 críticos); só a cadeia alarma pelo uso somado ("na cadeia"), e os pools ficam como INFO. No relatório, os
+  pools da cadeia ficam recolhidos numa linha expansível e a lista de pools do grupo mostra início → … → fim.
+- Tabela de assinantes do executivo mais enxuta (sem "pico início", "maior pico" e "menor leitura").
+
 ## [0.14.0] - 2026-12-07
 
 ### Adicionado
