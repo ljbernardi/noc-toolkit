@@ -119,6 +119,21 @@ A **porta SSH** fica em cada equipamento (`port: 2222`) e é a usada na conexão
 
 Senhas **não** são aceitas em `settings.yaml` nem no inventário. O toolkit recusa o arquivo.
 
+**Atenção:** `username_env` e `password_env` guardam o **nome de uma variável de ambiente**, não o usuário nem a senha. O usuário pode ir direto no perfil; a senha vai no `.env` (ou no keyring):
+
+```yaml
+# config/settings.yaml
+credentials:
+  default:
+    username: noc-ro                  # usuário (texto direto) — ou username_env: NOC_SSH_USER
+    password_env: NOC_SSH_PASSWORD    # NOME da variável; o valor fica no .env
+```
+```bash
+# .env (na pasta onde o noc-toolkit é executado; chmod 600 .env)
+NOC_SSH_PASSWORD=a_senha_aqui
+```
+Se `username_env`/`password_env` tiverem algo que não seja um nome de variável (letras maiúsculas, números e `_`), o toolkit para com uma mensagem explicando a correção, sem exibir o valor.
+
 ### Host keys (proteção contra MITM)
 
 A verificação de host key vem ligada. Antes do primeiro uso, adicione as chaves dos equipamentos ao `known_hosts`:
@@ -474,7 +489,8 @@ commit
 |---|---|
 | `Host key desconhecida` | Equipamento fora do known_hosts (seção 3) |
 | `Timeout` | ACL/firewall, rota ou SSH desabilitado; teste com `ssh -v` |
-| `Falha de autenticação` | Credencial errada ou perfil `credential` incorreto no inventário |
+| `Falha de autenticação` | Credencial errada, perfil `credential` incorreto no inventário, ou usuário vazio no prompt. Confira com `noc-toolkit check-config` |
+| "`username_env`/`password_env` deve conter o NOME de uma variável" | O usuário ou a senha foram colocados nesses campos: use `username:` para o usuário e deixe a senha no `.env` (`NOC_SSH_PASSWORD=...`) ou no keyring |
 | Equipamento antigo não negocia SSH | Ajuste `ssh.disabled_algorithms` ou atualize o SSH do equipamento |
 | VPNv4 muito grande dá timeout | Aumente `ssh.read_timeout` |
 | `'...' não retornou dados` (INFO) | AF não configurada no equipamento; remova o comando da lista |

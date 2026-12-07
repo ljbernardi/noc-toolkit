@@ -15,6 +15,15 @@ _Nada ainda._
 
 ---
 
+## [0.11.1] — 2026-12-07
+
+### Corrigido
+- Credenciais: `username_env`, `password_env` e `key_passphrase_env` com algo que não é nome de variável de ambiente (ex.: o próprio usuário ou a senha) agora geram erro claro explicando a correção, sem exibir o valor. Antes, o toolkit procurava uma variável com esse nome, não achava e seguia com usuário vazio
+- Usuário vazio no prompt é pedido de novo (até 3 vezes) em vez de tentar a conexão sem usuário
+- README: exemplo de perfil com `username:` + senha no `.env`
+
+---
+
 ## [0.11.0] — 2026-12-07
 
 Novo módulo **`bng`** para concentradores de assinantes **Huawei** (ME60/NE40E/NE8000) e **Juniper MX**, **com e sem CGNAT**.

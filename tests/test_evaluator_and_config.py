@@ -93,3 +93,34 @@ def test_credential_missing_non_interactive(monkeypatch):
     monkeypatch.delenv("NOC_SSH_PASSWORD", raising=False)
     with pytest.raises(ConfigError):
         resolve_credential("default", load_settings(None), interactive=False)
+
+
+def test_credential_env_name_misuse(monkeypatch):
+    import pytest as _pytest
+
+    from noc_toolkit.core.credentials import resolve_credential
+    from noc_toolkit.core.settings import ConfigError
+    for cfg in ({"username_env": "lbernardi"}, {"username": "x", "password_env": "Minh@Senha123"},
+                {"username": "x", "password_env": "senha"}):
+        with _pytest.raises(ConfigError) as e:
+            resolve_credential("default", {"credentials": {"default": cfg}}, interactive=False)
+        assert "NOME de uma variável" in str(e.value)
+        assert "Minh@Senha123" not in str(e.value) and "lbernardi" not in str(e.value)
+
+
+def test_credential_literal_username_and_env_password(monkeypatch):
+    from noc_toolkit.core.credentials import resolve_credential
+    monkeypatch.setenv("NOC_TEST_PASS", "s3cr3t")
+    c = resolve_credential("default", {"credentials": {"default": {"username": "lbernardi",
+                                                                   "password_env": "NOC_TEST_PASS"}}},
+                           interactive=False)
+    assert (c.username, c.password, c.source) == ("lbernardi", "s3cr3t", "env")
+
+
+def test_credential_empty_username_reprompts(monkeypatch):
+    from noc_toolkit.core.credentials import resolve_credential
+    answers = iter(["", "  ", "lbernardi"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": "x")
+    c = resolve_credential("default", {"credentials": {"default": {}}}, interactive=True)
+    assert c.username == "lbernardi"

@@ -12,6 +12,7 @@ from __future__ import annotations
 import getpass
 import logging
 import os
+import re
 import stat
 import sys
 from dataclasses import dataclass, field
@@ -82,6 +83,25 @@ def keyring_set(profile: str, username: str, password: str) -> None:
     keyring.set_password(KEYRING_SERVICE, f"{profile}:{username}", password)
 
 
+_ENV_NAME = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+
+
+def _check_env_names(profile: str, cfg: dict[str, Any]) -> None:
+    """username_env/password_env/key_passphrase_env guardam o NOME de uma variável de ambiente.
+
+    Erro comum: colocar o próprio usuário ou a senha nesses campos. O valor nunca é exibido."""
+    for key, example in (("username_env", "NOC_SSH_USER"), ("password_env", "NOC_SSH_PASSWORD"),
+                         ("key_passphrase_env", "NOC_SSH_KEY_PASSPHRASE")):
+        name = cfg.get(key)
+        if name and not _ENV_NAME.match(str(name)):
+            hint = ("use 'username: seu_usuario' no perfil ou defina a variável no .env"
+                    if key == "username_env" else
+                    "a senha vai no arquivo .env (chmod 600) ou no keyring: noc-toolkit keyring-set " + profile)
+            raise ConfigError(
+                f"Perfil '{profile}': '{key}' deve conter o NOME de uma variável de ambiente (ex.: {example}), "
+                f"não o valor. Corrija config/settings.yaml — {hint}.")
+
+
 def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool | None = None) -> Credential:
     if interactive is None:
         interactive = sys.stdin.isatty()
@@ -89,12 +109,20 @@ def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool
     if profile not in profiles:
         raise ConfigError(f"Perfil de credencial '{profile}' não existe em settings.yaml (credentials)")
     cfg = profiles[profile] or {}
+    _check_env_names(profile, cfg)
 
-    username = os.environ.get(cfg.get("username_env", ""), "") or cfg.get("username", "")
+    username = (os.environ.get(cfg.get("username_env", ""), "") or str(cfg.get("username", "") or "")).strip()
     if not username:
         if not interactive:
-            raise ConfigError(f"Usuário do perfil '{profile}' não definido (variável {cfg.get('username_env')})")
-        username = input(f"Usuário SSH [{profile}]: ").strip()
+            raise ConfigError(f"Usuário do perfil '{profile}' não definido: use 'username:' no perfil ou a "
+                              f"variável {cfg.get('username_env') or 'indicada em username_env'} no .env")
+        for _ in range(3):
+            username = input(f"Usuário SSH [{profile}]: ").strip()
+            if username:
+                break
+            print("  usuário vazio; digite o usuário SSH", file=sys.stderr)
+        if not username:
+            raise ConfigError(f"Usuário SSH do perfil '{profile}' não informado")
 
     key_file = cfg.get("key_file")
     if key_file:
