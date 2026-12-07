@@ -37,6 +37,7 @@ jobs:
           noc-toolkit environment --demo -q || test $? -le 2
           noc-toolkit gpon --demo -q || test $? -le 2
           noc-toolkit bng --demo -q || test $? -le 2
+          noc-toolkit cgnat --demo -q || test $? -le 2
           noc-toolkit executive-report --demo --json
 
   # Verificação única exigida pela proteção do main (o nome não muda quando a matriz de versões mudar)

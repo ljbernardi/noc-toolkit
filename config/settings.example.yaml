@@ -173,3 +173,22 @@ modules:
     # commands:                     # perfis: huawei, juniper, huawei_cgnat, juniper_cgnat_spc3, juniper_cgnat_msmpc
     #   huawei_cgnat:
     #     nat_pools: ["display nat address-group"]
+
+  cgnat:                            # CGNAT dedicado: A10, Juniper SRX, Hillstone, F5 (NAT dinâmico e fixo)
+    checks: [pools, counters, sessions, ha]   # -C na CLI restringe a execução
+    pool_ports_warning: 80          # NAT dinâmico: uso de portas/blocos do pool (%)
+    pool_ports_critical: 90
+    pool_ips_warning: 90            # NAT dinâmico sem dado de portas: uso de IPs (%)
+    pool_ips_critical: 100
+    sessions_warning: 80            # sessões em uso x máximo (%)
+    sessions_critical: 90
+    failures_warning: 1             # aumento de falhas (porta indisponível) desde a execução anterior
+    failures_critical: 1000         # no NAT fixo = assinantes estourando o próprio bloco
+    limit_warning: 100              # assinantes no limite de portas (quota)
+    limit_critical: 5000
+    reserve_warning: 1              # traduções no pool reserva (NAT fixo: F5 backup members)
+    ports_per_ip: 64512             # A10: portas por IP público (1024-65535)
+    ignore_pools: []                # regex
+    # commands:                     # por plataforma: a10, juniper (SRX), hillstone, f5
+    #   a10:
+    #     sessions: ["show session"]

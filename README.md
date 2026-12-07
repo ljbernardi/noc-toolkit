@@ -10,6 +10,7 @@ Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Da
 | Environment Health Check | `noc-toolkit environment` | Fontes, ventiladores, temperatura por sensor, sinal dos ópticos (GBIC/SFP), taxa de erros e CRC | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS), Datacom, Extreme |
 | GPON Health Check | `noc-toolkit gpon` | ONUs offline (LOS, dying-gasp) e sinal ruim por PON; PON inteira fora; falta de energia em região | OLTs Huawei (MA5600T/MA5800), ZTE (C300/C320/C600), Nokia ISAM, FiberHome (AN5516 RP1000+/AN6000), Datacom |
 | BNG Health Check | `noc-toolkit bng` | Assinantes PPPoE/IPoE e quedas em massa, pools de IP, RADIUS, licenças; CGNAT opcional (pools NAT, portas, sessões, placas de serviço) | Huawei ME60/NE40E/NE8000, Juniper MX (SPC3 e MS-MPC) |
+| CGNAT Health Check | `noc-toolkit cgnat` | CGNAT dedicado, NAT dinâmico (PAT/PBA) e fixo (determinístico/Fixed-NAT): uso de portas dos pools, falhas de tradução, assinantes estourando o bloco, pool reserva, sessões e HA | A10 Thunder CGN, Juniper SRX, Hillstone, F5 BIG-IP |
 | Relatório executivo | `noc-toolkit executive-report` | Quedas por dia, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace; assinantes por BNG e capacidade dos pools de IP | — (usa o histórico local) |
 
 **Linhas suportadas:** Huawei **NE** (roteadores), **linha S** (switches) e **OLT** SmartAX; Juniper **MX** (roteadores), **QFX** e **EX** (switches). Cisco IOS/IOS-XE/IOS-XR/NX-OS, Datacom DmOS (roteadores/switches e OLTs), Extreme EXOS / Switch Engine, ZTE ZXA10 C300/C320/C600, Nokia ISAM e FiberHome AN5516 (RP1000+)/AN6000.
@@ -23,7 +24,7 @@ Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/C
 
 ---
 
-> **Instalar sem clonar:** cada [release](https://github.com/ljbernardi/noc-toolkit/releases) traz o pacote `.whl` e o `noc-toolkit-X.Y.Z-arquivos.tar.gz`. Depois da primeira instalação, atualizar é um comando: `/opt/noc-toolkit/scripts/update.sh` (veja `docs/COMANDOS.md`, seção 21).
+> **Instalar sem clonar:** cada [release](https://github.com/ljbernardi/noc-toolkit/releases) traz o pacote `.whl` e o `noc-toolkit-X.Y.Z-arquivos.tar.gz`. Depois da primeira instalação, atualizar é um comando: `/opt/noc-toolkit/scripts/update.sh` (veja `docs/COMANDOS.md`, seção 22).
 
 ## 1. Requisitos
 
@@ -65,6 +66,7 @@ noc-toolkit system --demo --open     # relatório CPU/memória/disco/logs/alarme
 noc-toolkit environment --demo --open  # fontes, ventiladores, temperatura, ópticos e CRC com dados fictícios
 noc-toolkit gpon --demo --open       # OLTs: ONUs offline e sinal por PON com dados fictícios
 noc-toolkit bng --demo --open        # BNGs com e sem CGNAT com dados fictícios
+noc-toolkit cgnat --demo --open      # CGNAT dedicado (A10, SRX, Hillstone, F5) com dados fictícios
 noc-toolkit executive-report --demo --open   # relatório executivo de quedas (14 dias fictícios)
 ```
 
@@ -107,7 +109,7 @@ noc-toolkit inventory-import inventory/equipamentos.txt --dry-run   # prévia
 noc-toolkit inventory-import inventory/equipamentos.txt             # cria/atualiza o devices.yaml (com backup)
 ```
 
-A **porta SSH** fica em cada equipamento (`port: 2222`) e é a usada na conexão por todos os módulos (sem `port`, vale `defaults.port`, 22). Equipamentos já cadastrados só têm atualizados os campos do TXT; regras (`bgp`, `gpon`...), credenciais e comentários são mantidos. Linhas com erro (IP, plataforma ou porta inválidos, nome repetido) cancelam a gravação, a menos que se use `--skip-invalid`. Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#12-inventory-import--gerar-o-inventário-a-partir-de-um-txt).
+A **porta SSH** fica em cada equipamento (`port: 2222`) e é a usada na conexão por todos os módulos (sem `port`, vale `defaults.port`, 22). Equipamentos já cadastrados só têm atualizados os campos do TXT; regras (`bgp`, `gpon`...), credenciais e comentários são mantidos. Linhas com erro (IP, plataforma ou porta inválidos, nome repetido) cancelam a gravação, a menos que se use `--skip-invalid`. Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#14-inventory-import--gerar-o-inventário-a-partir-de-um-txt).
 
 ### Credenciais (do mais ao menos recomendado)
 
@@ -170,6 +172,7 @@ noc-toolkit system -r core --open            # CPU, memória, disco, logs e alar
 noc-toolkit environment -r core --open       # fontes, ventiladores, temperatura, ópticos e CRC (seção 8)
 noc-toolkit gpon -r olt --open               # ONUs offline e sinal ruim por PON (seção 9)
 noc-toolkit bng -r bng --open                # BNG: assinantes, pools, RADIUS, CGNAT (seção 10)
+noc-toolkit cgnat --open                     # CGNAT dedicado: A10, SRX, Hillstone, F5 (seção 10)
 noc-toolkit executive-report --days 7 --open # quedas e tendências da semana para a gestão (seção 11)
 ```
 
@@ -379,7 +382,9 @@ noc-toolkit gpon --demo --open                   # exemplo
 
 Comandos, regras e configuração: [docs/COMANDOS.md](docs/COMANDOS.md#10-gpon--gpon-health-check).
 
-## 10. BNG Health Check (`bng`)
+## 10. BNG e CGNAT (`bng`, `cgnat`)
+
+### BNG Health Check (`bng`)
 
 Concentradores de assinantes **Huawei** (ME60, NE40E, NE8000 — `huawei_ne`) e **Juniper MX** (`juniper_mx`), **com ou sem CGNAT**.
 
@@ -400,6 +405,27 @@ noc-toolkit bng --demo --open                # exemplo
 
 O módulo só atende equipamentos marcados como BNG/CGNAT (seção `bng:` no inventário, ou função/tag `bng`, `bras`, `cgnat`); roteadores de núcleo e borda ficam de fora. **CGNAT por equipamento**, no inventário: `bng: {cgnat: true}` (na própria caixa), `cgnat_card: spc3` ou `msmpc` (Juniper) e `subscribers: false` para um CGNAT dedicado. Os comandos de CGNAT da Huawei e o de pools de IP do Junos ainda **precisam ser validados em equipamento real**: rode com `--include-raw` no primeiro uso. Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#11-bng--bng-health-check-com-e-sem-cgnat).
 
+### CGNAT dedicado (`cgnat`)
+
+Equipamentos de CGNAT **A10 Thunder CGN** (`a10`), **Juniper SRX** (`juniper_srx`), **Hillstone** (`hillstone`) e **F5 BIG-IP** (`f5`), com **NAT dinâmico** (PAT/PBA) e **NAT fixo** (determinístico / Fixed-NAT / estático).
+
+```bash
+noc-toolkit cgnat                            # todos os CGNATs dedicados
+noc-toolkit cgnat -p a10 -C counters         # só falhas e limites dos A10
+noc-toolkit cgnat --demo --open              # exemplo
+```
+
+| Item | Principais alertas |
+|---|---|
+| Pools (NAT dinâmico) | Uso de portas ou blocos ≥ 80/90% |
+| Falhas (NAT dinâmico) | Aumento de "porta indisponível"/falhas de tradução desde a execução anterior = pool sem porta livre |
+| NAT fixo | Aumento de "porta indisponível"/"quota excedida" = **assinante estourando o próprio bloco**; uso do pool reserva (F5 backup members) |
+| Quota | Assinantes atingindo o máximo de portas/blocos |
+| Sessões | Tabela ≥ 80/90%; falhas ao criar sessão |
+| HA | Equipamento ou par fora de ativo/standby, par ausente, failover desde a última execução |
+
+Os contadores são acumulados no equipamento: o alarme é pelo **aumento entre execuções** (a primeira só registra). Os comandos vêm da documentação dos fabricantes e **precisam ser validados em equipamento real**; saída não reconhecida já vem anexada no relatório. CGNAT em placa de roteador (Huawei CGN/VSU, MX SPC3/MS-MPC) continua no `bng`. Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#12-cgnat--cgnat-health-check-a10-juniper-srx-hillstone-f5).
+
 ## 11. Relatório executivo de quedas (`executive-report`)
 
 Lê `state/events.jsonl` e gera um relatório HTML para a gestão: total de quedas no período com variação sobre o período anterior, gráfico de quedas por dia, quedas por categoria (BGP, OSPF, LDP, VPWS, Fonte, Óptico...), top equipamentos, objetos **reincidentes** e lista filtrável de eventos.
@@ -408,7 +434,7 @@ Com execuções do `system` no período, mostra também a **tendência de CPU e 
 
 Com execuções do `environment` e do `gpon`, mostra a **evolução do Rx por enlace** (cada óptico e a mediana de cada PON): variação no período, tendência em dB/dia, margem até o limite e **em quantos dias chega ao alarme**, para pegar fibra ou conector degradando antes de cair.
 
-Com execuções do `bng`, mostra os **assinantes online por BNG** (variação no período, maior queda entre verificações e **em quantos dias chega ao limite da licença**) e a **capacidade dos pools de IP** (grupos do mesmo domínio ou cadeia `link` somados): crescimento no período, pontos por dia e **em quantos dias esgota**.
+Com execuções do `bng` e do `cgnat`, mostra os **assinantes online por BNG** (variação no período, maior queda entre verificações e **em quantos dias chega ao limite da licença**) e a **capacidade dos pools de IP** (grupos do mesmo domínio ou cadeia `link` somados, e portas dos pools de NAT dinâmico do CGNAT): crescimento no período, pontos por dia e **em quantos dias esgota**.
 
 ```bash
 noc-toolkit executive-report --open                      # últimos 7 dias
@@ -521,6 +547,8 @@ commit
 | Painel: 502 Bad Gateway | Socket do PHP-FPM errado no `fastcgi_pass` (veja `ls /run/php/`) ou serviço parado (`systemctl status php*-fpm`) |
 | `bng`: queda de assinantes logo após manutenção planejada | Esperado: a comparação é com a execução anterior. Rode de novo após o retorno, ou use `--no-history` durante a janela |
 | `bng`: CGNAT não aparece | Falta `bng: {cgnat: true}` no equipamento (ou use `--cgnat`); no Juniper, confira `cgnat_card` (`spc3` ou `msmpc`) |
+| `cgnat`: SRX ignorado | O SRX precisa de `platform: juniper_srx` (ou `series: srx`); MX com CGNAT fica no `bng` |
+| `cgnat`: contadores sem variação | Primeira execução (só registra) ou `--no-history`; a variação aparece a partir da segunda |
 | `executive-report` vazio | Ainda não há `state/events.jsonl`: rode `bgp`/`ospf-mpls` sem `--no-history` |
 
 ## 15. Estrutura
@@ -542,8 +570,9 @@ noc-toolkit/
 │   │   ├── system/    module, parsers (CPU, memória, disco, logs, alarmes), samples/
 │   │   ├── environment/ module, parsers (fontes, ventiladores, sensores, ópticos, contadores), samples/
 │   │   ├── gpon/      module, parsers (Huawei, ZTE, Nokia, FiberHome, Datacom), samples/
-│   │   └── bng/       module, parsers (assinantes, pools, RADIUS, licença, CGNAT), samples/
-│   └── templates/     base, bgp_health, ospf_mpls_health, system_health, environment_health, gpon_health, bng_health, executive
+│   │   ├── bng/       module, parsers (assinantes, pools, RADIUS, licença, CGNAT), samples/
+│   │   └── cgnat/     module, parsers (A10, SRX, Hillstone, F5; NAT dinâmico e fixo), samples/
+│   └── templates/     base, bgp_health, ospf_mpls_health, system_health, environment_health, gpon_health, bng_health, cgnat_health, executive
 ├── web/                index.php (painel de relatórios), config.example.php, nginx.conf.example
 ├── scripts/check_docs.py   confere se docs/COMANDOS.md cobre toda a CLI
 └── tests/

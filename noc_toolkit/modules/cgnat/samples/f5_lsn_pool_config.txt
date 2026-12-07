@@ -1,0 +1,2 @@
+ltm lsn-pool pool_cgnat_det { backup-members { 198.51.100.240/28 } members { 198.51.100.0/27 } mode deterministic translation-port-range 1024:65535 }
+ltm lsn-pool pool_cgnat_pba { members { 198.51.104.0/22 } mode pba port-block-allocation { block-size 256 client-block-limit 4 } translation-port-range 1024:65535 }

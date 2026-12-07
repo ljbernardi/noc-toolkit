@@ -1,0 +1,30 @@
+Total pools: 2
+Pool name          : cgnat-pba-01
+Pool id            : 4
+Routing instance   : default
+Host address base  : 0.0.0.0
+Port               : [1024, 65535]
+Port overloading   : 1
+Address assignment : no-paired
+Total addresses    : 16
+Translation hits   : 812345521
+Port block size    : 256
+Max port blocks per host : 8
+Address range                        Single Ports    Twin Ports
+   203.0.113.0 - 203.0.113.15            921344             0
+Total used ports                      : 921344            0
+
+Pool name          : cgnat-detnat-01
+Pool id            : 5
+Routing instance   : default
+Host address base  : 0.0.0.0
+Port               : [1024, 65535]
+Port overloading   : 1
+Address assignment : no-paired
+Total addresses    : 8
+Translation hits   : 401220098
+Deterministic port block size : 2016
+Determ host range  : 100.64.0.0 - 100.64.0.255
+Address range                        Single Ports    Twin Ports
+   203.0.113.32 - 203.0.113.39           188412             0
+Total used ports                      : 188412            0

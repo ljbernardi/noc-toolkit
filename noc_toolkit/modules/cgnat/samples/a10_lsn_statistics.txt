@@ -1,0 +1,14 @@
+LSN Statistics:
+-----------------------------------------------------------
+Total TCP Ports Allocated                         918273645
+Total TCP Ports Freed                             918061234
+Total UDP Ports Allocated                         203948576
+Data Session Created                              1203948576
+User-Quota Created                                8012
+User-Quota Creation Failed                        0
+TCP NAT Port Unavailable                          4890
+UDP NAT Port Unavailable                          312
+ICMP NAT Port Unavailable                         0
+New User NAT Resource Unavailable                 0
+TCP User-Quota Exceeded                           22510
+UDP User-Quota Exceeded                           1203

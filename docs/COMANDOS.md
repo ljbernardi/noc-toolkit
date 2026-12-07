@@ -22,16 +22,17 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 9. [`environment` — Environment Health Check](#9-environment--environment-health-check)
 10. [`gpon` — GPON Health Check](#10-gpon--gpon-health-check)
 11. [`bng` — BNG Health Check (com e sem CGNAT)](#11-bng--bng-health-check-com-e-sem-cgnat)
-12. [`executive-report` — relatório executivo de quedas](#12-executive-report--relatório-executivo-de-quedas)
-13. [`inventory-import` — gerar o inventário a partir de um TXT](#13-inventory-import--gerar-o-inventário-a-partir-de-um-txt)
-14. [`check-config` — validar configuração](#14-check-config--validar-configuração)
-15. [`keyring-set` — gravar senha no cofre](#15-keyring-set--gravar-senha-no-cofre)
-16. [`list-modules` — listar módulos](#16-list-modules--listar-módulos)
-17. [Variáveis de ambiente](#17-variáveis-de-ambiente)
-18. [Códigos de saída](#18-códigos-de-saída)
-19. [Arquivos gerados](#19-arquivos-gerados)
-20. [Receitas do dia a dia](#20-receitas-do-dia-a-dia)
-21. [Manutenção desta documentação](#21-manutenção-desta-documentação)
+12. [`cgnat` — CGNAT Health Check (A10, Juniper SRX, Hillstone, F5)](#12-cgnat--cgnat-health-check-a10-juniper-srx-hillstone-f5)
+13. [`executive-report` — relatório executivo de quedas](#13-executive-report--relatório-executivo-de-quedas)
+14. [`inventory-import` — gerar o inventário a partir de um TXT](#14-inventory-import--gerar-o-inventário-a-partir-de-um-txt)
+15. [`check-config` — validar configuração](#15-check-config--validar-configuração)
+16. [`keyring-set` — gravar senha no cofre](#16-keyring-set--gravar-senha-no-cofre)
+17. [`list-modules` — listar módulos](#17-list-modules--listar-módulos)
+18. [Variáveis de ambiente](#18-variáveis-de-ambiente)
+19. [Códigos de saída](#19-códigos-de-saída)
+20. [Arquivos gerados](#20-arquivos-gerados)
+21. [Receitas do dia a dia](#21-receitas-do-dia-a-dia)
+22. [Manutenção desta documentação](#22-manutenção-desta-documentação)
 
 ---
 
@@ -628,7 +629,7 @@ Vale para `bgp` e `ospf-mpls`. Como a execução é manual, uma sessão que cai 
 - **Equipamento inalcançável:** mantém o histórico anterior.
 - **Desligar:** `--no-history` desliga para aquela execução, e `--demo` nunca usa histórico.
 - **Pasta:** `general.state_dir` (padrão `state`).
-- **Log de eventos:** cada queda, retorno, recuperação, equipamento inacessível e cada execução (com totais) é anexada a `state/events.jsonl` (permissão 600, uma linha JSON por evento). É a base do [`executive-report`](#12-executive-report--relatório-executivo-de-quedas). O módulo `system` grava o registro da execução e os equipamentos inacessíveis.
+- **Log de eventos:** cada queda, retorno, recuperação, equipamento inacessível e cada execução (com totais) é anexada a `state/events.jsonl` (permissão 600, uma linha JSON por evento). É a base do [`executive-report`](#13-executive-report--relatório-executivo-de-quedas). O módulo `system` grava o registro da execução e os equipamentos inacessíveis.
 
 ---
 
@@ -917,7 +918,7 @@ Em módulos multi-lane (QSFP/100G) vale a **pior lane**.
 
 Interfaces lógicas e agregadas (Eth-Trunk, Port-channel, Bundle-Ether, ae, Vlanif, Loopback, subinterfaces...) ficam de fora: os erros aparecem nas portas físicas membro. Ajuste com `interface_exclude` (regex) e `ignore_interfaces`.
 
-**Histórico:** fontes, ventiladores e ópticos entram no histórico entre execuções; fonte que falhou, ventilador que parou ou óptico que perdeu luz viram eventos de queda (categorias **Fonte**, **Ventilador** e **Óptico**) no [`executive-report`](#12-executive-report--relatório-executivo-de-quedas).
+**Histórico:** fontes, ventiladores e ópticos entram no histórico entre execuções; fonte que falhou, ventilador que parou ou óptico que perdeu luz viram eventos de queda (categorias **Fonte**, **Ventilador** e **Óptico**) no [`executive-report`](#13-executive-report--relatório-executivo-de-quedas).
 
 ### Configuração
 
@@ -1072,7 +1073,7 @@ ONUs desativadas administrativamente não contam como fora.
 
 As ocorrências são por PON, para não gerar milhares de linhas; a lista de ONUs com problema fica no detalhe de cada OLT (até `report_onu_limit`).
 
-**Histórico:** cada PON entra no histórico entre execuções; PON que ficou sem ONU online vira queda (categoria **PON**) no [`executive-report`](#12-executive-report--relatório-executivo-de-quedas). A **mediana do Rx das ONUs** de cada PON também é gravada a cada execução, para a evolução do sinal no relatório executivo.
+**Histórico:** cada PON entra no histórico entre execuções; PON que ficou sem ONU online vira queda (categoria **PON**) no [`executive-report`](#13-executive-report--relatório-executivo-de-quedas). A **mediana do Rx das ONUs** de cada PON também é gravada a cada execução, para a evolução do sinal no relatório executivo.
 
 ### Configuração
 
@@ -1247,7 +1248,7 @@ modules:
 | Queda de sessões NAT ≥ `nat_sessions_drop_pct` (40%) desde a execução anterior | CRÍTICO |
 | Zero sessões NAT com assinantes online | CRÍTICO — CGNAT não está traduzindo |
 
-**Histórico:** servidores RADIUS e placas de serviço CGNAT entram no histórico entre execuções (RADIUS que caiu, placa que sumiu viram eventos no [`executive-report`](#12-executive-report--relatório-executivo-de-quedas), categorias **RADIUS** e **CGNAT**). O total de assinantes e de sessões NAT de cada execução fica em `state/history.json` para a regra de queda, e também é gravado como métrica em `state/events.jsonl`.
+**Histórico:** servidores RADIUS e placas de serviço CGNAT entram no histórico entre execuções (RADIUS que caiu, placa que sumiu viram eventos no [`executive-report`](#13-executive-report--relatório-executivo-de-quedas), categorias **RADIUS** e **CGNAT**). O total de assinantes e de sessões NAT de cada execução fica em `state/history.json` para a regra de queda, e também é gravado como métrica em `state/events.jsonl`.
 
 ### Configuração
 
@@ -1344,7 +1345,134 @@ noc-toolkit bng --demo --open                   # exemplo
 
 ---
 
-## 12. `executive-report` — relatório executivo de quedas
+## 12. `cgnat` — CGNAT Health Check (A10, Juniper SRX, Hillstone, F5)
+
+Verifica **equipamentos de CGNAT dedicados**: **A10 Thunder CGN** (ACOS), **Juniper SRX**, **Hillstone** (StoneOS) e **F5 BIG-IP** com CGNAT. Cobre **NAT dinâmico** (PAT/NAPT e PBA — bloco de portas alocado sob demanda) e **NAT fixo** (determinístico / Fixed-NAT / estático — cada assinante tem um bloco de portas pré-calculado): uso de portas e IPs dos pools, falhas de tradução, assinantes no limite de portas, uso do pool reserva, sessões e alta disponibilidade.
+
+CGNAT em placa de roteador (Huawei CGN/VSU, Juniper MX com MS-MPC/SPC3) continua no módulo [`bng`](#11-bng--bng-health-check-com-e-sem-cgnat).
+
+```
+noc-toolkit cgnat [filtros] [-C CHECK ...] [-w N] [-o DIR] [--json] [--include-raw] [--open]
+                  [--dry-run] [--demo] [--no-history] [-q]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| *filtros* | Ver [seção 3](#3-filtros-de-seleção-de-equipamentos) (ex.: `-r cgnat`, `-p a10`) | todos os A10, Hillstone, F5 e Juniper SRX |
+| `-C`, `--check CHECK` | Verifica só estes itens (repetível): `pools`, `counters`, `sessions`, `ha` | todos |
+| `-w`, `--workers N` | Conexões SSH simultâneas | `general.workers` (10) |
+| `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
+| `--json` | Também exporta JSON | desligado |
+| `--include-raw` | Inclui as saídas brutas no relatório | desligado |
+| `--open` | Abre o relatório no navegador | desligado |
+| `--dry-run` | Lista alvos e comandos sem conectar | desligado |
+| `--demo` | Dados fictícios: 6 equipamentos (2 A10 — um com Fixed-NAT e outro sem par de HA —, SRX em cluster com pool PBA e DetNAT, Hillstone, F5 com pools PBA e determinístico, 1 inalcançável) | desligado |
+| `--no-history` | Não compara com a execução anterior (aumento dos contadores, failover) nem grava o histórico | gravação ligada |
+| `-q`, `--quiet` | Sem progresso no terminal | desligado |
+
+### Plataformas no inventário
+
+| Equipamento | `platform` | Driver Netmiko |
+|---|---|---|
+| A10 Thunder CGN (ACOS) | `a10` (aliases `acos`, `thunder`) | `a10` |
+| Juniper SRX | `juniper_srx` ou `juniper` + `series: srx` (alias `srx`) | `juniper_junos` |
+| Hillstone SG / X-Series (StoneOS) | `hillstone` (alias `stoneos`) | `hillstone_stoneos` |
+| F5 BIG-IP com CGNAT | `f5` (aliases `bigip`, `big-ip`) | `f5_tmsh` |
+
+O SRX também passa a receber os módulos que já atendem Juniper (`bgp`, `ospf-mpls`, `system`, `environment`). A10, Hillstone e F5 só recebem o `cgnat`. No F5, o usuário precisa cair no `tmsh` (ou ter o shell `tmsh` como padrão).
+
+### NAT dinâmico × NAT fixo
+
+| | NAT dinâmico (PAT, PBA) | NAT fixo (determinístico, Fixed-NAT, estático) |
+|---|---|---|
+| Como funciona | portas ou blocos alocados sob demanda, do pool comum | cada assinante tem um bloco calculado pelo IP interno |
+| O que esgota | o **pool** (portas ou blocos livres) | o **bloco do assinante** |
+| Alarme principal | uso de portas/blocos do pool e falhas de porta indisponível | aumento de "porta indisponível" / "quota excedida" e uso do pool reserva |
+| O que fazer | mais IPs no pool, bloco menor, timeout menor | mais portas por assinante (`ports-per-user` / `block-size`), pool reserva |
+
+Como o módulo descobre o tipo de cada pool:
+
+- **A10:** pools de `show cgnv6 nat pool statistics` e contadores de `show cgnv6 lsn statistics` são dinâmicos; os de `show cgnv6 fixed-nat statistics` são NAT fixo. Sem Fixed-NAT configurado, esse comando falha e o relatório só registra uma nota.
+- **SRX:** pool com `Deterministic`/`Determ host range` é NAT fixo; com `Port block size` é PBA; sem bloco é PAT. As falhas de cada regra vão para o pool da ação da regra.
+- **Hillstone:** o modo da regra SNAT (`static`/porta fixa = fixo; `dynamicport` = PAT).
+- **F5:** o `mode` do pool em `show running-config ltm lsn-pool one-line` (`deterministic` = fixo; `pba` ou `napt` = dinâmico). Os membros dão o total de IPs, e com o `block-size` o módulo calcula a capacidade de blocos do PBA.
+
+### Comandos executados
+
+| Dado | A10 | Juniper SRX | Hillstone | F5 (tmsh) |
+|---|---|---|---|---|
+| Pools | `show cgnv6 nat pool statistics` ⚠ | `show security nat source pool all` ⚠ | `show snat resource` ⚠ | `show ltm lsn-pool raw` + `show running-config ltm lsn-pool one-line` ⚠ |
+| Contadores | `show cgnv6 lsn statistics`, `show cgnv6 fixed-nat statistics` ⚠ | `show security nat source rule all` ⚠ | — | `show ltm lsn-pool failure-cause` ⚠ |
+| Sessões | `show session brief` ⚠ | `show security flow session summary` ⚠ | `show session generic` ⚠ | — (traduções ativas por pool) |
+| Alta disponibilidade | `show vrrp-a` ⚠ | `show chassis cluster status` ⚠ | `show ha group 0` ⚠ | `show sys failover` ⚠ |
+
+⚠ Comandos tirados da documentação dos fabricantes. Os formatos de saída **ainda não foram validados em equipamento real**. Quando uma saída não é reconhecida, o relatório anexa a saída bruta: mande-a para ajustar o leitor. Para trocar um comando, use `modules.cgnat.commands` (ex.: `{a10: {sessions: ["show session"]}}`).
+
+### Regras de avaliação
+
+| Item | Regra | Severidade |
+|---|---|---|
+| Pool de NAT dinâmico | uso de portas/blocos ≥ `pool_ports_warning` / `pool_ports_critical` (80/90%) | alerta / crítico |
+| Pool de NAT dinâmico sem dado de portas | uso de IPs ≥ `pool_ips_warning` / `pool_ips_critical` (90/100%) | alerta / crítico |
+| Pool de NAT fixo | sem alarme de uso — avaliado pelos contadores | info |
+| Falhas de tradução / porta indisponível (dinâmico) | aumento ≥ `failures_warning` (1) / `failures_critical` (1000) desde a execução anterior | alerta / crítico |
+| Porta indisponível / quota excedida (NAT fixo) | mesmo limite de falhas — **assinante estourando o bloco fixo** | alerta / crítico |
+| Assinantes no limite de portas (quota, dinâmico) | aumento ≥ `limit_warning` / `limit_critical` (100/5000) | alerta / crítico |
+| Assinantes no limite agora (F5 "Active Clients Reached Limit") | valor atual ≥ `limit_warning` / `limit_critical` | alerta / crítico |
+| Pool reserva (F5 backup members, SRX burst) | aumento ≥ `reserve_warning` (1) — blocos fixos insuficientes | alerta |
+| Sessões | uso ≥ `sessions_warning` / `sessions_critical` (80/90%); falhas ao criar sessão aumentaram | alerta / crítico |
+| HA | este equipamento ou o par fora de ativo/standby (lost, disabled, offline...) | crítico |
+| HA | par não aparece (A10, SRX, Hillstone) ou falha de monitoramento (SRX) | alerta |
+| HA | mudou de estado ou aumentou o failover count desde a execução anterior | alerta |
+
+Os contadores são **acumulados** no equipamento. Por isso o módulo guarda a leitura de cada execução em `state/history.json` e alarma pelo **aumento** desde a anterior. Na primeira execução, o relatório mostra "1ª leitura". Se o contador diminuir (zerado ou equipamento reiniciado), conta a partir do zero. No F5, as causas de `failure-cause` (ex.: "No free port blocks available", "LSN pick took too long") entram na mensagem.
+
+### Configuração
+
+```yaml
+modules:
+  cgnat:
+    checks: [pools, counters, sessions, ha]
+    pool_ports_warning: 80
+    pool_ports_critical: 90
+    pool_ips_warning: 90
+    pool_ips_critical: 100
+    sessions_warning: 80
+    sessions_critical: 90
+    failures_warning: 1            # aumento de falhas desde a execução anterior
+    failures_critical: 1000
+    limit_warning: 100             # assinantes no limite de portas (quota)
+    limit_critical: 5000
+    reserve_warning: 1             # traduções no pool reserva (NAT fixo)
+    ports_per_ip: 64512            # A10: portas por IP público (1024-65535)
+    ignore_pools: []               # regex
+    commands: {}                   # {a10: {pools: [...]}, juniper: {...}, hillstone: {...}, f5: {...}}
+```
+
+As mesmas chaves podem ir no equipamento, em `cgnat:`, no arquivo `inventory/devices.yaml`.
+
+### Relatório HTML
+
+- **Cards:** equipamentos OK, inalcançáveis, pools de NAT dinâmico com problema (e o maior uso), pools de NAT fixo, falhas de porta no NAT dinâmico e assinantes estourando o bloco no NAT fixo (desde a execução anterior), traduções no pool reserva, sessões e grupos de HA com problema.
+- **Visão por equipamento:** tipos de NAT, pior pool dinâmico, falhas no período, uso de sessões e estado da HA.
+- **Por equipamento:** alta disponibilidade (estado local, par, failovers), sessões, pools (tipo de NAT, modo, IPs, portas ou blocos, uso, assinantes, detalhe) e contadores (tipo, NAT, pool, acumulado, variação e explicação).
+
+**Histórico e executivo:** os grupos de HA entram no histórico entre execuções (HA que caiu vira evento no `executive-report`). O uso de portas dos pools de NAT dinâmico é gravado como métrica e aparece na seção "Capacidade dos pools de IP" do executivo (tipo "CGNAT portas"), com a previsão de esgotamento.
+
+### Variações
+
+```bash
+noc-toolkit cgnat                                # todos os CGNATs dedicados
+noc-toolkit cgnat -p a10 --open                  # só A10
+noc-toolkit cgnat -p juniper_srx -C ha           # só a HA dos SRX
+noc-toolkit cgnat -r cgnat -C counters           # só falhas e limites (rápido)
+noc-toolkit cgnat -p f5 --include-raw            # F5 com saídas brutas (validação)
+noc-toolkit cgnat --demo --open                  # exemplo
+```
+
+---
+
+## 13. `executive-report` — relatório executivo de quedas
 
 Consolida o log de eventos (`state/events.jsonl`, gravado pelo `bgp`, `ospf-mpls`, `system`, `environment`, `gpon` e `bng`) num relatório para gestão: quantas quedas houve no período, quando, em quê, em quais equipamentos e quais objetos reincidem, além da **tendência de CPU e disco**, da **evolução do Rx por enlace**, dos **assinantes online por BNG** e da **capacidade dos pools de IP**. Não acessa a rede.
 
@@ -1405,7 +1533,7 @@ Arquivo gerado: `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` (e `
 
 ---
 
-## 13. `inventory-import` — gerar o inventário a partir de um TXT
+## 14. `inventory-import` — gerar o inventário a partir de um TXT
 
 Cria ou atualiza o `devices.yaml` a partir de um arquivo texto com uma linha por equipamento: **nome, IP, plataforma, grupo, site e porta SSH**. A porta fica gravada em cada equipamento (`port:`) e é a usada na conexão SSH por todos os módulos.
 
@@ -1487,7 +1615,7 @@ noc-toolkit --inventory /opt/noc/inventory/devices.yaml inventory-import lista.t
 
 ---
 
-## 14. `check-config` — validar configuração
+## 15. `check-config` — validar configuração
 
 Valida tudo **sem conectar** nos equipamentos.
 
@@ -1509,7 +1637,7 @@ Verifica:
 
 ---
 
-## 15. `keyring-set` — gravar senha no cofre
+## 16. `keyring-set` — gravar senha no cofre
 
 ```
 noc-toolkit keyring-set profile
@@ -1533,7 +1661,7 @@ noc-toolkit keyring-set juniper      # perfil usado pelos Juniper
 
 ---
 
-## 16. `list-modules` — listar módulos
+## 17. `list-modules` — listar módulos
 
 ```bash
 noc-toolkit list-modules
@@ -1543,7 +1671,7 @@ Mostra nome, título e descrição de cada módulo disponível. Hoje: `bgp` e `o
 
 ---
 
-## 17. Variáveis de ambiente
+## 18. Variáveis de ambiente
 
 Podem ficar no arquivo `.env` na pasta do projeto (proteja com `chmod 600 .env`).
 
@@ -1559,7 +1687,7 @@ Ordem de busca da senha: **variável de ambiente → keyring → prompt interati
 
 ---
 
-## 18. Códigos de saída
+## 19. Códigos de saída
 
 | Código | `bgp`, `ospf-mpls`, `system`, `environment`, `gpon`, `bng` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report`, `inventory-import` / outros |
 |---|---|---|---|
@@ -1575,7 +1703,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 19. Arquivos gerados
+## 20. Arquivos gerados
 
 | Arquivo | Gerado por | Permissão |
 |---|---|---|
@@ -1596,7 +1724,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 20. Receitas do dia a dia
+## 21. Receitas do dia a dia
 
 ```bash
 # Primeira configuração
@@ -1656,7 +1784,7 @@ tail -50 logs/noc-toolkit.log
 
 ---
 
-## 21. Manutenção desta documentação
+## 22. Manutenção desta documentação
 
 O script `scripts/check_docs.py` lê a CLI real e confere se este arquivo menciona:
 

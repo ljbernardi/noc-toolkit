@@ -30,7 +30,7 @@ python -m venv "$VENV"
 GOT=$(cd "$VENV" && "$VENV/bin/noc-toolkit" --version | awk '{print $2}')
 [ "$GOT" = "$VERSION" ] || { echo "versão instalada $GOT != $VERSION" >&2; exit 1; }
 OUT=$(mktemp -d)
-for m in bgp ospf-mpls system environment gpon bng; do
+for m in bgp ospf-mpls system environment gpon bng cgnat; do
   (cd "$VENV" && "$VENV/bin/noc-toolkit" "$m" --demo -q -o "$OUT" >/dev/null) || [ $? -le 2 ]   # 1 = alertas, 2 = críticos (esperado na demo); 3 = erro
 done
 (cd "$VENV" && "$VENV/bin/noc-toolkit" executive-report --demo -o "$OUT" >/dev/null)

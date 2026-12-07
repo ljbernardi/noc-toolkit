@@ -105,4 +105,5 @@ def test_ssh_session_uses_inventory_port():
 
 def test_example_txt_is_valid():
     r = parse_txt((ROOT / "inventory" / "devices.example.txt").read_text())
-    assert not r.errors and len(r.entries) == 5 and r.entries[1].port == 2222
+    assert not r.errors and len(r.entries) == 7 and r.entries[1].port == 2222
+    assert [e.platform for e in r.entries[-2:]] == ["a10", "juniper_srx"]        # CGNAT dedicado

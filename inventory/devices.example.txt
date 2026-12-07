@@ -15,3 +15,5 @@ BORDA-JN-01     10.255.0.11    juniper_mx        borda    Matriz           2222
 PE-XR-01        10.255.0.31    cisco_xr          pe       "Filial Sul"     22
 SW-ACESSO-07    10.40.0.7      huawei_s          acesso   -                22022
 OLT-NORTE-01    10.30.0.2      zte_c300          olt      "Filial Norte"
+CGN-A10-01      10.30.0.1      a10               cgnat    Datacenter       22
+CGN-SRX-01      10.30.0.11     juniper_srx       cgnat    Datacenter       22

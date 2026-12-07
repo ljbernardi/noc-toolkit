@@ -1,0 +1,1 @@
+allocated session: 1203345, failed session: 12, maximum session: 4000000

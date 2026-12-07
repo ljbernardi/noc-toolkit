@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% macro statuspill(s) -%}<span class="pill {{ s.css }}">{{ s.label }}</span>{%- endmacro %}
+{% macro n(v) -%}{%- if v is none -%}—{%- else -%}{{ "{:,}".format(v).replace(",", ".") }}{%- endif -%}{%- endmacro %}
+{% macro meter(pct, sev) -%}
+  {%- if pct is not none -%}
+  <div class="meter"><div class="track"><div class="fill {{ sev.css }}" style="width:{{ [[pct, 0] | max, 100] | min }}%"></div></div><span class="val">{{ '%.0f'|format(pct) }}%</span></div>
+  {%- else -%}<span class="muted">—</span>{%- endif -%}
+{%- endmacro %}
+{% macro smeter(sess) -%}
+  {%- set css = 'critical' if sess.pct >= cfg.sessions_critical else ('warning' if sess.pct >= cfg.sessions_warning else 'ok') -%}
+  <div class="meter"><div class="track"><div class="fill {{ css }}" style="width:{{ [[sess.pct, 0] | max, 100] | min }}%"></div></div><span class="val">{{ '%.0f'|format(sess.pct) }}%</span></div>
+{%- endmacro %}
+{% macro nattag(t) -%}<span class="tag {{ 'fix' if t == 'fixo' else 'dyn' }}">NAT {{ t }}</span>{%- endmacro %}
+{% block content %}
+{% if run.demo %}<div class="banner demo">Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado. As leituras "anteriores" dos contadores são simuladas 1 hora antes.</div>{% endif %}
+{% set sev = run.severity %}
+<div class="banner {{ sev.css }}">
+  {% if sev.name == 'CRITICAL' %}Status geral: CRÍTICO — {{ summary.critical }} ocorrência(s) crítica(s) exigem ação.
+  {% elif sev.name == 'WARNING' %}Status geral: ALERTA — {{ summary.warning }} ponto(s) de atenção.
+  {% else %}Status geral: OK — pools, portas, sessões e alta disponibilidade dentro dos limites.{% endif %}
+</div>
+
+<div class="cards">
+  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">Equipamentos sem problemas</div></div>
+  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">Inalcançáveis / erro</div></div>
+  <div class="card {{ 'warning' if summary.pools_bad else 'ok' }}"><div class="v">{{ summary.pools_bad }}/{{ summary.pools_dynamic }}</div><div class="l">Pools de NAT dinâmico com problema{% if summary.pool_max %}<br><span class="muted">maior: {{ '%.0f'|format(summary.pool_max[0]) }}% · {{ summary.pool_max[1] }}</span>{% endif %}</div></div>
+  <div class="card"><div class="v">{{ summary.pools_fixed }}</div><div class="l">Pools de NAT fixo</div></div>
+  <div class="card {{ 'warning' if summary.fail_dynamic else 'ok' }}"><div class="v">{{ n(summary.fail_dynamic) }}</div><div class="l">Falhas de porta — NAT dinâmico<br><span class="muted">desde a execução anterior</span></div></div>
+  <div class="card {{ 'warning' if summary.fail_fixed else 'ok' }}"><div class="v">{{ n(summary.fail_fixed) }}</div><div class="l">Assinantes estourando o bloco — NAT fixo<br><span class="muted">desde a execução anterior</span></div></div>
+  <div class="card {{ 'warning' if summary.reserve else 'ok' }}"><div class="v">{{ n(summary.reserve) }}</div><div class="l">Traduções no pool reserva<br><span class="muted">NAT fixo sem bloco suficiente</span></div></div>
+  <div class="card"><div class="v">{{ n(summary.sessions) }}</div><div class="l">Sessões / traduções ativas</div></div>
+  <div class="card {{ 'critical' if summary.ha_bad else 'ok' }}"><div class="v">{{ summary.ha_bad }}/{{ summary.ha_total }}</div><div class="l">Grupos de HA com problema</div></div>
+  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
+  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
+</div>
+{% if summary.first_read %}<p class="muted">Primeira leitura de parte dos contadores: o aumento de falhas aparece a partir da próxima execução.</p>{% endif %}
+
+<h2>Ocorrências</h2>
+{% set issues = run.findings | selectattr('severity', 'ge', 2) | list %}
+{% if issues %}
+<div class="panel"><table>
+  <thead><tr><th>Severidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th></tr></thead>
+  <tbody>
+  {% for f in issues %}
+    <tr class="sev-{{ f.severity.css }}"><td>{{ statuspill(f.severity) }}</td>
+      <td class="nw"><a href="#device-{{ f.device }}" data-jump="{{ f.device }}">{{ f.device }}</a></td>
+      <td class="mono">{{ f.subject }}</td><td>{{ f.message }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="muted">Nenhuma ocorrência crítica ou de alerta.</p>{% endif %}
+
+<h2>Visão por equipamento</h2>
+<p class="muted">NAT dinâmico (PAT/PBA): alarma pelo uso de portas ou blocos — {{ cfg.pool_ports_warning }}/{{ cfg.pool_ports_critical }}%. NAT fixo (determinístico / Fixed-NAT / estático): cada assinante tem bloco pré-calculado, então o alarme vem do aumento dos contadores entre execuções — porta indisponível quer dizer assinante estourando o próprio bloco. Sessões {{ cfg.sessions_warning }}/{{ cfg.sessions_critical }}%.</p>
+<div class="panel"><table class="overview">
+  <thead><tr><th>Equipamento</th><th>NAT</th><th>Pior pool (dinâmico)</th><th class="n">Falhas no período</th><th>Sessões</th><th>Alta disponibilidade</th></tr></thead>
+  <tbody>
+  {% for r in run.results %}
+    {% set dyn = r.data.get('pools', []) | selectattr('nat', 'eq', 'dinâmico') | selectattr('port_pct', 'ne', none) | sort(attribute='port_pct') | list %}
+    {% set s = r.data.get('sessions') %}
+    <tr data-sev="{{ r.severity.css }}">
+      <td class="nw">{{ statuspill(r.severity) }} <a href="#device-{{ r.device.name }}" data-jump="{{ r.device.name }}">{{ r.device.name }}</a><div class="muted small">{{ r.device.platform_label }}</div></td>
+      {% if r.error %}<td colspan="5" class="muted">falha na coleta: {{ r.error }}</td>{% else %}
+      <td class="nw">{% for t in r.data.get('kinds', []) %}{{ nattag(t) }} {% endfor %}</td>
+      <td>{% if dyn %}{% set p = dyn[-1] %}{{ meter(p.port_pct, p.severity) }}<div class="muted small">{{ p.name }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="n">{% set fails = r.data.get('counters', []) | selectattr('kind', 'ne', 'reserva') | rejectattr('gauge') | map(attribute='delta') | reject('none') | sum %}{{ n(fails) if r.data.get('since') is not none and r.data.get('since') != '' else '—' }}</td>
+      <td>{% if s is not none and s.pct is not none %}{{ smeter(s) }}<div class="muted small">{{ n(s.active) }} de {{ n(s.maximum) }}</div>{% elif s is not none %}{{ n(s.active) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="nw">{% for g in r.data.get('ha', []) %}{{ statuspill(g.severity) }} {{ g.name }}: {{ g.local or '?' }}{% if g.peer %} / par {{ g.peer }}{% endif %}<br>{% else %}<span class="muted">sem HA</span>{% endfor %}</td>
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Detalhe por equipamento</h2>
+<div class="toolbar">
+  <input type="search" id="q" placeholder="Filtrar por equipamento, pool, contador...">
+  <button type="button" id="expand">Expandir tudo</button>
+  <button type="button" id="collapse">Recolher tudo</button>
+</div>
+{% for r in run.results %}
+{% set d = r.device %}
+{% set s = r.data.get('sessions') %}
+<details class="device" id="device-{{ d.name }}" data-sev="{{ r.severity.css }}" {% if r.severity.value >= 2 %}open{% endif %}>
+  <summary>
+    {{ statuspill(r.severity) }}
+    <span class="name">{{ d.name }}</span>
+    <span class="muted mono">{{ d.host }}</span>
+    <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
+    <span class="right">{% if r.error %}falha na coleta{% else %}{{ r.data.get('pools', []) | length }} pool(s){% if s is not none %} · {{ n(s.active) }} sessões{% endif %}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
+  </summary>
+  <div class="body">
+  {% if r.error %}<div class="err">{{ r.error }}</div>
+  {% else %}
+    {% for sv, cmd, msg in r.data.get('notes', []) %}<div class="note"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
+    {% if r.data.get('unparsed') %}
+    <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
+    {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    </details>
+    {% endif %}
+
+    {% if r.data.get('ha') %}
+    <div class="sect">Alta disponibilidade</div>
+    <table><thead><tr><th>Status</th><th>Grupo</th><th>Este equipamento</th><th>Par</th><th class="n">Failovers</th><th>Observações</th></tr></thead><tbody>
+    {% for g in r.data.ha %}
+      <tr class="sev-{{ g.severity.css }}" data-item><td>{{ statuspill(g.severity) }}</td><td class="mono">{{ g.name }}</td><td>{{ g.local or '—' }}</td><td>{{ g.peer or '—' }}</td><td class="n">{{ n(g.failovers) }}</td>
+        <td>{% for sv, m in g.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
+
+    {% if s is not none %}
+    <div class="sect">Sessões</div>
+    <div class="kv">
+      <div><span class="muted">Em uso</span><b>{{ n(s.active) }}</b></div>
+      <div><span class="muted">Máximo</span><b>{{ n(s.maximum) }}</b></div>
+      {% if s.pct is not none %}<div style="min-width:220px"><span class="muted">Uso da tabela</span>{{ smeter(s) }}</div>{% endif %}
+      {% if s.failed is not none %}<div><span class="muted">Falhas ao criar sessão (acumulado)</span><b>{{ n(s.failed) }}</b>{% if s.previous is not none %}<span class="muted small">+{{ n(s.failed - s.previous) }} desde a anterior</span>{% endif %}</div>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if r.data.get('pools') %}
+    <div class="sect">Pools</div>
+    {% set with_users = r.data.pools | selectattr('users', 'ne', none) | list %}
+    <div class="scroll"><table><thead><tr><th>Status</th><th>Pool</th><th>NAT</th><th>Modo</th><th class="n" title="em uso / total">IPs</th><th class="n" title="em uso / total">Portas ou blocos</th><th style="min-width:150px">Uso</th>{% if with_users %}<th class="n">Assinantes</th>{% endif %}<th style="min-width:170px">Detalhe</th><th style="min-width:170px">Observações</th></tr></thead><tbody>
+    {% for p in r.data.pools %}
+      <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono nw">{{ p.name }}</td><td>{{ nattag(p.nat) }}</td><td>{{ p.mode or '—' }}</td>
+        <td class="n">{{ n(p.ips_used) }} / {{ n(p.ips_total) }}</td><td class="n">{{ n(p.ports_used) }} / {{ n(p.ports_total) }}</td>
+        <td>{{ meter(p.port_pct if p.port_pct is not none else p.ip_pct, p.severity) }}</td>{% if with_users %}<td class="n">{{ n(p.users) }}</td>{% endif %}
+        <td class="small">{{ p.detail or '' }}{% if p.translations is not none %}{{ ' · ' if p.detail else '' }}{{ n(p.translations) }} traduções ativas{% endif %}</td>
+        <td>{% for sv, m in p.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+    {% if r.data.get('fixed_in_use') is not none %}<div class="note">NAT fixo: {{ n(r.data.fixed_in_use) }} endereço(s) público(s) em uso.</div>{% endif %}
+    {% endif %}
+
+    {% if r.data.get('counters') %}
+    <div class="sect">Contadores de falha, limite e reserva{% if r.data.get('since') %} <span class="muted small">— variação em {{ r.data.since }}</span>{% endif %}</div>
+    <table><thead><tr><th>Status</th><th>NAT</th><th>Tipo</th><th>Contador</th><th>Pool</th><th class="n">Acumulado</th><th class="n">Variação</th><th>Observações</th></tr></thead><tbody>
+    {% for c in r.data.counters | sort(attribute='severity.value', reverse=true) %}
+      <tr class="sev-{{ c.severity.css }}" data-item><td>{{ statuspill(c.severity) }}</td><td>{{ nattag(c.nat) }}</td><td>{{ c.kind }}{% if c.gauge %} <span class="muted small">(agora)</span>{% endif %}</td>
+        <td>{{ c.label }}</td><td class="mono">{{ c.pool or '—' }}</td><td class="n">{{ n(c.value) }}</td>
+        <td class="n">{% if c.gauge %}<span class="muted">—</span>{% elif c.delta is none %}<span class="muted">1ª leitura</span>{% else %}{{ '+' if c.delta > 0 else '' }}{{ n(c.delta) }}{% endif %}</td>
+        <td>{% for sv, m in c.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
+  {% endif %}
+  {% if include_raw and r.raw_outputs %}
+    <details class="raw"><summary>Saídas brutas</summary>
+    {% for cmd, out in r.raw_outputs.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    </details>
+  {% endif %}
+  </div>
+</details>
+{% endfor %}
+
+<style>
+.sect{padding:12px 14px 4px;font-weight:600;border-top:1px solid var(--border)}
+.small{font-size:11.5px}
+.note{margin:8px 14px;font-size:13px}
+.kv{display:flex;flex-wrap:wrap;gap:8px 22px;padding:6px 14px 10px}
+.kv > div{display:flex;flex-direction:column} .kv b{font-size:18px;font-variant-numeric:tabular-nums}
+.meter{display:flex;align-items:center;gap:8px;min-width:140px}
+.meter .track{flex:1;height:8px;border-radius:4px;background:var(--head);border:1px solid var(--border);overflow:hidden;min-width:60px}
+.meter .fill{height:100%;border-radius:4px;background:var(--ok)}
+.meter .fill.warning{background:var(--warning)} .meter .fill.critical{background:var(--critical)}
+.meter .val{font-variant-numeric:tabular-nums;min-width:40px;text-align:right}
+table.overview td{vertical-align:top}
+.scroll{overflow-x:auto}
+.tag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11.5px;border:1px solid var(--border);white-space:nowrap}
+.tag.dyn{background:var(--head)} .tag.fix{border-style:dashed}
+details.raw{margin:6px 14px 12px} details.raw pre{max-height:360px;overflow:auto;font-size:12px;white-space:pre-wrap}
+</style>
+<script>
+(function(){
+  const q = document.getElementById('q');
+  const devices = Array.from(document.querySelectorAll('details.device'));
+  q.addEventListener('input', function(){
+    const t = q.value.trim().toLowerCase();
+    devices.forEach(function(dev){
+      const devMatch = !t || dev.querySelector('summary').textContent.toLowerCase().includes(t);
+      let visible = 0;
+      dev.querySelectorAll('tr[data-item]').forEach(function(tr){
+        tr.hidden = !(devMatch || tr.textContent.toLowerCase().includes(t));
+        if (!tr.hidden) visible++;
+      });
+      dev.hidden = !(devMatch || visible);
+      if (t && !dev.hidden) dev.open = true;
+    });
+  });
+  document.getElementById('expand').onclick = function(){ devices.forEach(function(d){ d.open = true; }); };
+  document.getElementById('collapse').onclick = function(){ devices.forEach(function(d){ d.open = false; }); };
+  document.querySelectorAll('a[data-jump]').forEach(function(a){
+    a.addEventListener('click', function(ev){
+      ev.preventDefault();
+      const el = document.getElementById('device-' + a.dataset.jump);
+      if (el){ el.hidden = false; el.open = true; el.scrollIntoView({behavior:'smooth', block:'start'}); }
+    });
+  });
+})();
+</script>
+{% endblock %}

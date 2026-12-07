@@ -1,0 +1,9 @@
+---------------------------------------------------------
+Ltm::LSN Pool::Failures
+---------------------------------------------------------
+Pool                                         Cause  Count
+pool_cgnat_pba          No free port blocks available    881
+pool_cgnat_pba                 LSN pick took too long    8239
+pool_cgnat_pba              Total failure cause count    9120
+pool_cgnat_det           Deterministic port exhausted    15
+pool_cgnat_det              Total failure cause count    15
