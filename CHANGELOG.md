@@ -15,6 +15,17 @@ _Nada ainda._
 
 ---
 
+## [0.16.1] - 2026-12-07
+
+### Corrigido
+- **`scripts/update.sh`:** pedir uma versão que não existe (ou um download que falha) não deixa mais uma pasta vazia
+  em `.releases/`.
+
+### Alterado
+- Primeira versão publicada pelo fluxo de pull request: a alteração só entra no `main` depois do "CI ok" verde.
+
+---
+
 ## [0.16.0] - 2026-12-07
 
 ### Adicionado
