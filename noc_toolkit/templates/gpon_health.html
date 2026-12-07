@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% macro statuspill(s) -%}<span class="pill {{ s.css }}">{{ s.label }}</span>{%- endmacro %}
+{% macro d(v) -%}{{ '%.2f'|format(v) if v is not none else '—' }}{%- endmacro %}
+{% macro dist(p) -%}
+  {%- set tot = [p.total, 1] | max -%}
+  <div class="dist" title="{{ p.online }} online · {{ p.offline }} offline · {{ p.los }} LOS · {{ p.dying_gasp }} dying-gasp · {{ p.disabled }} desativadas">
+    {% for n, cls in ((p.online, 'on'), (p.dying_gasp, 'dg'), (p.offline, 'off'), (p.los, 'los'), (p.disabled, 'dis')) %}{% if n %}<span class="seg {{ cls }}" style="flex:{{ n }}"></span>{% endif %}{% endfor %}
+  </div>
+{%- endmacro %}
+{% block content %}
+{% if run.demo %}<div class="banner demo">Modo demonstração — dados fictícios de exemplo, nenhuma OLT foi acessada.</div>{% endif %}
+{% set sev = run.severity %}
+<div class="banner {{ sev.css }}">
+  {% if sev.name == 'CRITICAL' %}Status geral: CRÍTICO — {{ summary.critical }} ocorrência(s) crítica(s) exigem ação.
+  {% elif sev.name == 'WARNING' %}Status geral: ALERTA — {{ summary.warning }} ponto(s) de atenção.
+  {% else %}Status geral: OK — PONs e ONUs dentro dos limites.{% endif %}
+</div>
+
+<div class="cards">
+  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">OLTs sem problemas</div></div>
+  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">Inalcançáveis / erro</div></div>
+  <div class="card {{ 'critical' if summary.pons_down else 'ok' }}"><div class="v">{{ summary.pons_down }}</div><div class="l">PONs sem ONU online</div></div>
+  <div class="card {{ 'warning' if summary.pons_bad else 'ok' }}"><div class="v">{{ summary.pons_bad }}/{{ summary.pons_total }}</div><div class="l">PONs com problema</div></div>
+  <div class="card"><div class="v">{{ summary.onus_online }}/{{ summary.onus_total }}</div><div class="l">ONUs online</div></div>
+  <div class="card {{ 'critical' if summary.onus_los else 'ok' }}"><div class="v">{{ summary.onus_los }}</div><div class="l">ONUs em LOS<br><span class="muted">sem sinal óptico</span></div></div>
+  <div class="card {{ 'warning' if summary.onus_dying_gasp else 'ok' }}"><div class="v">{{ summary.onus_dying_gasp }}</div><div class="l">ONUs com dying-gasp<br><span class="muted">sem energia</span></div></div>
+  <div class="card {{ 'warning' if summary.onus_bad_signal else 'ok' }}"><div class="v">{{ summary.onus_bad_signal }}</div><div class="l">ONUs com sinal ruim</div></div>
+  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
+  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
+</div>
+
+<h2>Ocorrências</h2>
+{% set issues = run.findings | selectattr('severity', 'ge', 2) | list %}
+{% if issues %}
+<div class="panel"><table>
+  <thead><tr><th>Severidade</th><th>OLT</th><th>PON</th><th>Descrição</th></tr></thead>
+  <tbody>
+  {% for f in issues %}
+    <tr class="sev-{{ f.severity.css }}"><td>{{ statuspill(f.severity) }}</td>
+      <td class="nw"><a href="#device-{{ f.device }}" data-jump="{{ f.device }}">{{ f.device }}</a></td>
+      <td class="mono nw">{{ f.subject }}</td><td>{{ f.message }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="muted">Nenhuma ocorrência crítica ou de alerta.</p>{% endif %}
+
+<h2>PONs</h2>
+<p class="muted">Limites de sinal: ONU {{ cfg.onu_rx_warning }} / {{ cfg.onu_rx_critical }} dBm (alerta/crítico), saturação ≥ {{ cfg.onu_rx_high }} dBm · OLT {{ cfg.olt_rx_warning }} / {{ cfg.olt_rx_critical }} dBm.</p>
+<div class="legend"><span class="sw on"></span>online <span class="sw dg"></span>dying-gasp <span class="sw off"></span>offline <span class="sw los"></span>LOS <span class="sw dis"></span>desativada</div>
+<div class="panel"><table id="pons">
+  <thead><tr><th>Status</th><th>OLT</th><th>PON</th><th class="n">ONUs</th><th class="n">Online</th><th class="n">Fora</th><th style="min-width:160px">Distribuição</th><th class="n">% fora</th><th class="n">Rx mediana</th><th class="n">Rx pior</th><th class="n">Sinal ruim</th><th>Ocorrências</th></tr></thead>
+  <tbody>
+  {% for r in run.results %}{% for p in r.data.get('pons', []) | sort(attribute='severity.value', reverse=true) %}
+    <tr class="sev-{{ p.severity.css }}"><td>{{ statuspill(p.severity) }}</td><td class="nw">{{ r.device.name }}</td><td class="mono">{{ p.port }}</td>
+      <td class="n">{{ p.total }}</td><td class="n">{{ p.online }}</td><td class="n">{{ p.down_total }}</td><td>{{ dist(p) }}</td>
+      <td class="n">{{ '%.0f'|format(p.offline_pct) }}%</td><td class="n">{{ d(p.rx_median) }}</td><td class="n">{{ d(p.rx_min) }}</td>
+      <td class="n">{{ p.bad_signal or '—' }}</td>
+      <td>{% for s, m in p.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+  {% endfor %}{% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Detalhe por OLT</h2>
+<div class="toolbar">
+  <input type="search" id="q" placeholder="Filtrar por OLT, PON, ONU, serial, nome do cliente...">
+  <button type="button" id="expand">Expandir tudo</button>
+  <button type="button" id="collapse">Recolher tudo</button>
+</div>
+{% for r in run.results %}
+{% set dv = r.device %}
+{% set onus = r.data.get('onus', []) %}
+{% set problem = onus | selectattr('state', 'ne', 'online') | rejectattr('state', 'eq', 'disabled') | list + (onus | selectattr('state', 'eq', 'online') | selectattr('issues') | list) %}
+<details class="device" id="device-{{ dv.name }}" data-sev="{{ r.severity.css }}" {% if r.severity.value >= 2 %}open{% endif %}>
+  <summary>
+    {{ statuspill(r.severity) }}
+    <span class="name">{{ dv.name }}</span>
+    <span class="muted mono">{{ dv.host }}</span>
+    <span class="muted">{{ dv.platform_label }}{% if dv.site %} · {{ dv.site }}{% endif %}</span>
+    <span class="right">{% if r.error %}falha na coleta{% else %}{{ r.data.get('pons', []) | length }} PONs · {{ onus | length }} ONUs · {{ problem | length }} com problema{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
+  </summary>
+  <div class="body">
+  {% if r.error %}<div class="err">{{ r.error }}</div>
+  {% else %}
+    {% for s, cmd, msg in r.data.get('notes', []) %}<div class="note"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
+    {% if problem %}
+    <table>
+      <thead><tr><th>Status</th><th>PON</th><th>ONU</th><th>Estado</th><th>Serial</th><th>Nome</th><th class="n">Rx ONU</th><th class="n">Tx ONU</th><th class="n">Rx OLT</th><th class="n">Dist. (m)</th><th>Última queda / causa</th><th>Observações</th></tr></thead>
+      <tbody>
+      {% for o in problem[:cfg.report_onu_limit] %}
+        {% set css = o.severity.css if o.issues else ('critical' if o.state == 'los' else 'warning') %}
+        <tr class="sev-{{ css }}" data-item><td><span class="pill {{ css }}">{{ "sinal ruim" if o.state == "online" else state_label[o.state] }}</span></td>
+          <td class="mono">{{ o.port }}</td><td class="mono">{{ o.onu_id }}</td><td>{{ o.state_raw or '—' }}</td>
+          <td class="mono">{{ o.sn or '—' }}</td><td>{{ o.name or '—' }}</td>
+          <td class="n">{{ d(o.rx_dbm) }}</td><td class="n">{{ d(o.tx_dbm) }}</td><td class="n">{{ d(o.olt_rx_dbm) }}</td>
+          <td class="n">{{ '%.0f'|format(o.distance_m) if o.distance_m is not none else '—' }}</td>
+          <td>{{ o.last_down }}{% if o.cause %} {{ o.cause }}{% endif %}</td>
+          <td>{% for s, m in o.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if problem | length > cfg.report_onu_limit %}<p class="muted pad">… mais {{ problem | length - cfg.report_onu_limit }} ONUs (limite <code>report_onu_limit</code>).</p>{% endif %}
+    {% else %}<p class="muted pad">Todas as ONUs online e com sinal dentro da faixa.</p>{% endif %}
+  {% endif %}
+  {% if include_raw and r.raw_outputs %}
+    <details class="raw"><summary>Saídas brutas</summary>
+    {% for cmd, out in r.raw_outputs.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    </details>
+  {% endif %}
+  </div>
+</details>
+{% endfor %}
+
+<style>
+.pad{padding:6px 14px 12px}
+.note{margin:8px 14px;font-size:13px}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted);margin:0 0 8px}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:-8px}
+.dist{display:flex;gap:2px;height:10px;min-width:140px}
+.dist .seg{display:block;height:100%;border-radius:2px;min-width:3px}
+.on{background:var(--ok)} .dg{background:var(--warning)} .off{background:var(--muted)} .los{background:var(--critical)} .dis{background:var(--border)}
+details.raw{margin:6px 14px 12px} details.raw pre{max-height:360px;overflow:auto;font-size:12px;white-space:pre-wrap}
+</style>
+<script>
+(function(){
+  const q = document.getElementById('q');
+  const devices = Array.from(document.querySelectorAll('details.device'));
+  q.addEventListener('input', function(){
+    const t = q.value.trim().toLowerCase();
+    devices.forEach(function(dev){
+      const devMatch = !t || dev.querySelector('summary').textContent.toLowerCase().includes(t);
+      let visible = 0;
+      dev.querySelectorAll('tr[data-item]').forEach(function(tr){
+        tr.hidden = !(devMatch || tr.textContent.toLowerCase().includes(t));
+        if (!tr.hidden) visible++;
+      });
+      dev.hidden = !(devMatch || visible);
+      if (t && !dev.hidden) dev.open = true;
+    });
+  });
+  document.getElementById('expand').onclick = function(){ devices.forEach(function(d){ d.open = true; }); };
+  document.getElementById('collapse').onclick = function(){ devices.forEach(function(d){ d.open = false; }); };
+  document.querySelectorAll('a[data-jump]').forEach(function(a){
+    a.addEventListener('click', function(ev){
+      ev.preventDefault();
+      const el = document.getElementById('device-' + a.dataset.jump);
+      if (el){ el.hidden = false; el.open = true; el.scrollIntoView({behavior:'smooth', block:'start'}); }
+    });
+  });
+})();
+</script>
+{% endblock %}

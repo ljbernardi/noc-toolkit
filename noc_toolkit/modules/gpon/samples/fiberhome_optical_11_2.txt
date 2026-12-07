@@ -1,0 +1,8 @@
+-----  ONU Optical Info, SLOT = 11, PON = 2 -----
+OnuId  Rx(dBm)   Tx(dBm)   OLT Rx    Temp
+1      --        --        --        --
+2      --        --        --        --
+3      --        --        --        --
+4      --        --        --        --
+5      --        --        --        --
+6      --        --        --        --

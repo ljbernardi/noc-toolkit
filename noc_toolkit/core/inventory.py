@@ -19,11 +19,18 @@ PLATFORMS: dict[str, str] = {
     "cisco_nxos": "cisco_nxos",
     "datacom": "datacom_dmos",       # driver próprio (core/drivers.py)
     "extreme_exos": "extreme_exos",
+    # OLTs GPON (módulo gpon)
+    "zte": "zte_zxros",              # ZXA10 C300/C320/C600/C650
+    "nokia": "nokia_isam",           # ISAM 7360 FX / 7342
+    "fiberhome": "fiberhome_olt",    # driver próprio (core/drivers.py)
 }
+# série que muda o driver do Netmiko (OLT Huawei usa a CLI SmartAX, não a VRP dos roteadores)
+SERIES_DEVICE_TYPE: dict[tuple[str, str], str] = {("huawei", "olt"): "huawei_smartax"}
 ALIASES = {"junos": "juniper", "juniper_junos": "juniper", "cisco": "cisco_ios", "ios": "cisco_ios",
            "iosxe": "cisco_xe", "iosxr": "cisco_xr", "nxos": "cisco_nxos", "vrp": "huawei",
            "dmos": "datacom", "datacom_dmos": "datacom", "exos": "extreme_exos", "extreme": "extreme_exos",
-           "switch_engine": "extreme_exos"}
+           "switch_engine": "extreme_exos", "zxan": "zte", "zte_zxan": "zte", "isam": "nokia",
+           "nokia_isam": "nokia", "fh": "fiberhome"}
 
 # aliases que também definem a série (linha de produto) do equipamento
 SERIES_ALIASES: dict[str, tuple[str, str]] = {
@@ -32,8 +39,16 @@ SERIES_ALIASES: dict[str, tuple[str, str]] = {
     "juniper_mx": ("juniper", "mx"),      # roteadores MX
     "juniper_qfx": ("juniper", "qfx"),    # switches QFX
     "juniper_ex": ("juniper", "ex"),      # switches EX
+    "huawei_olt": ("huawei", "olt"),      # OLT SmartAX MA5600T / MA5800 / EA5800
+    "huawei_ma5800": ("huawei", "olt"),
+    "zte_c300": ("zte", "c300"),          # ZXA10 C300 / C320 (gpon-onu_1/2/1:1)
+    "zte_c600": ("zte", "c600"),          # ZXA10 C600 / C650 / C620 (gpon_onu-1/1/1:1)
+    "fiberhome_an5000": ("fiberhome", "an5000"),   # AN5516 com firmware RP1000 ou superior
+    "fiberhome_an6000": ("fiberhome", "an6000"),
+    "datacom_olt": ("datacom", "olt"),    # DM4610 / DM4612 / DM4615 (DmOS)
 }
-SERIES = {"huawei": {"ne", "s"}, "juniper": {"mx", "qfx", "ex"}}
+SERIES = {"huawei": {"ne", "s", "olt"}, "juniper": {"mx", "qfx", "ex"}, "zte": {"c300", "c600"},
+          "fiberhome": {"an5000", "an6000"}, "datacom": {"olt"}}
 
 _DEVICE_FIELDS = {"name", "host", "platform", "port", "site", "role", "tags", "credential", "group", "series"}
 

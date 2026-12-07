@@ -1,0 +1,12 @@
+Onu                 Rx power
+---------------------------------------
+gpon-onu_1/2/2:1           -19.439(dbm)
+gpon-onu_1/2/2:2           N/A
+gpon-onu_1/2/2:3           N/A
+gpon-onu_1/2/2:4           N/A
+gpon-onu_1/2/2:5           -20.001(dbm)
+gpon-onu_1/2/2:6           N/A
+gpon-onu_1/2/2:7           N/A
+gpon-onu_1/2/2:8           N/A
+gpon-onu_1/2/2:9           -19.350(dbm)
+gpon-onu_1/2/2:10          -20.171(dbm)

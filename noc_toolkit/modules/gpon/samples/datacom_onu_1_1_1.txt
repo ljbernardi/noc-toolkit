@@ -1,0 +1,7 @@
+ID   Serial Number    Oper State   Software Download State   Name
+1    DACM1110001      Up           None                      CLIENTE-DM-101
+2    DACM1110002      Up           None                      CLIENTE-DM-102
+3    DACM1110003      Up           None                      CLIENTE-DM-103
+4    DACM1110004      Up           None                      CLIENTE-DM-104
+5    DACM1110005      Up           None                      CLIENTE-DM-105
+6    DACM1110006      Up           None                      CLIENTE-DM-106

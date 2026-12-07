@@ -15,6 +15,33 @@ _Nada ainda._
 
 ---
 
+## [0.8.0] — 2026-12-07
+
+Novo módulo **`gpon`** para OLTs (Huawei, ZTE, Nokia, FiberHome e Datacom) e **evolução do Rx por enlace** no relatório executivo.
+
+### Adicionado
+- **Módulo `gpon`** (GPON Health Check):
+  - ONUs por PON com estado normalizado (online, offline, LOS, dying-gasp, desativada), serial, nome, Rx/Tx da ONU, Rx na OLT, distância e última queda/causa
+  - Regras por PON: PON sem nenhuma ONU online, rajada de LOS (rompimento no feeder/splitter), rajada de dying-gasp (falta de energia na região), % de ONUs fora, sinal ruim generalizado na PON e ONUs isoladas com sinal ruim ou saturação
+  - Coleta em duas rodadas: a lista de ONUs revela as PONs e o sinal é consultado por PON (`max_ports`); ou PONs fixas com `gpon.ports`/`--port` (aceita faixas)
+  - Huawei MA5600T/MA5800 (`display ont info 0 all`, `display ont info summary`), ZTE C300/C320 e C600/C650 (`show gpon onu state`, `show pon power onu-rx/olt-rx`), Nokia ISAM (`show equipment ont status pon`, `show equipment ont optics`), FiberHome AN5516 RP1000+/AN6000 e Datacom DM4610/DM4615 (parser genérico de tabela)
+  - PONs entram no histórico (queda de PON no relatório executivo, categoria PON); `-C status|signal`, `ignore_onus`, `ignore_ports`
+- **Plataformas:** `zte` (`zte_c300`, `zte_c600`), `nokia`, `fiberhome` (`fiberhome_an5000`, `fiberhome_an6000`) e as séries `huawei_olt` (driver Netmiko `huawei_smartax`) e `datacom_olt`; driver SSH próprio para FiberHome (enable + `terminal length 0`)
+- **Relatório executivo — evolução do Rx por enlace:** o `environment` grava o Rx de cada óptico e o `gpon` a mediana do Rx por PON; o relatório mostra, por enlace, Rx no início e agora, variação, tendência em dB/dia, margem até o limite e **dias até o alarme**, com classificação (no alarme, atenção, degradando, estável) e gráfico dos 5 enlaces mais críticos
+- Contrato de módulo: `followup_commands()` (2ª rodada no runner); `--dry-run` avisa quando há 2ª rodada
+- 23 testes novos (178 no total)
+
+### Alterado
+- OLT Huawei (`huawei_olt`) é atendida só pelo `gpon`; os demais módulos a ignoram (CLI SmartAX)
+- Demo do `executive-report` inclui `environment` e `gpon`
+- `README.md`, `docs/COMANDOS.md` (seção nova do `gpon`, filtros e seções renumeradas), `docs/ARQUITETURA.md`, exemplos e CI atualizados
+
+### A validar em equipamento real
+- FiberHome AN5516/AN6000 e Datacom: comandos e layout das tabelas do `gpon`
+- Huawei: `display ont info summary` (MA5800 R018+); em versões antigas, troque o `signal_port`
+
+---
+
 ## [0.7.0] — 2026-12-07
 
 Novo módulo **`environment`** (fontes, ventiladores, temperatura, módulos ópticos e erros/CRC de interface) e **tendência de CPU e disco** no relatório executivo.

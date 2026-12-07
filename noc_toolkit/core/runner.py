@@ -39,6 +39,9 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
             dr.reachable = True
             for cmd in commands:
                 dr.raw_outputs[cmd] = session.run(cmd)
+            for cmd in module.followup_commands(device, dict(dr.raw_outputs), settings):
+                if cmd not in dr.raw_outputs:
+                    dr.raw_outputs[cmd] = session.run(cmd)
     except Exception as exc:  # noqa: BLE001 - qualquer falha vira resultado, nunca derruba a execução
         dr.error = classify_error(exc)
         log.warning("%s (%s): %s", device.name, device.host, dr.error)

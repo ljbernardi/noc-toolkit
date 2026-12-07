@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .credentials import Credential
-from .inventory import PLATFORMS
+from .inventory import PLATFORMS, SERIES_DEVICE_TYPE
 from .models import Device
 
 log = logging.getLogger(__name__)
@@ -48,7 +48,8 @@ class SSHSession:
     def _params(self) -> dict[str, Any]:
         cred, cfg = self.credential, self.cfg
         params: dict[str, Any] = {
-            "device_type": PLATFORMS[self.device.platform],
+            "device_type": SERIES_DEVICE_TYPE.get((self.device.platform, self.device.series),
+                                                  PLATFORMS[self.device.platform]),
             "host": self.device.host,
             "port": self.device.port,
             "username": cred.username,
@@ -81,10 +82,11 @@ class SSHSession:
     def __enter__(self) -> "SSHSession":
         log.debug("Conectando em %s (%s:%s)", self.device.name, self.device.host, self.device.port)
         params = self._params()
-        if self.device.platform == "datacom":  # sem driver nativo no Netmiko
-            from .drivers import DatacomDmosSSH
+        if self.device.platform in ("datacom", "fiberhome"):  # sem driver nativo no Netmiko
+            from .drivers import DatacomDmosSSH, FiberhomeOltSSH
 
-            self.conn = DatacomDmosSSH(**params)
+            cls = DatacomDmosSSH if self.device.platform == "datacom" else FiberhomeOltSSH
+            self.conn = cls(**params)
         else:
             from netmiko import ConnectHandler  # import tardio: CLI inicia mais rápido
 

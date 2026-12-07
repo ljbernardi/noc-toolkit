@@ -5,6 +5,7 @@ Quedas contadas: caiu · caiu_e_voltou · novas_quedas (soma de count) · desapa
 from __future__ import annotations
 
 import json
+import math
 import random
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -62,6 +63,8 @@ class Executive:
     events: list[dict[str, Any]] = field(default_factory=list)
     previous_total: int | None = None
     trends: list[dict[str, Any]] = field(default_factory=list)   # CPU/memória/disco (módulo system)
+    rx_links: list[dict[str, Any]] = field(default_factory=list)  # evolução do Rx por enlace (environment/gpon)
+    rx_chart: list[dict[str, Any]] = field(default_factory=list)  # até 5 enlaces que mais degradaram
 
 
 TREND_METRICS = (("cpu", "CPU"), ("disk", "Disco"))
@@ -123,6 +126,9 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
     ex.events = sorted((e for e in period if e.get("type") not in ("execucao", "metrica")),
                        key=lambda e: e["ts"], reverse=True)[:300]
     ex.trends = build_trends([e for e in period if e.get("type") == "metrica"], since, until)
+    ex.rx_links = build_rx_trends([e for e in period if e.get("type") == "metrica" and e.get("optics")],
+                                  since, until)
+    ex.rx_chart = [x for x in ex.rx_links if x["status"] != "estável"][:5]
 
     span = (until - since).days + 1
     prev_since, prev_until = since - timedelta(days=span), since - timedelta(days=1)
@@ -187,6 +193,114 @@ def build_trends(metrics: list[dict[str, Any]], since: date, until: date,
     return out
 
 
+RX_DROP_DB = 1.0          # queda no período que já merece atenção
+RX_SLOPE_DB_DAY = -0.10   # tendência de piora (dB/dia)
+RX_ETA_DAYS = 30          # chega ao alarme em até N dias
+RX_MARGIN_DB = 2.0        # margem para o alarme baixo
+
+
+def build_rx_trends(metrics: list[dict[str, Any]], since: date, until: date) -> list[dict[str, Any]]:
+    """Por enlace (equipamento + interface/PON): pior Rx do dia, variação, tendência e previsão de alarme."""
+    days = []
+    d = since
+    while d <= until:
+        days.append(d)
+        d += timedelta(days=1)
+    per: dict[tuple[str, str], dict[date, float]] = defaultdict(dict)
+    low: dict[tuple[str, str], float] = {}
+    module: dict[tuple[str, str], str] = {}
+    for e in metrics:
+        day = _d(e["ts"])
+        for link, (rx, lo) in (e.get("optics") or {}).items():
+            if rx is None:
+                continue
+            key = (e["device"], link)
+            per[key][day] = min(per[key].get(day, rx), rx)
+            module[key] = e.get("module", "")
+            if lo is not None:
+                low[key] = lo
+    out = []
+    for key, v in per.items():
+        pts = sorted(v.items())
+        first, last = pts[0][1], pts[-1][1]
+        slope = None
+        if len(pts) >= 3:
+            xs = [(p[0] - pts[0][0]).days for p in pts]
+            ys = [p[1] for p in pts]
+            mx_, my_ = sum(xs) / len(xs), sum(ys) / len(ys)
+            den = sum((x - mx_) ** 2 for x in xs)
+            slope = sum((x - mx_) * (y - my_) for x, y in zip(xs, ys)) / den if den else None
+        lo = low.get(key)
+        margin = round(last - lo, 2) if lo is not None else None
+        eta = None
+        if lo is not None and slope is not None and slope < -0.02 and last > lo:
+            eta = int((last - lo) / -slope)
+        delta = round(last - first, 2)
+        if margin is not None and margin <= 0:
+            status = "no alarme"
+        elif (eta is not None and eta <= RX_ETA_DAYS) or (margin is not None and margin < RX_MARGIN_DB):
+            status = "atenção"
+        elif delta <= -RX_DROP_DB or (slope is not None and slope <= RX_SLOPE_DB_DAY):
+            status = "degradando"
+        else:
+            status = "estável"
+        out.append({"device": key[0], "link": key[1], "module": module[key], "first": first, "last": last,
+                    "min": min(v.values()), "delta": delta, "slope": round(slope, 3) if slope is not None else None,
+                    "low_alarm": lo, "margin": margin, "eta_days": eta, "status": status,
+                    "series": [v.get(day) for day in days],
+                    "labels": [f"{WEEKDAY[day.weekday()]} {day:%d/%m}" for day in days]})
+    order = {"no alarme": 0, "atenção": 1, "degradando": 2, "estável": 3}
+    out.sort(key=lambda x: (order[x["status"]], x["delta"], x["device"], x["link"]))
+    return out
+
+
+def rx_chart(links: list[dict[str, Any]], W: int = 1100, H: int = 260, L: int = 52, R: int = 270, T: int = 14,
+             B: int = 34) -> dict[str, Any] | None:
+    """Linhas do Rx diário dos enlaces que mais degradaram (eixo em dBm, escala comum)."""
+    if not links:
+        return None
+    vals = [v for x in links for v in x["series"] if v is not None]
+    lo_v, hi_v = math.floor(min(vals) - 1), math.ceil(max(vals) + 1)
+    step = 1 if hi_v - lo_v <= 8 else 2 if hi_v - lo_v <= 16 else 5
+    lo_v = step * math.floor(lo_v / step)
+    hi_v = step * math.ceil(hi_v / step)
+    n = len(links[0]["series"])
+    slot = (W - L - R) / max(n - 1, 1)
+
+    def y(v: float) -> float:
+        return round(T + (H - B - T) * (hi_v - v) / (hi_v - lo_v), 1)
+
+    series = []
+    for i, x in enumerate(links):
+        d, pen, pts = [], False, []
+        for j, v in enumerate(x["series"]):
+            if v is None:
+                pen = False
+                continue
+            px = round(L + slot * j, 1)
+            d.append(f"{'L' if pen else 'M'}{px},{y(v)}")
+            pts.append({"x": px, "y": y(v), "v": v})
+            pen = True
+        series.append({"cls": f"s{i + 1}", "path": " ".join(d), "points": pts, "link": x,
+                       "label": f"{x['device']} {x['link']}"})
+    # rótulos diretos no fim das linhas, afastados para não colidir
+    ends = sorted((s for s in series if s["points"]), key=lambda s: s["points"][-1]["y"])
+    last_y = -100.0
+    for s in ends:
+        ly = max(s["points"][-1]["y"], last_y + 15)
+        s["label_y"] = ly
+        last_y = ly
+    ticks = [(v, y(v)) for v in range(int(lo_v), int(hi_v) + 1, step)]
+    xlabels = [(round(L + slot * j, 1), lbl) for j, lbl in enumerate(links[0]["labels"])
+               if n <= 16 or j % 2 == 0]
+    hits = [{"x": round(L + slot * j, 1), "w": slot,
+             "tip": links[0]["labels"][j] + " — " + " · ".join(
+                 f"{s['label']}: {x['series'][j]:.2f} dBm" for s, x in zip(series, links) if x["series"][j] is not None)}
+            for j in range(n)]
+    return {"W": W, "H": H, "L": L, "R": R, "T": T, "B": B, "series": series, "ticks": ticks, "xlabels": xlabels,
+            "hits": hits}
+
+
 def trend_chart(series: list[dict[str, Any]], W: int = 1100, H: int = 230, L: int = 44, R: int = 80, T: int = 12,
                 B: int = 34, top: float = 100.0) -> dict[str, Any]:
     """Geometria SVG das linhas máximo/média (quebra a linha em dias sem dado)."""
@@ -225,6 +339,7 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
     today = today or date.today()
     rnd = random.Random(42)
     mrnd = random.Random(7)
+    orx = random.Random(13)
     objs = [
         ("bgp", "BORDA-HW-01", "BGP", "203.0.113.9 AS64500 [ipv4]"),
         ("bgp", "BORDA-HW-01", "BGP", "192.0.2.33 AS64510 [ipv4]"),
@@ -274,6 +389,22 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
                                "subject": "", "count": 1, "detail": "",
                                "values": {"cpu": round(max(1, min(99, cpu)), 1), "disk": round(min(99, disk), 1),
                                           "memory": round(mem, 1)}})
+        ts = datetime(day.year, day.month, day.day, 8, 40).isoformat(timespec="seconds")
+        t = days - 1 - d
+        env_optics: dict[str, dict[str, list[Any]]] = defaultdict(dict)
+        gpon_optics: dict[str, dict[str, list[Any]]] = defaultdict(dict)
+        for dev, link, start, slope, step_day, step_db, lo in DEMO_RX:
+            rx = start + slope * t + (step_db if step_day is not None and t >= step_day else 0) + orx.uniform(-0.12, 0.12)
+            target = gpon_optics if link.startswith("PON") else env_optics
+            target[dev][link] = [round(rx, 2), lo]
+        for mod, data in (("environment", env_optics), ("gpon", gpon_optics)):
+            events.append({"ts": ts, "module": mod, "device": "*", "type": "execucao", "category": "", "subject": "",
+                           "count": 1, "detail": "Environment Health Check" if mod == "environment" else
+                           "GPON Health Check", "devices": len(data), "critical": orx.randint(1, 4),
+                           "warning": orx.randint(2, 8), "unreachable": 0})
+            for dev, optics in data.items():
+                events.append({"ts": ts, "module": mod, "device": dev, "type": "metrica", "category": "Métrica",
+                               "subject": "", "count": 1, "detail": "", "optics": optics})
         if d in (3, 9):
             ts = datetime(day.year, day.month, day.day, 17, 30).isoformat(timespec="seconds")
             events.append({"ts": ts, "module": "ospf-mpls", "device": "AGG-DM-01", "type": "inacessivel",
@@ -290,6 +421,20 @@ DEMO_METRICS = (   # equipamento, CPU inicial, CPU/dia, disco inicial, disco/dia
     ("PE-CSC-01", 12, 0.0, 63, 0.02),
     ("DC-NX-01", 7, 0.0, 80, 0.15),
     ("OLT-DM-01", 22, 0.1, 30, 0.0),
+)
+
+
+DEMO_RX = (   # equipamento, enlace, Rx inicial, dB/dia, dia do degrau, degrau (dB), alarme baixo
+    ("CORE-JN-01", "xe-0/1/0", -10.9, -0.13, None, 0.0, -14.4),
+    ("CORE-HW-01", "GigabitEthernet0/3/1", -16.1, 0.0, 9, -2.8, -20.0),
+    ("AGG-EX-01", "50", -12.6, -0.16, None, 0.0, -13.9),
+    ("DC-NX-01", "Ethernet1/2", -9.4, -0.10, None, 0.0, -13.97),
+    ("PE-XR-01", "TenGigE0/0/0/7", -4.9, 0.0, None, 0.0, -14.4),
+    ("CORE-JN-01", "xe-0/1/2", -4.1, 0.0, None, 0.0, -14.4),
+    ("CORE-HW-01", "GigabitEthernet0/3/0", -7.8, 0.0, None, 0.0, -20.0),
+    ("OLT-HW-01", "PON 0/1/3", -24.6, -0.17, None, 0.0, -26.0),
+    ("OLT-ZTE-01", "PON 1/2/1", -21.5, 0.0, None, 0.0, -26.0),
+    ("OLT-NOK-01", "PON 1/1/1/2", -20.6, 0.0, 10, -1.6, -26.0),
 )
 
 
@@ -321,4 +466,4 @@ def render(ex: Executive, settings: dict[str, Any], events_path: Path, has_event
     return env.get_template("executive.html").render(
         run=run, ex=ex, header=settings["general"].get("report_header", ""), version=__version__,
         type_label=TYPE_LABEL, events_path=str(events_path), has_events=has_events, demo=demo,
-        y_step=step, y_top=top, trend_charts=[(t, trend_chart(t["series"], W=560, H=250, R=86)) for t in ex.trends])
+        y_step=step, y_top=top, rx=rx_chart(ex.rx_chart), trend_charts=[(t, trend_chart(t["series"], W=560, H=250, R=86)) for t in ex.trends])

@@ -1,4 +1,4 @@
-# Referência de comandos — NOC Automation Toolkit v0.7.0
+# Referência de comandos — NOC Automation Toolkit v0.8.0
 
 Todos os comandos rodam a partir da pasta do projeto, com o ambiente virtual ativo:
 
@@ -20,15 +20,16 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 7. [`ospf-mpls-discover` — descoberta de IGP, MPLS e serviços](#7-ospf-mpls-discover--descoberta-de-igp-mpls-e-serviços)
 8. [`system` — System Health Check](#8-system--system-health-check)
 9. [`environment` — Environment Health Check](#9-environment--environment-health-check)
-10. [`executive-report` — relatório executivo de quedas](#10-executive-report--relatório-executivo-de-quedas)
-11. [`check-config` — validar configuração](#11-check-config--validar-configuração)
-12. [`keyring-set` — gravar senha no cofre](#12-keyring-set--gravar-senha-no-cofre)
-13. [`list-modules` — listar módulos](#13-list-modules--listar-módulos)
-14. [Variáveis de ambiente](#14-variáveis-de-ambiente)
-15. [Códigos de saída](#15-códigos-de-saída)
-16. [Arquivos gerados](#16-arquivos-gerados)
-17. [Receitas do dia a dia](#17-receitas-do-dia-a-dia)
-18. [Manutenção desta documentação](#18-manutenção-desta-documentação)
+10. [`gpon` — GPON Health Check](#10-gpon--gpon-health-check)
+11. [`executive-report` — relatório executivo de quedas](#11-executive-report--relatório-executivo-de-quedas)
+12. [`check-config` — validar configuração](#12-check-config--validar-configuração)
+13. [`keyring-set` — gravar senha no cofre](#13-keyring-set--gravar-senha-no-cofre)
+14. [`list-modules` — listar módulos](#14-list-modules--listar-módulos)
+15. [Variáveis de ambiente](#15-variáveis-de-ambiente)
+16. [Códigos de saída](#16-códigos-de-saída)
+17. [Arquivos gerados](#17-arquivos-gerados)
+18. [Receitas do dia a dia](#18-receitas-do-dia-a-dia)
+19. [Manutenção desta documentação](#19-manutenção-desta-documentação)
 
 ---
 
@@ -45,7 +46,8 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `ospf-mpls` | Verifica OSPF/OSPFv3/IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS e EVPN | Sim (só leitura) | Relatórios e histórico (`state/`) |
 | `ospf-mpls-discover` | Descobre vizinhos IGP, peers LDP, LSPs, SIDs, policies SR-TE e serviços L2VPN/EVPN e grava como esperados no inventário | Sim (só leitura) | **Sim**: `devices.yaml` |
 | `system` | Verifica CPU, memória, disco, logs e alarmes ativos dos equipamentos | Sim (só leitura) | Relatórios e `state/events.jsonl` (inclui métricas para a tendência) |
-| `environment` | Verifica fontes, ventiladores, temperatura por sensor, módulos ópticos e erros/CRC de interfaces | Sim (só leitura) | Relatórios e `state/` (contadores por interface) |
+| `environment` | Verifica fontes, ventiladores, temperatura por sensor, módulos ópticos e erros/CRC de interfaces | Sim (só leitura) | Relatórios e `state/` (contadores por interface, Rx por óptico) |
+| `gpon` | Verifica ONUs offline e sinal ruim por PON nas OLTs (Huawei, ZTE, Nokia, FiberHome, Datacom) | Sim (só leitura) | Relatórios e `state/` (PONs, Rx mediano por PON) |
 | `executive-report` | Relatório executivo de quedas por período, a partir do log de eventos | Não | Só o relatório |
 | `check-config` | Valida settings, inventário, credenciais e known_hosts | Não | Não |
 | `keyring-set` | Grava a senha de um perfil no keyring do sistema | Não | Não (grava no cofre do SO) |
@@ -89,7 +91,7 @@ noc-toolkit check-config --inventory inventory/lab.yaml    # validar o inventár
 
 ## 3. Filtros de seleção de equipamentos
 
-Valem para `bgp`, `bgp-discover` e `ospf-mpls`.
+Valem para todos os comandos que acessam equipamentos (`bgp`, `bgp-discover`, `ospf-mpls`, `ospf-mpls-discover`, `system`, `environment` e `gpon`).
 
 | Opção | Campo do inventário | Regra |
 |---|---|---|
@@ -97,7 +99,7 @@ Valem para `bgp`, `bgp-discover` e `ospf-mpls`.
 | `-s`, `--site SITE` | `site` | valor exato (sem diferenciar maiúsculas) |
 | `-r`, `--role FUNÇÃO` | `role` | valor exato (sem diferenciar maiúsculas) |
 | `-t`, `--tag TAG` | `tags` | o equipamento tem **pelo menos uma** das tags informadas |
-| `-p`, `--platform PLAT` | `platform` (+ `series`) | `huawei`, `juniper`, `cisco_ios`, `cisco_xe`, `cisco_xr`, `cisco_nxos`, `datacom`, `extreme_exos` ou plataforma+série: `huawei_ne`, `huawei_s`, `juniper_mx`, `juniper_qfx`, `juniper_ex` |
+| `-p`, `--platform PLAT` | `platform` (+ `series`) | `huawei`, `juniper`, `cisco_ios`, `cisco_xe`, `cisco_xr`, `cisco_nxos`, `datacom`, `extreme_exos`, `zte`, `nokia`, `fiberhome` ou plataforma+série: `huawei_ne`, `huawei_s`, `huawei_olt`, `huawei_ma5800`, `juniper_mx`, `juniper_qfx`, `juniper_ex`, `zte_c300`, `zte_c600`, `fiberhome_an5000`, `fiberhome_an6000`, `datacom_olt` |
 
 Como se combinam:
 
@@ -119,6 +121,7 @@ Como se combinam:
 -p datacom -p extreme_exos           # Datacom DmOS e Extreme EXOS
 -p huawei_s                          # só switches Huawei linha S
 -p juniper_mx -p juniper_qfx         # roteadores MX e switches QFX
+-p huawei_olt -p zte -p nokia        # OLTs Huawei, ZTE e Nokia
 -p huawei                            # todos os Huawei (NE, S e sem série)
 -r borda -p juniper                  # bordas Juniper
 -t transito -s Matriz -p huawei      # trânsito, na Matriz, Huawei
@@ -126,7 +129,7 @@ Como se combinam:
 
 > Para conferir a seleção antes de executar: `noc-toolkit bgp <filtros> --dry-run`.
 >
-> Equipamentos de plataforma que o módulo não suporta são **ignorados com aviso** (ex.: `datacom` e `extreme_exos` no `bgp`).
+> Equipamentos de plataforma que o módulo não suporta são **ignorados com aviso** (ex.: `datacom` e `extreme_exos` no `bgp`; OLTs `zte`, `nokia`, `fiberhome` e `huawei_olt` em todos os módulos exceto o `gpon`).
 
 ---
 
@@ -621,7 +624,7 @@ Vale para `bgp` e `ospf-mpls`. Como a execução é manual, uma sessão que cai 
 - **Equipamento inalcançável:** mantém o histórico anterior.
 - **Desligar:** `--no-history` desliga para aquela execução, e `--demo` nunca usa histórico.
 - **Pasta:** `general.state_dir` (padrão `state`).
-- **Log de eventos:** cada queda, retorno, recuperação, equipamento inacessível e cada execução (com totais) é anexada a `state/events.jsonl` (permissão 600, uma linha JSON por evento). É a base do [`executive-report`](#10-executive-report--relatório-executivo-de-quedas). O módulo `system` grava o registro da execução e os equipamentos inacessíveis.
+- **Log de eventos:** cada queda, retorno, recuperação, equipamento inacessível e cada execução (com totais) é anexada a `state/events.jsonl` (permissão 600, uma linha JSON por evento). É a base do [`executive-report`](#11-executive-report--relatório-executivo-de-quedas). O módulo `system` grava o registro da execução e os equipamentos inacessíveis.
 
 ---
 
@@ -910,7 +913,7 @@ Em módulos multi-lane (QSFP/100G) vale a **pior lane**.
 
 Interfaces lógicas e agregadas (Eth-Trunk, Port-channel, Bundle-Ether, ae, Vlanif, Loopback, subinterfaces...) ficam de fora: os erros aparecem nas portas físicas membro. Ajuste com `interface_exclude` (regex) e `ignore_interfaces`.
 
-**Histórico:** fontes, ventiladores e ópticos entram no histórico entre execuções; fonte que falhou, ventilador que parou ou óptico que perdeu luz viram eventos de queda (categorias **Fonte**, **Ventilador** e **Óptico**) no [`executive-report`](#10-executive-report--relatório-executivo-de-quedas).
+**Histórico:** fontes, ventiladores e ópticos entram no histórico entre execuções; fonte que falhou, ventilador que parou ou óptico que perdeu luz viram eventos de queda (categorias **Fonte**, **Ventilador** e **Óptico**) no [`executive-report`](#11-executive-report--relatório-executivo-de-quedas).
 
 ### Configuração
 
@@ -968,9 +971,164 @@ noc-toolkit environment --demo --open                    # exemplo
 
 ---
 
-## 10. `executive-report` — relatório executivo de quedas
+## 10. `gpon` — GPON Health Check
 
-Consolida o log de eventos (`state/events.jsonl`, gravado pelo `bgp`, `ospf-mpls`, `system` e `environment`) num relatório para gestão: quantas quedas houve no período, quando, em quê, em quais equipamentos e quais objetos reincidem, além da **tendência de CPU e disco** do módulo `system`. Não acessa a rede.
+Verifica as OLTs GPON: **ONUs offline por PON** (com a causa: LOS, dying-gasp, offline), **PONs inteiras fora**, **falta de energia em região** e **sinal óptico ruim** das ONUs, separando o problema de um cliente do problema do feeder/splitter/porta da OLT.
+
+Fabricantes: **Huawei** SmartAX (MA5600T, MA5800, EA5800), **ZTE** ZXA10 (C300/C320 e C600/C650), **Nokia** ISAM (7360 FX, 7342), **FiberHome** (AN5516 com firmware RP1000 ou superior e AN6000) e **Datacom** DmOS (DM4610/DM4612/DM4615).
+
+```
+noc-toolkit gpon [filtros] [-C status|signal ...] [--port PON ...] [-w N] [-o DIR] [--json] [--include-raw]
+                 [--open] [--dry-run] [--demo] [--no-history] [-q]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| *filtros* | Ver [seção 3](#3-filtros-de-seleção-de-equipamentos) | todo o inventário (só as OLTs) |
+| `-C`, `--check CHECK` | Verifica só `status` (ONUs offline) ou `signal` (sinal óptico); repetível | os dois |
+| `--port PON` | Consulta só estas PONs (repetível; aceita faixa: `0/1/0-7`) | descobertas na coleta |
+| `-w`, `--workers N` | Conexões SSH simultâneas | `general.workers` (10) |
+| `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
+| `--json` | Também exporta JSON | desligado |
+| `--include-raw` | Inclui as saídas brutas no relatório | desligado |
+| `--open` | Abre o relatório no navegador | desligado |
+| `--dry-run` | Lista alvos e os comandos da 1ª rodada, sem conectar | desligado |
+| `--demo` | Dados fictícios: 7 OLTs (Huawei, ZTE C300 e C600, Nokia, FiberHome, Datacom, 1 inalcançável) | desligado |
+| `--no-history` | Não compara nem grava o histórico (PON que caiu entre execuções) | gravação ligada |
+| `-q`, `--quiet` | Sem progresso no terminal | desligado |
+
+### Plataformas no inventário
+
+| Equipamento | `platform` | Driver SSH |
+|---|---|---|
+| Huawei MA5600T / MA5800 / EA5800 | `huawei_olt` (ou `huawei` + `series: olt`) | Netmiko `huawei_smartax` |
+| ZTE C300 / C320 | `zte_c300` (ou `zte`) | Netmiko `zte_zxros` |
+| ZTE C600 / C650 / C620 | `zte_c600` | Netmiko `zte_zxros` |
+| Nokia ISAM 7360 / 7342 | `nokia` | Netmiko `nokia_isam` |
+| FiberHome AN5516 (RP1000+) | `fiberhome_an5000` (ou `fiberhome`) | próprio: entra em `enable` com a senha do login e envia `terminal length 0` |
+| FiberHome AN6000 | `fiberhome_an6000` | próprio (idem) |
+| Datacom DM4610 / DM4612 / DM4615 | `datacom_olt` (obrigatório: `datacom` sem série é switch/roteador) | próprio (DmOS) |
+
+A OLT Huawei (`huawei_olt`) só é usada pelo `gpon`; os demais módulos a ignoram, pois a CLI SmartAX é diferente da VRP dos roteadores.
+
+### Coleta em duas rodadas
+
+1. **Rodada 1:** um comando global com todas as ONUs e o estado de cada uma.
+2. **Rodada 2:** o toolkit lê as PONs que apareceram e consulta o sinal **por PON** (até `max_ports`, padrão 64). Com `ports:` no inventário ou `--port`, consulta só essas e não precisa da descoberta.
+
+| Perfil | Rodada 1 (estado) | Rodada 2 (por PON: sinal) |
+|---|---|---|
+| Huawei | `display ont info 0 all` | `display ont info summary {port}` (estado, última queda e causa, Rx/Tx da ONU, distância) |
+| ZTE C300 | `show gpon onu state` | `show pon power onu-rx gpon-olt_{port}`, `show pon power olt-rx gpon-olt_{port}` |
+| ZTE C600 | `show gpon onu state` | `show pon power onu-rx gpon_olt-{port}`, `show pon power olt-rx gpon_olt-{port}` |
+| Nokia | `show equipment ont status pon` (estado, Rx na OLT) | — (global: `show equipment ont optics`) |
+| FiberHome AN5000 ⚠ | `show authorization slot all link all` (colunas `OST` e `Why`) | `show onu optical-info slot {slot} link {pon}` |
+| FiberHome AN6000 ⚠ | `show onu state` | `show onu optical-info slot {slot} pon {pon}` |
+| Datacom ⚠ | `show interface gpon brief \| nomore` (só descoberta) | `show interface gpon {port} onu \| nomore`, `show interface gpon {port} onu optical-info \| nomore` |
+
+⚠ = comandos e formatos **ainda não validados em equipamento real**. O parser desses perfis é genérico: lê qualquer tabela com cabeçalho que tenha a coluna da ONU e de estado e/ou Rx (`ONU`/`ID`, `State`/`OST`/`Status`, `Rx`, `OLT Rx`, `Serial`, `Name`, `Why`/`Cause`). Rode com `--include-raw` no primeiro uso e ajuste os comandos se necessário. Na Huawei, `display ont info 0 all` cobre o frame 0; para outros frames, troque o comando.
+
+Variáveis dos comandos por PON: `{port}` (porta completa), `{slot}` e `{pon}` (os dois últimos números), `{frame}` (o primeiro, em portas de três números).
+
+**Trocar comandos** (tipos: `status`, `signal`, `status_port`, `signal_port`, `discovery`; perfis: `huawei_olt`, `zte_c300`, `zte_c600`, `nokia`, `fiberhome_an5000`, `fiberhome_an6000`, `datacom`):
+
+```yaml
+modules:
+  gpon:
+    commands:
+      fiberhome_an5000:                # exemplo: use os comandos "show" da sua versão
+        status: ["show authorization slot all link all"]
+        signal_port: ["show onu optical-info slot {slot} link {pon}"]
+      huawei_olt:
+        status: ["display ont info 0 all", "display ont info 1 all"]   # dois frames
+```
+
+### Regras de avaliação
+
+**Por PON (estado)**
+
+| Situação | Severidade |
+|---|---|
+| PON com 2+ ONUs ativas e **nenhuma online** | CRÍTICO — rompimento de fibra, splitter ou porta da OLT |
+| `los_burst` (4) ou mais ONUs em **LOS**, ou metade da PON em LOS | CRÍTICO — rompimento/atenuação no feeder ou splitter |
+| `dying_gasp_burst` (4) ou mais ONUs com **dying-gasp** | ALERTA — provável falta de energia na região |
+| % de ONUs fora ≥ `pon_offline_pct_critical` (50%) / `pon_offline_pct_warning` (20%), com pelo menos `pon_min_onus` (4) ONUs ativas | CRÍTICO / ALERTA |
+
+ONUs desativadas administrativamente não contam como fora.
+
+**Sinal (só ONUs online)**
+
+| Situação | Severidade |
+|---|---|
+| Rx na ONU ≤ `onu_rx_critical` (−28 dBm) / ≤ `onu_rx_warning` (−26 dBm) | marca a ONU como crítica / alerta |
+| Rx na ONU ≥ `onu_rx_high` (−8 dBm) | alerta: saturação (ONU sem atenuação suficiente) |
+| Rx na OLT ≤ `olt_rx_critical` (−30) / ≤ `olt_rx_warning` (−28) | crítica / alerta |
+| `pon_bad_signal_pct` (30%) ou mais das ONUs da PON com sinal ruim | **CRÍTICO na PON** — sinal ruim generalizado: feeder, splitter ou módulo da porta da OLT |
+| Algumas ONUs com sinal ruim | **ALERTA na PON**, com a pior ONU (problema de drop/cliente) |
+
+As ocorrências são por PON, para não gerar milhares de linhas; a lista de ONUs com problema fica no detalhe de cada OLT (até `report_onu_limit`).
+
+**Histórico:** cada PON entra no histórico entre execuções; PON que ficou sem ONU online vira queda (categoria **PON**) no [`executive-report`](#11-executive-report--relatório-executivo-de-quedas). A **mediana do Rx das ONUs** de cada PON também é gravada a cada execução, para a evolução do sinal no relatório executivo.
+
+### Configuração
+
+```yaml
+# settings.yaml
+modules:
+  gpon:
+    checks: [status, signal]
+    ports: []                    # PONs fixas (vazio = descobre); aceita faixa "0/1/0-15"
+    max_ports: 64
+    onu_rx_warning: -26.0        # dBm (classe B+: sensibilidade da ONU ≈ −27/−28)
+    onu_rx_critical: -28.0
+    onu_rx_high: -8.0
+    olt_rx_warning: -28.0
+    olt_rx_critical: -30.0
+    pon_min_onus: 4
+    pon_offline_pct_warning: 20
+    pon_offline_pct_critical: 50
+    los_burst: 4
+    dying_gasp_burst: 4
+    pon_bad_signal_pct: 30
+    ignore_onus: []              # regex sobre "porta:id", serial ou nome
+    ignore_ports: []             # regex sobre a PON, ex.: ["^0/1/15$"] (PON de teste)
+    report_onu_limit: 300
+    commands: {}
+
+# inventário
+  - name: OLT-CENTRO-01
+    host: 10.30.0.1
+    platform: huawei_olt
+    role: olt
+    gpon:
+      ports: ["0/1/0-15", "0/2/0-15"]
+      onu_rx_warning: -25.0      # rede com orçamento óptico mais apertado
+```
+
+### Relatório HTML
+
+- **Cards:** OLTs OK, inalcançáveis, PONs sem ONU online, PONs com problema, ONUs online, em LOS, com dying-gasp e com sinal ruim.
+- **PONs:** todas as PONs de todas as OLTs, com barra de distribuição (online, dying-gasp, offline, LOS, desativada), % fora, mediana e pior Rx.
+- **Por OLT:** ONUs fora do ar ou com sinal ruim: serial, nome, Rx/Tx da ONU, Rx na OLT, distância e última queda/causa, com busca por cliente.
+
+### Variações
+
+```bash
+noc-toolkit gpon                                   # todas as OLTs
+noc-toolkit gpon -r olt -s Matriz --open           # OLTs da Matriz
+noc-toolkit gpon -C status                         # só ONUs offline (rápido, só a 1ª rodada)
+noc-toolkit gpon -C signal -d OLT-CENTRO-01        # só sinal de uma OLT
+noc-toolkit gpon -d OLT-CENTRO-01 --port 0/1/3     # uma PON
+noc-toolkit gpon -p zte_c600 --port 1/1/1-4        # faixa de PONs nas C600
+noc-toolkit gpon -p fiberhome --include-raw        # FiberHome com saídas brutas (validação)
+noc-toolkit gpon --demo --open                     # exemplo
+```
+
+---
+
+## 11. `executive-report` — relatório executivo de quedas
+
+Consolida o log de eventos (`state/events.jsonl`, gravado pelo `bgp`, `ospf-mpls`, `system`, `environment` e `gpon`) num relatório para gestão: quantas quedas houve no período, quando, em quê, em quais equipamentos e quais objetos reincidem, além da **tendência de CPU e disco** e da **evolução do Rx por enlace**. Não acessa a rede.
 
 ```
 noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD] [-m MÓDULO ...]
@@ -982,7 +1140,7 @@ noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD
 | `--days N` | Período em dias até hoje (inclusive) | 7 |
 | `--since AAAA-MM-DD` | Início do período; substitui `--days` | — |
 | `--until AAAA-MM-DD` | Fim do período | hoje |
-| `-m`, `--module MÓDULO` | Só eventos destes módulos (repetível): `bgp`, `ospf-mpls`, `system`, `environment` | todos |
+| `-m`, `--module MÓDULO` | Só eventos destes módulos (repetível): `bgp`, `ospf-mpls`, `system`, `environment`, `gpon` | todos |
 | `-o`, `--output-dir DIR` | Pasta do relatório | `general.output_dir` (`reports`) |
 | `--json` | Também exporta os dados agregados em JSON | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
@@ -1007,9 +1165,10 @@ noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD
 - **Por categoria** (BGP, OSPF, IS-IS, LDP, TE, SR-TE, VPLS, VPWS, EVPN...), **por tipo de evento** e **top 10 equipamentos**.
 - **Reincidentes:** objetos com 2 ou mais quedas no período (até 15).
 - **Tendência de recursos (módulo `system`):** gráficos diários de CPU e disco com o **máximo** (equipamento mais carregado do dia) e a **média** da rede, linha do limite crítico, e uma tabela por equipamento com valor atual, máximo, variação no período, mini-gráfico de evolução e, para disco, a **previsão de quando chega a 90%** (regressão linear dos valores diários). Aparece quando há execuções do `system` no período.
+- **Evolução do Rx por enlace (módulos `environment` e `gpon`):** pior Rx do dia de cada óptico com luz e mediana do Rx das ONUs de cada PON. Para cada enlace: Rx no início e agora, variação (dB), tendência (dB/dia, regressão linear), margem até o limite e **em quantos dias chega ao limite** no ritmo atual. Situações: **no alarme** (já passou do limite), **atenção** (chega em até 30 dias ou margem < 2 dB), **degradando** (caiu 1 dB ou mais no período, ou piora de 0,1 dB/dia) e **estável**. Um gráfico mostra os 5 enlaces mais críticos. O limite é o alarme baixo do próprio módulo óptico ou, para PONs, o `onu_rx_warning`. É o que pega fibra/conector degradando **antes** de cair.
 - **Últimas verificações** e a **lista de eventos** (até 300, com filtro).
 
-O relatório só é tão completo quanto a frequência das verificações: rode `bgp`, `ospf-mpls` e `system` regularmente (ex.: no início de cada turno) para que as quedas entre execuções sejam capturadas.
+O relatório só é tão completo quanto a frequência das verificações: rode `bgp`, `ospf-mpls`, `system`, `environment` e `gpon` regularmente (ex.: no início de cada turno) para que as quedas entre execuções sejam capturadas.
 
 ### Variações
 
@@ -1026,7 +1185,7 @@ Arquivo gerado: `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` (e `
 
 ---
 
-## 11. `check-config` — validar configuração
+## 12. `check-config` — validar configuração
 
 Valida tudo **sem conectar** nos equipamentos.
 
@@ -1048,7 +1207,7 @@ Verifica:
 
 ---
 
-## 12. `keyring-set` — gravar senha no cofre
+## 13. `keyring-set` — gravar senha no cofre
 
 ```
 noc-toolkit keyring-set profile
@@ -1072,7 +1231,7 @@ noc-toolkit keyring-set juniper      # perfil usado pelos Juniper
 
 ---
 
-## 13. `list-modules` — listar módulos
+## 14. `list-modules` — listar módulos
 
 ```bash
 noc-toolkit list-modules
@@ -1082,7 +1241,7 @@ Mostra nome, título e descrição de cada módulo disponível. Hoje: `bgp` e `o
 
 ---
 
-## 14. Variáveis de ambiente
+## 15. Variáveis de ambiente
 
 Podem ficar no arquivo `.env` na pasta do projeto (proteja com `chmod 600 .env`).
 
@@ -1098,9 +1257,9 @@ Ordem de busca da senha: **variável de ambiente → keyring → prompt interati
 
 ---
 
-## 15. Códigos de saída
+## 16. Códigos de saída
 
-| Código | `bgp`, `ospf-mpls`, `system`, `environment` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report` / outros |
+| Código | `bgp`, `ospf-mpls`, `system`, `environment`, `gpon` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report` / outros |
 |---|---|---|---|
 | `0` | Tudo OK (ou só INFO) / `--dry-run` | Gravado com sucesso / `--dry-run` / `--demo` | OK |
 | `1` | Há ALERTAS | Gravado, mas algum equipamento falhou | — |
@@ -1114,7 +1273,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 16. Arquivos gerados
+## 17. Arquivos gerados
 
 | Arquivo | Gerado por | Permissão |
 |---|---|---|
@@ -1126,14 +1285,15 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 | `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` / `.json` | `executive-report` | 640 |
 | `state/history.json` | `bgp`, `ospf-mpls` e `environment` (sem `--no-history`; inclui os contadores de interface do `environment`) | 600 |
 | `reports/environment_health_AAAAMMDD_HHMMSS.html` / `.json` | `environment` / `environment --json` | 640 |
-| `state/events.jsonl` | `bgp`, `ospf-mpls`, `system` e `environment` (sem `--no-history`) | 600 |
+| `reports/gpon_health_AAAAMMDD_HHMMSS.html` / `.json` | `gpon` / `gpon --json` | 640 |
+| `state/events.jsonl` | `bgp`, `ospf-mpls`, `system`, `environment` e `gpon` (sem `--no-history`) | 600 |
 | `inventory/devices.yaml` (atualizado) | `bgp-discover`, `ospf-mpls-discover` | mantém a original |
 | `inventory/devices.yaml.bak-AAAAMMDD_HHMMSS` | `bgp-discover`, `ospf-mpls-discover` (sem `--no-backup`) | mantém a original |
 | `logs/noc-toolkit.log` (rotação 5 × 5 MB, senhas mascaradas) | todos | — |
 
 ---
 
-## 17. Receitas do dia a dia
+## 18. Receitas do dia a dia
 
 ```bash
 # Primeira configuração
@@ -1158,6 +1318,9 @@ noc-toolkit system -r core -r borda --open
 
 # Hardware e camada física: fontes, ventiladores, temperatura, sinal óptico e CRC
 noc-toolkit environment -r core -r borda --open
+
+# OLTs: PONs fora, ONUs em LOS/dying-gasp e sinal ruim
+noc-toolkit gpon -r olt --open
 
 # Saúde do núcleo MPLS (IGP + LDP + TE + SR)
 noc-toolkit ospf-mpls -r core --open
@@ -1187,7 +1350,7 @@ tail -50 logs/noc-toolkit.log
 
 ---
 
-## 18. Manutenção desta documentação
+## 19. Manutenção desta documentação
 
 O script `scripts/check_docs.py` lê a CLI real e confere se este arquivo menciona:
 

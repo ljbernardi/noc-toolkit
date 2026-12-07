@@ -323,6 +323,12 @@ class EnvironmentHealthModule(BaseModule):
             objs[f"optic|{o.interface}"] = (f"Óptico {o.interface}", o)
         return objs
 
+    def metrics(self, result) -> dict[str, Any]:
+        """Rx de cada óptico com luz (evolução por enlace no relatório executivo)."""
+        optics = {o.interface: [o.rx_dbm, o.th.get("rx_low_alarm")] for o in result.data.get("optics", [])
+                  if o.rx_dbm is not None and not o.no_light}
+        return {"optics": optics} if optics else {}
+
     def summarize(self, run: RunResult) -> dict[str, Any]:
         comps = [c for r in run.results for c in r.data.get("components", [])]
         optics = [o for r in run.results for o in r.data.get("optics", [])]

@@ -16,7 +16,14 @@ class BaseModule(ABC):
     platforms: frozenset[str] = frozenset()  # plataformas suportadas (vazio = todas)
 
     def supports(self, device: Device) -> bool:
+        # OLT Huawei (série olt) tem CLI SmartAX: só o módulo gpon conversa com ela
+        if device.platform == "huawei" and device.series == "olt" and self.name != "gpon":
+            return False
         return not self.platforms or device.platform in self.platforms
+
+    def followup_commands(self, device: Device, outputs: dict[str, str], settings: dict[str, Any]) -> list[str]:
+        """Comandos de uma 2ª rodada, montados a partir das saídas da 1ª (ex.: uma consulta por PON)."""
+        return []
 
     @abstractmethod
     def commands_for(self, device: Device, settings: dict[str, Any]) -> list[str]:

@@ -1,6 +1,6 @@
 # NOC Automation Toolkit
 
-Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Datacom e Extreme, com relatório HTML.
+Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Datacom e Extreme, e OLTs GPON Huawei, ZTE, Nokia, FiberHome e Datacom, com relatório HTML.
 
 | Módulo | Comando | O que verifica | Plataformas |
 |---|---|---|---|
@@ -8,9 +8,10 @@ Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Da
 | IGP & MPLS Health Check | `noc-toolkit ospf-mpls` / `ospf-mpls-discover` | OSPF, OSPFv3, IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS, EVPN | Huawei, Juniper, Cisco, **Datacom DmOS**, **Extreme EXOS** |
 | System Health Check | `noc-toolkit system` | CPU, memória, disco/flash, logs recentes e alarmes ativos | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS), Datacom DmOS |
 | Environment Health Check | `noc-toolkit environment` | Fontes, ventiladores, temperatura por sensor, sinal dos ópticos (GBIC/SFP), taxa de erros e CRC | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS), Datacom, Extreme |
-| Relatório executivo | `noc-toolkit executive-report` | Quedas por dia, categoria, equipamento e reincidência; tendência semanal de CPU e disco | — (usa o histórico local) |
+| GPON Health Check | `noc-toolkit gpon` | ONUs offline (LOS, dying-gasp) e sinal ruim por PON; PON inteira fora; falta de energia em região | OLTs Huawei (MA5600T/MA5800), ZTE (C300/C320/C600), Nokia ISAM, FiberHome (AN5516 RP1000+/AN6000), Datacom |
+| Relatório executivo | `noc-toolkit executive-report` | Quedas por dia, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace | — (usa o histórico local) |
 
-**Linhas suportadas:** Huawei **NE** (roteadores) e **linha S** (switches); Juniper **MX** (roteadores), **QFX** e **EX** (switches). Cisco IOS/IOS-XE/IOS-XR/NX-OS, Datacom DmOS e Extreme EXOS / Switch Engine.
+**Linhas suportadas:** Huawei **NE** (roteadores), **linha S** (switches) e **OLT** SmartAX; Juniper **MX** (roteadores), **QFX** e **EX** (switches). Cisco IOS/IOS-XE/IOS-XR/NX-OS, Datacom DmOS (roteadores/switches e OLTs), Extreme EXOS / Switch Engine, ZTE ZXA10 C300/C320/C600, Nokia ISAM e FiberHome AN5516 (RP1000+)/AN6000.
 
 **Quedas e flaps:** além do estado atual, o toolkit compara cada execução com a anterior e aponta o que caiu e voltou, o que sumiu e os contadores de queda que aumentaram (ver seção 6).
 
@@ -25,7 +26,7 @@ Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/C
 
 - Python **3.10+**
 - Acesso SSH aos equipamentos a partir da máquina que executa o toolkit
-- Usuário somente leitura nos equipamentos (seção 10)
+- Usuário somente leitura nos equipamentos (seção 11)
 
 ## 2. Instalação
 
@@ -59,6 +60,7 @@ noc-toolkit bgp --demo --open        # relatório BGP com dados fictícios
 noc-toolkit ospf-mpls --demo --open  # relatório OSPF/MPLS com dados fictícios
 noc-toolkit system --demo --open     # relatório CPU/memória/disco/logs/alarmes com dados fictícios
 noc-toolkit environment --demo --open  # fontes, ventiladores, temperatura, ópticos e CRC com dados fictícios
+noc-toolkit gpon --demo --open       # OLTs: ONUs offline e sinal por PON com dados fictícios
 noc-toolkit executive-report --demo --open   # relatório executivo de quedas (14 dias fictícios)
 ```
 
@@ -129,7 +131,8 @@ noc-toolkit -v bgp                           # logs detalhados no console
 noc-toolkit ospf-mpls -r core --open         # OSPF + LDP do núcleo (seção 6)
 noc-toolkit system -r core --open            # CPU, memória, disco, logs e alarmes (seção 7)
 noc-toolkit environment -r core --open       # fontes, ventiladores, temperatura, ópticos e CRC (seção 8)
-noc-toolkit executive-report --days 7 --open # quedas e tendência da semana para a gestão (seção 9)
+noc-toolkit gpon -r olt --open               # ONUs offline e sinal ruim por PON (seção 9)
+noc-toolkit executive-report --days 7 --open # quedas e tendências da semana para a gestão (seção 10)
 ```
 
 Os relatórios ficam em `reports/bgp_health_AAAAMMDD_HHMMSS.html`. Os logs ficam em `logs/noc-toolkit.log`, com rotação e senhas mascaradas.
@@ -262,7 +265,7 @@ Campos manuais e comentários são preservados; objetos fora do ar há mais de 3
 
 `bgp` e `ospf-mpls` gravam o estado e o uptime de cada objeto em `state/history.json` e comparam com a execução seguinte. Assim, uma sessão ou PW que caiu e voltou **entre** duas verificações manuais aparece como ALERTA, junto com objetos que sumiram e contadores de queda que aumentaram. Use `--no-history` para um teste pontual que não deve afetar o histórico.
 
-Cada mudança também é anexada a `state/events.jsonl`, a base do relatório executivo (seção 9).
+Cada mudança também é anexada a `state/events.jsonl`, a base do relatório executivo (seção 10).
 
 ## 7. System Health Check (`system`)
 
@@ -312,11 +315,39 @@ noc-toolkit environment --demo --open                    # exemplo
 
 Comandos por fabricante, regras e configuração: [docs/COMANDOS.md](docs/COMANDOS.md#9-environment--environment-health-check).
 
-## 9. Relatório executivo de quedas (`executive-report`)
+## 9. GPON Health Check (`gpon`)
+
+ONUs offline e sinal óptico por PON, separando o problema de um cliente do problema da rede (feeder, splitter, porta da OLT).
+
+```bash
+noc-toolkit gpon                                 # todas as OLTs do inventário
+noc-toolkit gpon -C status                       # só ONUs offline (rápido)
+noc-toolkit gpon -d OLT-CENTRO-01 --port 0/1/3   # uma PON
+noc-toolkit gpon --demo --open                   # exemplo
+```
+
+| Situação | Severidade |
+|---|---|
+| PON sem nenhuma ONU online | CRÍTICO — rompimento de fibra, splitter ou porta |
+| 4+ ONUs em LOS na mesma PON (ou metade dela) | CRÍTICO — feeder/splitter |
+| 4+ ONUs com dying-gasp na mesma PON | ALERTA — falta de energia na região |
+| 20% / 50% das ONUs da PON fora | ALERTA / CRÍTICO |
+| 30%+ das ONUs da PON com sinal ruim | CRÍTICO — sinal ruim generalizado |
+| ONUs isoladas com Rx ≤ −26 / −28 dBm, saturação ≥ −8 dBm ou Rx na OLT ≤ −28 / −30 dBm | ALERTA na PON, com a pior ONU |
+
+- **Inventário:** `platform: huawei_olt`, `zte_c300`, `zte_c600`, `nokia`, `fiberhome_an5000`, `fiberhome_an6000` ou `datacom_olt`.
+- **Coleta em duas rodadas:** a lista de ONUs revela as PONs, e o sinal é consultado por PON (até 64; fixe com `gpon.ports` no inventário ou `--port`).
+- **Validação:** Huawei, ZTE e Nokia usam formatos conhecidos. **FiberHome e Datacom** usam um parser genérico de tabela e comandos ainda não validados em equipamento real: **rode com `--include-raw` no primeiro uso** e ajuste em `modules.gpon.commands` se preciso.
+
+Comandos, regras e configuração: [docs/COMANDOS.md](docs/COMANDOS.md#10-gpon--gpon-health-check).
+
+## 10. Relatório executivo de quedas (`executive-report`)
 
 Lê `state/events.jsonl` e gera um relatório HTML para a gestão: total de quedas no período com variação sobre o período anterior, gráfico de quedas por dia, quedas por categoria (BGP, OSPF, LDP, VPWS, Fonte, Óptico...), top equipamentos, objetos **reincidentes** e lista filtrável de eventos.
 
 Com execuções do `system` no período, mostra também a **tendência de CPU e disco**: máximo e média da rede por dia, ranking por equipamento com variação e mini-gráfico e, para disco, **em quantos dias cada equipamento chega a 90%** no ritmo atual.
+
+Com execuções do `environment` e do `gpon`, mostra a **evolução do Rx por enlace** (cada óptico e a mediana de cada PON): variação no período, tendência em dB/dia, margem até o limite e **em quantos dias chega ao alarme**, para pegar fibra ou conector degradando antes de cair.
 
 ```bash
 noc-toolkit executive-report --open                      # últimos 7 dias
@@ -325,9 +356,9 @@ noc-toolkit executive-report --since 2026-11-01 --until 2026-11-30 -m bgp
 noc-toolkit executive-report --demo --open               # exemplo
 ```
 
-O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls` e `system` em todo turno para capturar as quedas entre execuções e ter pontos suficientes para a tendência.
+O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`, `system`, `environment` e `gpon` em todo turno para capturar as quedas entre execuções e ter pontos suficientes para as tendências.
 
-## 10. Usuário somente leitura nos equipamentos (recomendado)
+## 11. Usuário somente leitura nos equipamentos (recomendado)
 
 **Juniper**
 ```
@@ -360,7 +391,7 @@ aaa user noc-ro password <senha> group audit
 commit
 ```
 
-## 11. Solução de problemas
+## 12. Solução de problemas
 
 | Sintoma | Causa provável |
 |---|---|
@@ -384,9 +415,12 @@ commit
 | `environment`: óptico "sem luz" em porta sem uso | Adicione a porta em `ignore_interfaces` ou use `no_light_severity: info` (settings ou no equipamento) |
 | `environment`: fonte ausente de propósito | `ignore_components: ["PWR2"]` no equipamento ou `absent_severity: info` |
 | `environment`: CRC só como INFO | Primeira execução (sem base) ou `--no-history`: rode de novo para ver o delta |
+| `gpon`: "saída não reconhecida" (FiberHome/Datacom) | Comando ou layout diferente na sua versão: rode com `--include-raw`, ajuste `modules.gpon.commands` e envie a amostra para ajustar o parser |
+| `gpon`: Huawei sem sinal (Rx "—") | `display ont info summary` não existe na versão: troque `signal_port` em `modules.gpon.commands.huawei_olt` |
+| `gpon` demora em OLT grande | Limite a 2ª rodada com `max_ports` ou fixe as PONs em `gpon.ports`; ou rode `-C status` |
 | `executive-report` vazio | Ainda não há `state/events.jsonl`: rode `bgp`/`ospf-mpls` sem `--no-history` |
 
-## 12. Estrutura
+## 13. Estrutura
 
 ```
 noc-toolkit/
@@ -403,8 +437,9 @@ noc-toolkit/
 │   │   ├── bgp/       module, parsers, evaluator, discovery, samples/
 │   │   ├── ospf_mpls/ module, parsers (IGP/LDP), te_sr, srte_evpn, l2vpn, evaluator, discovery, samples/
 │   │   ├── system/    module, parsers (CPU, memória, disco, logs, alarmes), samples/
-│   │   └── environment/ module, parsers (fontes, ventiladores, sensores, ópticos, contadores), samples/
-│   └── templates/     base, bgp_health, ospf_mpls_health, system_health, environment_health, executive (.html)
+│   │   ├── environment/ module, parsers (fontes, ventiladores, sensores, ópticos, contadores), samples/
+│   │   └── gpon/      module, parsers (Huawei, ZTE, Nokia, FiberHome, Datacom), samples/
+│   └── templates/     base, bgp_health, ospf_mpls_health, system_health, environment_health, gpon_health, executive
 ├── scripts/check_docs.py   confere se docs/COMANDOS.md cobre toda a CLI
 └── tests/
 ```

@@ -70,9 +70,17 @@ class HistoryStore:
         for dr in run.results:
             if dr.error:
                 continue
-            values = {k: round(float(v), 1) for k, v in (module.metrics(dr) or {}).items() if v is not None}
+            m = dict(module.metrics(dr) or {})
+            optics = m.pop("optics", None) or {}
+            values = {k: round(float(v), 1) for k, v in m.items() if isinstance(v, (int, float))}
+            extra: dict[str, Any] = {}
             if values:
-                self._event(run, module.name, dr.device.name, "metrica", "Métrica", **{"values": values})
+                extra["values"] = values
+            if optics:
+                extra["optics"] = {k: [round(float(v[0]), 2), None if v[1] is None else round(float(v[1]), 2)]
+                                   for k, v in optics.items() if v and v[0] is not None}
+            if extra:
+                self._event(run, module.name, dr.device.name, "metrica", "Métrica", **extra)
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

@@ -146,3 +146,36 @@ devices:
     platform: extreme_exos
     group: agg
     site: Filial Sul
+
+  # ------------------------------------------------------------------ OLTs GPON (noc-toolkit gpon)
+  - name: OLT-CENTRO-01
+    host: 10.30.0.1
+    platform: huawei_olt           # MA5600T / MA5800 / EA5800 (CLI SmartAX)
+    role: olt
+    site: Matriz
+    gpon:
+      ports: ["0/1/0-15"]          # opcional: sem isso, as PONs são descobertas pelas ONUs
+
+  - name: OLT-NORTE-01
+    host: 10.30.0.2
+    platform: zte_c300             # C300 / C320 (zte_c600 para C600 / C650)
+    role: olt
+    site: Filial Norte
+
+  - name: OLT-SUL-01
+    host: 10.30.0.4
+    platform: nokia                # ISAM 7360 FX / 7342
+    role: olt
+    site: Filial Sul
+
+  - name: OLT-SUL-02
+    host: 10.30.0.5
+    platform: fiberhome_an5000     # AN5516 com firmware RP1000+ (fiberhome_an6000 para AN6000)
+    role: olt
+    site: Filial Sul
+
+  - name: OLT-DM-01
+    host: 10.30.0.6
+    platform: datacom_olt          # DM4610 / DM4612 / DM4615
+    role: olt
+    site: Matriz

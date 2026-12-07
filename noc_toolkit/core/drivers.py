@@ -25,3 +25,31 @@ class DatacomDmosSSH(CiscoSSHConnection):
 
     def check_config_mode(self, *args, **kwargs) -> bool:  # pragma: no cover
         return False
+
+
+class FiberhomeOltSSH(CiscoSSHConnection):
+    """FiberHome AN5516 (firmware RP1000 ou superior) e AN6000.
+
+    Prompt "Nome>" (usuário) ou "Nome#" (privilegiado). Se a sessão abrir em ">", o driver
+    entra no modo privilegiado com `enable` (usa a mesma senha do login, padrão FiberHome)
+    e desliga a paginação com `terminal length 0`. Nenhum comando de configuração é enviado.
+    """
+
+    def session_preparation(self) -> None:
+        self._test_channel_read(pattern=r"[>#]")
+        self.set_base_prompt(alt_prompt_terminator=">")
+        if self.find_prompt().endswith(">"):
+            if not self.secret:
+                self.secret = self.password or ""
+            try:
+                self.enable(cmd="enable", pattern=r"[Pp]assword|#")
+            except Exception:  # noqa: BLE001 - segue em modo usuário (show costuma funcionar)
+                pass
+        try:
+            self.send_command_timing("terminal length 0", read_timeout=10)
+        except Exception:  # noqa: BLE001
+            pass
+        self.set_base_prompt(alt_prompt_terminator=">")
+
+    def check_config_mode(self, *args, **kwargs) -> bool:  # pragma: no cover
+        return False

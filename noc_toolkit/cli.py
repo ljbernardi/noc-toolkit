@@ -20,6 +20,7 @@ from .core.report import render_html, report_path, write_html, write_json
 from .core.runner import run_module
 from .core.settings import ConfigError, load_settings, resolve_path
 from .modules import REGISTRY
+from .modules.base import BaseModule
 
 log = logging.getLogger("noc_toolkit")
 
@@ -269,6 +270,8 @@ def cmd_run_module(args) -> int:
         for d in devices:
             cmds = "; ".join(module.commands_for(d, settings))
             print(f"  {d.name:<24} {d.host:<16} {d.platform_label:<14} cred={d.credential:<10} {cmds}")
+        if type(module).followup_commands is not BaseModule.followup_commands:
+            print("  (+ 2ª rodada durante a coleta: comandos por porta/PON descobertas nas saídas acima)")
         return EXIT_OK
 
     if not args.demo:

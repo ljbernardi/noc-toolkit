@@ -1,0 +1,10 @@
+OnuIndex     Admin State OMCC State  Phase State  Channel
+--------------------------------------------------------------
+1/1/1:1       enable      enable      working    1(GPON)
+1/1/1:2       enable      enable      working    1(GPON)
+1/1/1:3       enable      enable      working    1(GPON)
+1/1/1:4       enable      enable      working    1(GPON)
+1/1/1:5       enable      enable      working    1(GPON)
+1/1/1:6       enable      enable      working    1(GPON)
+1/1/1:7       enable      enable      working    1(GPON)
+1/1/1:8       enable      enable      working    1(GPON)

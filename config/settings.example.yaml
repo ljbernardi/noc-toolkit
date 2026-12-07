@@ -120,3 +120,27 @@ modules:
     #     optics: ["show controllers optics 0/0/0/0", "show controllers optics 0/0/0/1"]
     #   huawei:
     #     optics: ["display optical-module brief"]
+
+  gpon:
+    checks: [status, signal]        # -C na CLI restringe a execução
+    ports: []                       # PONs fixas (vazio = descobre pelas ONUs); aceita faixa "0/1/0-15"
+    max_ports: 64                   # limite de PONs consultadas por OLT na 2ª rodada
+    onu_rx_warning: -26.0           # dBm recebido na ONU
+    onu_rx_critical: -28.0
+    onu_rx_high: -8.0               # saturação
+    olt_rx_warning: -28.0           # dBm recebido na OLT (upstream)
+    olt_rx_critical: -30.0
+    pon_min_onus: 4                 # mínimo de ONUs ativas para as regras percentuais
+    pon_offline_pct_warning: 20
+    pon_offline_pct_critical: 50
+    los_burst: 4                    # ONUs em LOS na mesma PON = provável rompimento
+    dying_gasp_burst: 4             # ONUs com dying-gasp na mesma PON = provável falta de energia
+    pon_bad_signal_pct: 30          # % de ONUs com sinal ruim = problema no feeder/splitter/porta
+    ignore_onus: []                 # regex sobre "porta:id", serial ou nome
+    ignore_ports: []                # regex sobre a PON
+    report_onu_limit: 300
+    # Sobrescreve comandos por perfil (huawei_olt, zte_c300, zte_c600, nokia, fiberhome_an5000,
+    # fiberhome_an6000, datacom) e tipo (status, signal, status_port, signal_port, discovery):
+    # commands:
+    #   huawei_olt:
+    #     status: ["display ont info 0 all", "display ont info 1 all"]

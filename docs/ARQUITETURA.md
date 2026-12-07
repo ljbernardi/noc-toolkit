@@ -5,7 +5,7 @@
 | Definição | Decisão |
 |---|---|
 | Acesso | SSH (Netmiko/Paramiko), **somente leitura**: só são executados comandos `show`/`display` (e `dir`), com pipes de filtro |
-| Fabricantes | Huawei VRP (NE e linha S), Juniper Junos (MX, QFX, EX), Cisco IOS / IOS-XE / IOS-XR / NX-OS, Datacom DmOS, Extreme EXOS |
+| Fabricantes | Huawei VRP (NE e linha S) e SmartAX (OLT), Juniper Junos (MX, QFX, EX), Cisco IOS / IOS-XE / IOS-XR / NX-OS, Datacom DmOS, Extreme EXOS; OLTs ZTE ZXA10, Nokia ISAM e FiberHome AN5516/AN6000 |
 | Saída | HTML autocontido (um arquivo, sem dependências externas), JSON opcional |
 | Execução | Manual, via CLI (`noc-toolkit <módulo>`), com códigos de saída prontos para agendamento futuro |
 
@@ -15,6 +15,7 @@
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ CLI  (noc_toolkit/cli.py)                                                │
 │  bgp | bgp-discover | ospf-mpls | ospf-mpls-discover | system | environ. │
+│  gpon                                                                    │
 │  executive-report | list-modules | check-config | keyring-set            │
 └───────────────┬──────────────────────────────────────────────────────────┘
                 │
@@ -35,6 +36,7 @@
 │               logs, alarmes      │   └─────────────────────────────────────┘
 │  environment/ fontes, fans, temp,│
 │               ópticos, erros/CRC │
+│  gpon/        ONUs e PONs (OLTs) │
 │  */samples/   saídas demo        │
 └───────────────┬──────────────────┘
                 │
@@ -75,6 +77,8 @@
 | `report_context(settings)` | Variáveis extras para o template (ex.: limites do `system`) |
 | `post_run(run, settings, state)` | Depois da coleta, compara com dados guardados da execução anterior (`state` persistido em `history.json`; `None` com `--no-history`). Usado pelo `environment` para o delta de CRC/erros |
 | `demo_state(now)` | "Execução anterior" fictícia para o `--demo` |
+| `followup_commands(device, outputs, settings)` | 2ª rodada de comandos montada a partir das saídas da 1ª (o `gpon` descobre as PONs e consulta o sinal por porta) |
+| `supports(device)` | Se o módulo atende o equipamento; por padrão, a OLT Huawei (CLI SmartAX) só é atendida pelo `gpon` |
 | `metrics(result)` | Valores numéricos por equipamento gravados como eventos `metrica` (tendência no relatório executivo) |
 
 ### Como adicionar um módulo novo
@@ -151,9 +155,18 @@ Três famílias de parser, escolhidas pelo texto do comando (`kinds_of`):
 
 Os contadores são cumulativos, então a avaliação de CRC e taxa de erros acontece no `post_run`: o módulo lê do `history.json` (`_state.environment.counters`) os valores e o horário da execução anterior, calcula os deltas e grava a nova base. Contador menor que o anterior indica *clear* ou reboot e reinicia a base.
 
+## Módulo `gpon`
+
+- **Plataformas novas:** `zte` (Netmiko `zte_zxros`), `nokia` (`nokia_isam`) e `fiberhome` (driver próprio em `core/drivers.py`: entra em `enable` e desliga a paginação). A OLT Huawei é a série `olt` da plataforma `huawei`; `SERIES_DEVICE_TYPE` troca o driver para `huawei_smartax`.
+- **Perfis de comando** (`PROFILES`) por fabricante/série, com tipos `status`/`signal` (globais), `status_port`/`signal_port` (por PON, com `{port}`, `{slot}`, `{pon}`, `{frame}`) e `discovery`. O runner executa a 1ª rodada, chama `followup_commands()` e executa a 2ª; o `parse` identifica a PON de cada saída casando o comando com o modelo.
+- **Parsers** específicos para Huawei, ZTE e Nokia; para FiberHome e Datacom, um parser de tabela que lê o cabeçalho (títulos compostos como "Oper State", colunas `OST`/`Why`) e associa cada valor à coluna pela posição. Tudo vira `Onu` (estado normalizado: online, offline, LOS, dying-gasp, desativada; Rx/Tx da ONU, Rx na OLT) e é agregado em `Pon`.
+- As regras são por PON, para separar o problema de um cliente (alerta com a pior ONU) do problema da rede (PON fora, rajada de LOS, sinal ruim generalizado).
+
 ## Tendência no relatório executivo
 
 O `system` implementa `metrics()` (maior uso de CPU, memória e disco do equipamento). O `HistoryStore` grava uma linha `metrica` por equipamento a cada execução, e o `executive.py` agrega por dia (maior valor do dia por equipamento → máximo e média da rede), calcula a variação e a inclinação (regressão linear) por equipamento e estima os dias até o limite de 90%.
+
+O `environment` (Rx de cada óptico com luz, com o alarme baixo do módulo) e o `gpon` (mediana do Rx das ONUs por PON) gravam o campo `optics` na mesma linha `metrica`. `build_rx_trends()` pega o pior Rx do dia de cada enlace, calcula variação, tendência em dB/dia, margem até o limite e dias até o alarme, e classifica em no alarme / atenção / degradando / estável.
 
 ## Severidades
 
@@ -172,8 +185,9 @@ O `system` implementa `metrics()` (maior uso de CPU, memória e disco do equipam
 | 2 | **ospf-mpls** ✅ | OSPF, OSPFv3, IS-IS, LDP, RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS, EVPN (5 fabricantes) + `ospf-mpls-discover` |
 | 3 | **system** ✅ | CPU, memória, disco, logs (severidade, hardware, reinício) e alarmes ativos |
 | 4 | **environment** ✅ | Fontes, ventiladores, temperatura por sensor, ópticos (DDM) e erros/CRC entre execuções (5 fabricantes) |
-| 5 | **executive-report** ✅ | Quedas por período, categoria, equipamento e reincidência; tendência de CPU e disco |
+| 5 | **executive-report** ✅ | Quedas por período, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace |
 | 6 | interfaces | Up/down inesperado, flaps de enlace, utilização e descartes |
-| 7 | gpon | ONUs offline por PON, sinal ruim |
+| 7 | **gpon** ✅ | ONUs offline e sinal ruim por PON (Huawei, ZTE, Nokia, FiberHome, Datacom) |
+| 8 | gpon-discover | Cadastro das PONs e limites por PON a partir da OLT |
 
 O log `state/events.jsonl` é a base do relatório executivo; a exportação `--json` de cada execução guarda o detalhe completo.

@@ -71,7 +71,7 @@ def test_build_aggregations():
     ex = build(ev, today - timedelta(days=6), today)
     assert len(ex.by_day) == 7 and sum(v for _, _, v in ex.by_day) == ex.total_quedas
     assert sum(c for _, c in ex.by_category) == ex.total_quedas
-    assert ex.previous_total is not None and ex.execucoes == 42      # bgp + ospf-mpls + system
+    assert ex.previous_total is not None and ex.execucoes == 56      # bgp + ospf-mpls + system + environment + gpon
     assert ex.recurrent and all(r["count"] >= 2 for r in ex.recurrent)
     assert ex.by_device[0][1] >= ex.by_device[-1][1]
     only_bgp = build(ev, today - timedelta(days=6), today, ["bgp"])
@@ -133,3 +133,34 @@ def test_record_metrics(tmp_path):
     s.save()
     ev = load_events(tmp_path / "events.jsonl")
     assert ev[0]["type"] == "metrica" and ev[0]["values"] == {"cpu": 41.0, "disk": 92.5}
+
+
+def test_rx_trends():
+    from noc_toolkit.core.executive import build_rx_trends, rx_chart
+    today = date(2026, 12, 7)
+    ex = build(demo_events(today), today - timedelta(days=6), today)
+    by = {(x["device"], x["link"]): x for x in ex.rx_links}
+    assert by[("OLT-HW-01", "PON 0/1/3")]["status"] == "no alarme"
+    assert by[("CORE-JN-01", "xe-0/1/0")]["status"] == "atenção" and by[("CORE-JN-01", "xe-0/1/0")]["eta_days"]
+    assert by[("PE-XR-01", "TenGigE0/0/0/7")]["status"] == "estável"
+    assert 0 < len(ex.rx_chart) <= 5 and all(x["status"] != "estável" for x in ex.rx_chart)
+    g = rx_chart(ex.rx_chart)
+    assert len(g["series"]) == len(ex.rx_chart) and g["ticks"]
+    ev = [{"ts": f"2026-12-0{d}T08:00:00", "module": "environment", "device": "R1", "type": "metrica",
+           "optics": {"xe-0/0/0": [-5.0 - 0.5 * d, -14.0]}} for d in range(1, 6)]
+    x = build_rx_trends(ev, date(2026, 12, 1), date(2026, 12, 5))[0]
+    assert x["delta"] == -2.0 and x["slope"] == -0.5 and x["status"] == "atenção" and x["eta_days"] == 13
+    assert rx_chart([]) is None
+
+
+def test_record_metrics_optics(tmp_path):
+    from noc_toolkit.modules.environment.module import EnvironmentHealthModule
+    from noc_toolkit.modules.environment.parsers import Optic
+    dr = DeviceResult(Device("R1", "1.1.1.1", "juniper"), reachable=True)
+    dr.data = {"optics": [Optic("xe-0/0/0", rx_dbm=-7.123, th={"rx_low_alarm": -14.4}), Optic("xe-0/0/1", rx_dbm=-40.0)]}
+    run = RunResult("environment", "x", started_at=datetime(2026, 12, 7, 8, 0), results=[dr])
+    s = HistoryStore(tmp_path / "history.json")
+    s.record_metrics(EnvironmentHealthModule(), run)
+    s.save()
+    ev = load_events(tmp_path / "events.jsonl")
+    assert ev[0]["optics"] == {"xe-0/0/0": [-7.12, -14.4]} and "values" not in ev[0]   # sem luz fica de fora
