@@ -15,6 +15,24 @@ _Nada ainda._
 
 ---
 
+## [0.13.0] - 2026-12-07
+
+### Adicionado
+- **bng — grupos pelo domínio (Huawei):** novo comando `display current-configuration configuration aaa | exclude cipher`
+  lê `domain X` → `ip-pool Y` e agrupa os pools de cada domínio. Domínios com os mesmos pools viram um grupo só;
+  pool compartilhado entre domínios aparece em todos. Prioridade: `pool_groups` > domínio > nome.
+  `pool_group_domain: false` desliga. A saída da configuração AAA nunca é anexada ao relatório.
+  Também lê o formato `display domain name X` (`IP-pool-name :`).
+- **executive-report — capacidade dos pools de IP:** o `bng` grava o uso de cada grupo (e de cada pool fora de grupo)
+  no histórico; o executivo mostra uso no início e agora, pontos/dia, livres e **em quantos dias esgota**, com
+  situações esgotado/crítico/atenção/crescendo/estável e gráfico dos 5 que mais preocupam.
+- **environment e system — saída bruta automática** para comandos não reconhecidos (como `bng` e `gpon`).
+  O relatório do `system` passa a mostrar as notas de comando por equipamento.
+
+### Alterado
+- Gráfico de linhas do executivo (Rx) generalizado: unidade, casas decimais e escala fixa configuráveis.
+- Demo do executivo inclui execuções do `bng` (63 verificações na semana).
+
 ## [0.12.0] - 2026-12-07
 
 ### Adicionado

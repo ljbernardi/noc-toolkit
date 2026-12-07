@@ -274,11 +274,61 @@ class PoolGroup(_Flag):
 _SUFFIX = re.compile(r"[-_.]?\d+$")
 
 
-def group_pools(pools: list[Pool], cfg: dict[str, Any]) -> list[PoolGroup]:
-    """Agrupa pools por domínio: grupos explícitos (`pool_groups`) primeiro, depois por nome sem sufixo
-    numérico (`pool_group_auto`). Só vira grupo o que tiver 2 pools ou mais."""
+def parse_domains(text: str) -> dict[str, list[str]]:
+    """Domínio AAA → pools de IP (Huawei). Aceita dois formatos:
+    - configuração (`display current-configuration configuration aaa`): `domain X` seguido de `ip-pool Y`;
+    - detalhado (`display domain name X`): `Domain-name : X` e `IP-pool... : Y` (com linhas de continuação)."""
+    out: dict[str, list[str]] = {}
+    cur: str | None = None
+    indent = -1
+    cont = False
+    for line in text.splitlines():
+        if not line.strip() or line.strip() == "#":
+            cont = False
+            continue
+        ind = len(line) - len(line.lstrip())
+        m = re.match(r"^\s*domain\s+(\S+)\s*$", line)
+        if m:
+            cur, indent, cont = m[1], ind, False
+            out.setdefault(cur, [])
+            continue
+        m = re.match(r"^\s*Domain[-_ ]?name\s*:\s*(\S+)", line, re.I)
+        if m:
+            cur, indent, cont = m[1], -1, False
+            out.setdefault(cur, [])
+            continue
+        if cur is None:
+            continue
+        if indent >= 0 and ind <= indent:            # saiu do bloco `domain` da configuração
+            cur, cont = None, False
+            continue
+        m = re.match(r"^\s*ip-pool\s+(\S+)", line)
+        if m and indent >= 0:
+            out[cur].append(m[1])
+            continue
+        m = re.match(r"^\s*IP[-_ ]?(?:address[-_ ]?)?pool(?:[-_ ]?name)?s?\s*:\s*(.*)$", line, re.I)
+        if m:
+            out[cur] += [x for x in re.split(r"[\s,]+", m[1].strip()) if x and x not in ("-", "--")]
+            cont = True
+            continue
+        if cont and ":" not in line and re.fullmatch(r"\s+[\w.\-/]+(?:\s+[\w.\-/]+)*\s*", line):
+            out[cur] += line.split()
+            continue
+        cont = False
+    return {d: list(dict.fromkeys(p)) for d, p in out.items() if p}
+
+
+def group_pools(pools: list[Pool], cfg: dict[str, Any],
+                domains: dict[str, list[str]] | None = None) -> list[PoolGroup]:
+    """Agrupa pools que atendem o mesmo domínio, nesta ordem de prioridade:
+    1. grupos explícitos (`pool_groups`);
+    2. domínios lidos do equipamento (Huawei `domain X` → `ip-pool Y`); domínios com o mesmo conjunto de pools
+       viram um grupo só;
+    3. nome sem sufixo numérico (`pool_group_auto`).
+    Grupos automáticos e de domínio só existem com 2 pools ou mais."""
     groups: dict[str, PoolGroup] = {}
     taken: set[str] = set()
+    by_name = {p.name: p for p in pools}
     for gname, pats in (cfg.get("pool_groups") or {}).items():
         rx = [re.compile(x) for x in ([pats] if isinstance(pats, str) else pats or [])]
         members = [p for p in pools if p.name not in taken and any(r.fullmatch(p.name) or r.search(p.name)
@@ -286,6 +336,17 @@ def group_pools(pools: list[Pool], cfg: dict[str, Any]) -> list[PoolGroup]:
         if members:
             groups[str(gname)] = PoolGroup(str(gname), members, "config")
             taken.update(p.name for p in members)
+    if domains:
+        sets: dict[tuple[str, ...], list[str]] = {}
+        for dom, names in domains.items():
+            members = tuple(n for n in names if n in by_name and n not in taken)
+            if len(members) >= 2:
+                sets.setdefault(members, []).append(dom)
+        for members, doms in sets.items():
+            gname = ", ".join(doms)
+            groups[gname] = PoolGroup(gname, [by_name[n] for n in members], "domain")
+        for members in sets:
+            taken.update(members)            # pool compartilhado entre domínios fica nos grupos de domínio
     if cfg.get("pool_group_auto", True):
         auto: dict[str, list[Pool]] = {}
         for p in pools:
@@ -300,7 +361,7 @@ def group_pools(pools: list[Pool], cfg: dict[str, Any]) -> list[PoolGroup]:
     out = [g for g in groups.values() if len(g.pools) >= 2 or g.source == "config"]
     for g in out:
         for p in g.pools:
-            p.group = g.name
+            p.group = f"{p.group}; {g.name}" if p.group and g.name not in p.group else g.name
     return out
 
 
@@ -435,5 +496,5 @@ def command_error(output: str) -> bool:
                           r"Unrecognized command)", head, re.I | re.M))
 
 
-__all__: list[Any] = ["Subscribers", "Pool", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
+__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "parse_domains", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
                       "parse_pools", "parse_radius", "parse_license", "parse_sessions", "parse_cards", "command_error"]

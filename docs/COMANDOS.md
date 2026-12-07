@@ -1194,7 +1194,8 @@ O módulo só atende equipamentos `huawei`/`huawei_ne` e `juniper`/`juniper_mx` 
 | Item | Huawei (ME60 / NE40E / NE8000) | Juniper MX |
 |---|---|---|
 | Assinantes | `display access-user online-total-number` | `show subscribers summary` (por estado e por tipo) |
-| Pools de IP | `display ip pool` | `show network-access address-assignment address-pools` ⚠ |
+| Pools de IP | `display ip pool` (formato em blocos do NE40 validado) | `show network-access address-assignment address-pools` ⚠ |
+| Domínio → pools | `display current-configuration configuration aaa \| exclude cipher` ⚠ | — (use `pool_groups` ou o agrupamento pelo nome) |
 | RADIUS | `display radius-server configuration` | `show network-access aaa radius-servers` |
 | Licenças | `display license resource usage` | `show system license usage` |
 | CGNAT — pools NAT | `display nat address-group usage` ⚠ | SPC3: `show services nat source pool all` · MS-MPC: `show services nat pool detail` |
@@ -1276,6 +1277,7 @@ modules:
     nat_sessions_drop_pct: 40
     ignore_pools: []               # regex (pools de IP ou NAT)
     pool_group_auto: true          # agrupa pools pelo nome sem sufixo numérico (pool-x-01 + pool-x-02 → pool-x)
+    pool_group_domain: true        # Huawei: lê domínio → pools da configuração AAA
     pool_groups: {}                # grupos explícitos: {nome: [regex, ...]} — prioridade sobre o automático
     commands: {}
 ```
@@ -1288,8 +1290,17 @@ são avaliados também em grupo (capacidade, uso e livres somados):
   conferir a ordem de uso dos pools no domínio.
 - Grupo sem folga → o pool individual continua crítico.
 
-O agrupamento automático junta pools com o mesmo nome e sufixo numérico diferente. Quando os nomes não seguem esse padrão,
-declare os grupos (no `settings.yaml` ou no equipamento, em `bng:`):
+Como os grupos são formados, em ordem de prioridade:
+
+1. **Configurados** (`pool_groups`) — sempre valem.
+2. **Pelo domínio (Huawei)** — o módulo lê a configuração AAA (`domain X` → `ip-pool Y`) e junta os pools de cada
+   domínio. Domínios que usam exatamente os mesmos pools viram um grupo só (ex.: `pppoe-vero, pppoe-empresas`).
+   Domínio com um pool só não vira grupo. O `| exclude cipher` tira da saída as linhas com senha de `local-user`, e essa
+   saída nunca é anexada ao relatório. Desligue com `pool_group_domain: false`.
+3. **Pelo nome** (`pool_group_auto`) — pools com o mesmo nome e sufixo numérico diferente.
+
+Quando os nomes não seguem o padrão e o domínio não resolve (Juniper, por exemplo), declare os grupos no arquivo
+`config/settings.yaml` (em `modules: bng:`) ou no equipamento, em `bng:`:
 
 ```yaml
 bng:
@@ -1303,7 +1314,7 @@ livres refletem só o que pode ser entregue. O `Ratio` do equipamento usa o tota
 
 **Saída não reconhecida.** Quando um comando devolve algo que o leitor não entende, o relatório já anexa a saída bruta
 desse comando (até 150 linhas) no próprio equipamento — não precisa rodar de novo com `--include-raw`. Vale também para
-o módulo `gpon`.
+os módulos `gpon`, `environment` e `system`.
 
 Todas as chaves também podem ir no equipamento (`bng:` no inventário), por exemplo `min_subscribers: 5000` num BNG grande ou `pool_warning: 70` num pool apertado.
 
@@ -1329,7 +1340,7 @@ noc-toolkit bng --demo --open                   # exemplo
 
 ## 12. `executive-report` — relatório executivo de quedas
 
-Consolida o log de eventos (`state/events.jsonl`, gravado pelo `bgp`, `ospf-mpls`, `system`, `environment` e `gpon`) num relatório para gestão: quantas quedas houve no período, quando, em quê, em quais equipamentos e quais objetos reincidem, além da **tendência de CPU e disco** e da **evolução do Rx por enlace**. Não acessa a rede.
+Consolida o log de eventos (`state/events.jsonl`, gravado pelo `bgp`, `ospf-mpls`, `system`, `environment`, `gpon` e `bng`) num relatório para gestão: quantas quedas houve no período, quando, em quê, em quais equipamentos e quais objetos reincidem, além da **tendência de CPU e disco**, da **evolução do Rx por enlace** e da **capacidade dos pools de IP**. Não acessa a rede.
 
 ```
 noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD] [-m MÓDULO ...]
@@ -1367,6 +1378,7 @@ noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD
 - **Reincidentes:** objetos com 2 ou mais quedas no período (até 15).
 - **Tendência de recursos (módulo `system`):** gráficos diários de CPU e disco com o **máximo** (equipamento mais carregado do dia) e a **média** da rede, linha do limite crítico, e uma tabela por equipamento com valor atual, máximo, variação no período, mini-gráfico de evolução e, para disco, a **previsão de quando chega a 90%** (regressão linear dos valores diários). Aparece quando há execuções do `system` no período.
 - **Evolução do Rx por enlace (módulos `environment` e `gpon`):** pior Rx do dia de cada óptico com luz e mediana do Rx das ONUs de cada PON. Para cada enlace: Rx no início e agora, variação (dB), tendência (dB/dia, regressão linear), margem até o limite e **em quantos dias chega ao limite** no ritmo atual. Situações: **no alarme** (já passou do limite), **atenção** (chega em até 30 dias ou margem < 2 dB), **degradando** (caiu 1 dB ou mais no período, ou piora de 0,1 dB/dia) e **estável**. Um gráfico mostra os 5 enlaces mais críticos. O limite é o alarme baixo do próprio módulo óptico ou, para PONs, o `onu_rx_warning`. É o que pega fibra/conector degradando **antes** de cair.
+- **Capacidade dos pools de IP (módulo `bng`):** maior uso do dia de cada grupo de pools (mesmo domínio, somados) e de cada pool fora de grupo, descontando endereços desabilitados. Para cada um: uso no início e agora, variação (pontos percentuais), tendência (pontos/dia, regressão linear), livres e **em quantos dias esgota** no ritmo atual. Situações: **esgotado**, **crítico** (≥ 90%), **atenção** (≥ 80% ou esgota em até 30 dias), **crescendo** (subiu 5 pontos ou mais no período, ou 0,5 ponto/dia) e **estável**. Um gráfico mostra os 5 que mais preocupam.
 - **Últimas verificações** e a **lista de eventos** (até 300, com filtro).
 
 O relatório só é tão completo quanto a frequência das verificações: rode `bgp`, `ospf-mpls`, `system`, `environment` e `gpon` regularmente (ex.: no início de cada turno) para que as quedas entre execuções sejam capturadas.

@@ -71,7 +71,7 @@ def test_build_aggregations():
     ex = build(ev, today - timedelta(days=6), today)
     assert len(ex.by_day) == 7 and sum(v for _, _, v in ex.by_day) == ex.total_quedas
     assert sum(c for _, c in ex.by_category) == ex.total_quedas
-    assert ex.previous_total is not None and ex.execucoes == 56      # bgp + ospf-mpls + system + environment + gpon
+    assert ex.previous_total is not None and ex.execucoes == 63      # bgp + ospf-mpls + system + environment + gpon + bng
     assert ex.recurrent and all(r["count"] >= 2 for r in ex.recurrent)
     assert ex.by_device[0][1] >= ex.by_device[-1][1]
     only_bgp = build(ev, today - timedelta(days=6), today, ["bgp"])

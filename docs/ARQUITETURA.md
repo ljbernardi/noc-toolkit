@@ -195,7 +195,7 @@ PHP sem dependências e somente leitura. Lista os `.html` de `reports_dir` (mais
 | 2 | **ospf-mpls** ✅ | OSPF, OSPFv3, IS-IS, LDP, RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS, EVPN (5 fabricantes) + `ospf-mpls-discover` |
 | 3 | **system** ✅ | CPU, memória, disco, logs (severidade, hardware, reinício) e alarmes ativos |
 | 4 | **environment** ✅ | Fontes, ventiladores, temperatura por sensor, ópticos (DDM) e erros/CRC entre execuções (5 fabricantes) |
-| 5 | **executive-report** ✅ | Quedas por período, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace |
+| 5 | **executive-report** ✅ | Quedas por período, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace; capacidade dos pools de IP |
 | 6 | interfaces | Up/down inesperado, flaps de enlace, utilização e descartes |
 | 7 | **gpon** ✅ | ONUs offline e sinal ruim por PON (Huawei, ZTE, Nokia, FiberHome, Datacom) |
 | 8 | **bng** ✅ | Assinantes, pools de IP, RADIUS, licenças e CGNAT (Huawei e Juniper MX) |

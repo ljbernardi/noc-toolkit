@@ -1,0 +1,30 @@
+#
+aaa
+ authentication-scheme auth-radius
+  authentication-mode radius
+ accounting-scheme acct-radius
+  accounting-mode radius
+ #
+ domain default0
+ #
+ domain pppoe-vero
+  authentication-scheme auth-radius
+  accounting-scheme acct-radius
+  radius-server group radius-vero
+  ip-pool pool-cgnat-pppoe-dynamic-01
+  ip-pool pool-cgnat-pppoe-dynamic-02
+  ip-pool suspenso
+ #
+ domain pppoe-debito
+  authentication-scheme auth-radius
+  radius-server group radius-vero
+  ip-pool debito
+ #
+ domain pppoe-empresas
+  authentication-scheme auth-radius
+  radius-server group radius-vero
+  ip-pool pool-cgnat-pppoe-dynamic-01
+  ip-pool pool-cgnat-pppoe-dynamic-02
+  ip-pool suspenso
+#
+return

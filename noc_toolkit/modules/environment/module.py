@@ -8,6 +8,7 @@ from typing import Any
 
 from ...core.models import Device, Finding, RunResult, Severity
 from ...core.settings import deep_merge, module_settings
+from ...core.utils import unparsed_excerpt
 from ..base import BaseModule
 from ..ospf_mpls.common import norm_if
 from .parsers import (Component, IfCounters, Optic, command_error, kinds_of, parse_components, parse_counters,
@@ -113,6 +114,7 @@ class EnvironmentHealthModule(BaseModule):
         comps: list[Component] = []
         optics: list[Optic] = []
         notes: list[tuple[Severity, str, str]] = []
+        unparsed: dict[str, str] = {}
         counter_outputs: dict[str, str] = {}
         kinds_seen: set[str] = set()
         for cmd, out in outputs.items():
@@ -137,12 +139,17 @@ class EnvironmentHealthModule(BaseModule):
                 got += 1
             if not got and out.strip():
                 notes.append((Severity.WARNING, cmd, "saída não reconhecida — nada foi interpretado; "
-                                                     "verifique o formato ou o comando configurado"))
+                                                     "a saída bruta está anexada no equipamento"))
+                unparsed[cmd] = unparsed_excerpt(out)
         counters = parse_counters(device.platform, counter_outputs) if counter_outputs else []
         if counter_outputs and not counters and any(o.strip() for o in counter_outputs.values()):
-            notes.append((Severity.WARNING, "contadores", "saída de interfaces não reconhecida"))
+            notes.append((Severity.WARNING, "contadores", "saída de interfaces não reconhecida; "
+                                                          "a saída bruta está anexada no equipamento"))
+            for c, o in counter_outputs.items():
+                if o.strip():
+                    unparsed[c] = unparsed_excerpt(o)
         return {"components": comps, "optics": optics, "counters": counters, "notes": notes,
-                "kinds": sorted(kinds_seen)}
+                "unparsed": unparsed, "kinds": sorted(kinds_seen)}
 
     # ------------------------------------------------------------------ regras
     def evaluate(self, device: Device, data: dict[str, Any], settings: dict[str, Any]) -> list[Finding]:

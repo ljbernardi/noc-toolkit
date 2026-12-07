@@ -120,6 +120,11 @@
     <div class="err">{{ r.error }}</div>
   {% else %}
     {% for sev, cmd, msg in r.data.get('notes', []) %}<div class="note {{ sev.css }}"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
+    {% if r.data.get('unparsed') %}
+    <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
+    {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    </details>
+    {% endif %}
     {% if hw %}
     <div class="sect">Fontes e ventiladores</div>
     <table>

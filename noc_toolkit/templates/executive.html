@@ -240,6 +240,62 @@
 </div>
 {% endif %}
 
+{% macro poolrow(x) -%}
+  {% set css = {'esgotado': 'critical', 'crítico': 'critical', 'atenção': 'warning', 'crescendo': 'info', 'estável': 'ok'}[x.status] %}
+  <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
+    <td><span class="pill {{ css }}">{{ x.status }}</span></td><td class="nw">{{ x.device }}</td><td class="mono">{{ x.link }}</td><td>{{ x.kind }}</td>
+    <td class="n">{{ '%.1f%%'|format(x.first) }}</td><td class="n"><b>{{ '%.1f%%'|format(x.last) }}</b></td>
+    <td class="n">{{ '%+.1f'|format(x.delta) }}</td>
+    <td class="n">{{ ('%+.2f'|format(x.slope)) if x.slope is not none else '—' }}</td>
+    <td class="n">{{ '{:,}'.format(x.free).replace(',', '.') }} <span class="muted">/ {{ '{:,}'.format(x.available).replace(',', '.') }}</span></td>
+    <td class="nw">{% if x.status == 'esgotado' %}já esgotado{% elif x.eta_days is not none %}~{{ x.eta_days }} dia(s){% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{{ rxspark(x.series) }}</td>
+  </tr>
+{%- endmacro %}
+{% if ex.pool_trends %}
+<h2>Capacidade dos pools de IP (BNG)</h2>
+<p class="muted">Maior uso do dia de cada grupo de pools (pools do mesmo domínio somados) e de cada pool fora de grupo, no módulo <code>bng</code>. O uso desconta endereços desabilitados. <b>Crescendo</b>: subiu 5 pontos ou mais no período, ou 0,5 ponto por dia. <b>Atenção</b>: 80% ou mais, ou esgota em até 30 dias no ritmo atual. <b>Crítico</b>: 90% ou mais.</p>
+{% if poolc %}
+<div class="panel chart trend rxchart">
+  <div class="legend"><b>Uso (%)</b>&nbsp; {% for sr in poolc.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
+  <svg viewBox="0 0 {{ poolc.W }} {{ poolc.H }}" role="img" aria-label="Uso diário dos grupos de pools de IP que mais preocupam, em porcentagem">
+    {% for v, y in poolc.ticks %}
+      <line x1="{{ poolc.L }}" x2="{{ poolc.W - poolc.R }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
+      <text x="{{ poolc.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ v }}%</text>
+    {% endfor %}
+    {% for sr in poolc.series %}
+      <path d="{{ sr.path }}" class="line {{ sr.cls }}"/>
+      {% for pt in sr.points %}<circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4" class="pt {{ sr.cls }}"/>{% endfor %}
+      {% if sr.points %}<text x="{{ sr.points[-1].x + 10 }}" y="{{ sr.label_y + 4 }}" class="dl">{{ sr.label }} · {{ '%.0f'|format(sr.points[-1].v) }}%</text>{% endif %}
+    {% endfor %}
+    {% for xl, lbl in poolc.xlabels %}<text x="{{ xl }}" y="{{ poolc.H - poolc.B + 18 }}" class="tick" text-anchor="middle">{{ lbl }}</text>{% endfor %}
+    {% for h in poolc.hits %}<rect class="hit" x="{{ h.x - h.w / 2 }}" y="{{ poolc.T }}" width="{{ h.w }}" height="{{ poolc.H - poolc.B - poolc.T }}" fill="transparent" data-x="{{ h.x }}" data-tip="{{ h.tip }}"/>{% endfor %}
+    <line class="cross" x1="0" x2="0" y1="{{ poolc.T }}" y2="{{ poolc.H - poolc.B }}" visibility="hidden"/>
+  </svg>
+  <details class="data"><summary>Ver dados</summary>
+    <table><thead><tr><th>Dia</th>{% for sr in poolc.series %}<th class="n">{{ sr.label }}</th>{% endfor %}</tr></thead><tbody>
+    {% for lbl in ex.pool_chart[0].labels %}{% set j = loop.index0 %}<tr><td>{{ lbl }}</td>{% for x in ex.pool_chart %}<td class="n">{{ ('%.1f%%'|format(x.series[j])) if x.series[j] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}
+    </tbody></table>
+  </details>
+</div>
+{% endif %}
+{% set pflag = ex.pool_trends | rejectattr('status', 'eq', 'estável') | list %}
+{% set pstable = ex.pool_trends | selectattr('status', 'eq', 'estável') | list %}
+<div class="panel">
+<table>
+  <thead><tr><th>Situação</th><th>Equipamento</th><th>Grupo / pool</th><th>Tipo</th><th class="n">Uso início</th><th class="n">Uso atual</th><th class="n">Δ (pontos)</th><th class="n">Pontos/dia</th><th class="n">Livres</th><th>Esgota em</th><th>Evolução</th></tr></thead>
+  <tbody>
+  {% for x in pflag %}{{ poolrow(x) }}{% else %}<tr><td colspan="11" class="muted">Nenhum pool crescendo ou perto do limite no período.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% if pstable %}
+<details class="data" style="padding:0 14px 10px"><summary>{{ pstable | length }} grupo(s)/pool(s) estável(is)</summary>
+<table><tbody>{% for x in pstable %}{{ poolrow(x) }}{% endfor %}</tbody></table>
+</details>
+{% endif %}
+</div>
+{% endif %}
+
 <h2>Situação na última verificação de cada módulo</h2>
 {% if ex.last_runs %}
 <div class="panel">

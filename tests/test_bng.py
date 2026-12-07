@@ -56,6 +56,38 @@ def test_pool_disabled_and_groups():
     assert group_pools([Pool("x-1", total=10, used=1)], {}) == []
 
 
+def test_domains_config_and_verbose():
+    from noc_toolkit.modules.bng.parsers import group_pools, parse_domains
+    d = parse_domains(sample("huawei_aaa_domains.txt"))
+    assert d["pppoe-vero"] == ["pool-cgnat-pppoe-dynamic-01", "pool-cgnat-pppoe-dynamic-02", "suspenso"]
+    assert d["pppoe-debito"] == ["debito"] and "default0" not in d and "auth-radius" not in str(d)
+    v = parse_domains("  Domain-name     : vero\n  Domain-state    : Active\n  IP-pool-name    : pool-a\n"
+                      "                    pool-b\n  Accounting-scheme-name : acct1\n")
+    assert v == {"vero": ["pool-a", "pool-b"]}
+    pools = parse_pools(sample("huawei_ip_pool_ne40.txt"))
+    gs = group_pools(pools, {}, d)
+    # domínios com o mesmo conjunto de pools viram um grupo só; domínio com 1 pool não vira grupo
+    assert [(g.name, g.source, len(g.pools)) for g in gs] == [("pppoe-vero, pppoe-empresas", "domain", 3)]
+    # grupo configurado tem prioridade sobre o domínio
+    gc = group_pools(pools, {"pool_groups": {"cgnat": ["^pool-cgnat-"]}}, d)
+    assert [g.source for g in gc] == ["config"]
+
+
+def test_pool_in_two_domains():
+    from noc_toolkit.modules.bng.parsers import Pool, group_pools
+    a, b, c = Pool("a", total=100, used=100), Pool("b", total=100, used=0), Pool("c", total=100, used=95)
+    gs = group_pools([a, b, c], {"pool_group_auto": False}, {"d1": ["a", "b"], "d2": ["a", "c"]})
+    assert len(gs) == 2 and a.group == "d1; d2"
+
+
+def test_domains_output_never_attached():
+    from noc_toolkit.core.models import Device
+    m = BngHealthModule()
+    d = Device("B", "10.0.0.1", "huawei", series="ne", role="bng")
+    data = m.parse(d, {"display current-configuration configuration aaa | exclude cipher": "aaa\n local-user x\n"})
+    assert not data.get("unparsed") and data["domains"] == {}
+
+
 def test_group_exhausted_stays_critical():
     from noc_toolkit.core.models import Device
     m = BngHealthModule()
@@ -134,7 +166,7 @@ def test_demo_rules():
     assert f[("CGNAT-JN-01", "Sessões NAT")].severity == Severity.CRITICAL
     # BNG-HW-02 (saída real do NE40): pool 01 a 99% mas o grupo tem folga → alerta, não crítico
     hw2 = f[("BNG-HW-02", "Pool pool-cgnat-pppoe-dynamic-01")]
-    assert hw2.severity == Severity.WARNING and "grupo pool-cgnat-pppoe-dynamic" in hw2.message
+    assert hw2.severity == Severity.WARNING and "grupo pppoe-vero, pppoe-empresas" in hw2.message
     assert not any(x.device == "BNG-HW-02" and x.severity >= Severity.WARNING and x is not hw2 for x in run.findings)
     assert not any(x.device == "BNG-JN-02" and x.severity >= Severity.WARNING for x in run.findings)
     s = m.summarize(run)
@@ -154,7 +186,14 @@ def test_commands_with_and_without_cgnat():
     s = load_settings(None)
     plain = m.commands_for(Device("B", "1", "huawei", series="ne"), s)
     assert plain == ["display access-user online-total-number", "display ip pool",
+                     "display current-configuration configuration aaa | exclude cipher",
                      "display radius-server configuration", "display license resource usage"]
+    s2 = load_settings(None)
+    s2.setdefault("modules", {})["bng"] = {"pool_group_domain": False}
+    assert not any("aaa" in c for c in m.commands_for(Device("B", "1", "huawei", series="ne"), s2))
+    s3 = load_settings(None)
+    s3.setdefault("modules", {})["bng"] = {"checks": ["subscribers"]}
+    assert not any("aaa" in c for c in m.commands_for(Device("B", "1", "huawei", series="ne"), s3))
     cg = m.commands_for(Device("B", "1", "juniper", vars={"bng": {"cgnat": True, "cgnat_card": "msmpc"}}), s)
     assert "show services nat pool detail" in cg and "show subscribers summary" in cg
     only = m.commands_for(Device("C", "1", "juniper", vars={"bng": {"cgnat": True, "subscribers": False}}), s)
@@ -200,3 +239,29 @@ def test_bng_cli_demo(tmp_path):
     assert main(["bng", "--demo", "-q", "-o", str(tmp_path)]) == 2
     html = next(tmp_path.glob("bng_health_*_DEMO.html")).read_text()
     assert "Visão por equipamento" in html and "CGNAT-JN-01" in html and "cgn-pool-1" in html
+
+
+def test_unparsed_in_environment_and_system():
+    from noc_toolkit.core.models import Device
+    from noc_toolkit.modules.environment.module import EnvironmentHealthModule
+    from noc_toolkit.modules.system.module import SystemHealthModule
+    d = Device("R", "10.0.0.1", "huawei", series="ne")
+    env = EnvironmentHealthModule().parse(d, {"display power": "formato desconhecido 1 2 3\nxyz 9\n"})
+    assert "display power" in env["unparsed"]
+    sysd = SystemHealthModule().parse(d, {"display cpu-usage": "formato desconhecido 1 2 3\n"})
+    assert "display cpu-usage" in sysd["unparsed"]
+
+
+def test_pool_metrics_and_executive_trend():
+    from datetime import date
+    from noc_toolkit.core.executive import build_pool_trends
+    m, run = _run(BngHealthModule().demo_state(datetime(2026, 12, 7, 9, 0)))
+    hw2 = next(r for r in run.results if r.device.name == "BNG-HW-02")
+    mt = m.metrics(hw2)["pools"]
+    assert mt["pppoe-vero, pppoe-empresas"][2] == "grupo" and mt["debito"] == [0, 509, "pool"]
+    assert "pool-cgnat-pppoe-dynamic-01" not in mt          # já contado no grupo
+    ev = [{"ts": f"2026-12-0{d}T08:00:00", "device": "B", "module": "bng", "type": "metrica",
+           "pools": {"g": [700 + 20 * d, 1000, "grupo"], "s": [100, 1000, "pool"]}} for d in range(1, 8)]
+    t = {x["link"]: x for x in build_pool_trends(ev, date(2026, 12, 1), date(2026, 12, 7))}
+    assert t["g"]["status"] == "atenção" and t["g"]["last"] == 84.0 and t["g"]["slope"] == 2.0 and t["g"]["eta_days"] == 8
+    assert t["s"]["status"] == "estável" and t["s"]["eta_days"] is None

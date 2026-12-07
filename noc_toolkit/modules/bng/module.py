@@ -10,17 +10,21 @@ from ...core.settings import deep_merge, module_settings
 from ..base import BaseModule
 from ...core.utils import unparsed_excerpt
 from .parsers import (License, Pool, PoolGroup, RadiusServer, ServiceCard, Subscribers, command_error,
-                      group_pools, parse_cards, parse_license, parse_pools, parse_radius, parse_sessions,
-                      parse_subscribers)
+                      group_pools, parse_cards, parse_domains, parse_license, parse_pools, parse_radius,
+                      parse_sessions, parse_subscribers)
 
 CHECKS = ("subscribers", "pools", "radius", "license", "cgnat")
 BNG_KINDS = ("subscribers", "pools", "radius", "license")
 CGNAT_KINDS = ("nat_pools", "sessions", "cards")
 
+AAA_CMD = "display current-configuration configuration aaa | exclude cipher"
+
 # Perfis de comando: huawei (ME60 / NE40E / NE8000 com BRAS), juniper (MX com subscriber management)
 # CGNAT: huawei_cgnat (placa CGN/VSU), juniper_cgnat_spc3 (MX-SPC3 / vms-), juniper_cgnat_msmpc (MS-MPC / ms-)
 PROFILES: dict[str, dict[str, list[str]]] = {
     "huawei": {"subscribers": ["display access-user online-total-number"], "pools": ["display ip pool"],
+               # domínio → pools (para agrupar); `exclude cipher` tira senhas de local-user da saída
+               "domains": ["display current-configuration configuration aaa | exclude cipher"],  # AAA_CMD
                "radius": ["display radius-server configuration"], "license": ["display license resource usage"]},
     "huawei_cgnat": {"nat_pools": ["display nat address-group usage"], "sessions": ["display nat session table size"],
                      "cards": ["display nat instance"]},
@@ -63,6 +67,7 @@ class BngHealthModule(BaseModule):
         #   auto: agrupa por nome sem o sufixo numérico (pool-cgnat-01 + pool-cgnat-02 → pool-cgnat)
         #   pool_groups: grupos explícitos {nome_do_grupo: [regex, ...]} — têm prioridade sobre o auto
         "pool_group_auto": True,
+        "pool_group_domain": True,      # Huawei: lê domínio → pools da configuração AAA (prioridade sobre o auto)
         "pool_groups": {},
         "commands": {},
     }
@@ -106,7 +111,8 @@ class BngHealthModule(BaseModule):
         if cfg.get("subscribers", True):
             base = dict(PROFILES[device.platform])
             base.update(user.get(device.platform) or {})
-            table.update({k: v for k, v in base.items() if k in checks})
+            table.update({k: v for k, v in base.items()
+                          if k in checks or (k == "domains" and "pools" in checks and cfg.get("pool_group_domain", True))})
         if cfg.get("cgnat") and "cgnat" in checks:
             prof = ("huawei_cgnat" if device.platform == "huawei" else
                     "juniper_cgnat_msmpc" if str(cfg.get("cgnat_card")).lower() in ("msmpc", "ms-mpc") else
@@ -127,7 +133,8 @@ class BngHealthModule(BaseModule):
             for k, cmds in prof.items():
                 for c in cmds:
                     kind_of.setdefault(c, k)
-        data: dict[str, Any] = {"subscribers": None, "pools": [], "radius": [], "license": [], "nat_pools": [],
+        data: dict[str, Any] = {"subscribers": None, "pools": [], "domains": {}, "radius": [], "license": [],
+                                "nat_pools": [],
                                 "nat_sessions": None, "nat_sessions_per": {}, "cards": [], "notes": [],
                                 "kinds": set()}
         for cmd, out in outputs.items():
@@ -143,6 +150,13 @@ class BngHealthModule(BaseModule):
             elif kind == "pools":
                 got = parse_pools(out, "ip")
                 data["pools"] += got
+            elif kind == "domains":
+                got = parse_domains(out)
+                data["domains"].update(got)
+                if not got and out.strip():
+                    data["notes"].append((Severity.INFO, cmd, "nenhum domínio com ip-pool encontrado; "
+                                                              "agrupando pools pelo nome"))
+                continue                    # nunca anexa a saída bruta (configuração AAA)
             elif kind == "radius":
                 got = parse_radius(out)
                 data["radius"] += got
@@ -195,7 +209,7 @@ class BngHealthModule(BaseModule):
 
         ign = [re.compile(p) for p in cfg.get("ignore_pools") or []]
         pools = [p for p in data["pools"] if not any(r.search(p.name) for r in ign)]
-        data["pool_groups"] = groups_ip = group_pools(pools, cfg)
+        data["pool_groups"] = groups_ip = group_pools(pools, cfg, data.get("domains"))
         warn, crit = float(cfg["pool_warning"]), float(cfg["pool_critical"])
         for g in groups_ip:
             u = g.usage
@@ -209,12 +223,15 @@ class BngHealthModule(BaseModule):
                 g.flag(Severity.WARNING, f"{u:.0f}% em uso no grupo (≥ {cfg['pool_warning']}%)")
             for sev, msg in g.issues:
                 add(sev, f"Grupo de pools {g.name}", msg)
-        by_group = {p.name: g for g in groups_ip for p in g.pools}
+        by_group: dict[str, list] = {}
+        for g in groups_ip:
+            for p in g.pools:
+                by_group.setdefault(p.name, []).append(g)
         for p in pools:
             u = p.usage
             if u is None:
                 continue
-            g = by_group.get(p.name)
+            gs = by_group.get(p.name) or []
             if u >= 100 or p.free == 0:
                 sev, msg = Severity.CRITICAL, f"pool esgotado ({u:.0f}%): novos assinantes não recebem IP"
             elif u >= crit:
@@ -223,7 +240,8 @@ class BngHealthModule(BaseModule):
                 sev, msg = Severity.WARNING, f"{u:.0f}% em uso (≥ {cfg['pool_warning']}%)"
             else:
                 continue
-            if g is not None and g.severity < Severity.WARNING and sev > Severity.WARNING:
+            if gs and all(x.severity < Severity.WARNING for x in gs) and sev > Severity.WARNING:
+                g = gs[0]
                 # o grupo ainda tem folga: o domínio segue entregando IP pelos outros pools
                 sev = Severity.WARNING
                 msg += (f" — grupo {g.name} com {g.usage:.0f}% ({g.free} livres); "
@@ -360,6 +378,18 @@ class BngHealthModule(BaseModule):
             out["subscribers"] = s.total
         if result.data.get("nat_sessions") is not None:
             out["nat_sessions"] = result.data["nat_sessions"]
+        # capacidade dos pools de IP para a tendência no executivo: grupos (domínio) e pools fora de grupo
+        pools: dict[str, list[Any]] = {}
+        groups = result.data.get("pool_groups") or []
+        grouped = {p.name for g in groups for p in g.pools}
+        for g in groups:
+            if g.used is not None and g.available:
+                pools[g.name] = [g.used, g.available, "grupo"]
+        for p in result.data.get("pools") or []:
+            if p.name not in grouped and p.used is not None and p.available:
+                pools[p.name] = [p.used, p.available, "pool"]
+        if pools:
+            out["pools"] = pools
         return out
 
     def summarize(self, run: RunResult) -> dict[str, Any]:
@@ -424,6 +454,7 @@ class BngHealthModule(BaseModule):
         ]
         hw = {"display access-user online-total-number": read("huawei_access_user_total.txt"),
               "display ip pool": read("huawei_ip_pool.txt"),
+              AAA_CMD: "#\naaa\n domain default0\n#\nreturn\n",
               "display radius-server configuration": read("huawei_radius.txt"),
               "display license resource usage": read("huawei_license.txt"),
               "display nat address-group usage": read("huawei_nat_address_group.txt"),
@@ -433,6 +464,7 @@ class BngHealthModule(BaseModule):
             "BNG-HW-01": hw,
             "BNG-HW-02": {"display access-user online-total-number": read("huawei2_access_user_total.txt"),
                           "display ip pool": read("huawei_ip_pool_ne40.txt"),
+                          AAA_CMD: read("huawei_aaa_domains.txt"),
                           "display radius-server configuration": read("huawei2_radius.txt"),
                           "display license resource usage": read("huawei2_license.txt")},
             "BNG-JN-01": {"show subscribers summary": read("juniper_subscribers_summary.txt"),
@@ -455,6 +487,8 @@ class BngHealthModule(BaseModule):
 
 def _guess_kind(cmd: str) -> str:
     c = cmd.lower()
+    if "domain" in c or "configuration aaa" in c:
+        return "domains"
     if "nat" in c and ("pool" in c or "address-group" in c):
         return "nat_pools"
     if "session" in c:

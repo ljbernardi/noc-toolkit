@@ -9,6 +9,7 @@ from typing import Any
 
 from ...core.models import Device, Finding, RunResult, Severity
 from ...core.settings import deep_merge, module_settings
+from ...core.utils import unparsed_excerpt
 from ..base import BaseModule
 from .parsers import (SEV_NAMES, Alarm, LogEntry, Resource, command_error, kinds_of, parse_alarms, parse_cpu,
                       parse_disk, parse_logs, parse_memory, summarize_tags)
@@ -108,6 +109,7 @@ class SystemHealthModule(BaseModule):
         logs: list[LogEntry] = []
         alarms: list[Alarm] = []
         notes: list[tuple[Severity, str, str]] = []
+        unparsed: dict[str, str] = {}
         kinds_seen: set[str] = set()
         now = datetime.now()
         for cmd, out in outputs.items():
@@ -141,8 +143,10 @@ class SystemHealthModule(BaseModule):
                 got += len(a) or int(ok or not out.strip())
             if not got and out.strip():
                 notes.append((Severity.WARNING, cmd, "saída não reconhecida — nada foi interpretado; "
-                                                     "verifique o formato ou o comando configurado"))
-        return {"resources": res, "logs": logs, "alarms": alarms, "notes": notes, "kinds": sorted(kinds_seen)}
+                                                     "a saída bruta está anexada no equipamento"))
+                unparsed[cmd] = unparsed_excerpt(out)
+        return {"resources": res, "logs": logs, "alarms": alarms, "notes": notes, "unparsed": unparsed,
+                "kinds": sorted(kinds_seen)}
 
     _mounts: list[str] | None = None
     _max_lines: int = 300

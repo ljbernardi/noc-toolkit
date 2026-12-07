@@ -65,6 +65,8 @@ class Executive:
     trends: list[dict[str, Any]] = field(default_factory=list)   # CPU/memória/disco (módulo system)
     rx_links: list[dict[str, Any]] = field(default_factory=list)  # evolução do Rx por enlace (environment/gpon)
     rx_chart: list[dict[str, Any]] = field(default_factory=list)  # até 5 enlaces que mais degradaram
+    pool_trends: list[dict[str, Any]] = field(default_factory=list)  # uso de grupos/pools de IP (bng)
+    pool_chart: list[dict[str, Any]] = field(default_factory=list)   # até 5 que mais preocupam
 
 
 TREND_METRICS = (("cpu", "CPU"), ("disk", "Disco"))
@@ -129,6 +131,9 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
     ex.rx_links = build_rx_trends([e for e in period if e.get("type") == "metrica" and e.get("optics")],
                                   since, until)
     ex.rx_chart = [x for x in ex.rx_links if x["status"] != "estável"][:5]
+    ex.pool_trends = build_pool_trends([e for e in period if e.get("type") == "metrica" and e.get("pools")],
+                                       since, until)
+    ex.pool_chart = [x for x in ex.pool_trends if x["status"] != "estável"][:5]
 
     span = (until - since).days + 1
     prev_since, prev_until = since - timedelta(days=span), since - timedelta(days=1)
@@ -254,16 +259,90 @@ def build_rx_trends(metrics: list[dict[str, Any]], since: date, until: date) -> 
     return out
 
 
+POOL_WARNING = 80.0        # uso (%) que já merece atenção
+POOL_CRITICAL = 90.0
+POOL_ETA_DAYS = 30         # esgota em até N dias no ritmo atual
+POOL_GROWTH_DAY = 0.5      # crescimento (pontos percentuais/dia) considerado relevante
+POOL_GROWTH_PERIOD = 5.0   # ou crescimento no período (pontos percentuais)
+
+
+def _slope(pts: list[tuple[date, float]]) -> float | None:
+    if len(pts) < 3:
+        return None
+    xs = [(p[0] - pts[0][0]).days for p in pts]
+    ys = [p[1] for p in pts]
+    mx_, my_ = sum(xs) / len(xs), sum(ys) / len(ys)
+    den = sum((x - mx_) ** 2 for x in xs)
+    return sum((x - mx_) * (y - my_) for x, y in zip(xs, ys)) / den if den else None
+
+
+def build_pool_trends(metrics: list[dict[str, Any]], since: date, until: date) -> list[dict[str, Any]]:
+    """Por grupo de pools (domínio) ou pool fora de grupo: maior uso do dia, crescimento e previsão de esgotamento."""
+    days = []
+    d = since
+    while d <= until:
+        days.append(d)
+        d += timedelta(days=1)
+    per: dict[tuple[str, str], dict[date, float]] = defaultdict(dict)
+    last_val: dict[tuple[str, str], tuple[str, int, int, str]] = {}
+    for e in sorted(metrics, key=lambda e: e["ts"]):
+        day = _d(e["ts"])
+        for name, v in (e.get("pools") or {}).items():
+            used, avail = v[0], v[1]
+            if not avail:
+                continue
+            kind = v[2] if len(v) > 2 else "pool"
+            key = (e["device"], name)
+            pct = 100.0 * used / avail
+            per[key][day] = max(per[key].get(day, pct), pct)
+            last_val[key] = (e["ts"], used, avail, kind)
+    out = []
+    for key, v in per.items():
+        pts = sorted(v.items())
+        first, last = pts[0][1], pts[-1][1]
+        slope = _slope(pts)
+        _, used, avail, kind = last_val[key]
+        free = max(avail - used, 0)
+        eta = None
+        if slope is not None and slope > 0.05 and last < 100:
+            eta = int((100.0 - last) / slope)
+        delta = last - first
+        if last >= 100 or free == 0:
+            status = "esgotado"
+        elif last >= POOL_CRITICAL:
+            status = "crítico"
+        elif last >= POOL_WARNING or (eta is not None and eta <= POOL_ETA_DAYS):
+            status = "atenção"
+        elif delta >= POOL_GROWTH_PERIOD or (slope is not None and slope >= POOL_GROWTH_DAY):
+            status = "crescendo"
+        else:
+            status = "estável"
+        out.append({"device": key[0], "link": key[1], "kind": kind, "first": round(first, 1), "last": round(last, 1),
+                    "delta": round(delta, 1), "slope": round(slope, 2) if slope is not None else None,
+                    "used": used, "available": avail, "free": free, "eta_days": eta, "status": status,
+                    "series": [round(v[day], 1) if day in v else None for day in days],
+                    "labels": [f"{WEEKDAY[day.weekday()]} {day:%d/%m}" for day in days]})
+    order = {"esgotado": 0, "crítico": 1, "atenção": 2, "crescendo": 3, "estável": 4}
+    out.sort(key=lambda x: (order[x["status"]], x["eta_days"] if x["eta_days"] is not None else 10 ** 6,
+                            -x["last"], x["device"], x["link"]))
+    return out
+
+
 def rx_chart(links: list[dict[str, Any]], W: int = 1100, H: int = 260, L: int = 52, R: int = 270, T: int = 14,
-             B: int = 34) -> dict[str, Any] | None:
-    """Linhas do Rx diário dos enlaces que mais degradaram (eixo em dBm, escala comum)."""
+             B: int = 34, unit: str = "dBm", decimals: int = 2,
+             y_range: tuple[int, int, int] | None = None) -> dict[str, Any] | None:
+    """Linhas diárias de até 5 séries com escala comum (Rx em dBm ou uso de pools em %).
+    y_range=(mín, máx, passo) fixa o eixo; sem ele a escala acompanha os dados."""
     if not links:
         return None
     vals = [v for x in links for v in x["series"] if v is not None]
-    lo_v, hi_v = math.floor(min(vals) - 1), math.ceil(max(vals) + 1)
-    step = 1 if hi_v - lo_v <= 8 else 2 if hi_v - lo_v <= 16 else 5
-    lo_v = step * math.floor(lo_v / step)
-    hi_v = step * math.ceil(hi_v / step)
+    if y_range:
+        lo_v, hi_v, step = y_range
+    else:
+        lo_v, hi_v = math.floor(min(vals) - 1), math.ceil(max(vals) + 1)
+        step = 1 if hi_v - lo_v <= 8 else 2 if hi_v - lo_v <= 16 else 5
+        lo_v = step * math.floor(lo_v / step)
+        hi_v = step * math.ceil(hi_v / step)
     n = len(links[0]["series"])
     slot = (W - L - R) / max(n - 1, 1)
 
@@ -295,10 +374,11 @@ def rx_chart(links: list[dict[str, Any]], W: int = 1100, H: int = 260, L: int = 
                if n <= 16 or j % 2 == 0]
     hits = [{"x": round(L + slot * j, 1), "w": slot,
              "tip": links[0]["labels"][j] + " — " + " · ".join(
-                 f"{s['label']}: {x['series'][j]:.2f} dBm" for s, x in zip(series, links) if x["series"][j] is not None)}
+                 f"{s['label']}: {x['series'][j]:.{decimals}f}{'' if unit == '%' else ' '}{unit}" for s, x in zip(series, links)
+                 if x["series"][j] is not None)}
             for j in range(n)]
     return {"W": W, "H": H, "L": L, "R": R, "T": T, "B": B, "series": series, "ticks": ticks, "xlabels": xlabels,
-            "hits": hits}
+            "hits": hits, "unit": unit, "decimals": decimals}
 
 
 def trend_chart(series: list[dict[str, Any]], W: int = 1100, H: int = 230, L: int = 44, R: int = 80, T: int = 12,
@@ -405,6 +485,17 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
             for dev, optics in data.items():
                 events.append({"ts": ts, "module": mod, "device": dev, "type": "metrica", "category": "Métrica",
                                "subject": "", "count": 1, "detail": "", "optics": optics})
+        ts = datetime(day.year, day.month, day.day, 8, 45).isoformat(timespec="seconds")
+        bng: dict[str, dict[str, list[Any]]] = defaultdict(dict)
+        for dev, name, kind, avail, used0, per_day in DEMO_POOLS:
+            used = min(avail, int(used0 + per_day * t + orx.uniform(-0.004, 0.004) * avail))
+            bng[dev][name] = [used, avail, kind]
+        events.append({"ts": ts, "module": "bng", "device": "*", "type": "execucao", "category": "", "subject": "",
+                       "count": 1, "detail": "BNG Health Check", "devices": len(bng), "critical": orx.randint(1, 3),
+                       "warning": orx.randint(1, 5), "unreachable": 0})
+        for dev, pools in bng.items():
+            events.append({"ts": ts, "module": "bng", "device": dev, "type": "metrica", "category": "Métrica",
+                           "subject": "", "count": 1, "detail": "", "pools": pools})
         if d in (3, 9):
             ts = datetime(day.year, day.month, day.day, 17, 30).isoformat(timespec="seconds")
             events.append({"ts": ts, "module": "ospf-mpls", "device": "AGG-DM-01", "type": "inacessivel",
@@ -438,6 +529,15 @@ DEMO_RX = (   # equipamento, enlace, Rx inicial, dB/dia, dia do degrau, degrau (
 )
 
 
+DEMO_POOLS = (   # equipamento, grupo/pool, tipo, capacidade, em uso no início, crescimento por dia
+    ("BNG-HW-01", "pppoe-cgn", "grupo", 32256, 21300, 190),
+    ("BNG-HW-01", "ipoe-pub-1", "pool", 1016, 905, 9),
+    ("BNG-HW-02", "pppoe-vero, pppoe-empresas", "grupo", 16761, 7600, 75),
+    ("BNG-JN-01", "pool-dhcp", "grupo", 8190, 6150, 45),
+    ("BNG-JN-02", "pool-pppoe", "grupo", 8190, 3010, 0),
+)
+
+
 def y_axis(max_value: int, ticks: int = 4) -> tuple[int, int]:
     """Passo 'redondo' (1-2-5) e topo do eixo Y."""
     raw = max(1, -(-max_value // ticks))
@@ -466,4 +566,5 @@ def render(ex: Executive, settings: dict[str, Any], events_path: Path, has_event
     return env.get_template("executive.html").render(
         run=run, ex=ex, header=settings["general"].get("report_header", ""), version=__version__,
         type_label=TYPE_LABEL, events_path=str(events_path), has_events=has_events, demo=demo,
-        y_step=step, y_top=top, rx=rx_chart(ex.rx_chart), trend_charts=[(t, trend_chart(t["series"], W=560, H=250, R=86)) for t in ex.trends])
+        y_step=step, y_top=top, rx=rx_chart(ex.rx_chart),
+        poolc=rx_chart(ex.pool_chart, unit="%", decimals=1, y_range=(0, 100, 25)), trend_charts=[(t, trend_chart(t["series"], W=560, H=250, R=86)) for t in ex.trends])

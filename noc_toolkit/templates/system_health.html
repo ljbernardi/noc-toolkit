@@ -110,6 +110,12 @@
   {% if r.error %}
     <div class="err">{{ r.error }}</div>
   {% else %}
+    {% for sev, cmd, msg in r.data.get('notes', []) %}<div class="note {{ sev.css }}"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
+    {% if r.data.get('unparsed') %}
+    <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
+    {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    </details>
+    {% endif %}
     {% if rs %}
     <div class="sect">Recursos</div>
     <table>
@@ -193,6 +199,7 @@
 .meter .val{font-variant-numeric:tabular-nums;min-width:38px;text-align:right}
 details.raw{margin:6px 14px 12px} details.raw pre{max-height:360px;overflow:auto;font-size:12px;white-space:pre-wrap}
 table.overview td{vertical-align:top}
+.note{margin:8px 14px;font-size:13px}
 </style>
 <script>
 (function(){
