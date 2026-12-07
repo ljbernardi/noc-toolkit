@@ -15,7 +15,7 @@
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ CLI  (noc_toolkit/cli.py)                                                │
 │  bgp | bgp-discover | ospf-mpls | ospf-mpls-discover | system | environ. │
-│  gpon | bng                                                              │
+│  gpon | bng | cgnat                                                      │
 │  executive-report | list-modules | check-config | keyring-set            │
 └───────────────┬──────────────────────────────────────────────────────────┘
                 │
@@ -25,7 +25,7 @@
 │  bgp/                            │◄─►│  inventory.py    equipamentos       │
 │    parsers · evaluator           │   │  credentials.py  env/keyring/tty    │
 │    discovery  peers → YAML       │   │  connection.py   SSH read-only      │
-│  ospf_mpls/   IGP & MPLS         │   │  drivers.py      SSH Datacom        │
+│  ospf_mpls/   IGP & MPLS         │   │  drivers.py      SSH Datacom, FH    │
 │    parsers    OSPF/v3 IS-IS LDP  │   │  runner.py       paralelismo        │
 │    te_sr      RSVP-TE, SR-MPLS   │   │  report.py       HTML/JSON          │
 │    srte_evpn  SR-TE, EVPN        │   │  history.py      quedas + eventos   │
@@ -39,6 +39,9 @@
 │  gpon/        ONUs e PONs (OLTs) │
 │  bng/         assinantes, pools, │
 │               RADIUS, CGNAT      │
+│  cgnat/       CGNAT dedicado:    │
+│               A10 SRX Hillstone  │
+│               F5                 │
 │  */samples/   saídas demo        │
 └───────────────┬──────────────────┘
                 │
@@ -168,6 +171,10 @@ Os contadores são cumulativos, então a avaliação de CRC e taxa de erros acon
 
 Perfis de comando por fabricante (`huawei`, `juniper`) e, quando o equipamento tem `bng.cgnat: true`, um perfil de CGNAT (`huawei_cgnat`, `juniper_cgnat_spc3`, `juniper_cgnat_msmpc`); `bng.subscribers: false` deixa só o CGNAT (caixa dedicada). Os parsers procuram rótulos estáveis em vez de posições: total de assinantes e por tipo/estado, tabelas de pool com colunas Total/Used/Usage (ou blocos "chave : valor"), servidores RADIUS (IP + estado), licenças ("x/y" ou colunas used/installed), contagem de sessões por placa e CPU das placas `vms-`/`ms-`. A queda de assinantes e de sessões NAT é calculada no `post_run`, contra o total da execução anterior guardado em `history.json`.
 
+## Módulo `cgnat`
+
+CGNAT dedicado: A10 (ACOS), Juniper SRX (série `srx`), Hillstone (StoneOS) e F5 (tmsh). `PROFILES` tem os comandos por plataforma e tipo de dado (pools, contadores, sessões, HA). Os parsers normalizam tudo em quatro objetos: `CgnPool` (com `nat` = dinâmico ou fixo e `mode` = PAT, PBA, determinístico ou estático), `Counter` (falha, limite ou reserva; `gauge` para valores instantâneos), `Sessions` e `HaGroup`. O tipo de NAT vem da fonte (A10 `fixed-nat`), do conteúdo do pool (SRX `Deterministic`/`Port block size`, Hillstone modo da regra) ou da configuração (F5 `mode`). Os contadores são acumulados no equipamento: o `post_run` guarda a leitura em `history.json` e alarma pelo aumento, com mensagem diferente para NAT fixo (assinante estourando o bloco) e dinâmico (pool sem porta). Também detecta failover pela mudança de estado ou do failover count. O uso de portas dos pools dinâmicos vai como métrica `pools` para o executivo.
+
 ## Tendência no relatório executivo
 
 O `system` implementa `metrics()` (maior uso de CPU, memória e disco do equipamento). O `HistoryStore` grava uma linha `metrica` por equipamento a cada execução, e o `executive.py` agrega por dia (maior valor do dia por equipamento → máximo e média da rede), calcula a variação e a inclinação (regressão linear) por equipamento e estima os dias até o limite de 90%.
@@ -200,5 +207,6 @@ PHP sem dependências e somente leitura. Lista os `.html` de `reports_dir` (mais
 | 7 | **gpon** ✅ | ONUs offline e sinal ruim por PON (Huawei, ZTE, Nokia, FiberHome, Datacom) |
 | 8 | **bng** ✅ | Assinantes, pools de IP, RADIUS, licenças e CGNAT (Huawei e Juniper MX) |
 | 9 | gpon-discover | Cadastro das PONs e limites por PON a partir da OLT |
+| 10 | **cgnat** ✅ | CGNAT dedicado (A10, Juniper SRX, Hillstone, F5): NAT dinâmico e fixo, portas, falhas, pool reserva, sessões e HA |
 
 O log `state/events.jsonl` é a base do relatório executivo; a exportação `--json` de cada execução guarda o detalhe completo.

@@ -15,6 +15,36 @@ _Nada ainda._
 
 ---
 
+## [0.17.0] - 2026-12-07
+
+### Adicionado
+- **Módulo `cgnat`** (`noc-toolkit cgnat`): CGNAT dedicado **A10 Thunder CGN**, **Juniper SRX**, **Hillstone** e
+  **F5 BIG-IP**, com **NAT dinâmico** (PAT/NAPT e PBA) e **NAT fixo** (determinístico / Fixed-NAT / estático):
+  - pools: uso de portas ou blocos (alarme no NAT dinâmico, 80/90%) e de IPs;
+  - contadores de falha de tradução / porta indisponível, quota de portas por assinante e uso do pool reserva,
+    avaliados pelo **aumento desde a execução anterior** (os contadores são acumulados no equipamento). No NAT fixo,
+    porta indisponível = **assinante estourando o próprio bloco**, com orientação própria (aumentar portas por
+    assinante / pool reserva); no F5, as causas do `failure-cause` entram na mensagem;
+  - sessões em uso × máximo e falhas ao criar sessão;
+  - alta disponibilidade: A10 VRRP-A, SRX chassis cluster (estado, failover count, monitor-failures), Hillstone HA
+    group e F5 failover — par ausente, estado ruim e failover desde a última execução.
+  - Tipo de NAT detectado pela fonte (A10 `fixed-nat`), pelo pool (SRX `Deterministic`/`Port block size`,
+    Hillstone modo da regra) ou pela configuração (F5 `mode`, com capacidade de blocos do PBA pelos membros).
+- **Plataformas novas no inventário:** `a10` (aliases `acos`, `thunder`), `hillstone` (`stoneos`), `f5` (`bigip`)
+  e a série `srx` do Juniper (`juniper_srx`). Também aceitas pelo `inventory-import`.
+- **Executivo:** o uso de portas dos pools de NAT dinâmico do `cgnat` entra na "Capacidade dos pools de IP"
+  (tipo "CGNAT portas"), com previsão de esgotamento.
+- Painel web, CI, release e demos incluem o `cgnat` (6 equipamentos fictícios).
+
+### Alterado
+- `docs/COMANDOS.md`: nova seção 12 (`cgnat`); as seções seguintes passam a 13–22 (manutenção e releases agora é a 22).
+
+### A validar em equipamento real
+- Todos os comandos do `cgnat` vêm da documentação dos fabricantes (⚠ em `docs/COMANDOS.md`). Saída não
+  reconhecida já vem anexada no relatório.
+
+---
+
 ## [0.16.1] - 2026-12-07
 
 ### Corrigido

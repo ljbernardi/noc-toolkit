@@ -23,6 +23,10 @@ PLATFORMS: dict[str, str] = {
     "zte": "zte_zxros",              # ZXA10 C300/C320/C600/C650
     "nokia": "nokia_isam",           # ISAM 7360 FX / 7342
     "fiberhome": "fiberhome_olt",    # driver próprio (core/drivers.py)
+    # CGNAT dedicado (módulo cgnat); Juniper SRX usa a plataforma juniper com série srx
+    "a10": "a10",                    # A10 Thunder CGN (ACOS)
+    "hillstone": "hillstone_stoneos",  # Hillstone SG/X-Series (StoneOS)
+    "f5": "f5_tmsh",                 # F5 BIG-IP com CGNAT (tmsh)
 }
 # série que muda o driver do Netmiko (OLT Huawei usa a CLI SmartAX, não a VRP dos roteadores)
 SERIES_DEVICE_TYPE: dict[tuple[str, str], str] = {("huawei", "olt"): "huawei_smartax"}
@@ -30,7 +34,9 @@ ALIASES = {"junos": "juniper", "juniper_junos": "juniper", "cisco": "cisco_ios",
            "iosxe": "cisco_xe", "iosxr": "cisco_xr", "nxos": "cisco_nxos", "vrp": "huawei",
            "dmos": "datacom", "datacom_dmos": "datacom", "exos": "extreme_exos", "extreme": "extreme_exos",
            "switch_engine": "extreme_exos", "zxan": "zte", "zte_zxan": "zte", "isam": "nokia",
-           "nokia_isam": "nokia", "fh": "fiberhome"}
+           "nokia_isam": "nokia", "fh": "fiberhome", "acos": "a10", "thunder": "a10", "a10_acos": "a10",
+           "stoneos": "hillstone", "hillstone_stoneos": "hillstone", "bigip": "f5", "big-ip": "f5",
+           "f5_bigip": "f5", "f5_tmsh": "f5"}
 
 # aliases que também definem a série (linha de produto) do equipamento
 SERIES_ALIASES: dict[str, tuple[str, str]] = {
@@ -39,6 +45,8 @@ SERIES_ALIASES: dict[str, tuple[str, str]] = {
     "juniper_mx": ("juniper", "mx"),      # roteadores MX
     "juniper_qfx": ("juniper", "qfx"),    # switches QFX
     "juniper_ex": ("juniper", "ex"),      # switches EX
+    "juniper_srx": ("juniper", "srx"),    # firewalls SRX (CGNAT: módulo cgnat)
+    "srx": ("juniper", "srx"),
     "huawei_olt": ("huawei", "olt"),      # OLT SmartAX MA5600T / MA5800 / EA5800
     "huawei_ma5800": ("huawei", "olt"),
     "zte_c300": ("zte", "c300"),          # ZXA10 C300 / C320 (gpon-onu_1/2/1:1)
@@ -47,7 +55,7 @@ SERIES_ALIASES: dict[str, tuple[str, str]] = {
     "fiberhome_an6000": ("fiberhome", "an6000"),
     "datacom_olt": ("datacom", "olt"),    # DM4610 / DM4612 / DM4615 (DmOS)
 }
-SERIES = {"huawei": {"ne", "s", "olt"}, "juniper": {"mx", "qfx", "ex"}, "zte": {"c300", "c600"},
+SERIES = {"huawei": {"ne", "s", "olt"}, "juniper": {"mx", "qfx", "ex", "srx"}, "zte": {"c300", "c600"},
           "fiberhome": {"an5000", "an6000"}, "datacom": {"olt"}}
 
 _DEVICE_FIELDS = {"name", "host", "platform", "port", "site", "role", "tags", "credential", "group", "series"}

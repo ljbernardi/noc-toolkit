@@ -1,0 +1,25 @@
+-------------------------------------------------
+Ltm::LSN Pool: pool_cgnat_pba
+-------------------------------------------------
+Translation Requests                  1209384756
+Active Translations                       1820455
+Translation Failures                       9120
+Persistence Mapping Failures                  0
+Active Hairpin Connections                    12
+
+Port Block Allocation
+  Active Port Blocks                       63210
+  Port Block Allocations                 4102933
+  Port Block Allocation Failures            881
+  Active Clients Reached Limit               214
+  Zombie Port Blocks                          18
+
+-------------------------------------------------
+Ltm::LSN Pool: pool_cgnat_det
+-------------------------------------------------
+Translation Requests                   302948111
+Active Translations                       410233
+Translation Failures                         15
+Persistence Mapping Failures                  0
+Active Hairpin Connections                    0
+Backup Member Translations                  2210

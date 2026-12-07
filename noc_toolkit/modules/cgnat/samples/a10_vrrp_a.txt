@@ -1,0 +1,4 @@
+vrid 0
+  Unit      State       Weight  Priority
+  1 (Local) Active      65534   200
+  2 (Peer)  Standby     65534   150

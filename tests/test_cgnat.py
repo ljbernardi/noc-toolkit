@@ -1,0 +1,241 @@
+"""Módulo cgnat: A10, Juniper SRX, Hillstone e F5 — NAT dinâmico e fixo."""
+from datetime import datetime
+from importlib import resources
+
+from noc_toolkit.core.connection import assert_read_only
+from noc_toolkit.core.models import Device, DeviceResult, RunResult, Severity
+from noc_toolkit.core.settings import load_settings
+from noc_toolkit.modules import REGISTRY
+from noc_toolkit.modules.cgnat.module import PROFILES, CgnatHealthModule
+from noc_toolkit.modules.cgnat.parsers import (DYNAMIC, FIXED, Counter, a10_counters, a10_fixed_in_use, a10_ha,
+                                               a10_pools, a10_sessions, classify, f5_failure_causes, f5_ha,
+                                               f5_pool_config, f5_pools, hillstone_ha, hillstone_pools,
+                                               hillstone_sessions, srx_ha, srx_pools, srx_rule_failures,
+                                               srx_sessions)
+
+NOW = datetime(2026, 12, 7, 13, 0)
+
+
+def sample(name: str) -> str:
+    return (resources.files("noc_toolkit.modules.cgnat") / "samples" / name).read_text(encoding="utf-8")
+
+
+def _run(state=None, settings=None):
+    m = CgnatHealthModule()
+    s = settings or load_settings(None)
+    devices, outputs, _ = m.demo()
+    run = RunResult("cgnat", "x", started_at=NOW)
+    for d in devices:
+        if d.name in outputs:
+            cmds = m.commands_for(d, s)
+            assert all(c in outputs[d.name] for c in cmds), d.name
+            dr = DeviceResult(d, reachable=True)
+            dr.data = m.parse(d, {c: outputs[d.name][c] for c in cmds})
+            dr.findings = m.evaluate(d, dr.data, s)
+            run.results.append(dr)
+    m.post_run(run, s, state)
+    return m, run
+
+
+# --------------------------------------------------------------------------- plataformas e comandos
+def test_registry_supports_and_read_only():
+    m = REGISTRY["cgnat"]
+    assert m.supports(Device("a", "1", "a10")) and m.supports(Device("h", "1", "hillstone"))
+    assert m.supports(Device("f", "1", "f5")) and m.supports(Device("s", "1", "juniper", series="srx"))
+    assert not m.supports(Device("mx", "1", "juniper", series="mx"))
+    assert not m.supports(Device("hw", "1", "huawei", series="ne"))
+    # SRX não cai no bng (que atende só MX), nem com função cgnat
+    assert not REGISTRY["bng"].supports(Device("s", "1", "juniper", series="srx", role="cgnat"))
+    for prof in PROFILES.values():
+        for cmds in prof.values():
+            for c in cmds:
+                assert_read_only(c)
+
+
+def test_checks_filter_commands():
+    m = CgnatHealthModule()
+    s = load_settings(None)
+    s.setdefault("modules", {})["cgnat"] = {"checks": ["ha"]}
+    assert m.commands_for(Device("s", "1", "juniper", series="srx"), s) == ["show chassis cluster status"]
+    s["modules"]["cgnat"] = {"commands": {"a10": {"sessions": ["show session"]}}}
+    assert "show session" in m.commands_for(Device("a", "1", "a10"), s)
+
+
+def test_inventory_platform_aliases():
+    from noc_toolkit.core.inventory import PLATFORMS, resolve_platform
+    assert resolve_platform("juniper_srx") == ("juniper", "srx")
+    assert resolve_platform("bigip")[0] == "f5" and resolve_platform("stoneos")[0] == "hillstone"
+    assert PLATFORMS["a10"] == "a10" and PLATFORMS["f5"] == "f5_tmsh"
+    assert PLATFORMS["hillstone"] == "hillstone_stoneos"
+
+
+# --------------------------------------------------------------------------- parsers
+def test_classify_counters():
+    assert classify("TCP NAT Port Unavailable") == ("falha", False)
+    assert classify("TCP User-Quota Exceeded") == ("limite", False)
+    assert classify("Active Clients Reached Limit") == ("limite", True)
+    assert classify("Backup Member Translations") == ("reserva", False)
+    assert classify("Total TCP Ports Allocated") is None and classify("Data Session Created") is None
+
+
+def test_a10():
+    pools = {p.name: p for p in a10_pools(sample("a10_nat_pool_statistics.txt"))}
+    p1 = pools["pool-cgn-01"]
+    assert (p1.ips_used, p1.ips_total, p1.users, p1.nat) == (4, 4, 7994, DYNAMIC)
+    assert p1.ports_total == 4 * 64512 and p1.ports_used == 50211 + 52430 + 51877 + 53004 and p1.port_pct == 80.4
+    assert pools["pool-cgn-02"].ips_used == 1                  # IP sem uso não conta
+    dyn = {c.label: c for c in a10_counters(sample("a10_lsn_statistics.txt"), DYNAMIC)}
+    assert dyn["TCP NAT Port Unavailable"].value == 4890 and dyn["TCP User-Quota Exceeded"].kind == "limite"
+    assert "Total TCP Ports Allocated" not in dyn
+    fix = a10_counters(sample("a10_fixed_nat_statistics.txt"), FIXED)
+    assert all(c.nat == FIXED and c.key.startswith("a10-fixed|") for c in fix)
+    assert a10_fixed_in_use(sample("a10_fixed_nat_statistics.txt")) == 64
+    s = a10_sessions(sample("a10_session_brief.txt"))
+    assert (s.active, s.maximum, s.pct) == (3871204, 16000000, 24.2)
+    assert [(g.local, g.peer) for g in a10_ha(sample("a10_vrrp_a.txt"))] == [("active", "standby")]
+    assert [(g.local, g.peer) for g in a10_ha(sample("a10_2_vrrp_a.txt"))] == [("active", "")]
+
+
+def test_srx_dynamic_and_deterministic():
+    pools = {p.name: p for p in srx_pools(sample("srx_nat_source_pool_all.txt"))}
+    pba, det = pools["cgnat-pba-01"], pools["cgnat-detnat-01"]
+    assert (pba.nat, pba.mode, pba.ips_total) == (DYNAMIC, "PBA", 16)
+    assert pba.ports_total == 16 * 64512 and pba.ports_used == 921344 and pba.port_pct == 89.3
+    assert (det.nat, det.mode) == (FIXED, "determinístico") and "2016 portas" in det.detail
+    rules = {c.pool: c for c in srx_rule_failures(sample("srx_nat_source_rule_all.txt"))}
+    assert rules["cgnat-pba-01"].value == 14519 and rules["cgnat-detnat-01"].value == 221
+    s = srx_sessions(sample("srx_flow_session_summary.txt"))
+    assert (s.active, s.maximum, s.failed) == (1854500, 6291456, 120)       # node com mais sessões
+    ha = {g.name: g for g in srx_ha(sample("srx_chassis_cluster_status.txt"))}
+    assert (ha["RG 1"].local, ha["RG 1"].peer, ha["RG 1"].failovers, ha["RG 1"].monitor) == \
+        ("primary", "secondary", 4, "IF")
+    assert srx_ha("Chassis cluster is not enabled.") == []
+    # PAT puro (sem bloco)
+    pat = srx_pools("Pool name : p1\nPort : [1024, 65535]\nTotal addresses : 2\nTotal used ports : 100 0\n")
+    assert pat[0].mode == "PAT" and pat[0].ports_total == 2 * 64512
+
+
+def test_hillstone():
+    pools = {p.name: p for p in hillstone_pools(sample("hillstone_snat_resource.txt"))}
+    assert pools["regra 1"].nat == DYNAMIC and pools["regra 1"].port_pct == 84.0
+    assert pools["regra 2"].nat == FIXED and pools["regra 2"].mode == "estático"
+    s = hillstone_sessions(sample("hillstone_session_generic.txt"))
+    assert (s.active, s.maximum, s.failed) == (1203345, 4000000, 12)
+    assert [(g.name, g.local, g.peer) for g in hillstone_ha(sample("hillstone_ha_group.txt"))] == \
+        [("grupo 0", "master", "backup")]
+
+
+def test_f5_modes_capacity_and_causes():
+    pools, counters = f5_pools(sample("f5_lsn_pool_raw.txt"))
+    assert {p.name for p in pools} == {"pool_cgnat_pba", "pool_cgnat_det"}
+    c = {(x.pool, x.label): x for x in counters}
+    assert c[("pool_cgnat_pba", "Active Clients Reached Limit")].gauge
+    assert c[("pool_cgnat_det", "Backup Member Translations")].kind == "reserva"
+    cfg = f5_pool_config(sample("f5_lsn_pool_config.txt"))
+    assert cfg["pool_cgnat_det"] == {"mode": "deterministic", "ips": 32, "block": None, "backup": True}
+    assert cfg["pool_cgnat_pba"]["ips"] == 1024 and cfg["pool_cgnat_pba"]["block"] == 256
+    causes = f5_failure_causes(sample("f5_lsn_pool_failure_cause.txt"))
+    assert ("No free port blocks available", 881) in causes["pool_cgnat_pba"]
+    assert all("total" not in x[0].lower() for v in causes.values() for x in v)
+    assert [(g.local) for g in f5_ha(sample("f5_sys_failover.txt"))] == ["active"]
+    assert f5_ha("Failover forced offline")[0].local == "forced offline"
+    m = CgnatHealthModule()
+    data = m.parse(Device("f", "1", "f5"), {
+        "show ltm lsn-pool raw": sample("f5_lsn_pool_raw.txt"),
+        "show running-config ltm lsn-pool one-line": sample("f5_lsn_pool_config.txt"),
+        "show ltm lsn-pool failure-cause": sample("f5_lsn_pool_failure_cause.txt")})
+    p = {x.name: x for x in data["pools"]}
+    assert (p["pool_cgnat_det"].nat, p["pool_cgnat_det"].mode) == (FIXED, "determinístico")
+    assert p["pool_cgnat_pba"].ports_total == 1024 * (64512 // 256) and p["pool_cgnat_pba"].ports_used == 63210
+    # contadores do pool determinístico herdam o NAT fixo
+    assert all(x.nat == FIXED for x in data["counters"] if x.pool == "pool_cgnat_det")
+
+
+def test_unparsed_and_missing_fixed_nat():
+    m = CgnatHealthModule()
+    d = Device("a", "1", "a10")
+    data = m.parse(d, {"show cgnv6 nat pool statistics": "formato novo 1 2 3\n" * 5,
+                       "show cgnv6 fixed-nat statistics": "    ^\n% Unrecognized command.\n"})
+    assert "show cgnv6 nat pool statistics" in data["unparsed"]
+    notes = {cmd: (sev, msg) for sev, cmd, msg in data["notes"]}
+    assert notes["show cgnv6 fixed-nat statistics"] == (Severity.INFO, "NAT fixo não configurado")
+    assert "show cgnv6 fixed-nat statistics" not in data["unparsed"]
+
+
+# --------------------------------------------------------------------------- regras
+def test_demo_rules():
+    m, run = _run(CgnatHealthModule().demo_state(NOW))
+    f = {(x.device, x.subject): x for x in run.findings}
+    assert f[("CGN-SRX-01", "Pool cgnat-pba-01")].severity == Severity.WARNING
+    crit = f[("CGN-SRX-01", "Falhas de tradução (regra r-pba) (pool cgnat-pba-01)")]
+    assert crit.severity == Severity.CRITICAL and "+2210" in crit.message
+    # NAT fixo: mensagem de bloco estourado, não de pool esgotado
+    fixed = f[("CGN-A10-01", "TCP NAT Port Unavailable (NAT fixo)")]
+    assert "estourando o bloco fixo" in fixed.message and "+95" in fixed.message
+    dyn = f[("CGN-A10-01", "TCP NAT Port Unavailable (NAT dinâmico)")]
+    assert "sem porta livre" in dyn.message
+    assert "quota" in f[("CGN-A10-01", "TCP User-Quota Exceeded (NAT dinâmico)")].message
+    reserve = f[("CGN-F5-01", "Backup Member Translations (pool pool_cgnat_det)")]
+    assert reserve.severity == Severity.WARNING and "pool reserva" in reserve.message
+    pba = f[("CGN-F5-01", "Port Block Allocation Failures (pool pool_cgnat_pba)")]
+    assert "LSN pick took too long" in pba.message                        # causa do failure-cause
+    assert f[("CGN-F5-01", "Active Clients Reached Limit (pool pool_cgnat_pba)")].severity == Severity.WARNING
+    assert "sem redundância" in f[("CGN-A10-02", "HA vrid 0")].message
+    assert "failover" in f[("CGN-HS-01", "HA grupo 0")].message
+    srx_ha_msgs = [x.message for x in run.findings if x.device == "CGN-SRX-01" and x.subject == "HA RG 1"]
+    assert any("1 failover" in x for x in srx_ha_msgs) and any("monitoramento: IF" in x for x in srx_ha_msgs)
+    # pools de NAT fixo não alarmam por uso (Hillstone estático a 100%)
+    assert ("CGN-HS-01", "Pool regra 2") not in f
+    hs = next(r for r in run.results if r.device.name == "CGN-HS-01")
+    assert next(p for p in hs.data["pools"] if p.name == "regra 2").severity == Severity.INFO
+
+
+def test_first_run_and_counter_reset():
+    m, run = _run({})                                        # sem leitura anterior
+    assert not any(x for x in run.findings if "em " in x.message and x.message.startswith("+"))
+    a10 = next(r for r in run.results if r.device.name == "CGN-A10-01")
+    assert all(c.delta is None for c in a10.data["counters"] if not c.gauge)
+    # contador menor que o anterior (zerado/reinício) conta a partir do zero
+    st = CgnatHealthModule().demo_state(NOW)
+    st["devices"]["CGN-SRX-01"]["counters"]["srx-rule|r-pba"] = 10 ** 9
+    m, run = _run(st)
+    srx = next(r for r in run.results if r.device.name == "CGN-SRX-01")
+    c = next(x for x in srx.data["counters"] if x.key == "srx-rule|r-pba")
+    assert c.delta == c.value
+
+
+def test_state_saved_for_next_run():
+    state: dict = {}
+    _run(state)
+    dev = state["devices"]["CGN-A10-01"]
+    assert dev["counters"]["a10-fixed|tcp nat port unavailable"] == 1580
+    assert dev["ha"]["vrid 0"] == {"local": "active", "failovers": None}
+    assert "f5|pool_cgnat_pba|active clients reached limit" not in state["devices"]["CGN-F5-01"]["counters"]
+
+
+def test_thresholds_from_inventory():
+    m = CgnatHealthModule()
+    d = Device("s", "1", "juniper", series="srx", vars={"cgnat": {"pool_ports_warning": 95, "pool_ports_critical": 99}})
+    data = m.parse(d, {"show security nat source pool all": sample("srx_nat_source_pool_all.txt")})
+    assert not [x for x in m.evaluate(d, data, load_settings(None)) if x.subject.startswith("Pool")]
+
+
+def test_metrics_and_summary():
+    m, run = _run(CgnatHealthModule().demo_state(NOW))
+    srx = next(r for r in run.results if r.device.name == "CGN-SRX-01")
+    mt = m.metrics(srx)
+    assert mt["pools"] == {"cgnat-pba-01": [921344, 1032192, "CGNAT portas"]}        # só NAT dinâmico
+    assert mt["nat_sessions"] == 1854500
+    s = m.summarize(run)
+    assert s["pools_fixed"] == 3 and s["fail_fixed"] == 95 and s["reserve"] == 340
+    assert s["fail_dynamic"] == 640 + 2210 + 120
+    assert "NAT fixo" in m.summary_line(s)
+
+
+def test_counter_rule_messages():
+    from noc_toolkit.modules.cgnat.module import _counter_rule
+    cfg = CgnatHealthModule.default_settings
+    c = Counter("k", "x", 5000, "falha", DYNAMIC, delta=1500)
+    assert _counter_rule(c, cfg, "1h", None)[0] == Severity.CRITICAL
+    c = Counter("k", "x", 50, "limite", DYNAMIC, delta=20)
+    assert _counter_rule(c, cfg, "1h", None)[0] == Severity.INFO           # abaixo de limit_warning (100)

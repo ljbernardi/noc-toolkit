@@ -574,7 +574,7 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
                 events.append({"ts": ts, "module": mod, "device": dev, "type": "metrica", "category": "Métrica",
                                "subject": "", "count": 1, "detail": "", "optics": optics})
         ts = datetime(day.year, day.month, day.day, 8, 45).isoformat(timespec="seconds")
-        bng: dict[str, dict[str, list[Any]]] = defaultdict(dict)
+        bng: dict[str, dict[str, list[Any]]] = defaultdict(dict)   # bng e cgnat (mesma métrica de pools)
         subs: dict[str, int] = {}
         lic = {x[0]: x[5] for x in DEMO_SUBS}
         for dev, n0, per_day, dip_t, dip_pct, _ in DEMO_SUBS:
@@ -584,12 +584,15 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
             used = min(avail, int(used0 + per_day * t + orx.uniform(-0.004, 0.004) * avail))
             bng[dev][name] = [used, avail, kind]
         events.append({"ts": ts, "module": "bng", "device": "*", "type": "execucao", "category": "", "subject": "",
-                       "count": 1, "detail": "BNG Health Check", "devices": len(bng), "critical": orx.randint(1, 3),
+                       "count": 1, "detail": "BNG Health Check", "devices": len(subs), "critical": orx.randint(1, 3),
                        "warning": orx.randint(1, 5), "unreachable": 0})
         for dev, pools in bng.items():
-            events.append({"ts": ts, "module": "bng", "device": dev, "type": "metrica", "category": "Métrica",
-                           "subject": "", "count": 1, "detail": "", "pools": pools,
-                           "values": {"subscribers": subs[dev], "sub_license": lic[dev]}})
+            ev: dict[str, Any] = {"ts": ts, "module": "bng" if dev in subs else "cgnat", "device": dev,
+                                  "type": "metrica", "category": "Métrica", "subject": "", "count": 1, "detail": "",
+                                  "pools": pools}
+            if dev in subs:
+                ev["values"] = {"subscribers": subs[dev], "sub_license": lic[dev]}
+            events.append(ev)
         if d in (3, 9):
             ts = datetime(day.year, day.month, day.day, 17, 30).isoformat(timespec="seconds")
             events.append({"ts": ts, "module": "ospf-mpls", "device": "AGG-DM-01", "type": "inacessivel",
@@ -637,6 +640,8 @@ DEMO_POOLS = (   # equipamento, grupo/pool, tipo, capacidade, em uso no início,
     ("BNG-HW-02", "pppoe-vero, pppoe-empresas", "grupo", 16761, 7600, 75),
     ("BNG-JN-01", "pool-dhcp", "grupo", 8190, 6150, 45),
     ("BNG-JN-02", "pool-pppoe", "grupo", 8190, 3010, 0),
+    ("CGN-A10-01", "pool-cgn-01", "CGNAT portas", 258048, 186000, 1450),
+    ("CGN-SRX-01", "cgnat-pba-01", "CGNAT portas", 1032192, 860000, 5200),
 )
 
 

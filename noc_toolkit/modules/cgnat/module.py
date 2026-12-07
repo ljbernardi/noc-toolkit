@@ -1,0 +1,504 @@
+"""Módulo CGNAT Health: equipamentos de CGNAT dedicados — A10 Thunder CGN, Juniper SRX, Hillstone e F5 BIG-IP.
+
+Cobre NAT dinâmico (PAT/NAPT e PBA, bloco de portas sob demanda) e NAT fixo (determinístico / Fixed-NAT /
+estático, bloco pré-calculado por assinante):
+- pools: uso de IPs públicos e de portas (ou blocos) — alarma no NAT dinâmico;
+- contadores: falhas de tradução, assinantes no limite de portas e uso do pool reserva, pelo aumento desde
+  a execução anterior (no NAT fixo, falta de porta = assinante estourando o próprio bloco);
+- sessões em uso × máximo e falhas de criação de sessão;
+- alta disponibilidade (VRRP-A, chassis cluster, HA group, failover).
+CGNAT em placa de roteador (Huawei CGN/VSU, Juniper MX MS-MPC/SPC3) fica no módulo bng.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from importlib import resources
+from typing import Any
+
+from ...core.models import Device, Finding, RunResult, Severity
+from ...core.settings import deep_merge, module_settings
+from ...core.utils import unparsed_excerpt
+from ..base import BaseModule
+from ..bng.parsers import command_error
+from .parsers import (DYNAMIC, FIXED, HA_OK, CgnPool, Counter, HaGroup, Sessions, a10_counters, a10_fixed_in_use,
+                      a10_ha, a10_pools, a10_sessions, f5_failure_causes, f5_ha, f5_pool_config, f5_pools,
+                      hillstone_ha, hillstone_pools, hillstone_sessions, srx_ha, srx_pools, srx_rule_failures,
+                      srx_sessions)
+
+CHECKS = ("pools", "counters", "sessions", "ha")
+
+# Comandos por plataforma e tipo de dado. ⚠ formatos ainda não validados em equipamento real.
+PROFILES: dict[str, dict[str, list[str]]] = {
+    "a10": {"pools": ["show cgnv6 nat pool statistics"],
+            "counters": ["show cgnv6 lsn statistics", "show cgnv6 fixed-nat statistics"],
+            "sessions": ["show session brief"],
+            "ha": ["show vrrp-a"]},
+    "juniper": {"pools": ["show security nat source pool all"],
+                "counters": ["show security nat source rule all"],
+                "sessions": ["show security flow session summary"],
+                "ha": ["show chassis cluster status"]},
+    "hillstone": {"pools": ["show snat resource"],
+                  "sessions": ["show session generic"],
+                  "ha": ["show ha group 0"]},
+    "f5": {"pools": ["show ltm lsn-pool raw", "show running-config ltm lsn-pool one-line"],
+           "counters": ["show ltm lsn-pool failure-cause"],
+           "ha": ["show sys failover"]},
+}
+# plataformas que mostram o estado do par de HA (sem par = sem redundância)
+HA_WITH_PEER = {"a10", "juniper", "hillstone"}
+
+
+class CgnatHealthModule(BaseModule):
+    name = "cgnat"
+    title = "CGNAT Health Check"
+    description = "CGNAT dedicado (A10, Juniper SRX, Hillstone, F5): pools, portas, falhas de tradução, NAT dinâmico e fixo, HA"
+    template = "cgnat_health.html"
+    platforms = frozenset({"a10", "juniper", "hillstone", "f5"})
+    default_settings: dict[str, Any] = {
+        "checks": list(CHECKS),
+        "pool_ports_warning": 80, "pool_ports_critical": 90,   # NAT dinâmico: uso de portas/blocos do pool (%)
+        "pool_ips_warning": 90, "pool_ips_critical": 100,      # NAT dinâmico sem dado de portas: uso de IPs (%)
+        "sessions_warning": 80, "sessions_critical": 90,       # sessões em uso × máximo (%)
+        # contadores: aumento desde a execução anterior
+        "failures_warning": 1, "failures_critical": 1000,      # falhas de tradução / porta indisponível
+        "limit_warning": 100, "limit_critical": 5000,          # assinantes no limite de portas (quota)
+        "reserve_warning": 1,                                  # traduções no pool reserva (NAT fixo)
+        "ports_per_ip": 64512,                                 # A10: portas por IP público (1024-65535)
+        "ignore_pools": [],                                    # regex de pools ignorados
+        "commands": {},                                        # comandos por plataforma: {a10: {pools: [...]}}
+    }
+
+    def supports(self, device: Device) -> bool:
+        """A10, Hillstone e F5 sempre; Juniper só a série srx (MX com CGNAT fica no módulo bng)."""
+        if device.platform == "juniper":
+            return device.series == "srx"
+        return device.platform in self.platforms
+
+    # ------------------------------------------------------------------ CLI
+    def add_arguments(self, parser) -> None:
+        parser.add_argument("-C", "--check", action="append", choices=CHECKS,
+                            help="verifica só estes itens (repetível): " + ", ".join(CHECKS))
+
+    def configure(self, args, settings: dict[str, Any]) -> None:
+        mod = settings.setdefault("modules", {}).setdefault(self.name, {}) or {}
+        settings["modules"][self.name] = mod
+        if getattr(args, "check", None):
+            mod["checks"] = list(dict.fromkeys(args.check))
+
+    def config_for(self, device: Device, settings: dict[str, Any]) -> dict[str, Any]:
+        cfg = module_settings(settings, self.name, self.default_settings)
+        return deep_merge(cfg, device.vars.get("cgnat") or {})
+
+    def _table(self, device: Device, cfg: dict[str, Any]) -> dict[str, list[str]]:
+        base = dict(PROFILES.get(device.platform, {}))
+        base.update((cfg.get("commands") or {}).get(device.platform) or {})
+        checks = set(cfg.get("checks") or CHECKS)
+        return {k: v for k, v in base.items() if k in checks}
+
+    def commands_for(self, device: Device, settings: dict[str, Any]) -> list[str]:
+        cfg = self.config_for(device, settings)
+        return list(dict.fromkeys(c for cmds in self._table(device, cfg).values() for c in cmds or []))
+
+    # ------------------------------------------------------------------ parsing
+    def parse(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
+        data: dict[str, Any] = {"pools": [], "counters": [], "sessions": None, "ha": [], "notes": [],
+                                "unparsed": {}, "fixed_in_use": None, "causes": {}}
+        plat = device.platform
+        f5cfg: dict[str, dict[str, Any]] = {}
+
+        def unparsed(cmd: str, out: str, what: str) -> None:
+            data["notes"].append((Severity.WARNING, cmd, f"saída não reconhecida — {what}; a saída bruta está "
+                                                         f"anexada abaixo"))
+            data["unparsed"][cmd] = unparsed_excerpt(out)
+
+        for cmd, out in outputs.items():
+            c = cmd.lower()
+            if command_error(out):
+                # comando inexistente: em A10 sem Fixed-NAT licenciado, `show cgnv6 fixed-nat` falha — normal
+                what = "NAT fixo não configurado" if "fixed-nat" in c else "comando não aceito pelo equipamento"
+                data["notes"].append((Severity.INFO, cmd, what))
+                continue
+            if not out.strip():
+                continue
+            if plat == "a10":
+                if "nat pool" in c:
+                    got = a10_pools(out)
+                    data["pools"] += got
+                    if not got:
+                        unparsed(cmd, out, "nenhum pool interpretado")
+                elif "fixed-nat" in c:
+                    data["counters"] += a10_counters(out, FIXED)
+                    data["fixed_in_use"] = a10_fixed_in_use(out)
+                elif "lsn" in c:
+                    got = a10_counters(out, DYNAMIC)
+                    data["counters"] += got
+                    if not got:
+                        unparsed(cmd, out, "nenhum contador de falha encontrado")
+                elif "session" in c:
+                    data["sessions"] = a10_sessions(out) or data["sessions"]
+                elif "vrrp" in c:
+                    data["ha"] += a10_ha(out)
+            elif plat == "juniper":
+                if "source pool" in c:
+                    got = srx_pools(out)
+                    data["pools"] += got
+                    if not got and "pool name" not in out.lower():
+                        unparsed(cmd, out, "nenhum pool interpretado")
+                elif "source rule" in c:
+                    data["counters"] += srx_rule_failures(out)
+                elif "session" in c:
+                    data["sessions"] = srx_sessions(out) or data["sessions"]
+                elif "cluster" in c:
+                    data["ha"] += srx_ha(out)
+            elif plat == "hillstone":
+                if "snat" in c:
+                    got = hillstone_pools(out)
+                    data["pools"] += got
+                    if not got:
+                        unparsed(cmd, out, "nenhuma regra SNAT interpretada")
+                elif "session" in c:
+                    data["sessions"] = hillstone_sessions(out) or data["sessions"]
+                elif "ha " in c + " ":
+                    data["ha"] += hillstone_ha(out)
+            elif plat == "f5":
+                if "running-config" in c:
+                    f5cfg = f5_pool_config(out)
+                elif "failure-cause" in c:
+                    data["causes"] = f5_failure_causes(out)
+                elif "lsn-pool" in c:
+                    pools, counters = f5_pools(out)
+                    data["pools"] += pools
+                    data["counters"] += counters
+                    if not pools:
+                        unparsed(cmd, out, "nenhum pool LSN interpretado")
+                elif "failover" in c:
+                    data["ha"] += f5_ha(out)
+        if plat == "f5":
+            _merge_f5(data, f5cfg)
+        # contador sem pool, mas o pool é de NAT fixo (SRX determinístico): herda o tipo
+        kind_of = {p.name: p.nat for p in data["pools"]}
+        for ct in data["counters"]:
+            if ct.pool in kind_of:
+                ct.nat = kind_of[ct.pool]
+        data["kinds"] = sorted({p.nat for p in data["pools"]} | {c.nat for c in data["counters"]})
+        return data
+
+    # ------------------------------------------------------------------ regras
+    def evaluate(self, device: Device, data: dict[str, Any], settings: dict[str, Any]) -> list[Finding]:
+        import re
+        cfg = self.config_for(device, settings)
+        out: list[Finding] = []
+
+        def add(sev: Severity, subject: str, msg: str) -> None:
+            out.append(Finding(sev, device.name, subject, msg))
+
+        for sev, cmd, msg in data.get("notes", []):
+            if sev >= Severity.WARNING:
+                add(sev, cmd, msg)
+        ign = [re.compile(p) for p in cfg.get("ignore_pools") or []]
+        data["pools"] = [p for p in data["pools"] if not any(r.search(p.name) for r in ign)]
+        pw, pc = float(cfg["pool_ports_warning"]), float(cfg["pool_ports_critical"])
+        iw, ic = float(cfg["pool_ips_warning"]), float(cfg["pool_ips_critical"])
+        for p in data["pools"]:
+            unit = "blocos" if p.mode == "PBA" and device.platform == "f5" else "portas"
+            if p.nat == FIXED:
+                # NAT fixo: os IPs/blocos são pré-distribuídos; o que importa são os contadores (assinante
+                # estourando o próprio bloco e uso do pool reserva), avaliados entre execuções
+                p.flag(Severity.INFO, "NAT fixo — avaliado pelos contadores (bloco estourado, pool reserva)")
+                continue
+            u = p.port_pct
+            if u is not None:
+                if u >= pc:
+                    p.flag(Severity.CRITICAL, f"{u:.0f}% das {unit} em uso (≥ {cfg['pool_ports_critical']}%) — "
+                                              f"novas traduções começam a falhar")
+                elif u >= pw:
+                    p.flag(Severity.WARNING, f"{u:.0f}% das {unit} em uso (≥ {cfg['pool_ports_warning']}%)")
+            elif p.ip_pct is not None:
+                if p.ip_pct >= ic:
+                    p.flag(Severity.CRITICAL, f"todos os IPs do pool em uso ({p.ips_used}/{p.ips_total})")
+                elif p.ip_pct >= iw:
+                    p.flag(Severity.WARNING, f"{p.ip_pct:.0f}% dos IPs em uso ({p.ips_used}/{p.ips_total})")
+            for sev, msg in p.issues:
+                if sev >= Severity.WARNING:
+                    add(sev, f"Pool {p.name}", msg)
+        # contadores instantâneos (gauge): avaliados agora, sem depender da execução anterior
+        for ct in data["counters"]:
+            if ct.gauge and ct.kind == "limite" and ct.value:
+                sev = (Severity.CRITICAL if ct.value >= int(cfg["limit_critical"]) else
+                       Severity.WARNING if ct.value >= int(cfg["limit_warning"]) else Severity.INFO)
+                ct.flag(sev, f"{ct.value} assinante(s) usando o máximo de portas/blocos agora")
+                if sev >= Severity.WARNING:
+                    add(sev, _subject(ct), ct.issues[-1][1])
+        s: Sessions | None = data.get("sessions")
+        if s is not None and s.pct is not None:
+            if s.pct >= float(cfg["sessions_critical"]):
+                add(Severity.CRITICAL, "Sessões", f"{s.pct:.0f}% da tabela de sessões em uso "
+                                                  f"({s.active:,}/{s.maximum:,})".replace(",", "."))
+            elif s.pct >= float(cfg["sessions_warning"]):
+                add(Severity.WARNING, "Sessões", f"{s.pct:.0f}% da tabela de sessões em uso "
+                                                 f"({s.active:,}/{s.maximum:,})".replace(",", "."))
+        for g in data["ha"]:
+            if g.local and g.local not in HA_OK:
+                g.flag(Severity.CRITICAL, f"estado {g.local} — este equipamento não está ativo nem em standby")
+            if g.peer and g.peer not in HA_OK:
+                g.flag(Severity.CRITICAL, f"par em estado {g.peer} — sem redundância")
+            elif not g.peer and device.platform in HA_WITH_PEER:
+                g.flag(Severity.WARNING, "par de HA não aparece — CGNAT sem redundância")
+            if g.monitor:
+                g.flag(Severity.WARNING, f"falha de monitoramento: {g.monitor}")
+            for sev, msg in g.issues:
+                add(sev, f"HA {g.name}", msg)
+        return out
+
+    # ------------------------------------------------------------------ entre execuções
+    def post_run(self, run: RunResult, settings: dict[str, Any], state: dict[str, Any] | None) -> None:
+        store = state.setdefault("devices", {}) if state is not None else None
+        for dr in run.results:
+            if dr.error or not dr.data:
+                continue
+            cfg = self.config_for(dr.device, settings)
+            prev = (store or {}).get(dr.device.name) or {}
+            pc = prev.get("counters") or {}
+            since = ""
+            if prev.get("ts"):
+                try:
+                    since = _span((run.started_at - datetime.fromisoformat(prev["ts"])).total_seconds())
+                except ValueError:
+                    since = ""
+            dr.data["since"] = since
+            for ct in dr.data.get("counters", []):
+                if ct.gauge or ct.key not in pc:
+                    continue
+                p = int(pc[ct.key])
+                ct.delta = ct.value - p if ct.value >= p else ct.value     # contador zerado → conta do zero
+                if ct.delta <= 0:
+                    continue
+                sev, msg = _counter_rule(ct, cfg, since, dr.data.get("causes", {}).get(ct.pool))
+                if sev is None:
+                    continue
+                ct.flag(sev, msg)
+                if sev >= Severity.WARNING:
+                    dr.findings.append(Finding(sev, dr.device.name, _subject(ct), msg))
+            s: Sessions | None = dr.data.get("sessions")
+            if s is not None and s.failed is not None and prev.get("sessions_failed") is not None:
+                d = s.failed - int(prev["sessions_failed"])
+                s.previous = int(prev["sessions_failed"])
+                if d > 0 and d >= int(cfg["failures_warning"]):
+                    sev = Severity.CRITICAL if d >= int(cfg["failures_critical"]) else Severity.WARNING
+                    dr.findings.append(Finding(sev, dr.device.name, "Sessões",
+                                               f"{d} falha(s) ao criar sessão{f' em {since}' if since else ''} — "
+                                               f"tabela cheia ou falta de recurso"))
+            ph = prev.get("ha") or {}
+            for g in dr.data.get("ha", []):
+                old = ph.get(g.name) or {}
+                if old.get("local") and g.local and old["local"] != g.local:
+                    msg = f"mudou de {old['local']} para {g.local}{f' em {since}' if since else ''} — houve failover"
+                    g.flag(Severity.WARNING, msg)
+                    dr.findings.append(Finding(Severity.WARNING, dr.device.name, f"HA {g.name}", msg))
+                elif g.failovers is not None and old.get("failovers") is not None and g.failovers > old["failovers"]:
+                    msg = (f"{g.failovers - old['failovers']} failover(s){f' em {since}' if since else ''} "
+                           f"(total {g.failovers})")
+                    g.flag(Severity.WARNING, msg)
+                    dr.findings.append(Finding(Severity.WARNING, dr.device.name, f"HA {g.name}", msg))
+            if store is not None:
+                store[dr.device.name] = {
+                    "ts": run.started_at.isoformat(timespec="seconds"),
+                    "counters": {c.key: c.value for c in dr.data.get("counters", []) if not c.gauge},
+                    "sessions_failed": s.failed if s is not None else None,
+                    "ha": {g.name: {"local": g.local, "failovers": g.failovers} for g in dr.data.get("ha", [])},
+                }
+
+    def demo_state(self, now: datetime) -> dict[str, Any]:
+        """Leitura anterior simulada (1 hora antes) para a demo mostrar as variações dos contadores."""
+        ts = (now - timedelta(hours=1)).isoformat(timespec="seconds")
+        devices, outputs, _ = self.demo()
+        state: dict[str, Any] = {"devices": {}}
+        # quanto cada contador "andou" na última hora, por equipamento (o resto fica igual = sem variação)
+        grew = {"CGN-A10-01": {"a10-lsn|tcp nat port unavailable": 640, "a10-lsn|tcp user quota exceeded": 1800,
+                               "a10-fixed|tcp nat port unavailable": 95},
+                "CGN-SRX-01": {"srx-rule|r-pba": 2210},
+                "CGN-F5-01": {"f5|pool_cgnat_pba|port block allocation failures": 120,
+                              "f5|pool_cgnat_det|backup member translations": 340}}
+        for d in devices:
+            if d.name not in outputs:
+                continue
+            data = self.parse(d, outputs[d.name])
+            counters = {c.key: c.value - grew.get(d.name, {}).get(c.key, 0) for c in data["counters"] if not c.gauge}
+            s = data.get("sessions")
+            ha = {g.name: {"local": g.local, "failovers": g.failovers} for g in data["ha"]}
+            if d.name == "CGN-SRX-01":
+                ha["RG 1"]["failovers"] = 3                      # houve 1 failover no RG 1
+            if d.name == "CGN-HS-01":
+                ha["grupo 0"]["local"] = "backup"             # virou master desde a última execução
+            state["devices"][d.name] = {"ts": ts, "counters": counters,
+                                        "sessions_failed": (s.failed - 4) if s is not None and s.failed else None,
+                                        "ha": ha}
+        return state
+
+    # ------------------------------------------------------------------ histórico, métricas, resumo
+    def history_objects(self, result) -> dict[str, tuple[str, Any]]:
+        return {f"ha|{g.name}": (f"HA {g.name}", g) for g in result.data.get("ha", [])}
+
+    def metrics(self, result) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        pools: dict[str, list[Any]] = {}
+        for p in result.data.get("pools") or []:
+            if p.nat != DYNAMIC:
+                continue
+            if p.ports_total and p.ports_used is not None:
+                pools[p.name] = [p.ports_used, p.ports_total, "CGNAT portas"]
+            elif p.ips_total and p.ips_used is not None:
+                pools[p.name] = [p.ips_used, p.ips_total, "CGNAT IPs"]
+        if pools:
+            out["pools"] = pools
+        s = result.data.get("sessions")
+        if s is not None and s.active is not None:
+            out["nat_sessions"] = s.active
+        return out
+
+    def summarize(self, run: RunResult) -> dict[str, Any]:
+        pools = [p for r in run.results for p in r.data.get("pools", [])]
+        counters = [c for r in run.results for c in r.data.get("counters", [])]
+        ha = [g for r in run.results for g in r.data.get("ha", [])]
+        sess = [r.data.get("sessions") for r in run.results if r.data.get("sessions") is not None]
+        findings = run.findings
+        dyn = [p for p in pools if p.nat == DYNAMIC]
+        fix = [p for p in pools if p.nat == FIXED]
+        return {
+            "devices_total": len(run.results),
+            "devices_ok": sum(1 for r in run.results if r.severity <= Severity.INFO),
+            "devices_unreachable": sum(1 for r in run.results if r.error),
+            "pools_dynamic": len(dyn),
+            "pools_fixed": len(fix),
+            "pools_bad": sum(1 for p in dyn if p.severity >= Severity.WARNING),
+            "pool_max": max(((p.port_pct, p.name) for p in dyn if p.port_pct is not None), default=None),
+            "fail_dynamic": sum(c.delta or 0 for c in counters if c.kind == "falha" and c.nat == DYNAMIC),
+            "fail_fixed": sum(c.delta or 0 for c in counters if c.kind in ("falha", "limite") and c.nat == FIXED),
+            "limit": sum(c.delta or 0 for c in counters if c.kind == "limite" and c.nat == DYNAMIC and not c.gauge)
+                     + sum(c.value for c in counters if c.kind == "limite" and c.gauge),
+            "reserve": sum(c.delta or 0 for c in counters if c.kind == "reserva"),
+            "first_read": any(c.delta is None and not c.gauge for c in counters),
+            "sessions": sum(s.active or 0 for s in sess),
+            "ha_bad": sum(1 for g in ha if g.severity >= Severity.WARNING),
+            "ha_total": len(ha),
+            "critical": sum(1 for x in findings if x.severity == Severity.CRITICAL),
+            "warning": sum(1 for x in findings if x.severity == Severity.WARNING),
+        }
+
+    def summary_line(self, s: dict[str, Any]) -> str:
+        return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
+                f"pools dinâmicos {s['pools_bad']}/{s['pools_dynamic']} com problema · {s['pools_fixed']} pools de NAT "
+                f"fixo · falhas: {s['fail_dynamic']} (dinâmico), {s['fail_fixed']} (fixo) · {s['sessions']} sessões · "
+                f"HA {s['ha_bad']}/{s['ha_total']} com problema · {s['critical']} críticos · {s['warning']} alertas")
+
+    def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:
+        return {"cfg": module_settings(settings, self.name, self.default_settings)}
+
+    # ------------------------------------------------------------------ demo
+    def demo(self):
+        samples = resources.files("noc_toolkit.modules.cgnat") / "samples"
+
+        def read(name: str) -> str:
+            return (samples / name).read_text(encoding="utf-8")
+
+        devices = [
+            Device("CGN-A10-01", "10.30.0.1", "a10", site="Datacenter", role="cgnat"),
+            Device("CGN-A10-02", "10.30.0.2", "a10", site="Filial Norte", role="cgnat"),
+            Device("CGN-SRX-01", "10.30.0.11", "juniper", series="srx", site="Datacenter", role="cgnat"),
+            Device("CGN-HS-01", "10.30.0.21", "hillstone", site="Filial Sul", role="cgnat"),
+            Device("CGN-F5-01", "10.30.0.31", "f5", site="Datacenter", role="cgnat"),
+            Device("CGN-F5-02", "10.30.0.32", "f5", site="Filial Sul", role="cgnat"),
+        ]
+        a10_err = "              ^\n% Unrecognized command.\n"
+        outputs = {
+            "CGN-A10-01": {"show cgnv6 nat pool statistics": read("a10_nat_pool_statistics.txt"),
+                           "show cgnv6 lsn statistics": read("a10_lsn_statistics.txt"),
+                           "show cgnv6 fixed-nat statistics": read("a10_fixed_nat_statistics.txt"),
+                           "show session brief": read("a10_session_brief.txt"),
+                           "show vrrp-a": read("a10_vrrp_a.txt")},
+            "CGN-A10-02": {"show cgnv6 nat pool statistics": read("a10_nat_pool_statistics.txt").replace(
+                               "pool-cgn-01", "pool-cgn-norte").replace("pool-cgn-02", "pool-cgn-norte-b"),
+                           "show cgnv6 lsn statistics": read("a10_lsn_statistics.txt"),
+                           "show cgnv6 fixed-nat statistics": a10_err,
+                           "show session brief": read("a10_session_brief.txt"),
+                           "show vrrp-a": read("a10_2_vrrp_a.txt")},
+            "CGN-SRX-01": {"show security nat source pool all": read("srx_nat_source_pool_all.txt"),
+                           "show security nat source rule all": read("srx_nat_source_rule_all.txt"),
+                           "show security flow session summary": read("srx_flow_session_summary.txt"),
+                           "show chassis cluster status": read("srx_chassis_cluster_status.txt")},
+            "CGN-HS-01": {"show snat resource": read("hillstone_snat_resource.txt"),
+                          "show session generic": read("hillstone_session_generic.txt"),
+                          "show ha group 0": read("hillstone_ha_group.txt")},
+            "CGN-F5-01": {"show ltm lsn-pool raw": read("f5_lsn_pool_raw.txt"),
+                          "show running-config ltm lsn-pool one-line": read("f5_lsn_pool_config.txt"),
+                          "show ltm lsn-pool failure-cause": read("f5_lsn_pool_failure_cause.txt"),
+                          "show sys failover": read("f5_sys_failover.txt")},
+        }
+        return devices, outputs, {"CGN-F5-02"}
+
+
+def _subject(ct: Counter) -> str:
+    where = f"pool {ct.pool}" if ct.pool else ("NAT fixo" if ct.nat == FIXED else "NAT dinâmico")
+    return f"{ct.label} ({where})"
+
+
+def _counter_rule(ct: Counter, cfg: dict[str, Any], since: str,
+                  causes: list[tuple[str, int]] | None) -> tuple[Severity | None, str]:
+    """Severidade e mensagem para o aumento de um contador entre execuções."""
+    d = ct.delta or 0
+    when = f" em {since}" if since else " desde a última verificação"
+    why = ""
+    if causes:
+        top = sorted(causes, key=lambda x: -x[1])[:2]
+        why = " · causas no equipamento: " + "; ".join(f"{c} ({n})" for c, n in top)
+    if ct.kind == "reserva":
+        if d < int(cfg["reserve_warning"]):
+            return None, ""
+        return Severity.WARNING, (f"+{d} traduções no pool reserva{when} — blocos fixos insuficientes para parte "
+                                  f"dos assinantes (aumente o bloco por assinante ou os IPs do pool){why}")
+    if ct.kind == "limite":
+        w, c = int(cfg["limit_warning"]), int(cfg["limit_critical"])
+    else:
+        w, c = int(cfg["failures_warning"]), int(cfg["failures_critical"])
+    if d < w:
+        return Severity.INFO, f"+{d}{when}"
+    sev = Severity.CRITICAL if d >= c else Severity.WARNING
+    if ct.nat == FIXED:
+        return sev, (f"+{d}{when} — assinantes estourando o bloco fixo de portas: aumente as portas por "
+                     f"assinante (ports-per-user / block-size) ou configure o pool reserva{why}")
+    if ct.kind == "limite":
+        return sev, (f"+{d}{when} — assinantes atingindo o máximo de portas/blocos por usuário (quota); "
+                     f"aplicações com muitas conexões podem falhar{why}")
+    return sev, f"+{d}{when} — novas conexões sem porta livre no pool (pool esgotando ou fragmentado){why}"
+
+
+def _merge_f5(data: dict[str, Any], cfg: dict[str, dict[str, Any]]) -> None:
+    """F5: modo do pool (running-config) define NAT dinâmico (napt, pba) ou fixo (deterministic); com os IPs
+    dos membros e o tamanho do bloco, calcula a capacidade de blocos do PBA."""
+    for p in data["pools"]:
+        c = cfg.get(p.name) or {}
+        mode = (c.get("mode") or "napt").lower()
+        if mode.startswith("determ"):
+            p.nat, p.mode = FIXED, "determinístico"
+        elif mode == "pba":
+            p.nat, p.mode = DYNAMIC, "PBA"
+        else:
+            p.nat, p.mode = DYNAMIC, "PAT"
+        p.ips_total = c.get("ips")
+        if p.mode == "PBA" and c.get("ips") and c.get("block") and p.blocks is not None:
+            p.ports_total = c["ips"] * (64512 // int(c["block"]))
+            p.ports_used = p.blocks
+        if c.get("backup") and p.nat == FIXED:
+            p.detail = (p.detail + " · com pool reserva (backup members)").strip(" ·")
+        causes = data["causes"].get(p.name)
+        if causes:
+            top = sorted(causes, key=lambda x: -x[1])[0]
+            p.detail = (p.detail + f" · principal causa de falha: {top[0]} ({top[1]})").strip(" ·")
+
+
+def _span(seconds: float) -> str:
+    m = int(seconds // 60)
+    return f"{m // 60}h{m % 60:02d}min" if m >= 60 else f"{m} min"
+
+
+__all__ = ["CgnatHealthModule", "CgnPool", "Counter", "HaGroup", "Sessions"]

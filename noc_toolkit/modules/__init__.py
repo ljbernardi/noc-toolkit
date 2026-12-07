@@ -8,5 +8,6 @@ from .system.module import SystemHealthModule
 from .environment.module import EnvironmentHealthModule
 from .gpon.module import GponHealthModule
 from .bng.module import BngHealthModule
+from .cgnat.module import CgnatHealthModule
 
-REGISTRY: dict[str, BaseModule] = {m.name: m for m in [BgpHealthModule(), OspfMplsHealthModule(), SystemHealthModule(), EnvironmentHealthModule(), GponHealthModule(), BngHealthModule()]}
+REGISTRY: dict[str, BaseModule] = {m.name: m for m in [BgpHealthModule(), OspfMplsHealthModule(), SystemHealthModule(), EnvironmentHealthModule(), GponHealthModule(), BngHealthModule(), CgnatHealthModule()]}

@@ -1,0 +1,7 @@
+HA group information:
+  Group id: 0
+  Priority: 100
+  Preempt: 0
+  State: Master
+  Peer: 10.255.255.2
+  Peer state: Backup

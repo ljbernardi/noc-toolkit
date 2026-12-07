@@ -1,0 +1,5 @@
+SNAT resource usage:
+ID    VRouter     Mode          Total IP  Used IP  Total Port  Used Port  Utilization
+1     trust-vr    dynamicport   32        32       2015232     1693794    84%
+2     trust-vr    static        16        16       -           -          100%
+3     trust-vr    dynamicport   8         3        503808      40112      7%

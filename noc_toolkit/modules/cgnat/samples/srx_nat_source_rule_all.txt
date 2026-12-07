@@ -1,0 +1,26 @@
+Total rules: 2
+Total referenced IPv4/IPv6 ip-prefixes: 2/0
+source NAT rule: r-pba                 Rule-set: rs-cgnat
+  Rule-Id                    : 1
+  Rule position              : 1
+  From zone                  : trust
+  To zone                    : untrust
+  Match
+    Source addresses         : 100.64.128.0    - 100.64.191.255
+  Action                        : cgnat-pba-01
+  Translation hits           : 812345521
+    Successful sessions      : 812331002
+    Failed sessions          : 14519
+  Number of sessions         : 1520433
+source NAT rule: r-detnat              Rule-set: rs-cgnat
+  Rule-Id                    : 2
+  Rule position              : 2
+  From zone                  : trust
+  To zone                    : untrust
+  Match
+    Source addresses         : 100.64.0.0      - 100.64.0.255
+  Action                        : cgnat-detnat-01
+  Translation hits           : 401220098
+    Successful sessions      : 401219877
+    Failed sessions          : 221
+  Number of sessions         : 380211

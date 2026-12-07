@@ -1,0 +1,27 @@
+node0:
+--------------------------------------------------------------------------
+
+Unicast-sessions: 1854322
+Multicast-sessions: 0
+Services-offload-sessions: 0
+Failed-sessions: 120
+Sessions-in-use: 1854500
+  Valid sessions: 1854322
+  Pending sessions: 0
+  Invalidated sessions: 178
+  Sessions in other states: 0
+Maximum-sessions: 6291456
+
+node1:
+--------------------------------------------------------------------------
+
+Unicast-sessions: 1854100
+Multicast-sessions: 0
+Services-offload-sessions: 0
+Failed-sessions: 0
+Sessions-in-use: 1854100
+  Valid sessions: 1854100
+  Pending sessions: 0
+  Invalidated sessions: 0
+  Sessions in other states: 0
+Maximum-sessions: 6291456

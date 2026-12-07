@@ -208,3 +208,30 @@ devices:
       subscribers: false           # CGNAT dedicado
       cgnat: true
       cgnat_card: msmpc
+
+  # ------------------------------------------------------------------ CGNAT dedicado (noc-toolkit cgnat)
+  - name: CGN-A10-01
+    host: 10.30.0.1
+    platform: a10                  # A10 Thunder CGN (ACOS)
+    role: cgnat
+    site: Datacenter
+
+  - name: CGN-SRX-01
+    host: 10.30.0.11
+    platform: juniper_srx          # SRX: o MX com CGNAT fica no módulo bng
+    role: cgnat
+    site: Datacenter
+    cgnat:
+      limit_warning: 500           # limites podem ir por equipamento
+
+  - name: CGN-HS-01
+    host: 10.30.0.21
+    platform: hillstone            # Hillstone SG / X-Series (StoneOS)
+    role: cgnat
+    site: Filial Sul
+
+  - name: CGN-F5-01
+    host: 10.30.0.31
+    platform: f5                   # F5 BIG-IP com CGNAT (o usuário precisa entrar no tmsh)
+    role: cgnat
+    site: Datacenter

@@ -1,0 +1,10 @@
+Fixed NAT Statistics:
+-----------------------------------------------------------
+Total NAT Addresses in-use                        64
+Total TCP Ports Allocated                         120394857
+Total UDP Ports Allocated                         40291837
+TCP NAT Port Unavailable                          1580
+UDP NAT Port Unavailable                          44
+ICMP NAT Port Unavailable                         0
+Sessions User Quota Exceeded                      310
+Active Subscriber Added                           15872

@@ -302,8 +302,8 @@
   </tr>
 {%- endmacro %}
 {% if ex.pool_trends %}
-<h2>Capacidade dos pools de IP (BNG)</h2>
-<p class="muted">Maior uso do dia de cada grupo de pools (pools do mesmo domínio somados) e de cada pool fora de grupo, no módulo <code>bng</code>. O uso desconta endereços desabilitados. <b>Crescendo</b>: subiu 5 pontos ou mais no período, ou 0,5 ponto por dia. <b>Atenção</b>: 80% ou mais, ou esgota em até 30 dias no ritmo atual. <b>Crítico</b>: 90% ou mais.</p>
+<h2>Capacidade dos pools de IP (BNG e CGNAT)</h2>
+<p class="muted">Maior uso do dia de cada grupo de pools (pools do mesmo domínio somados) e de cada pool fora de grupo, no módulo <code>bng</code>; e uso de portas (ou blocos) dos pools de NAT dinâmico do módulo <code>cgnat</code> (tipo "CGNAT portas"). O uso desconta endereços desabilitados. <b>Crescendo</b>: subiu 5 pontos ou mais no período, ou 0,5 ponto por dia. <b>Atenção</b>: 80% ou mais, ou esgota em até 30 dias no ritmo atual. <b>Crítico</b>: 90% ou mais.</p>
 {% if poolc %}
 <div class="panel chart trend rxchart">
   <div class="legend"><b>Uso (%)</b>&nbsp; {% for sr in poolc.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
