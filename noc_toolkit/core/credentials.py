@@ -44,11 +44,15 @@ class SecretRedactor(logging.Filter):
     def register(cls, value: str | None) -> None:
         if value and len(value) >= 3:
             cls.secrets.add(value)
+            # como aparece nos logs de canal do netmiko (-v): repr de bytes/str, com \\, aspas etc. escapados
+            for variant in (repr(value)[1:-1], repr(value.encode("utf-8"))[2:-1]):
+                if variant != value:
+                    cls.secrets.add(variant)
 
     def filter(self, record: logging.LogRecord) -> bool:
         if self.secrets:
             msg = record.getMessage()
-            for s in self.secrets:
+            for s in sorted(self.secrets, key=len, reverse=True):     # variantes mais longas primeiro
                 msg = msg.replace(s, "******")
             record.msg, record.args = msg, ()
         return True

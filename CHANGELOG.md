@@ -15,6 +15,21 @@ _Nada ainda._
 
 ---
 
+## [0.17.2] - 2026-12-07
+
+### Alterado
+- **Erros de SSH dizem em que etapa a sessão parou.** Antes, qualquer timeout virava "equipamento inalcançável ou
+  porta SSH bloqueada", inclusive quando o login já tinha passado. Agora:
+  - "Timeout na conexão TCP" — inalcançável ou porta bloqueada;
+  - "Timeout esperando o banner SSH" / "Timeout na autenticação";
+  - "Login aceito, mas o equipamento não mostrou o prompt esperado ao preparar a sessão (enable / paginação)";
+  - "Login aceito, mas o modo enable foi recusado";
+  - "Sessão aberta, mas o equipamento parou de responder durante o comando '...'" (saída grande ou prompt diferente).
+- **`-v` mostra o diálogo SSH** com o equipamento (netmiko em DEBUG: o que foi enviado e lido no canal; paramiko em
+  INFO: métodos de autenticação). Senhas continuam mascaradas, inclusive nas formas escapadas que aparecem nesses logs.
+
+---
+
 ## [0.17.1] - 2026-12-07
 
 ### Corrigido

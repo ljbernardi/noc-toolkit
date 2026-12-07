@@ -27,5 +27,7 @@ def setup_logging(log_dir: Path, level: str = "INFO", verbose: bool = False) -> 
     ch.addFilter(redactor)
     root.addHandler(ch)
 
-    for noisy in ("paramiko", "netmiko"):
-        logging.getLogger(noisy).setLevel(logging.WARNING)
+    # -v mostra o diálogo com o equipamento (netmiko em DEBUG: o que foi enviado e lido no canal) e as etapas
+    # do SSH (paramiko em INFO: métodos de autenticação aceitos). Senhas são mascaradas pelo SecretRedactor.
+    logging.getLogger("netmiko").setLevel(logging.DEBUG if verbose else logging.WARNING)
+    logging.getLogger("paramiko").setLevel(logging.INFO if verbose else logging.WARNING)
