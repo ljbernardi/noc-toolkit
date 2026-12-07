@@ -549,6 +549,7 @@ commit
 | `bng`: CGNAT não aparece | Falta `bng: {cgnat: true}` no equipamento (ou use `--cgnat`); no Juniper, confira `cgnat_card` (`spc3` ou `msmpc`) |
 | Falha de autenticação só em alguns equipamentos (ex.: A10), com a mesma senha que funciona no `ssh` | O equipamento só aceita a senha por keyboard-interactive: o toolkit já tenta esse método (`ssh.keyboard_interactive: true`). Se continuar, teste no servidor: `ssh -o PreferredAuthentications=keyboard-interactive usuario@IP` |
 | "Login aceito, mas o equipamento não mostrou o prompt esperado" | O login passou e a sessão travou no `enable` ou na paginação. Rode com `-v` em um equipamento (`noc-toolkit <módulo> -d NOME -v`): o terminal mostra o diálogo com o equipamento (senhas mascaradas) |
+| `% Command authorization failed` (A10 com TACACS) | O driver já repete o `enable` e o comando. Se persistir, o TACACS não autoriza o usuário: libere `enable` e os `show` de CGNAT para ele |
 | `cgnat`: SRX ignorado | O SRX precisa de `platform: juniper_srx` (ou `series: srx`); MX com CGNAT fica no `bng` |
 | `cgnat`: contadores sem variação | Primeira execução (só registra) ou `--no-history`; a variação aparece a partir da segunda |
 | `executive-report` vazio | Ainda não há `state/events.jsonl`: rode `bgp`/`ospf-mpls` sem `--no-history` |

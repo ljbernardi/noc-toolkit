@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -31,6 +32,8 @@ def assert_read_only(command: str) -> None:
     if "\n" in command or ";" in command or not _READ_ONLY.match(command.strip()):
         raise UnsafeCommandError(f"Comando bloqueado (apenas show/display/dir e pipes de filtro são permitidos): {command!r}")
 
+
+_AUTHZ_FAILED = re.compile(r"command authori[sz]ation failed|authori[sz]ation (?:failed|denied)", re.I)
 
 # plataformas com autenticação lenta: tempos de espera de login com piso de 30 s
 SLOW_AUTH_PLATFORMS = frozenset({"a10"})
@@ -90,10 +93,10 @@ class SSHSession:
     def __enter__(self) -> "SSHSession":
         log.debug("Conectando em %s (%s:%s)", self.device.name, self.device.host, self.device.port)
         params = self._params()
-        if self.device.platform in ("datacom", "fiberhome"):  # sem driver nativo no Netmiko
-            from .drivers import DatacomDmosSSH, FiberhomeOltSSH
+        if self.device.platform in ("datacom", "fiberhome", "a10"):  # drivers próprios (core/drivers.py)
+            from .drivers import A10AcosSSH, DatacomDmosSSH, FiberhomeOltSSH
 
-            cls = DatacomDmosSSH if self.device.platform == "datacom" else FiberhomeOltSSH
+            cls = {"datacom": DatacomDmosSSH, "fiberhome": FiberhomeOltSSH, "a10": A10AcosSSH}[self.device.platform]
         else:
             from netmiko.ssh_dispatcher import CLASS_MAPPER  # import tardio: CLI inicia mais rápido
 
@@ -119,7 +122,13 @@ class SSHSession:
     def run(self, command: str) -> str:
         assert_read_only(command)
         log.debug("%s: %s", self.device.name, command)
-        return self.conn.send_command(command, read_timeout=self.cfg.get("read_timeout", 90))
+        out = self.conn.send_command(command, read_timeout=self.cfg.get("read_timeout", 90))
+        if _AUTHZ_FAILED.search(out[:300]):
+            # TACACS recusou a autorização (o A10 recusa o 1º pedido às vezes): repete uma vez
+            log.debug("%s: autorização recusada para %r; repetindo", self.device.name, command)
+            time.sleep(1.0)
+            out = self.conn.send_command(command, read_timeout=self.cfg.get("read_timeout", 90))
+        return out
 
 
 def classify_error(exc: BaseException, stage: str = "") -> str:

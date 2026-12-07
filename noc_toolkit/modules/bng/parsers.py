@@ -548,7 +548,7 @@ def parse_cards(text: str) -> list[ServiceCard]:
 def command_error(output: str) -> bool:
     head = "\n".join((output or "").splitlines()[:4])
     return bool(re.search(r"^\s*(Error:|% ?Invalid|% ?Unrecognized|syntax error|unknown command|\^\s*$|"
-                          r"Unrecognized command)", head, re.I | re.M))
+                          r"Unrecognized command|% ?Command authori[sz]ation failed)", head, re.I | re.M))
 
 
 __all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_domains", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",

@@ -15,6 +15,18 @@ _Nada ainda._
 
 ---
 
+## [0.17.5] - 2026-12-07
+
+### Corrigido
+- **A10: `enable` recusado pelo TACACS.** Com o login funcionando, o `enable` recebeu "% Command authorization
+  failed" e o driver padrão do Netmiko travou esperando o eco do comando. Novo driver `A10AcosSSH`: lê até o prompt
+  ou o pedido de senha com espera de até 40 s, responde a senha de enable em branco e repete o `enable` até 3 vezes
+  quando a autorização é recusada; `terminal length 0` também com nova tentativa.
+- Comando `show` com "Command authorization failed" é repetido uma vez (todas as plataformas). Se continuar
+  recusado, o `cgnat` mostra "comando não autorizado (TACACS)" em vez de "saída não reconhecida".
+
+---
+
 ## [0.17.4] - 2026-12-07
 
 ### Corrigido
