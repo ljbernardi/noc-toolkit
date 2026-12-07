@@ -31,7 +31,7 @@ class _Server(paramiko.ServerInterface):
         return paramiko.AUTH_SUCCESSFUL if list(responses) == [PASS] else paramiko.AUTH_FAILED
 
 
-def _serve(kbd: bool):
+def _serve(kbd: bool, server_cls=None):
     key = paramiko.RSAKey.generate(1024)
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
@@ -47,7 +47,7 @@ def _serve(kbd: bool):
             t = paramiko.Transport(conn)
             t.add_server_key(key)
             try:
-                t.start_server(server=_Server(kbd))
+                t.start_server(server=(server_cls or _Server)(kbd))
                 t.accept(5)
             except Exception:
                 pass
@@ -56,8 +56,8 @@ def _serve(kbd: bool):
     return sock, port
 
 
-def _connect(client_cls, port, password):
-    c = client_cls()
+def _connect(client_cls, port, password, **kw):
+    c = client_cls(**kw)
     c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     try:
         c.connect("127.0.0.1", port=port, username=USER, password=password, look_for_keys=False,
@@ -94,7 +94,10 @@ def test_netmiko_classes_get_the_client():
     from noc_toolkit.core.drivers import FiberhomeOltSSH
     for cls in (CLASS_MAPPER["a10"], CLASS_MAPPER["hillstone_stoneos"], CLASS_MAPPER["f5_tmsh"], FiberhomeOltSSH):
         k = with_kbd_interactive(cls)
-        assert issubclass(k, cls) and isinstance(k._get_ssh_client_instance(None), KbdInteractiveSSHClient)
+        inst = k._get_ssh_client_instance(k.__new__(k))
+        assert issubclass(k, cls) and isinstance(inst, KbdInteractiveSSHClient) and not inst.kbd_first
+        kf = with_kbd_interactive(cls, True)
+        assert kf._get_ssh_client_instance(kf.__new__(kf)).kbd_first is True
         assert with_kbd_interactive(cls) is k                    # cache
 
 
@@ -111,11 +114,76 @@ def test_session_uses_fallback_only_with_password(monkeypatch):
         def disconnect(self):
             pass
 
-    monkeypatch.setitem(__import__("netmiko.ssh_dispatcher", fromlist=["x"]).CLASS_MAPPER, "a10", Fake)
-    d = Device("A", "10.0.0.1", "a10")
+    from netmiko.ssh_dispatcher import CLASS_MAPPER
+    monkeypatch.setitem(CLASS_MAPPER, "huawei", Fake)
+    d = Device("H", "10.0.0.1", "huawei")
     with connection.SSHSession(d, Credential("default", "u", "p"), {"strict_host_key_checking": False}):
         pass
     with connection.SSHSession(d, Credential("default", "u", "p"), {"strict_host_key_checking": False,
                                                          "keyboard_interactive": False}):
         pass
     assert made == ["KbdFake", "Fake"]
+
+
+class _Count(_Server):
+    """Conta as tentativas por método (para conferir a ordem)."""
+    tries: list = []
+
+    def check_auth_password(self, username, password):
+        _Count.tries.append("password")
+        return super().check_auth_password(username, password)
+
+    def check_auth_interactive(self, username, submethods):
+        _Count.tries.append("keyboard-interactive")
+        return super().check_auth_interactive(username, submethods)
+
+
+def test_kbd_first_never_sends_rejected_password():
+    """A10: keyboard-interactive primeiro, sem passar por uma senha recusada (que derruba a sessão no A10)."""
+    _Count.tries = []
+    sock, port = _serve(kbd=True, server_cls=_Count)
+    try:
+        assert _connect(KbdInteractiveSSHClient, port, PASS, kbd_first=True)
+        assert _Count.tries == ["keyboard-interactive"]
+    finally:
+        sock.close()
+
+
+def test_kbd_first_falls_back_to_password():
+    sock, port = _serve(kbd=False)          # equipamento sem keyboard-interactive
+    try:
+        assert _connect(KbdInteractiveSSHClient, port, PASS, kbd_first=True)
+        with pytest.raises(paramiko.AuthenticationException):
+            _connect(KbdInteractiveSSHClient, port, "errada", kbd_first=True)
+    finally:
+        sock.close()
+
+
+def test_a10_uses_kbd_first(monkeypatch):
+    from noc_toolkit.core import connection
+    from noc_toolkit.core.credentials import Credential
+    from noc_toolkit.core.models import Device
+    made = []
+
+    class Fake:
+        def __init__(self, **kw):
+            made.append((type(self).__name__, type(self).kbd_first))
+
+        def disconnect(self):
+            pass
+
+    from netmiko.ssh_dispatcher import CLASS_MAPPER
+    monkeypatch.setitem(CLASS_MAPPER, "a10", Fake)
+    monkeypatch.setitem(CLASS_MAPPER, "huawei", Fake)
+    cred, cfg = Credential("default", "u", "p"), {"strict_host_key_checking": False}
+    for d in (Device("A", "1", "a10"), Device("H", "1", "huawei")):
+        with connection.SSHSession(d, cred, cfg):
+            pass
+    with connection.SSHSession(Device("H", "1", "huawei"), cred, {**cfg, "keyboard_interactive": "first"}):
+        pass
+    assert made == [("KbdFirstFake", True), ("KbdFake", False), ("KbdFirstFake", True)]
+
+
+def test_eof_after_login_message():
+    from noc_toolkit.core.connection import classify_error
+    assert "encerrou a conexão SSH logo após o login" in classify_error(EOFError())
