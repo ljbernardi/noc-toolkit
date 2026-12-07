@@ -1381,6 +1381,8 @@ noc-toolkit cgnat [filtros] [-C CHECK ...] [-w N] [-o DIR] [--json] [--include-r
 
 O SRX também passa a receber os módulos que já atendem Juniper (`bgp`, `ospf-mpls`, `system`, `environment`). A10, Hillstone e F5 só recebem o `cgnat`. No F5, o usuário precisa cair no `tmsh` (ou ter o shell `tmsh` como padrão).
 
+**A10:** depois do login, o driver entra no modo privilegiado com `enable` e responde a senha **em branco** (padrão do ACOS), necessário para os comandos `show`. Se o A10 só aceitar a senha por *keyboard-interactive* (comum com autenticação externa), o toolkit tenta esse método sozinho quando o método `password` é recusado (`ssh.keyboard_interactive`, ligado por padrão).
+
 ### NAT dinâmico × NAT fixo
 
 | | NAT dinâmico (PAT, PBA) | NAT fixo (determinístico, Fixed-NAT, estático) |

@@ -86,11 +86,15 @@ class SSHSession:
             from .drivers import DatacomDmosSSH, FiberhomeOltSSH
 
             cls = DatacomDmosSSH if self.device.platform == "datacom" else FiberhomeOltSSH
-            self.conn = cls(**params)
         else:
-            from netmiko import ConnectHandler  # import tardio: CLI inicia mais rápido
+            from netmiko.ssh_dispatcher import CLASS_MAPPER  # import tardio: CLI inicia mais rápido
 
-            self.conn = ConnectHandler(**params)
+            cls = CLASS_MAPPER[params["device_type"]]
+        if self.cfg.get("keyboard_interactive", True) and self.credential.password:
+            from .sshauth import with_kbd_interactive
+
+            cls = with_kbd_interactive(cls)
+        self.conn = cls(**params)
         return self
 
     def __exit__(self, *exc: Any) -> None:
@@ -115,7 +119,8 @@ def classify_error(exc: BaseException) -> str:
         return ("Host key desconhecida. Valide a fingerprint e adicione ao known_hosts "
                 "(veja README: 'Host keys').")
     if "Authentication" in name or "authentication" in text.lower():
-        return "Falha de autenticação (usuário, senha ou chave incorretos / sem permissão)"
+        return ("Falha de autenticação (usuário, senha ou chave incorretos / sem permissão; "
+                "tentados os métodos password e keyboard-interactive)")
     if "Timeout" in name or "timed out" in text.lower():
         return "Timeout — equipamento inalcançável ou porta SSH bloqueada"
     if "Connection refused" in text:
