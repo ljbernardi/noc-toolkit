@@ -97,6 +97,11 @@
   {% if r.error %}<div class="err">{{ r.error }}</div>
   {% else %}
     {% for sv, cmd, msg in r.data.get('notes', []) %}<div class="note"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
+    {% if r.data.get('unparsed') %}
+    <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
+    {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    </details>
+    {% endif %}
     {% if s is not none %}
     <div class="sect">Assinantes</div>
     <div class="kv">
@@ -106,12 +111,23 @@
     </div>
     {% for sv, m in s.issues %}<div class="note {{ sv.css }}">{{ statuspill(sv) }} {{ m }}</div>{% endfor %}
     {% endif %}
+    {% if r.data.get('pool_groups') %}
+    <div class="sect">Grupos de pools (mesmo domínio)</div>
+    <table><thead><tr><th>Status</th><th>Grupo</th><th>Pools</th><th class="n">Capacidade</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
+    {% for g in r.data.pool_groups %}
+      <tr class="sev-{{ g.severity.css }}" data-item><td>{{ statuspill(g.severity) }}</td><td class="mono">{{ g.name }}{% if g.source == 'auto' %} <span class="muted small">(auto)</span>{% endif %}</td>
+        <td class="mono small">{% for p in g.pools %}{{ p.name }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+        <td class="n">{{ n(g.available) }}</td><td class="n">{{ n(g.used) }}</td><td class="n">{{ n(g.free) }}</td>
+        <td>{{ meter(g.usage, g.severity) }}</td><td>{% for sv, m in g.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
     {% if r.data.get('pools') %}
     <div class="sect">Pools de IP</div>
-    <table><thead><tr><th>Status</th><th>Pool</th><th class="n">Total</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
+    <table><thead><tr><th>Status</th><th>Pool</th><th>Grupo</th><th class="n">Total</th><th class="n">Desabilitados</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
     {% for p in r.data.pools %}
       <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono">{{ p.name }}</td>
-        <td class="n">{{ n(p.total) }}</td><td class="n">{{ n(p.used) }}</td><td class="n">{{ n(p.free) }}</td>
+        <td class="mono small">{{ p.group or '—' }}</td><td class="n">{{ n(p.total) }}</td><td class="n">{{ n(p.disabled) if p.disabled else '—' }}</td><td class="n">{{ n(p.used) }}</td><td class="n">{{ n(p.free) }}</td>
         <td>{{ meter(p.usage, p.severity) }}</td><td>{% for sv, m in p.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
     {% endfor %}
     </tbody></table>

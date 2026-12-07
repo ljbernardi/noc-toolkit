@@ -73,3 +73,19 @@ def looks_like_ip(token: str) -> bool:
 
 def slugify(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", text).strip("_")
+
+
+UNPARSED_MAX_LINES = 150
+UNPARSED_MAX_CHARS = 12000
+
+
+def unparsed_excerpt(output: str) -> str:
+    """Trecho da saída bruta de um comando não reconhecido, para anexar ao relatório sem `--include-raw`.
+    Limita linhas e caracteres para não inflar o HTML."""
+    lines = output.strip("\n").splitlines()
+    cut = len(lines) > UNPARSED_MAX_LINES
+    text = "\n".join(lines[:UNPARSED_MAX_LINES])
+    if len(text) > UNPARSED_MAX_CHARS:
+        text, cut = text[:UNPARSED_MAX_CHARS], True
+    return text + (f"\n... (cortado; {len(lines)} linhas no total — use --include-raw para a saída completa)"
+                   if cut else "")

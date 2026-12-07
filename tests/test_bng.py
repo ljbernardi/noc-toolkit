@@ -38,13 +38,52 @@ def test_pools():
     assert ms[0].name == "cgn-msmpc-1" and ms[0].usage == pytest.approx(77.3, abs=0.1)
 
 
+def test_pool_disabled_and_groups():
+    from noc_toolkit.modules.bng.parsers import Pool, group_pools
+    hw = {p.name: p for p in parse_pools(sample("huawei_ip_pool_ne40.txt"))}
+    p2 = hw["pool-cgnat-pppoe-dynamic-02"]
+    assert p2.disabled == 127 and p2.available == 8062 and p2.free == 7795 and p2.usage == 3.3
+    groups = group_pools(list(hw.values()), {"pool_group_auto": True})
+    assert [g.name for g in groups] == ["pool-cgnat-pppoe-dynamic"]
+    g = groups[0]
+    assert g.available == 8189 + 8062 and g.used == 8455 and g.usage == 52.0 and hw["debito"].group == ""
+    assert group_pools(list(hw.values()), {"pool_group_auto": False}) == []
+    cfg = {"pool_groups": {"pppoe": ["^pool-cgnat-", "suspenso"]}}
+    gc = group_pools(list(hw.values()), cfg)
+    assert len(gc) == 1 and gc[0].source == "config" and len(gc[0].pools) == 3
+    # grupo explícito com 1 pool é mantido; auto com 1 pool não
+    assert len(group_pools([Pool("x-1", total=10, used=1)], {"pool_groups": {"g": ["x-1"]}})) == 1
+    assert group_pools([Pool("x-1", total=10, used=1)], {}) == []
+
+
+def test_group_exhausted_stays_critical():
+    from noc_toolkit.core.models import Device
+    m = BngHealthModule()
+    d = Device("B", "10.0.0.1", "huawei", series="ne", role="bng")
+    out = "\n".join(f"  Pool-Name : p-{i}\n  IP address Statistic\n    Total :100\n    Used :{u}  Free :{100-u}\n"
+                    f"    Ratio :{u}%" for i, u in ((1, 100), (2, 95)))
+    data = m.parse(d, {"display ip pool": out})
+    f = {x.subject: x for x in m.evaluate(d, data, load_settings(None))}
+    assert f["Grupo de pools p"].severity == Severity.CRITICAL
+    assert f["Pool p-1"].severity == Severity.CRITICAL      # grupo sem folga: não rebaixa
+
+
+def test_unparsed_output_attached():
+    from noc_toolkit.core.models import Device
+    m = BngHealthModule()
+    d = Device("B", "10.0.0.1", "huawei", series="ne", role="bng")
+    data = m.parse(d, {"display ip pool": "formato inesperado 123\n" * 400})
+    assert "display ip pool" in data["unparsed"] and "cortado" in data["unparsed"]["display ip pool"]
+    assert any("anexada" in msg for _, _, msg in data["notes"])
+
+
 def test_pools_huawei_ne40_detail():
     """`display ip pool` em blocos (NE40, saída real) — o resumo global final não pode virar pool."""
     pools = parse_pools(sample("huawei_ip_pool_ne40.txt"))
     hw = {p.name: p for p in pools}
     assert list(hw) == ["pool-cgnat-pppoe-dynamic-01", "pool-cgnat-pppoe-dynamic-02", "debito", "suspenso"]
     assert hw["pool-cgnat-pppoe-dynamic-01"].usage == 99 and hw["pool-cgnat-pppoe-dynamic-01"].free == 1
-    assert hw["pool-cgnat-pppoe-dynamic-02"].used == 267 and hw["pool-cgnat-pppoe-dynamic-02"].usage == 4
+    assert hw["pool-cgnat-pppoe-dynamic-02"].used == 267 and hw["pool-cgnat-pppoe-dynamic-02"].pct == 4
     assert hw["suspenso"].total == 510 and hw["debito"].usage == 0
 
 
@@ -93,7 +132,11 @@ def test_demo_rules():
     assert f[("BNG-JN-01", "CGNAT vms-1/1/0")].severity == Severity.CRITICAL
     assert "fora de ACTIVE" in f[("BNG-JN-01", "Assinantes")].message
     assert f[("CGNAT-JN-01", "Sessões NAT")].severity == Severity.CRITICAL
-    assert not any(x.device in ("BNG-HW-02", "BNG-JN-02") and x.severity >= Severity.WARNING for x in run.findings)
+    # BNG-HW-02 (saída real do NE40): pool 01 a 99% mas o grupo tem folga → alerta, não crítico
+    hw2 = f[("BNG-HW-02", "Pool pool-cgnat-pppoe-dynamic-01")]
+    assert hw2.severity == Severity.WARNING and "grupo pool-cgnat-pppoe-dynamic" in hw2.message
+    assert not any(x.device == "BNG-HW-02" and x.severity >= Severity.WARNING and x is not hw2 for x in run.findings)
+    assert not any(x.device == "BNG-JN-02" and x.severity >= Severity.WARNING for x in run.findings)
     s = m.summarize(run)
     assert s["subscribers"] == 11846 + 6402 + 5536 + 3210 and s["cgnat_devices"] == 3 and "VLAN" not in s["by_type"]
 

@@ -7,6 +7,7 @@ from typing import Any
 
 from ...core.models import Device, Finding, RunResult, Severity
 from ...core.settings import deep_merge, module_settings
+from ...core.utils import unparsed_excerpt
 from ..base import BaseModule
 from .parsers import STATE_LABEL, Onu, Pon, build_pons, merge, parse_output, ports_in, split_port
 
@@ -174,6 +175,7 @@ class GponHealthModule(BaseModule):
         discovery = set(table.get("discovery") or [])
         onus: list[Onu] = []
         notes: list[tuple[Severity, str, str]] = []
+        unparsed: dict[str, str] = {}
         for cmd, out in outputs.items():
             if cmd in discovery:
                 continue
@@ -193,12 +195,13 @@ class GponHealthModule(BaseModule):
             got = parse_output(device.platform, cmd, out, hint)
             if not got and re.search(r"\d", out) and len(out.strip().splitlines()) > 2:
                 notes.append((Severity.WARNING, cmd, "saída não reconhecida — nenhuma ONU interpretada; "
-                                                     "rode com --include-raw e ajuste o comando"))
+                                                     "a saída bruta está anexada abaixo"))
+                unparsed[cmd] = unparsed_excerpt(out)
             onus += got
         merged = list(merge(onus).values())
         merged.sort(key=lambda o: ([int(x) if x.isdigit() else x for x in o.port.split("/")],
                                    int(o.onu_id) if o.onu_id.isdigit() else 0))
-        return {"onus": merged, "pons": build_pons(merged), "notes": notes}
+        return {"onus": merged, "pons": build_pons(merged), "notes": notes, "unparsed": unparsed}
 
     # ------------------------------------------------------------------ regras
     def evaluate(self, device: Device, data: dict[str, Any], settings: dict[str, Any]) -> list[Finding]:

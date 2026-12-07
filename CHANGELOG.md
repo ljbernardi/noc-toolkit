@@ -15,6 +15,22 @@ _Nada ainda._
 
 ---
 
+## [0.12.0] - 2026-12-07
+
+### Adicionado
+- **bng — grupos de pools (mesmo domínio):** pools com o mesmo nome e sufixo numérico diferente
+  (`pool-x-01`, `pool-x-02`) são agrupados e avaliados pela soma. Pool cheio com o grupo com folga vira **alerta**
+  (antes crítico), com a sugestão de conferir a ordem de uso no domínio; grupo sem folga continua crítico.
+  Grupos explícitos em `modules.bng.pool_groups` (ou `bng.pool_groups` no equipamento); `pool_group_auto: false`
+  desliga o automático. Nova tabela "Grupos de pools" no relatório.
+- **bng — endereços desabilitados:** `Disable` do Huawei é descontado da capacidade; uso e livres passam a refletir o
+  que pode ser entregue. Nova coluna "Desabilitados".
+- **bng e gpon — saída bruta automática:** comando com saída não reconhecida já anexa a saída (até 150 linhas) no
+  relatório, sem precisar de `--include-raw`.
+
+### Alterado
+- Demo do `bng`: BNG-HW-02 usa a saída real do NE40 (`huawei_ip_pool_ne40.txt`).
+
 ## [0.11.3] - 2026-12-07
 
 ### Corrigido

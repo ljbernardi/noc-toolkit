@@ -5,6 +5,7 @@ Os formatos variam bastante entre versões; os parsers procuram padrões estáve
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -95,21 +96,31 @@ class Pool(_Flag):
     used: int | None = None
     pct: float | None = None          # uso de endereços
     ports_pct: float | None = None    # uso de portas (NAT)
+    disabled: int = 0                 # endereços desabilitados (Huawei "Disable") — fora da capacidade real
+    group: str = ""                   # grupo/domínio a que o pool pertence (preenchido na avaliação)
     detail: str = ""
     severity: Severity = Severity.OK
     issues: list = field(default_factory=list)
 
     @property
+    def available(self) -> int | None:
+        """Capacidade real: total menos endereços desabilitados."""
+        return None if self.total is None else max(self.total - self.disabled, 0)
+
+    @property
     def usage(self) -> float | None:
+        if self.disabled and self.available and self.used is not None:
+            # o Ratio do equipamento considera o total bruto; aqui o uso é sobre a capacidade real
+            return math.floor(1000.0 * self.used / self.available) / 10
         if self.pct is not None:
             return self.pct
         if self.total and self.used is not None:
-            return round(100.0 * self.used / self.total, 1)
+            return math.floor(1000.0 * self.used / self.total) / 10
         return None
 
     @property
     def free(self) -> int | None:
-        return None if self.total is None or self.used is None else self.total - self.used
+        return None if self.available is None or self.used is None else max(self.available - self.used, 0)
 
 
 _NAME_COL = re.compile(r"^(pool[-_ ]?name|name|address[-_ ]?group|address[-_ ]?pool|group[-_ ]?name|pool)$", re.I)
@@ -198,6 +209,9 @@ def _parse_pool_blocks(text: str, kind: str) -> list[Pool]:
             continue
         if cur is None:
             continue
+        dis = re.search(r"\bDisabled?\s*:\s*(\d+)", line, re.I)
+        if dis:
+            cur.disabled = int(dis[1])
         kv = re.match(r"^\s*([A-Za-z][\w ()%/-]*?)\s*:\s*([\d,.]+)\s*%?", line)
         if not kv:
             continue
@@ -225,6 +239,69 @@ def _parse_pool_blocks(text: str, kind: str) -> list[Pool]:
 
 def parse_pools(text: str, kind: str = "ip") -> list[Pool]:
     return _parse_pool_table(text, kind) or _parse_pool_blocks(text, kind)
+
+
+@dataclass
+class PoolGroup(_Flag):
+    """Pools que atendem o mesmo domínio: o assinante só fica sem IP quando todos se esgotam."""
+    name: str
+    pools: list = field(default_factory=list)
+    source: str = "auto"              # auto | config
+    severity: Severity = Severity.OK
+    issues: list = field(default_factory=list)
+
+    @property
+    def available(self) -> int | None:
+        vals = [p.available for p in self.pools]
+        return None if any(v is None for v in vals) else sum(vals)
+
+    @property
+    def used(self) -> int | None:
+        vals = [p.used for p in self.pools]
+        return None if any(v is None for v in vals) else sum(vals)
+
+    @property
+    def free(self) -> int | None:
+        return None if self.available is None or self.used is None else max(self.available - self.used, 0)
+
+    @property
+    def usage(self) -> float | None:
+        if self.available and self.used is not None:
+            return math.floor(1000.0 * self.used / self.available) / 10
+        return None
+
+
+_SUFFIX = re.compile(r"[-_.]?\d+$")
+
+
+def group_pools(pools: list[Pool], cfg: dict[str, Any]) -> list[PoolGroup]:
+    """Agrupa pools por domínio: grupos explícitos (`pool_groups`) primeiro, depois por nome sem sufixo
+    numérico (`pool_group_auto`). Só vira grupo o que tiver 2 pools ou mais."""
+    groups: dict[str, PoolGroup] = {}
+    taken: set[str] = set()
+    for gname, pats in (cfg.get("pool_groups") or {}).items():
+        rx = [re.compile(x) for x in ([pats] if isinstance(pats, str) else pats or [])]
+        members = [p for p in pools if p.name not in taken and any(r.fullmatch(p.name) or r.search(p.name)
+                                                                    for r in rx)]
+        if members:
+            groups[str(gname)] = PoolGroup(str(gname), members, "config")
+            taken.update(p.name for p in members)
+    if cfg.get("pool_group_auto", True):
+        auto: dict[str, list[Pool]] = {}
+        for p in pools:
+            if p.name in taken:
+                continue
+            base = _SUFFIX.sub("", p.name)
+            if base and base != p.name:
+                auto.setdefault(base, []).append(p)
+        for base, members in auto.items():
+            if len(members) >= 2 and base not in groups:
+                groups[base] = PoolGroup(base, members, "auto")
+    out = [g for g in groups.values() if len(g.pools) >= 2 or g.source == "config"]
+    for g in out:
+        for p in g.pools:
+            p.group = g.name
+    return out
 
 
 # --------------------------------------------------------------------------- RADIUS

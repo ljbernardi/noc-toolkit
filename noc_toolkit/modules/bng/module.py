@@ -8,8 +8,10 @@ from typing import Any
 from ...core.models import Device, Finding, RunResult, Severity
 from ...core.settings import deep_merge, module_settings
 from ..base import BaseModule
-from .parsers import (License, Pool, RadiusServer, ServiceCard, Subscribers, command_error, parse_cards,
-                      parse_license, parse_pools, parse_radius, parse_sessions, parse_subscribers)
+from ...core.utils import unparsed_excerpt
+from .parsers import (License, Pool, PoolGroup, RadiusServer, ServiceCard, Subscribers, command_error,
+                      group_pools, parse_cards, parse_license, parse_pools, parse_radius, parse_sessions,
+                      parse_subscribers)
 
 CHECKS = ("subscribers", "pools", "radius", "license", "cgnat")
 BNG_KINDS = ("subscribers", "pools", "radius", "license")
@@ -57,6 +59,11 @@ class BngHealthModule(BaseModule):
         "card_cpu_warning": 80, "card_cpu_critical": 90,  # CPU das placas de serviço CGNAT
         "nat_sessions_drop_pct": 40,    # queda de sessões NAT desde a execução anterior (%)
         "ignore_pools": [],             # regex de pools ignorados (IP ou NAT)
+        # Pools que atendem o mesmo domínio são avaliados pelo total do grupo:
+        #   auto: agrupa por nome sem o sufixo numérico (pool-cgnat-01 + pool-cgnat-02 → pool-cgnat)
+        #   pool_groups: grupos explícitos {nome_do_grupo: [regex, ...]} — têm prioridade sobre o auto
+        "pool_group_auto": True,
+        "pool_groups": {},
         "commands": {},
     }
 
@@ -156,7 +163,8 @@ class BngHealthModule(BaseModule):
                 data["cards"] += got
             if not got and got != 0 and out.strip() and kind != "license":
                 data["notes"].append((Severity.WARNING, cmd, "saída não reconhecida — nada foi interpretado; "
-                                                             "rode com --include-raw e ajuste o comando"))
+                                                             "a saída bruta está anexada abaixo"))
+                data.setdefault("unparsed", {})[cmd] = unparsed_excerpt(out)
         data["kinds"] = sorted(data["kinds"])
         return data
 
@@ -186,20 +194,43 @@ class BngHealthModule(BaseModule):
             add(Severity.WARNING, "Assinantes", "total de assinantes não encontrado na saída")
 
         ign = [re.compile(p) for p in cfg.get("ignore_pools") or []]
-        for p in data["pools"]:
-            if any(r.search(p.name) for r in ign):
+        pools = [p for p in data["pools"] if not any(r.search(p.name) for r in ign)]
+        data["pool_groups"] = groups_ip = group_pools(pools, cfg)
+        warn, crit = float(cfg["pool_warning"]), float(cfg["pool_critical"])
+        for g in groups_ip:
+            u = g.usage
+            if u is None:
                 continue
+            if g.free == 0:
+                g.flag(Severity.CRITICAL, f"grupo esgotado ({u:.0f}%): novos assinantes não recebem IP")
+            elif u >= crit:
+                g.flag(Severity.CRITICAL, f"{u:.0f}% em uso no grupo (≥ {cfg['pool_critical']}%)")
+            elif u >= warn:
+                g.flag(Severity.WARNING, f"{u:.0f}% em uso no grupo (≥ {cfg['pool_warning']}%)")
+            for sev, msg in g.issues:
+                add(sev, f"Grupo de pools {g.name}", msg)
+        by_group = {p.name: g for g in groups_ip for p in g.pools}
+        for p in pools:
             u = p.usage
             if u is None:
                 continue
+            g = by_group.get(p.name)
             if u >= 100 or p.free == 0:
-                p.flag(Severity.CRITICAL, f"pool esgotado ({u:.0f}%): novos assinantes não recebem IP")
-            elif u >= float(cfg["pool_critical"]):
-                p.flag(Severity.CRITICAL, f"{u:.0f}% em uso (≥ {cfg['pool_critical']}%)")
-            elif u >= float(cfg["pool_warning"]):
-                p.flag(Severity.WARNING, f"{u:.0f}% em uso (≥ {cfg['pool_warning']}%)")
-            for sev, msg in p.issues:
-                add(sev, f"Pool {p.name}", msg)
+                sev, msg = Severity.CRITICAL, f"pool esgotado ({u:.0f}%): novos assinantes não recebem IP"
+            elif u >= crit:
+                sev, msg = Severity.CRITICAL, f"{u:.0f}% em uso (≥ {cfg['pool_critical']}%)"
+            elif u >= warn:
+                sev, msg = Severity.WARNING, f"{u:.0f}% em uso (≥ {cfg['pool_warning']}%)"
+            else:
+                continue
+            if g is not None and g.severity < Severity.WARNING and sev > Severity.WARNING:
+                # o grupo ainda tem folga: o domínio segue entregando IP pelos outros pools
+                sev = Severity.WARNING
+                msg += (f" — grupo {g.name} com {g.usage:.0f}% ({g.free} livres); "
+                        f"confira a ordem de uso dos pools no domínio")
+            p.flag(sev, msg)
+            for sv, m in p.issues:
+                add(sv, f"Pool {p.name}", m)
 
         groups: dict[str, list[RadiusServer]] = {}
         for r in data["radius"]:
@@ -401,7 +432,7 @@ class BngHealthModule(BaseModule):
         outputs = {
             "BNG-HW-01": hw,
             "BNG-HW-02": {"display access-user online-total-number": read("huawei2_access_user_total.txt"),
-                          "display ip pool": read("huawei2_ip_pool.txt"),
+                          "display ip pool": read("huawei_ip_pool_ne40.txt"),
                           "display radius-server configuration": read("huawei2_radius.txt"),
                           "display license resource usage": read("huawei2_license.txt")},
             "BNG-JN-01": {"show subscribers summary": read("juniper_subscribers_summary.txt"),

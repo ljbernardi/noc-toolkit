@@ -1275,8 +1275,35 @@ modules:
     card_cpu_critical: 90
     nat_sessions_drop_pct: 40
     ignore_pools: []               # regex (pools de IP ou NAT)
+    pool_group_auto: true          # agrupa pools pelo nome sem sufixo numérico (pool-x-01 + pool-x-02 → pool-x)
+    pool_groups: {}                # grupos explícitos: {nome: [regex, ...]} — prioridade sobre o automático
     commands: {}
 ```
+
+**Pools do mesmo domínio.** O assinante só fica sem IP quando *todos* os pools do domínio se esgotam. Por isso os pools
+são avaliados também em grupo (capacidade, uso e livres somados):
+
+- Grupo acima do limite → alerta/crítico do grupo.
+- Pool individual crítico ou esgotado, mas grupo com folga → **alerta** no pool (não crítico), com a sugestão de
+  conferir a ordem de uso dos pools no domínio.
+- Grupo sem folga → o pool individual continua crítico.
+
+O agrupamento automático junta pools com o mesmo nome e sufixo numérico diferente. Quando os nomes não seguem esse padrão,
+declare os grupos (no `settings.yaml` ou no equipamento, em `bng:`):
+
+```yaml
+bng:
+  pool_groups:
+    pppoe-cgnat: ["^pool-cgnat-pppoe-"]
+    ipoe: ["^ipoe-", "^dhcp-pub$"]
+```
+
+**Endereços desabilitados.** No Huawei, `Disable` (endereços bloqueados no pool) é descontado da capacidade: o uso e os
+livres refletem só o que pode ser entregue. O `Ratio` do equipamento usa o total bruto, por isso pode diferir.
+
+**Saída não reconhecida.** Quando um comando devolve algo que o leitor não entende, o relatório já anexa a saída bruta
+desse comando (até 150 linhas) no próprio equipamento — não precisa rodar de novo com `--include-raw`. Vale também para
+o módulo `gpon`.
 
 Todas as chaves também podem ir no equipamento (`bng:` no inventário), por exemplo `min_subscribers: 5000` num BNG grande ou `pool_warning: 70` num pool apertado.
 
@@ -1284,7 +1311,7 @@ Todas as chaves também podem ir no equipamento (`bng:` no inventário), por exe
 
 - **Cards:** equipamentos OK, inalcançáveis, assinantes online (com a variação desde a execução anterior), assinantes por tipo (PPPoE, IPoE, DHCP, L2TP), pools com problema, servidores RADIUS down, sessões NAT e pools NAT com problema.
 - **Visão por equipamento:** função (BNG, CGNAT ou os dois), assinantes e variação, pior pool de IP, RADIUS up/total, maior uso de licença, sessões NAT e pior pool NAT.
-- **Por equipamento:** assinantes por tipo e estado, pools de IP (total, em uso, livres), servidores RADIUS por grupo, licenças, pools NAT (endereços e portas), placas de serviço (sessões, CPU, memória).
+- **Por equipamento:** assinantes por tipo e estado, grupos de pools (mesmo domínio), pools de IP (grupo, total, desabilitados, em uso, livres), servidores RADIUS por grupo, licenças, pools NAT (endereços e portas), placas de serviço (sessões, CPU, memória).
 
 ### Variações
 

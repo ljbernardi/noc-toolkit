@@ -82,6 +82,11 @@
   {% if r.error %}<div class="err">{{ r.error }}</div>
   {% else %}
     {% for s, cmd, msg in r.data.get('notes', []) %}<div class="note"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
+    {% if r.data.get('unparsed') %}
+    <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
+    {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    </details>
+    {% endif %}
     {% if problem %}
     <table>
       <thead><tr><th>Status</th><th>PON</th><th>ONU</th><th>Estado</th><th>Serial</th><th>Nome</th><th class="n">Rx ONU</th><th class="n">Tx ONU</th><th class="n">Rx OLT</th><th class="n">Dist. (m)</th><th>Última queda / causa</th><th>Observações</th></tr></thead>

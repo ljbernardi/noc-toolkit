@@ -167,6 +167,8 @@ modules:
     card_cpu_critical: 90
     nat_sessions_drop_pct: 40       # queda de sessões NAT desde a execução anterior (%)
     ignore_pools: []                # regex
+    pool_group_auto: true           # agrupa pool-x-01 + pool-x-02 e avalia pela soma (mesmo domínio)
+    pool_groups: {}                 # grupos explícitos, ex.: {pppoe-cgnat: ["^pool-cgnat-pppoe-"]}
     # commands:                     # perfis: huawei, juniper, huawei_cgnat, juniper_cgnat_spc3, juniper_cgnat_msmpc
     #   huawei_cgnat:
     #     nat_pools: ["display nat address-group"]
