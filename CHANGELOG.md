@@ -15,6 +15,13 @@ _Nada ainda._
 
 ---
 
+## [0.11.2] — 2026-12-07
+
+### Corrigido
+- Relatórios HTML: nomes de equipamento (links) usavam a cor padrão do navegador (azul/roxo de visitado), quase ilegíveis no modo escuro e sobre as linhas de crítico/alerta. Agora usam a cor do texto, em negrito, com sublinhado discreto; a cor de destaque aparece só ao passar o mouse
+
+---
+
 ## [0.11.1] — 2026-12-07
 
 ### Corrigido
