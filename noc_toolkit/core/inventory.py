@@ -82,6 +82,16 @@ def _normalize_series(platform: str, platform_value: str, series_value: Any, whe
     return series
 
 
+def _port(value: Any, where: str) -> int:
+    try:
+        port = int(value)
+    except (TypeError, ValueError):
+        raise InventoryError(f"{where}: porta '{value}' inválida") from None
+    if not 1 <= port <= 65535:
+        raise InventoryError(f"{where}: porta {port} fora da faixa 1-65535")
+    return port
+
+
 def load_inventory(path: Path) -> list[Device]:
     if not path.exists():
         raise InventoryError(f"Inventário não encontrado: {path}")
@@ -120,7 +130,7 @@ def load_inventory(path: Path) -> list[Device]:
             host=str(merged["host"]),
             platform=platform,
             series=_normalize_series(platform, merged["platform"], merged.get("series"), where),
-            port=int(merged.get("port", 22)),
+            port=_port(merged.get("port", 22), where),
             site=str(merged.get("site", "")),
             role=str(merged.get("role", "")),
             tags=[str(t) for t in tags],

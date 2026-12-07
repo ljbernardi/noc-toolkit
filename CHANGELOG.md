@@ -15,6 +15,23 @@ _Nada ainda._
 
 ---
 
+## [0.10.0] — 2026-12-07
+
+### Adicionado
+- **`noc-toolkit inventory-import ARQUIVO`:** gera ou atualiza o `devices.yaml` a partir de um TXT com nome, IP, plataforma, grupo, site e **porta SSH** (gravada em cada equipamento como `port:`)
+  - Separador detectado (`;`, tabulação, `|`, `,` ou espaços com aspas); cabeçalho opcional define a ordem das colunas; colunas extras `role`, `tags` e `credential`
+  - Validação por linha (IPv4/IPv6/hostname, plataforma e série, porta 1–65535, nome repetido); qualquer erro cancela a gravação, salvo `--skip-invalid`
+  - Mescla preservando comentários e campos manuais; grupos novos criados em `groups`; idempotente; gravação atômica com backup; `--dry-run`, `--only-new`, `--default-port`
+  - Modelo `inventory/devices.example.txt`
+- `--dry-run` dos módulos mostra `IP:porta` quando a porta SSH não é a 22
+
+### Alterado
+- O carregador do inventário recusa `port` não numérica ou fora de 1–65535
+- `.gitignore`: `inventory/*.txt` (exceto o modelo), backups do inventário e `web/config.php`
+- 13 testes novos (195 no total)
+
+---
+
 ## [0.9.1] — 2026-12-07
 
 ### Corrigido

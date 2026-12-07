@@ -165,6 +165,21 @@ def build_parser() -> argparse.ArgumentParser:
     ex.add_argument("--open", action="store_true", help="abre o relatório no navegador")
     ex.add_argument("--demo", action="store_true", help="usa eventos fictícios de exemplo")
 
+    ii = sub.add_parser("inventory-import", parents=common,
+                        help="gera/atualiza o devices.yaml a partir de um TXT (nome, ip, plataforma, grupo, site, porta)",
+                        description="Lê um arquivo TXT com uma linha por equipamento (nome ip plataforma grupo site "
+                                    "porta) e cria ou atualiza o inventário. A porta SSH é gravada em cada "
+                                    "equipamento e usada na conexão.")
+    ii.add_argument("file", metavar="ARQUIVO", help="arquivo TXT de entrada")
+    ii.add_argument("--dry-run", action="store_true", help="mostra o resultado sem gravar")
+    ii.add_argument("--no-backup", action="store_true", help="não cria devices.yaml.bak-<data>")
+    ii.add_argument("--only-new", action="store_true", help="só adiciona; não altera equipamentos já cadastrados")
+    ii.add_argument("--skip-invalid", action="store_true",
+                    help="importa as linhas válidas mesmo havendo linhas com erro")
+    ii.add_argument("--default-port", type=int, default=22, help="porta SSH quando a coluna estiver vazia (padrão 22)")
+    ii.add_argument("--delimiter", choices=["auto", ";", ",", "|", "tab", "space"], default="auto",
+                    help="separador das colunas (padrão: detecta)")
+
     sub.add_parser("list-modules", help="lista módulos disponíveis", parents=common)
     sub.add_parser("check-config", help="valida settings, inventário e credenciais sem conectar",
                    parents=common)
@@ -269,7 +284,8 @@ def cmd_run_module(args) -> int:
         print(f"{len(devices)} alvo(s) para '{module.title}':")
         for d in devices:
             cmds = "; ".join(module.commands_for(d, settings))
-            print(f"  {d.name:<24} {d.host:<16} {d.platform_label:<14} cred={d.credential:<10} {cmds}")
+            addr = d.host if d.port == 22 else f"{d.host}:{d.port}"
+            print(f"  {d.name:<24} {addr:<22} {d.platform_label:<14} cred={d.credential:<10} {cmds}")
         if type(module).followup_commands is not BaseModule.followup_commands:
             print("  (+ 2ª rodada durante a coleta: comandos por porta/PON descobertas nas saídas acima)")
         return EXIT_OK
@@ -530,6 +546,80 @@ def cmd_executive_report(args) -> int:
     return EXIT_OK
 
 
+def cmd_inventory_import(args) -> int:
+    from .core.inventory_import import apply_entries, ensure_inventory, parse_txt
+    from .core.yamledit import edit_inventory
+
+    _, inventory_path = _paths(args)
+    src = Path(args.file).expanduser()
+    if not src.is_file():
+        print(f"ERRO: arquivo não encontrado: {src}", file=sys.stderr)
+        return EXIT_ERROR
+    if not 1 <= args.default_port <= 65535:
+        print("ERRO: --default-port deve estar entre 1 e 65535", file=sys.stderr)
+        return EXIT_ERROR
+    delim = {"auto": None, "tab": "\t", "space": " "}.get(args.delimiter, args.delimiter)
+    text = src.read_text(encoding="utf-8-sig", errors="replace")
+    res = parse_txt(text, args.default_port, delim)
+    shown = {";": "ponto e vírgula", ",": "vírgula", "|": "barra vertical", "\t": "tabulação", " ": "espaços"}
+    print(f"{src}: {len(res.entries)} equipamento(s) válido(s) · separador: {shown.get(res.delimiter, res.delimiter)}"
+          f"{' · com cabeçalho' if res.header else ''}")
+    for w in res.warnings:
+        print(f"  aviso: {w}")
+    for e in res.errors:
+        print(f"  ERRO: {e}", file=sys.stderr)
+    if res.errors and not args.skip_invalid:
+        print(f"{len(res.errors)} linha(s) com erro: nada foi gravado (corrija ou use --skip-invalid).", file=sys.stderr)
+        return EXIT_ERROR
+    if not res.entries:
+        print("Nenhum equipamento para importar.", file=sys.stderr)
+        return EXIT_ERROR
+
+    created = False
+    if not inventory_path.exists():
+        if args.dry_run:
+            from io import StringIO
+
+            from .core.inventory_import import NEW_INVENTORY
+            from .core.yamledit import yaml_rt
+            y = yaml_rt()
+            data = y.load(NEW_INVENTORY)
+            rep = apply_entries(data, res.entries, args.only_new)
+            buf = StringIO()
+            y.dump(data, buf)
+            text_out = buf.getvalue()
+            backup = None
+        else:
+            created = ensure_inventory(inventory_path)
+    if inventory_path.exists():
+        rep, backup, text_out = edit_inventory(inventory_path, lambda d: apply_entries(d, res.entries, args.only_new),
+                                               backup=not args.no_backup and not created, dry_run=args.dry_run)
+    for name in rep.added:
+        e = next(x for x in res.entries if x.name == name)
+        addr = f"{e.host}:{e.port}"
+        print(f"  + {name:<24} {addr:<22} {e.platform:<18} grupo={e.group or '—'} site={e.site or '—'}")
+    for name, changes in rep.updated:
+        print(f"  ~ {name:<24} " + "; ".join(changes))
+    if rep.unchanged:
+        print(f"  = {len(rep.unchanged)} sem alteração")
+    if rep.skipped:
+        print(f"  · {len(rep.skipped)} já cadastrado(s), mantido(s) (--only-new): {', '.join(rep.skipped)}")
+    for g in rep.groups_created:
+        print(f"  grupo novo '{g}' criado em groups (role: {g}, tags: [{g}]) — ajuste se necessário")
+    summary = (f"{len(rep.added)} adicionado(s), {len(rep.updated)} atualizado(s), {len(rep.unchanged)} sem alteração"
+               + (f", {len(res.errors)} linha(s) ignorada(s) por erro" if res.errors else ""))
+    if args.dry_run:
+        print("\n--- devices.yaml (prévia, nada foi gravado) ---")
+        print(text_out)
+        print(f"Prévia: {summary}")
+        return EXIT_OK
+    load_inventory(inventory_path)   # valida o resultado com o mesmo carregador usado nas verificações
+    print(f"{'Criado' if created else 'Atualizado'}: {inventory_path} — {summary}")
+    if backup:
+        print(f"Backup:     {backup}")
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     _load_env(Path.cwd())
@@ -551,6 +641,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_ospf_mpls_discover(args)
         if args.command == "executive-report":
             return cmd_executive_report(args)
+        if args.command == "inventory-import":
+            return cmd_inventory_import(args)
         return cmd_run_module(args)
     except ConfigError as exc:
         print(f"ERRO de configuração: {exc}", file=sys.stderr)

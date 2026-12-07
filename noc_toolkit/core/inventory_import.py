@@ -1,0 +1,264 @@
+"""Importa equipamentos de um arquivo TXT para o inventário (devices.yaml).
+
+Formato (uma linha por equipamento; linhas vazias e iniciadas por # são ignoradas):
+
+    nome  ip  plataforma  grupo  site  porta
+
+- Separador: ";" , "|", tabulação ou "," — ou espaços (use aspas para valores com espaço: "Filial Norte").
+- Cabeçalho opcional: se a 1ª linha tiver os nomes das colunas (nome/name/host, ip, plataforma/platform,
+  grupo/group, site/pop, porta/port), a ordem é lida dele. Colunas extras aceitas no cabeçalho:
+  funcao/role, tags, credencial/credential.
+- grupo, site e porta podem ficar vazios ou "-". Porta vazia = --default-port (22).
+"""
+from __future__ import annotations
+
+import ipaddress
+import re
+import shlex
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .inventory import PLATFORMS, SERIES, resolve_platform
+
+COLUMNS = ("name", "host", "platform", "group", "site", "port")
+HEADER_ALIASES = {
+    "name": ("nome", "name", "hostname", "equipamento", "device", "dispositivo"),
+    "host": ("ip", "host", "endereco", "endereço", "address", "ip_gerencia", "ip_gerência", "mgmt"),
+    "platform": ("plataforma", "platform", "tipo", "fabricante", "vendor"),
+    "group": ("grupo", "group"),
+    "site": ("site", "pop", "local"),
+    "port": ("porta", "port", "porta_ssh", "ssh_port", "ssh"),
+    "role": ("funcao", "função", "role"),
+    "tags": ("tags", "tag"),
+    "credential": ("credencial", "credential", "perfil"),
+}
+_HOSTNAME = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
+
+
+class ImportFileError(Exception):
+    pass
+
+
+@dataclass
+class Entry:
+    line: int
+    name: str
+    host: str
+    platform: str
+    group: str = ""
+    site: str = ""
+    port: int = 22
+    role: str = ""
+    tags: list[str] = field(default_factory=list)
+    credential: str = ""
+
+    def as_yaml(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"name": self.name, "host": self.host, "platform": self.platform, "port": self.port}
+        if self.group:
+            d["group"] = self.group
+        if self.site:
+            d["site"] = self.site
+        if self.role:
+            d["role"] = self.role
+        if self.tags:
+            d["tags"] = self.tags
+        if self.credential:
+            d["credential"] = self.credential
+        return d
+
+
+@dataclass
+class ParseResult:
+    entries: list[Entry] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    delimiter: str = ""
+    header: list[str] | None = None
+
+
+def _split(line: str, delim: str) -> list[str]:
+    if delim == " ":
+        try:
+            return shlex.split(line, posix=True)
+        except ValueError:
+            return line.split()
+    return [c.strip().strip('"').strip("'") for c in line.split(delim)]
+
+
+def detect_delimiter(lines: list[str]) -> str:
+    sample = [ln for ln in lines if ln.strip() and not ln.lstrip().startswith("#")][:20]
+    for d in (";", "\t", "|", ","):
+        if sample and all(d in ln for ln in sample):
+            return d
+    return " "
+
+
+def _header_map(cells: list[str]) -> list[str] | None:
+    keys = []
+    for c in cells:
+        low = c.strip().lower().replace(" ", "_")
+        key = next((k for k, al in HEADER_ALIASES.items() if low in al), None)
+        keys.append(key or "")
+    found = {k for k in keys if k}
+    return keys if {"name", "host"} <= found and len(found) >= 3 else None
+
+
+def _valid_host(h: str) -> bool:
+    try:
+        ipaddress.ip_address(h)
+        return True
+    except ValueError:
+        return bool(_HOSTNAME.match(h)) and not re.fullmatch(r"[\d.]+", h)
+
+
+def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None) -> ParseResult:
+    lines = text.splitlines()
+    res = ParseResult(delimiter=delimiter or detect_delimiter(lines))
+    order: list[str] = list(COLUMNS)
+    seen_names: dict[str, int] = {}
+    seen_addr: dict[tuple[str, int], int] = {}
+    first = True
+    for no, raw in enumerate(lines, 1):
+        line = raw.strip().lstrip("﻿")
+        if not line or line.startswith("#"):
+            continue
+        cells = _split(line, res.delimiter)
+        if first:
+            first = False
+            hdr = _header_map(cells)
+            if hdr:
+                order, res.header = hdr, cells
+                continue
+        vals = {k: (cells[i].strip() if i < len(cells) else "") for i, k in enumerate(order) if k}
+        vals = {k: ("" if v in ("-", "--") else v) for k, v in vals.items()}
+        extra = [c for i, c in enumerate(cells) if i >= len(order) and c.strip()]
+        where = f"linha {no}"
+        if extra:
+            res.warnings.append(f"{where}: colunas a mais ignoradas: {' '.join(extra)}")
+        name, host, plat = vals.get("name", ""), vals.get("host", ""), vals.get("platform", "")
+        if not name or not host or not plat:
+            res.errors.append(f"{where}: nome, IP e plataforma são obrigatórios ({raw.strip()!r})")
+            continue
+        if not _NAME.match(name):
+            res.errors.append(f"{where}: nome '{name}' inválido (use letras, números, '-', '_' ou '.', sem espaços)")
+            continue
+        if not _valid_host(host):
+            res.errors.append(f"{where}: IP/host '{host}' inválido")
+            continue
+        p, series = resolve_platform(plat)
+        if p not in PLATFORMS or (series and series not in SERIES.get(p, set())):
+            res.errors.append(f"{where}: plataforma '{plat}' inválida")
+            continue
+        port_s = vals.get("port", "")
+        if port_s:
+            if not port_s.isdigit() or not 1 <= int(port_s) <= 65535:
+                res.errors.append(f"{where}: porta '{port_s}' inválida (1 a 65535)")
+                continue
+            port = int(port_s)
+        else:
+            port = default_port
+        key = name.lower()
+        if key in seen_names:
+            res.errors.append(f"{where}: nome '{name}' repetido (já na linha {seen_names[key]})")
+            continue
+        seen_names[key] = no
+        if (host, port) in seen_addr:
+            res.warnings.append(f"{where}: {host}:{port} também está na linha {seen_addr[(host, port)]}")
+        seen_addr.setdefault((host, port), no)
+        tags = [t for t in re.split(r"[\s,;|]+", vals.get("tags", "")) if t]
+        res.entries.append(Entry(no, name, host, plat.strip().lower(), vals.get("group", ""), vals.get("site", ""),
+                                 port, vals.get("role", ""), tags, vals.get("credential", "")))
+    return res
+
+
+@dataclass
+class ImportReport:
+    added: list[str] = field(default_factory=list)
+    updated: list[tuple[str, list[str]]] = field(default_factory=list)
+    unchanged: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
+    groups_created: list[str] = field(default_factory=list)
+
+
+NEW_INVENTORY = """\
+# Inventário de equipamentos do NOC Automation Toolkit (gerado por: noc-toolkit inventory-import)
+# Senhas NÃO são aceitas aqui.
+defaults:
+  credential: default
+  port: 22
+groups: {}
+devices: []
+"""
+
+
+def apply_entries(data: Any, entries: list[Entry], only_new: bool = False) -> ImportReport:
+    """Mescla as entradas no YAML (ruamel, round-trip). Atualiza só host, plataforma, grupo, site e porta
+    (e funcao/tags/credencial, quando vierem no TXT) dos equipamentos que já existem; o resto é mantido."""
+    from ruamel.yaml.comments import CommentedMap, CommentedSeq
+
+    rep = ImportReport()
+    if data.get("devices") is None:
+        data["devices"] = CommentedSeq()
+    if data.get("groups") is None:
+        data["groups"] = CommentedMap()
+    devices, groups = data["devices"], data["groups"]
+    index = {str(d.get("name", "")).lower(): d for d in devices if isinstance(d, dict)}
+    for e in entries:
+        if e.group and e.group not in groups:
+            g = CommentedMap()
+            g["role"] = e.group
+            g["tags"] = CommentedSeq([e.group])
+            g["tags"].fa.set_flow_style()
+            groups[e.group] = g
+            rep.groups_created.append(e.group)
+        cur = index.get(e.name.lower())
+        new = e.as_yaml()
+        if cur is None:
+            node = CommentedMap()
+            for k, v in new.items():
+                if k == "tags":
+                    v = CommentedSeq(v)
+                    v.fa.set_flow_style()
+                node[k] = v
+            devices.append(node)
+            index[e.name.lower()] = node
+            rep.added.append(e.name)
+            continue
+        if only_new:
+            rep.skipped.append(e.name)
+            continue
+        changes = []
+        for k in ("host", "platform", "group", "site", "port", "role", "tags", "credential"):
+            if k not in new:
+                continue
+            old = cur.get(k)
+            if (list(old) if k == "tags" and old is not None else old) != new[k] and str(old) != str(new[k]):
+                changes.append(f"{k}: {old if old is not None else '—'} → {new[k]}")
+                v = new[k]
+                if k == "tags":
+                    v = CommentedSeq(v)
+                    v.fa.set_flow_style()
+                if k in cur:
+                    cur[k] = v
+                else:                       # campo novo: entra logo após o vizinho lógico (ex.: port após platform)
+                    order = ["name", "host", "platform", "port", "group", "site", "role", "tags", "credential"]
+                    prev = [x for x in order[:order.index(k)] if x in cur]
+                    pos = list(cur.keys()).index(prev[-1]) + 1 if prev else len(cur)
+                    cur.insert(pos, k, v)
+        if changes:
+            rep.updated.append((e.name, changes))
+        else:
+            rep.unchanged.append(e.name)
+    return rep
+
+
+def ensure_inventory(path: Path) -> bool:
+    """Cria um inventário vazio (permissão 640) se não existir. Retorna True se criou."""
+    if path.exists():
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(NEW_INVENTORY, encoding="utf-8")
+    path.chmod(0o640)
+    return True

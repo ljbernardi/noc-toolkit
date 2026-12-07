@@ -2,6 +2,10 @@
 .env
 config/settings.yaml
 inventory/devices.yaml
+inventory/devices.yaml.bak-*
+inventory/*.txt
+!inventory/devices.example.txt
+web/config.php
 reports/
 logs/
 state/

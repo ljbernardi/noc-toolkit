@@ -1,4 +1,4 @@
-# Referência de comandos — NOC Automation Toolkit v0.8.0
+# Referência de comandos — NOC Automation Toolkit v0.10.0
 
 Todos os comandos rodam a partir da pasta do projeto, com o ambiente virtual ativo:
 
@@ -22,14 +22,15 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 9. [`environment` — Environment Health Check](#9-environment--environment-health-check)
 10. [`gpon` — GPON Health Check](#10-gpon--gpon-health-check)
 11. [`executive-report` — relatório executivo de quedas](#11-executive-report--relatório-executivo-de-quedas)
-12. [`check-config` — validar configuração](#12-check-config--validar-configuração)
-13. [`keyring-set` — gravar senha no cofre](#13-keyring-set--gravar-senha-no-cofre)
-14. [`list-modules` — listar módulos](#14-list-modules--listar-módulos)
-15. [Variáveis de ambiente](#15-variáveis-de-ambiente)
-16. [Códigos de saída](#16-códigos-de-saída)
-17. [Arquivos gerados](#17-arquivos-gerados)
-18. [Receitas do dia a dia](#18-receitas-do-dia-a-dia)
-19. [Manutenção desta documentação](#19-manutenção-desta-documentação)
+12. [`inventory-import` — gerar o inventário a partir de um TXT](#12-inventory-import--gerar-o-inventário-a-partir-de-um-txt)
+13. [`check-config` — validar configuração](#13-check-config--validar-configuração)
+14. [`keyring-set` — gravar senha no cofre](#14-keyring-set--gravar-senha-no-cofre)
+15. [`list-modules` — listar módulos](#15-list-modules--listar-módulos)
+16. [Variáveis de ambiente](#16-variáveis-de-ambiente)
+17. [Códigos de saída](#17-códigos-de-saída)
+18. [Arquivos gerados](#18-arquivos-gerados)
+19. [Receitas do dia a dia](#19-receitas-do-dia-a-dia)
+20. [Manutenção desta documentação](#20-manutenção-desta-documentação)
 
 ---
 
@@ -44,6 +45,7 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `bgp` | Verifica a saúde das sessões BGP e gera relatório HTML | Sim (só leitura) | Relatórios e histórico (`state/`) |
 | `bgp-discover` | Descobre os peers BGP e grava em `expected_peers` no inventário | Sim (só leitura) | **Sim**: `devices.yaml` |
 | `ospf-mpls` | Verifica OSPF/OSPFv3/IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS e EVPN | Sim (só leitura) | Relatórios e histórico (`state/`) |
+| `inventory-import` | Gera ou atualiza o inventário a partir de um TXT (nome, IP, plataforma, grupo, site, porta SSH) | Não | **Sim**: `devices.yaml` |
 | `ospf-mpls-discover` | Descobre vizinhos IGP, peers LDP, LSPs, SIDs, policies SR-TE e serviços L2VPN/EVPN e grava como esperados no inventário | Sim (só leitura) | **Sim**: `devices.yaml` |
 | `system` | Verifica CPU, memória, disco, logs e alarmes ativos dos equipamentos | Sim (só leitura) | Relatórios e `state/events.jsonl` (inclui métricas para a tendência) |
 | `environment` | Verifica fontes, ventiladores, temperatura por sensor, módulos ópticos e erros/CRC de interfaces | Sim (só leitura) | Relatórios e `state/` (contadores por interface, Rx por óptico) |
@@ -1185,7 +1187,89 @@ Arquivo gerado: `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` (e `
 
 ---
 
-## 12. `check-config` — validar configuração
+## 12. `inventory-import` — gerar o inventário a partir de um TXT
+
+Cria ou atualiza o `devices.yaml` a partir de um arquivo texto com uma linha por equipamento: **nome, IP, plataforma, grupo, site e porta SSH**. A porta fica gravada em cada equipamento (`port:`) e é a usada na conexão SSH por todos os módulos.
+
+```
+noc-toolkit inventory-import ARQUIVO [--dry-run] [--no-backup] [--only-new] [--skip-invalid]
+                                     [--default-port N] [--delimiter auto|;|,|||tab|space]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `ARQUIVO` | Arquivo TXT de entrada | — |
+| `--dry-run` | Mostra o que mudaria e o YAML resultante, sem gravar | desligado |
+| `--no-backup` | Não cria `devices.yaml.bak-<data>` | backup ligado |
+| `--only-new` | Só adiciona; equipamentos já cadastrados não são alterados | desligado |
+| `--skip-invalid` | Importa as linhas válidas mesmo se houver linhas com erro | desligado (qualquer erro cancela a gravação) |
+| `--default-port N` | Porta SSH das linhas sem porta | 22 |
+| `--delimiter SEP` | Separador das colunas | detecta: `;`, tabulação, `\|`, `,` ou espaços |
+
+O inventário de destino é o da opção global `--inventory` (padrão `inventory/devices.yaml`); se ele não existir, é criado (permissão 640).
+
+### Formato do arquivo
+
+```text
+# nome          ip             plataforma        grupo    site             porta
+BORDA-HW-01     10.255.0.1     huawei_ne         borda    Matriz           22
+BORDA-JN-01     10.255.0.11    juniper_mx        borda    Matriz           2222
+PE-XR-01        10.255.0.31    cisco_xr          pe       "Filial Sul"     22
+SW-ACESSO-07    10.40.0.7      huawei_s          acesso   -                22022
+OLT-NORTE-01    10.30.0.2      zte_c300          olt      "Filial Norte"
+```
+
+- **Ordem padrão das colunas:** nome, ip, plataforma, grupo, site, porta.
+- **Cabeçalho opcional:** se a 1ª linha tiver os títulos, a ordem vem dele (ex.: `IP;Nome;Porta;Plataforma;Site;Grupo`). Títulos aceitos: `nome`/`name`/`hostname`, `ip`/`host`/`endereco`, `plataforma`/`platform`, `grupo`/`group`, `site`/`pop`, `porta`/`port`/`porta_ssh`; colunas extras opcionais: `funcao`/`role`, `tags` (separadas por espaço ou vírgula) e `credencial`/`credential`.
+- **Separadores:** `;`, tabulação, `|`, `,` ou espaços. Com espaços, valores com espaço vão entre aspas (`"Filial Norte"`). Exportar uma planilha como CSV com `;` funciona direto.
+- **Vazios:** grupo, site e porta podem ficar vazios ou com `-`.
+- Linhas em branco e iniciadas por `#` são ignoradas; UTF-8 com ou sem BOM.
+- **Plataformas:** as mesmas do inventário (ver `-p` na [seção 3](#3-filtros-de-seleção-de-equipamentos)), inclusive com série: `huawei_ne`, `huawei_s`, `huawei_olt`, `juniper_mx`, `zte_c600`, `datacom_olt`...
+
+Modelo: `inventory/devices.example.txt` (cópias em `inventory/*.txt` ficam fora do git).
+
+### Validação
+
+| Verificação | Resultado |
+|---|---|
+| Nome, IP e plataforma ausentes; nome com espaço ou caractere inválido; nome repetido no arquivo | erro na linha |
+| IP inválido (IPv4/IPv6) ou hostname inválido | erro na linha |
+| Plataforma ou série desconhecida | erro na linha |
+| Porta fora de 1–65535 ou não numérica | erro na linha |
+| Mesmo IP:porta em dois nomes | aviso |
+| Colunas a mais | aviso (ignoradas) |
+
+Com qualquer erro, **nada é gravado** e o comando sai com código 3, a menos que se use `--skip-invalid`. O arquivo gravado ainda é validado pelo mesmo carregador usado nas verificações.
+
+### Como mescla com o inventário existente
+
+- **Equipamento novo** (nome não existe): adicionado ao fim de `devices`, com `name`, `host`, `platform`, `port`, `group` e `site` (e `role`/`tags`/`credential` se vierem no arquivo).
+- **Equipamento existente** (mesmo nome, sem diferenciar maiúsculas): atualiza só os campos do TXT que mudaram (`host`, `platform`, `port`, `group`, `site`...); campos manuais (`credential`, `bgp`, `ospf`, `gpon`, `system`...) e comentários são mantidos. Campo novo entra no lugar lógico (ex.: `port` logo após `platform`).
+- **Grupo que não existe** em `groups`: é criado com `role` e `tags` iguais ao nome do grupo (ajuste depois, se quiser).
+- Equipamentos do inventário que **não estão** no TXT não são removidos.
+- Rodar de novo com o mesmo arquivo não muda nada (idempotente). Gravação atômica, com backup.
+
+Resultado no terminal: `+` adicionado, `~` atualizado (com o antes → depois), `=` sem alteração.
+
+### Porta SSH
+
+A porta vem de `port:` no equipamento; sem ela, do grupo ou de `defaults.port` (22). Todos os módulos e os comandos `*-discover` conectam nessa porta. No `--dry-run` dos módulos, equipamentos fora da 22 aparecem como `IP:porta`. Porta fora de 1–65535 no inventário é recusada ao carregar.
+
+### Variações
+
+```bash
+noc-toolkit inventory-import inventory/equipamentos.txt --dry-run      # prévia
+noc-toolkit inventory-import inventory/equipamentos.txt                # grava (com backup)
+noc-toolkit inventory-import planilha.csv --delimiter ";"              # CSV exportado do Excel
+noc-toolkit inventory-import olts.txt --default-port 2222              # porta padrão diferente
+noc-toolkit inventory-import novos.txt --only-new                      # não mexe nos existentes
+noc-toolkit inventory-import lista.txt --skip-invalid                  # ignora linhas com erro
+noc-toolkit --inventory /opt/noc/inventory/devices.yaml inventory-import lista.txt
+```
+
+---
+
+## 13. `check-config` — validar configuração
 
 Valida tudo **sem conectar** nos equipamentos.
 
@@ -1207,7 +1291,7 @@ Verifica:
 
 ---
 
-## 13. `keyring-set` — gravar senha no cofre
+## 14. `keyring-set` — gravar senha no cofre
 
 ```
 noc-toolkit keyring-set profile
@@ -1231,7 +1315,7 @@ noc-toolkit keyring-set juniper      # perfil usado pelos Juniper
 
 ---
 
-## 14. `list-modules` — listar módulos
+## 15. `list-modules` — listar módulos
 
 ```bash
 noc-toolkit list-modules
@@ -1241,7 +1325,7 @@ Mostra nome, título e descrição de cada módulo disponível. Hoje: `bgp` e `o
 
 ---
 
-## 15. Variáveis de ambiente
+## 16. Variáveis de ambiente
 
 Podem ficar no arquivo `.env` na pasta do projeto (proteja com `chmod 600 .env`).
 
@@ -1257,9 +1341,9 @@ Ordem de busca da senha: **variável de ambiente → keyring → prompt interati
 
 ---
 
-## 16. Códigos de saída
+## 17. Códigos de saída
 
-| Código | `bgp`, `ospf-mpls`, `system`, `environment`, `gpon` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report` / outros |
+| Código | `bgp`, `ospf-mpls`, `system`, `environment`, `gpon` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report`, `inventory-import` / outros |
 |---|---|---|---|
 | `0` | Tudo OK (ou só INFO) / `--dry-run` | Gravado com sucesso / `--dry-run` / `--demo` | OK |
 | `1` | Há ALERTAS | Gravado, mas algum equipamento falhou | — |
@@ -1273,7 +1357,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 17. Arquivos gerados
+## 18. Arquivos gerados
 
 | Arquivo | Gerado por | Permissão |
 |---|---|---|
@@ -1287,13 +1371,13 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 | `reports/environment_health_AAAAMMDD_HHMMSS.html` / `.json` | `environment` / `environment --json` | 640 |
 | `reports/gpon_health_AAAAMMDD_HHMMSS.html` / `.json` | `gpon` / `gpon --json` | 640 |
 | `state/events.jsonl` | `bgp`, `ospf-mpls`, `system`, `environment` e `gpon` (sem `--no-history`) | 600 |
-| `inventory/devices.yaml` (atualizado) | `bgp-discover`, `ospf-mpls-discover` | mantém a original |
-| `inventory/devices.yaml.bak-AAAAMMDD_HHMMSS` | `bgp-discover`, `ospf-mpls-discover` (sem `--no-backup`) | mantém a original |
+| `inventory/devices.yaml` (criado ou atualizado) | `bgp-discover`, `ospf-mpls-discover`, `inventory-import` | mantém a original (640 se criado) |
+| `inventory/devices.yaml.bak-AAAAMMDD_HHMMSS` | `bgp-discover`, `ospf-mpls-discover`, `inventory-import` (sem `--no-backup`) | mantém a original |
 | `logs/noc-toolkit.log` (rotação 5 × 5 MB, senhas mascaradas) | todos | — |
 
 ---
 
-## 18. Receitas do dia a dia
+## 19. Receitas do dia a dia
 
 ```bash
 # Primeira configuração
@@ -1350,7 +1434,7 @@ tail -50 logs/noc-toolkit.log
 
 ---
 
-## 19. Manutenção desta documentação
+## 20. Manutenção desta documentação
 
 O script `scripts/check_docs.py` lê a CLI real e confere se este arquivo menciona:
 

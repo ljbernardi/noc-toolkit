@@ -75,7 +75,7 @@ cp .env.example .env && chmod 600 .env
 - **settings.yaml**: limiares, timeouts, perfis de credencial, comandos por plataforma.
 - **devices.yaml**: equipamentos, grupos, sites, tags e regras BGP por equipamento (`expected_peers`, `ignore_peers`, `min_prefixes`/`max_prefixes`).
 
-Plataformas aceitas: `huawei`, `juniper`, `cisco_ios`, `cisco_xe`, `cisco_xr`, `cisco_nxos`, `datacom` (DmOS), `extreme_exos` (EXOS / Switch Engine).
+Plataformas aceitas: `huawei`, `juniper`, `cisco_ios`, `cisco_xe`, `cisco_xr`, `cisco_nxos`, `datacom` (DmOS), `extreme_exos` (EXOS / Switch Engine) e, para OLTs, `huawei_olt`, `zte_c300`, `zte_c600`, `nokia`, `fiberhome_an5000`, `fiberhome_an6000`, `datacom_olt`.
 Para Huawei e Juniper, informe a **série** (linha do equipamento), que define as features verificadas por padrão:
 
 ```yaml
@@ -86,6 +86,24 @@ Para Huawei e Juniper, informe a **série** (linha do equipamento), que define a
   - {name: X, host: 10.0.0.1, platform: huawei, series: s}        # forma equivalente
 ```
 Cada módulo ignora, com aviso, os equipamentos de plataformas que não suporta.
+
+### Gerar o inventário a partir de uma lista (TXT)
+
+Em vez de escrever o YAML à mão, monte um TXT com **nome, IP, plataforma, grupo, site e porta SSH** (modelo em `inventory/devices.example.txt`; separador `;`, tabulação, `,`, `|` ou espaços — um CSV exportado da planilha funciona):
+
+```text
+# nome          ip             plataforma   grupo    site             porta
+BORDA-JN-01     10.255.0.11    juniper_mx   borda    Matriz           2222
+OLT-NORTE-01    10.30.0.2      zte_c300     olt      "Filial Norte"   22
+```
+
+```bash
+cp inventory/devices.example.txt inventory/equipamentos.txt      # edite (fica fora do git)
+noc-toolkit inventory-import inventory/equipamentos.txt --dry-run   # prévia
+noc-toolkit inventory-import inventory/equipamentos.txt             # cria/atualiza o devices.yaml (com backup)
+```
+
+A **porta SSH** fica em cada equipamento (`port: 2222`) e é a usada na conexão por todos os módulos (sem `port`, vale `defaults.port`, 22). Equipamentos já cadastrados só têm atualizados os campos do TXT; regras (`bgp`, `gpon`...), credenciais e comentários são mantidos. Linhas com erro (IP, plataforma ou porta inválidos, nome repetido) cancelam a gravação, a menos que se use `--skip-invalid`. Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#12-inventory-import--gerar-o-inventário-a-partir-de-um-txt).
 
 ### Credenciais (do mais ao menos recomendado)
 
@@ -464,7 +482,7 @@ commit
 ```
 noc-toolkit/
 ├── config/settings.example.yaml
-├── inventory/devices.example.yaml
+├── inventory/devices.example.yaml · devices.example.txt (modelo para inventory-import)
 ├── CHANGELOG.md
 ├── docs/ARQUITETURA.md · docs/COMANDOS.md
 ├── noc_toolkit/
