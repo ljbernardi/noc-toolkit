@@ -29,6 +29,7 @@ DEFAULTS: dict[str, Any] = {
         "auth_timeout": 20,
         "banner_timeout": 20,
         "read_timeout": 90,
+        "keyboard_interactive": True,   # senha recusada por 'password' → tenta keyboard-interactive (A10...)
     },
     "credentials": {
         "default": {

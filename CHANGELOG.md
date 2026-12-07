@@ -15,6 +15,22 @@ _Nada ainda._
 
 ---
 
+## [0.17.1] - 2026-12-07
+
+### Corrigido
+- **Login SSH em equipamentos que só aceitam a senha por keyboard-interactive** (visto nos A10 Thunder): o
+  equipamento anuncia o método `password` mas recusa a senha por ele; o `ssh` do terminal tenta keyboard-interactive
+  sozinho e entra, o toolkit dava "Falha de autenticação". Agora, com a senha recusada pelo método `password`, o
+  toolkit tenta uma vez por keyboard-interactive, respondendo a senha às perguntas do equipamento
+  (`core/sshauth.py`). Vale para todas as plataformas; desligável com `ssh.keyboard_interactive: false`.
+  Testado com um servidor SSH local que reproduz o comportamento.
+- A mensagem de falha de autenticação passa a dizer que os dois métodos foram tentados.
+
+### Documentação
+- A10: `enable` com senha em branco (o driver já faz) e o fallback de keyboard-interactive.
+
+---
+
 ## [0.17.0] - 2026-12-07
 
 ### Adicionado

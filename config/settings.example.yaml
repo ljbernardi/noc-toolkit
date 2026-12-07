@@ -17,6 +17,8 @@ ssh:
   auth_timeout: 20
   banner_timeout: 20
   read_timeout: 90                     # aumente se tabelas VPNv4 forem muito grandes
+  keyboard_interactive: true           # senha recusada pelo método 'password' → tenta keyboard-interactive
+                                       # (A10 e outros que só aceitam a senha assim; o ssh do terminal faz igual)
   # Para equipamentos antigos que só negociam algoritmos legados, ex.:
   # disabled_algorithms: {pubkeys: [rsa-sha2-256, rsa-sha2-512]}
 
