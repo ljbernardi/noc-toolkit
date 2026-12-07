@@ -1,0 +1,5 @@
+Active Alarms
+--------------------------------------------------------------------------------
+Location        Severity     Group            Set Time                   Description
+--------------------------------------------------------------------------------
+0/PM1           Major        Environ          12/06/2026 08:58:40 BRT    Power Module Error (PM_VIN_VOLT_OOR)

@@ -1,0 +1,33 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <route-engine-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-chassis">
+        <route-engine>
+            <slot>0</slot>
+            <mastership-state>master</mastership-state>
+            <mastership-priority>master (default)</mastership-priority>
+            <status>OK</status>
+            <memory-dram-size>16384 MB</memory-dram-size>
+            <memory-installed-size>(16 GB installed)</memory-installed-size>
+            <memory-buffer-utilization>58</memory-buffer-utilization>
+            <cpu-user>6</cpu-user>
+            <cpu-idle>91</cpu-idle>
+            <cpu-user1>5</cpu-user1>
+            <cpu-idle1>93</cpu-idle1>
+            <cpu-user2>5</cpu-user2>
+            <cpu-idle2>92</cpu-idle2>
+            <model>RE-S-1800x4</model>
+            <up-time junos:seconds="8135211">94 days, 3 hours, 46 minutes, 51 seconds</up-time>
+        </route-engine>
+        <route-engine>
+            <slot>1</slot>
+            <mastership-state>backup</mastership-state>
+            <status>OK</status>
+            <memory-dram-size>16384 MB</memory-dram-size>
+            <memory-buffer-utilization>21</memory-buffer-utilization>
+            <cpu-idle>99</cpu-idle>
+            <cpu-idle1>99</cpu-idle1>
+            <cpu-idle2>99</cpu-idle2>
+            <model>RE-S-1800x4</model>
+        </route-engine>
+    </route-engine-information>
+    <cli><banner>{master}</banner></cli>
+</rpc-reply>

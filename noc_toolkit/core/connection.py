@@ -12,9 +12,13 @@ from .models import Device
 
 log = logging.getLogger(__name__)
 
-# Somente comandos de leitura: show/display, com pipes de formatação inofensivos.
+# Somente comandos de leitura: show/display (ou "dir" para listar o flash), com até dois
+# pipes de filtro/formatação inofensivos. Pipes que gravam ou desviam a saída (save,
+# redirect, tee, append, ...) não estão na lista e são bloqueados.
+_PIPE = (r"\|\s*(?:display\s+(?:xml|json)|no-more|nomore|last\s+\d{1,5}"
+         r"|(?:include|match|exclude|except)\s+[\w .:%\-]+)")
 _READ_ONLY = re.compile(
-    r"^(show|display)\s+[\w\s.:/\-]+(\|\s*(display\s+(xml|json)|no-more|nomore))?\s*$",
+    r"^(?:(?:show|display)\s+[\w\s.:/\-]+|dir(?:\s+[\w.:/\-]+)?)(?:\s*" + _PIPE + r"){0,2}\s*$",
     re.IGNORECASE,
 )
 
@@ -25,7 +29,7 @@ class UnsafeCommandError(Exception):
 
 def assert_read_only(command: str) -> None:
     if "\n" in command or ";" in command or not _READ_ONLY.match(command.strip()):
-        raise UnsafeCommandError(f"Comando bloqueado (apenas show/display são permitidos): {command!r}")
+        raise UnsafeCommandError(f"Comando bloqueado (apenas show/display/dir e pipes de filtro são permitidos): {command!r}")
 
 
 class Session(Protocol):

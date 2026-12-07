@@ -1,0 +1,167 @@
+import argparse
+from datetime import datetime
+from importlib import resources
+
+import pytest
+
+from noc_toolkit.core.connection import UnsafeCommandError, assert_read_only
+from noc_toolkit.core.models import Device, Severity
+from noc_toolkit.core.settings import load_settings
+from noc_toolkit.modules.system.module import SystemHealthModule
+from noc_toolkit.modules.system.parsers import (command_error, kinds_of, parse_alarms, parse_cpu, parse_disk,
+                                                parse_logs, parse_memory)
+
+S = resources.files("noc_toolkit.modules.system") / "samples"
+REF = datetime(2026, 12, 6, 10, 0)
+
+
+def sample(name):
+    return (S / name).read_text(encoding="utf-8")
+
+
+def test_cpu_parsers():
+    assert parse_cpu("huawei", sample("huawei_cpu.txt"))[0].used_pct == 34
+    assert parse_cpu("cisco_xe", sample("cisco_xe_cpu.txt"))[0].used_pct == 12
+    assert parse_cpu("cisco_xr", sample("cisco_xr_cpu.txt"))[0].used_pct == 92
+    assert parse_cpu("cisco_nxos", sample("nxos_resources.txt"))[0].used_pct == 6.5
+    assert parse_cpu("datacom", sample("datacom_cpu.txt"))[0].used_pct == 23.1
+    junos = parse_cpu("juniper", sample("juniper_re.xml"))
+    assert [(r.component, r.used_pct) for r in junos] == [("RE0 (master)", 8), ("RE1 (backup)", 1)]
+
+
+def test_memory_parsers():
+    assert parse_memory("huawei", sample("huawei_memory.txt"))[0].used_pct == 62
+    assert parse_memory("cisco_xe", sample("cisco_xe_memory.txt"))[0].used_pct == 21
+    xr = parse_memory("cisco_xr", sample("cisco_xr_memory.txt"))[0]
+    assert xr.component == "0/RSP0/CPU0" and xr.used_pct == pytest.approx(73.9, abs=0.1)
+    assert parse_memory("cisco_nxos", sample("nxos_resources.txt"))[0].used_pct == 56
+    assert parse_memory("datacom", sample("datacom_memory.txt"))[0].used_pct == 81
+    assert parse_memory("juniper", sample("juniper_re.xml"))[0].used_pct == 58
+
+
+def test_disk_parsers():
+    assert [(r.component, r.used_pct) for r in parse_disk("huawei", sample("huawei_dir.txt"))] == [("cfcard:", 86)]
+    assert parse_disk("huawei", sample("huawei_s_dir.txt"))[0].used_pct == 40
+    junos = {r.component: r.used_pct for r in parse_disk("juniper", sample("juniper_storage.xml"))}
+    assert junos == {"/.mount": 30, "/.mount/var": 91, "/.mount/tmp": 0}      # pacotes read-only fora
+    xe = {r.component: r.used_pct for r in parse_disk("cisco_xe", sample("cisco_xe_filesystems.txt"))}
+    assert xe["bootflash:"] == 63 and "nvram:" not in xe
+    assert parse_disk("cisco_xr", sample("cisco_xr_filesystem.txt"))[0].component == "disk0:"
+    assert parse_disk("cisco_nxos", sample("nxos_dir.txt"))[0].used_pct == pytest.approx(81.8, abs=0.1)
+
+
+def test_log_parsers():
+    hw = parse_logs("huawei", sample("huawei_logbuffer.txt"), REF)
+    power = next(e for e in hw if "hwPowerRemove" in e.tag)
+    assert power.severity == 2 and power.timestamp == datetime(2026, 12, 6, 3, 2, 18)
+    xe = parse_logs("cisco_xe", sample("cisco_xe_logging.txt"), REF)
+    assert xe[0].tag == "SYS-RESTART" and xe[0].severity == 5
+    xr = parse_logs("cisco_xr", sample("cisco_xr_logging.txt"), REF)
+    assert sum(1 for e in xr if e.tag == "PKT_INFRA-LINK-UPDOWN") == 24
+    jn = parse_logs("juniper", sample("juniper_messages.txt"), REF)
+    fan = next(e for e in jn if e.tag == "CHASSISD_FAN_FAILED")
+    assert fan.severity == 2 and fan.heuristic
+    assert next(e for e in jn if e.tag == "RPD_OSPF_NBRDOWN").severity == 3
+    dm = parse_logs("datacom", sample("datacom_log.txt"), REF)
+    assert [e.severity for e in dm][:3] == [5, 4, 3] and dm[1].tag == "gpon" and not dm[1].heuristic
+    nx = parse_logs("cisco_nxos", sample("nxos_logging.txt"), REF)
+    assert nx[2].tag == "PLATFORM-PFM_FAN_SPEED_HIGH" and nx[2].timestamp.year == 2026
+
+
+def test_log_year_rollover():
+    e = parse_logs("juniper", "Dec 31 23:59:00  R1 rpd[1]: RPD_X: neighbor down\n", datetime(2027, 1, 1, 0, 5))
+    assert e[0].timestamp.year == 2026
+
+
+def test_alarm_parsers():
+    hw, ok = parse_alarms(sample("huawei_alarm.txt"))
+    assert ok and [a.severity_text for a in hw] == ["Major", "Minor"]
+    assert hw[0].description.startswith("The power module was removed") and hw[0].level == Severity.CRITICAL
+    xr, _ = parse_alarms(sample("cisco_xr_alarms.txt"))
+    assert xr[0].description == "Power Module Error (PM_VIN_VOLT_OOR)"
+    xe, _ = parse_alarms(sample("cisco_xe_alarms.txt"))
+    assert len(xe) == 1 and xe[0].level == Severity.WARNING
+    jn, _ = parse_alarms(sample("juniper_chassis_alarms.txt"))
+    assert jn[0].description == "Fan Tray 1 Fan 2 Failure"
+    for empty in ("No alarms currently active\n", "Info: No alarm.\n"):
+        a, ok = parse_alarms(empty)
+        assert a == [] and ok
+
+
+def test_kinds_and_errors():
+    assert kinds_of("show chassis routing-engine | display xml") == {"cpu", "memory"}
+    assert kinds_of("show log messages | last 300") == {"logs"}
+    assert kinds_of("show chassis alarms") == {"alarms"}
+    assert kinds_of("dir bootflash:") == {"disk"}
+    assert command_error("              ^\n% Invalid input detected at '^' marker.")
+    assert command_error(sample("cisco_xe_logging.txt")) is None
+
+
+@pytest.mark.parametrize("cmd", ["display cpu-usage", "dir", "dir bootflash:", "show log messages | last 300",
+                                 "show processes cpu | include CPU utilization", "show log | nomore"])
+def test_system_commands_allowed(cmd):
+    assert_read_only(cmd)
+
+
+@pytest.mark.parametrize("cmd", ["show run | redirect flash:x", "show log | save /tmp/x", "show x | tee y",
+                                 "dir; delete flash:x", "delete flash:x", "show x | include a | append b"])
+def test_pipes_blocked(cmd):
+    with pytest.raises(UnsafeCommandError):
+        assert_read_only(cmd)
+
+
+def _demo():
+    m = SystemHealthModule()
+    s = load_settings(None)
+    m.configure(argparse.Namespace(check=None, hours=None, demo=True), s)
+    devices, outputs, _ = m.demo()
+    res = {}
+    for d in devices:
+        if d.name in outputs:
+            data = m.parse(d, outputs[d.name])
+            res[d.name] = (data, m.evaluate(d, data, s))
+    return m, s, res
+
+
+def test_demo_evaluation():
+    _, _, res = _demo()
+    msgs = {n: {(f.severity, f.subject) for f in fs} for n, (_, fs) in res.items()}
+    assert (Severity.WARNING, "Disco cfcard:") in msgs["CORE-HW-01"]
+    assert (Severity.CRITICAL, "Alarme Major") in msgs["CORE-HW-01"]
+    assert (Severity.WARNING, "CPU") in msgs["AGG-HW-S-01"]                 # limite por equipamento (60%)
+    assert (Severity.CRITICAL, "Disco /.mount/var") in msgs["CORE-JN-01"]
+    assert (Severity.CRITICAL, "CPU") in msgs["PE-XR-01"]
+    assert (Severity.WARNING, "Log") in msgs["PE-XR-01"]                    # 24 erros >= 20
+    assert (Severity.WARNING, "Reinício") in msgs["PE-CSC-01"]
+    assert (Severity.WARNING, "Memória") in msgs["OLT-DM-01"]
+    rescue = [a for a in res["CORE-JN-01"][0]["alarms"] if "Rescue" in a.description][0]
+    assert rescue.ignored
+
+
+def test_window_and_checks():
+    m = SystemHealthModule()
+    s = load_settings(None)
+    m.configure(argparse.Namespace(check=["cpu", "logs"], hours=2, demo=True), s)
+    dev = Device("R", "1.1.1.1", "juniper")
+    assert m.commands_for(dev, s) == ["show chassis routing-engine | display xml", "show log messages | last 300"]
+    data = m.parse(dev, {"show log messages | last 300": sample("juniper_messages.txt")})
+    m.evaluate(dev, data, s)
+    assert all(e.timestamp >= datetime(2026, 12, 6, 7, 30) for e in data["log_window"])
+
+
+def test_unrecognized_and_unsupported():
+    m = SystemHealthModule()
+    s = load_settings(None)
+    dev = Device("R", "1.1.1.1", "datacom")
+    data = m.parse(dev, {"show system cpu": "algo totalmente diferente sem números\n",
+                         "show system memory": "% Invalid input detected\n"})
+    sev = {(f.severity, f.subject) for f in m.evaluate(dev, data, s)}
+    assert (Severity.WARNING, "show system cpu") in sev and (Severity.INFO, "show system memory") in sev
+
+
+def test_system_cli_demo(tmp_path):
+    from noc_toolkit.cli import main
+    rc = main(["system", "--demo", "-q", "-o", str(tmp_path)])
+    assert rc == 2
+    html = next(tmp_path.glob("system_health_*_DEMO.html")).read_text()
+    assert "Uso de recursos" in html and "PE-XR-01" in html and "Power Module Error" in html

@@ -1,0 +1,6 @@
+To                        State     LSPname
+10.255.0.31-100<c>        Up        SRTE-JN-PEXR
+10.255.0.21-100<c>        Dn        SRTE-JN-PECSC
+Total displayed LSPs: 2 (Up: 1, Down: 1)
+
+{master}

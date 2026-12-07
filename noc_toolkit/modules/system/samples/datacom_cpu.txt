@@ -1,0 +1,5 @@
+CPU usage:
+  Chassis/Slot: 1/1
+    Last 5 seconds : 25.4%
+    Last 1 minute  : 23.8%
+    Last 5 minutes : 23.1%

@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% macro hbars(rows, unit='queda(s)') -%}
+  {%- set mx = (rows | map(attribute=1) | max) if rows else 1 -%}
+  <div class="hbars" role="list">
+  {% for label, value in rows %}
+    <div class="hrow" role="listitem" data-tip="{{ label }}: {{ value }} {{ unit }}">
+      <span class="hlabel" title="{{ label }}">{{ label }}</span>
+      <span class="htrack"><span class="hbar" style="width: {{ (100 * value / mx) | round(1) }}%"></span></span>
+      <span class="hval">{{ value }}</span>
+    </div>
+  {% else %}<p class="muted">Sem quedas no período.</p>{% endfor %}
+  </div>
+{%- endmacro %}
+{% block content %}
+{% if demo %}<div class="banner demo">Modo demonstração — eventos fictícios gerados para exemplo.</div>{% endif %}
+{% if not has_events %}
+<div class="banner info">Nenhum evento registrado ainda. O relatório se alimenta do histórico gravado por <span class="mono">noc-toolkit bgp</span> e <span class="mono">noc-toolkit ospf-mpls</span> (sem <span class="mono">--no-history</span>) em <span class="mono">{{ events_path }}</span>.</div>
+{% endif %}
+
+<p class="lead">Período de <b>{{ ex.since.strftime('%d/%m/%Y') }}</b> a <b>{{ ex.until.strftime('%d/%m/%Y') }}</b>
+ · módulos: {{ ex.modules | join(', ') if ex.modules else '—' }} · {{ ex.execucoes }} verificação(ões) no período.</p>
+
+<div class="cards">
+  <div class="card hero">
+    <div class="v">{{ ex.total_quedas }}</div>
+    <div class="l">Quedas no período</div>
+    {% if ex.previous_total is not none %}
+      {% set delta = ex.total_quedas - ex.previous_total %}
+      <div class="delta {{ 'up' if delta > 0 else ('down' if delta < 0 else '') }}">
+        {% if delta > 0 %}▲ +{{ delta }}{% elif delta < 0 %}▼ {{ delta }}{% else %}= 0{% endif %} vs. período anterior ({{ ex.previous_total }})
+      </div>
+    {% endif %}
+  </div>
+  <div class="card"><div class="v">{{ ex.objetos_afetados }}</div><div class="l">Objetos afetados<br><span class="muted">sessões, adjacências, LSPs, PWs</span></div></div>
+  <div class="card"><div class="v">{{ ex.equipamentos_afetados }}</div><div class="l">Equipamentos com quedas</div></div>
+  <div class="card {{ 'critical' if ex.inacessivel else 'ok' }}"><div class="v">{{ ex.inacessivel }}</div><div class="l">Vezes em que um equipamento ficou inacessível</div></div>
+  <div class="card"><div class="v">{{ ex.recuperacoes }}</div><div class="l">Recuperações registradas</div></div>
+  <div class="card"><div class="v">{{ (ex.recurrent | length) }}</div><div class="l">Objetos reincidentes<br><span class="muted">2+ quedas</span></div></div>
+</div>
+
+<h2>Quedas por dia</h2>
+<div class="panel chart">
+  {% set days = ex.by_day %}
+  {% set step = y_step %}{% set top = y_top %}
+  {% set W = 1100 %}{% set H = 240 %}{% set L = 40 %}{% set B = 36 %}{% set T = 12 %}
+  {% set n = days | length %}
+  {% set slot = (W - L - 10) / (n if n else 1) %}
+  {% set bw = [slot - 2, 46] | min %}
+  <svg viewBox="0 0 {{ W }} {{ H }}" role="img" aria-label="Quedas por dia no período" preserveAspectRatio="xMidYMid meet">
+    {% for i in range(0, top + 1, step) %}
+      {% set y = H - B - (H - B - T) * i / top %}
+      <line x1="{{ L }}" x2="{{ W - 10 }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
+      <text x="{{ L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ i }}</text>
+    {% endfor %}
+    {% for iso, label, v in days %}
+      {% set x = L + slot * loop.index0 + (slot - bw) / 2 %}
+      {% set h = (H - B - T) * v / top %}
+      {% set y0 = H - B %}
+      <g class="bar" data-tip="{{ label }}: {{ v }} queda(s)">
+        <rect x="{{ x - (slot - bw) / 2 }}" y="{{ T }}" width="{{ slot }}" height="{{ H - B - T }}" fill="transparent"/>
+        {% if v > 0 %}
+          {% set r = [4, h, bw / 2] | min %}
+          <path class="mark" d="M{{ x }},{{ y0 }} V{{ y0 - h + r }} Q{{ x }},{{ y0 - h }} {{ x + r }},{{ y0 - h }} H{{ x + bw - r }} Q{{ x + bw }},{{ y0 - h }} {{ x + bw }},{{ y0 - h + r }} V{{ y0 }} Z"><title>{{ label }}: {{ v }} queda(s)</title></path>
+        {% endif %}
+        {% if n <= 16 or loop.index0 % 2 == 0 %}<text x="{{ x + bw / 2 }}" y="{{ H - B + 16 }}" class="tick" text-anchor="middle">{{ label }}</text>{% endif %}
+      </g>
+    {% endfor %}
+    <line x1="{{ L }}" x2="{{ W - 10 }}" y1="{{ H - B }}" y2="{{ H - B }}" class="axis"/>
+  </svg>
+  <details class="data"><summary>Ver dados</summary>
+    <table><thead><tr><th>Dia</th><th class="n">Quedas</th></tr></thead><tbody>
+    {% for iso, label, v in days %}<tr><td>{{ label }}</td><td class="n">{{ v }}</td></tr>{% endfor %}
+    </tbody></table>
+  </details>
+</div>
+
+<div class="grid2">
+  <div>
+    <h2>Quedas por tipo de objeto</h2>
+    <div class="panel chart">{{ hbars(ex.by_category) }}</div>
+  </div>
+  <div>
+    <h2>Equipamentos com mais quedas</h2>
+    <div class="panel chart">{{ hbars(ex.by_device) }}</div>
+  </div>
+</div>
+
+<h2>Como as quedas foram detectadas</h2>
+<div class="panel chart">{{ hbars(ex.by_type) }}</div>
+
+<h2>Objetos reincidentes (2 ou mais quedas)</h2>
+{% if ex.recurrent %}
+<div class="panel">
+<table>
+  <thead><tr><th>Equipamento</th><th>Objeto</th><th>Tipo</th><th class="n">Quedas</th><th>Detalhe</th><th>Última</th></tr></thead>
+  <tbody>
+  {% for r in ex.recurrent %}
+    <tr class="{{ 'sev-critical' if r.count >= 5 else 'sev-warning' }}">
+      <td class="nw">{{ r.device }}</td><td class="mono">{{ r.subject }}</td><td>{{ r.category }}</td>
+      <td class="n"><b>{{ r.count }}</b></td><td class="muted">{{ r.types }}</td>
+      <td class="nw">{{ r.last.replace('T', ' ')[:16] }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="muted">Nenhum objeto com 2 ou mais quedas no período.</p>{% endif %}
+
+<h2>Situação na última verificação de cada módulo</h2>
+{% if ex.last_runs %}
+<div class="panel">
+<table>
+  <thead><tr><th>Módulo</th><th>Quando</th><th class="n">Equipamentos</th><th class="n">Inalcançáveis</th><th class="n">Críticos</th><th class="n">Alertas</th></tr></thead>
+  <tbody>
+  {% for e in ex.last_runs %}
+    <tr><td class="nw">{{ e.detail or e.module }}</td><td class="nw">{{ e.ts.replace('T', ' ')[:16] }}</td>
+      <td class="n">{{ e.devices }}</td><td class="n">{{ e.unreachable }}</td>
+      <td class="n">{% if e.critical %}<span class="pill critical">{{ e.critical }}</span>{% else %}0{% endif %}</td>
+      <td class="n">{% if e.warning %}<span class="pill warning">{{ e.warning }}</span>{% else %}0{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="muted">Nenhuma verificação registrada.</p>{% endif %}
+
+<h2>Eventos do período ({{ ex.events | length }}{% if ex.events | length >= 300 %}, mais recentes{% endif %})</h2>
+<div class="toolbar"><input type="search" id="q" placeholder="Filtrar por equipamento, objeto, tipo..."></div>
+<div class="panel">
+<table id="events">
+  <thead><tr><th>Quando</th><th>Módulo</th><th>Equipamento</th><th>Evento</th><th>Objeto</th><th class="n">Qtd</th><th>Detalhe</th></tr></thead>
+  <tbody>
+  {% for e in ex.events %}
+    {% set sev = 'ok' if e.type in ('recuperado', 'acessivel') else ('critical' if e.type in ('caiu', 'inacessivel', 'desapareceu') else 'warning') %}
+    <tr data-row><td class="nw">{{ e.ts.replace('T', ' ')[:16] }}</td><td>{{ e.module }}</td><td class="nw">{{ e.device }}</td>
+      <td class="nw"><span class="pill {{ sev }}">{{ type_label.get(e.type, e.type) }}</span></td>
+      <td class="mono">{{ e.subject }}</td><td class="n">{{ e.count }}</td><td class="muted">{{ e.detail }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">Nenhum evento no período.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="muted" style="margin-top:14px">Quedas = encontrado fora do ar + caiu e voltou entre verificações + novas quedas informadas pelo contador do equipamento + objetos que desapareceram + equipamento inacessível. A precisão depende da frequência das verificações: quedas que começam e terminam entre duas verificações só são vistas quando o equipamento informa uptime ou contador de transições.</p>
+<div id="tip" class="tip" hidden></div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+:root{ --series-1:#257de0; }
+@media (prefers-color-scheme: dark){ :root{ --series-1:#338ced; } }
+.lead{color:var(--muted);margin:0 0 16px}
+.card.hero .v{font-size:40px}
+.delta{font-size:12.5px;margin-top:4px;color:var(--muted)} .delta.up{color:var(--critical)} .delta.down{color:var(--ok)}
+.chart{padding:14px 16px}
+.chart svg{width:100%;height:auto;display:block}
+.chart .grid{stroke:var(--border);stroke-width:1}
+.chart .axis{stroke:var(--muted);stroke-width:1}
+.chart .tick{fill:var(--muted);font-size:12px}
+.chart .mark{fill:var(--series-1)}
+.chart .bar:hover .mark{opacity:.8}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:0 18px}
+.hbars{display:flex;flex-direction:column;gap:6px}
+.hrow{display:grid;grid-template-columns:minmax(120px,38%) 1fr 48px;align-items:center;gap:10px;padding:3px 0;border-radius:6px}
+.hrow:hover{background:var(--head)}
+.hlabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.htrack{height:14px;display:block}
+.hbar{display:block;height:100%;min-width:2px;background:var(--series-1);border-radius:0 4px 4px 0}
+.hval{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+details.data{margin-top:8px} details.data summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+details.data table{max-width:360px;margin-top:6px}
+.tip{position:fixed;pointer-events:none;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.12);z-index:10}
+</style>
+<script>
+(function(){
+  const tip = document.getElementById('tip');
+  document.querySelectorAll('[data-tip]').forEach(function(el){
+    el.addEventListener('mousemove', function(ev){
+      tip.textContent = el.dataset.tip; tip.hidden = false;
+      tip.style.left = (ev.clientX + 14) + 'px'; tip.style.top = (ev.clientY + 14) + 'px';
+    });
+    el.addEventListener('mouseleave', function(){ tip.hidden = true; });
+  });
+  const q = document.getElementById('q');
+  if (q) q.addEventListener('input', function(){
+    const t = q.value.trim().toLowerCase();
+    document.querySelectorAll('#events tr[data-row]').forEach(function(tr){
+      tr.hidden = t && !tr.textContent.toLowerCase().includes(t);
+    });
+  });
+})();
+</script>
+{% endblock %}

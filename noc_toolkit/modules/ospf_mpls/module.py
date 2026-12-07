@@ -18,11 +18,12 @@ from .common import junos_error, looks_unparsed
 from .evaluator import evaluate
 from .l2vpn import parse_vpls, parse_vpws
 from .parsers import adjacencies_from_sessions, parse_isis, parse_ldp, parse_ldp_adjacency, parse_ospf
+from .srte_evpn import parse_evpn, parse_srte
 from .te_sr import parse_sr, parse_te
 
-FEATURES = ("ospf", "ospfv3", "isis", "ldp", "rsvp", "sr", "vpls", "vpws")
+FEATURES = ("ospf", "ospfv3", "isis", "ldp", "rsvp", "sr", "srte", "vpls", "vpws", "evpn")
 FEATURE_LABEL = {"ospf": "OSPF", "ospfv3": "OSPFv3", "isis": "IS-IS", "ldp": "LDP", "rsvp": "RSVP-TE",
-                 "sr": "SR-MPLS", "vpls": "VPLS", "vpws": "VPWS"}
+                 "sr": "SR-MPLS", "srte": "SR-TE", "vpls": "VPLS", "vpws": "VPWS", "evpn": "EVPN"}
 
 # plataforma -> feature -> [(tipo de saída, comando)]
 COMMANDS: dict[str, dict[str, list[tuple[str, str]]]] = {
@@ -35,6 +36,8 @@ COMMANDS: dict[str, dict[str, list[tuple[str, str]]]] = {
         "sr": [("sr", "display segment-routing prefix mpls forwarding")],
         "vpls": [("vpls", "display vsi verbose")],
         "vpws": [("vpws", "display mpls l2vc")],
+        "srte": [("srte", "display sr-te policy")],
+        "evpn": [("evpn", "display bgp evpn peer")],
     },
     "juniper": {
         "ospf": [("ospf", "show ospf neighbor extensive | display xml")],
@@ -45,6 +48,8 @@ COMMANDS: dict[str, dict[str, list[tuple[str, str]]]] = {
         "sr": [("sr", "show route table inet.3")],
         "vpls": [("vpls", "show vpls connections | display xml")],
         "vpws": [("vpws", "show l2circuit connections | display xml")],
+        "srte": [("srte", "show spring-traffic-engineering lsp")],
+        "evpn": [("evpn", "show evpn instance extensive")],
     },
     "cisco_ios": {
         "ospf": [("ospf", "show ip ospf neighbor detail")],
@@ -55,6 +60,8 @@ COMMANDS: dict[str, dict[str, list[tuple[str, str]]]] = {
         "sr": [("sr", "show mpls forwarding-table")],
         "vpls": [("vpls", "show l2vpn vfi")],
         "vpws": [("vpws", "show mpls l2transport vc detail")],
+        "srte": [("srte", "show segment-routing traffic-eng policy all")],
+        "evpn": [("evpn", "show bgp l2vpn evpn summary")],
     },
     "cisco_xr": {
         "ospf": [("ospf", "show ospf neighbor detail")],
@@ -65,6 +72,8 @@ COMMANDS: dict[str, dict[str, list[tuple[str, str]]]] = {
         "sr": [("sr", "show isis segment-routing label table")],
         "vpls": [("vpls", "show l2vpn bridge-domain")],
         "vpws": [("vpws", "show l2vpn xconnect")],
+        "srte": [("srte", "show segment-routing traffic-eng policy")],
+        "evpn": [("evpn", "show bgp l2vpn evpn summary")],
     },
     "cisco_nxos": {
         "ospf": [("ospf", "show ip ospf neighbors detail")],
@@ -101,7 +110,7 @@ DEFAULT_FEATURES: dict[tuple[str, str], tuple[str, ...]] = {
     ("huawei", "s"): ("ospf", "ospfv3", "isis", "ldp", "rsvp", "vpls", "vpws"),
     ("juniper", ""): FEATURES,
     ("juniper", "mx"): FEATURES,
-    ("juniper", "qfx"): ("ospf", "ospfv3", "isis", "ldp", "rsvp", "sr", "vpws"),
+    ("juniper", "qfx"): ("ospf", "ospfv3", "isis", "ldp", "rsvp", "sr", "vpws", "evpn"),
     ("juniper", "ex"): ("ospf", "ospfv3", "isis"),
     ("cisco_ios", ""): ("ospf", "ospfv3", "isis", "ldp", "rsvp", "vpls", "vpws"),
     ("cisco_xe", ""): FEATURES,
@@ -113,9 +122,10 @@ DEFAULT_FEATURES: dict[tuple[str, str], tuple[str, ...]] = {
 
 
 class OspfMplsHealthModule(BaseModule):
+    FEATURES_LIST = FEATURES
     name = "ospf-mpls"
     title = "IGP & MPLS Health Check"
-    description = "OSPF/OSPFv3/IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, VPLS e VPWS"
+    description = "OSPF/OSPFv3/IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS e EVPN"
     template = "ospf_mpls_health.html"
     platforms = frozenset(COMMANDS)
     default_settings: dict[str, Any] = {
@@ -124,6 +134,7 @@ class OspfMplsHealthModule(BaseModule):
         "check_ldp_ospf_sync": True,
         "check_ldp_interface_sync": True,
         "l2vpn_max_flaps": 5,
+        "discover_disable_after_days": 30,
         "srgb": [16000, 23999],
         "features": {},
         "commands": {},
@@ -204,8 +215,8 @@ class OspfMplsHealthModule(BaseModule):
 
     def parse(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
         data: dict[str, Any] = {"neighbors": [], "sessions": [], "adjacencies": [], "lsps": [], "sr": [],
-                                "l2_services": [], "l2_pws": [], "meta": {}, "command_errors": [],
-                                "unrecognized": [], "collected": set()}
+                                "srte": [], "evpn": [], "l2_services": [], "l2_pws": [], "meta": {},
+                                "command_errors": [], "unrecognized": [], "collected": set()}
         adj_from_cmd = False
         for cmd, out in outputs.items():
             kind = self._kind(device, cmd)
@@ -251,6 +262,14 @@ class OspfMplsHealthModule(BaseModule):
                 pws = parse_vpws(device.platform, out, self._now)
                 data["l2_pws"] += pws
                 count = len(pws)
+            elif kind == "srte":
+                pol = parse_srte(device.platform, out)
+                data["srte"] += pol
+                count = len(pol)
+            elif kind == "evpn":
+                ev = parse_evpn(device.platform, out)
+                data["evpn"] += ev
+                count = len(ev)
             # SR: tabela de rótulos tem prefixos LDP/dinâmicos que não são SR -> sem rede de segurança
             if kind != "sr" and looks_unparsed(out, count):
                 data["unrecognized"].append(f"Saída de '{cmd}' tem dados mas nada foi reconhecido — valide o "
@@ -263,7 +282,7 @@ class OspfMplsHealthModule(BaseModule):
         data["ldp_collected"] = "ldp" in data["collected"]
         data["sr_collected"] = "sr" in data["collected"]
         k2f = {"ospf": "ospf", "ospfv3": "ospfv3", "isis": "isis", "ldp": "ldp", "ldp_adj": "ldp", "te": "rsvp",
-               "sr": "sr", "vpls": "vpls", "vpws": "vpws"}
+               "sr": "sr", "srte": "srte", "vpls": "vpls", "vpws": "vpws", "evpn": "evpn"}
         checked = {k2f[self._kind(device, c)] for c in outputs}
         data["features"] = [FEATURE_LABEL[f] for f in FEATURES if f in checked]
         data["collected"] = sorted(data["collected"])
@@ -277,6 +296,7 @@ class OspfMplsHealthModule(BaseModule):
                         adj_collected=data.get("adj_collected", False), lsps=data.get("lsps"),
                         sr=data.get("sr"), sr_collected=data.get("sr_collected", False),
                         l2_services=data.get("l2_services"), l2_pws=data.get("l2_pws"),
+                        srte=data.get("srte"), evpn=data.get("evpn"),
                         collected=set(data.get("collected", [])), unrecognized=data.get("unrecognized"))
 
     # ------------------------------------------------------------------ histórico entre execuções
@@ -285,7 +305,8 @@ class OspfMplsHealthModule(BaseModule):
         out: dict[str, tuple[str, Any]] = {}
         for n in d.get("neighbors", []):
             if not n.ignored:
-                lbl = f"{n.protocol.upper()} {n.router_id}{f' via {n.interface}' if n.interface else ''}"
+                proto = {"ospf": "OSPF", "ospfv3": "OSPFv3", "isis": "IS-IS"}.get(n.protocol, n.protocol.upper())
+                lbl = f"{proto} {n.router_id}{f' via {n.interface}' if n.interface else ''}"
                 out[f"igp|{n.protocol}|{n.router_id.lower()}|{n.interface.lower()}"] = (lbl, n)
         for s in d.get("sessions", []):
             if not s.ignored:
@@ -296,6 +317,12 @@ class OspfMplsHealthModule(BaseModule):
         for s in d.get("l2_services", []):
             if not s.ignored:
                 out[f"l2svc|{s.service_type}|{s.name}"] = (f"{s.service_type.upper()} {s.name}", s)
+        for p in d.get("srte", []):
+            if not p.ignored:
+                out[f"srte|{p.key}"] = (f"SR-TE {p.key}", p)
+        for e in d.get("evpn", []):
+            if not e.ignored:
+                out[f"evpn|{e.kind}|{e.name}"] = (f"EVPN {e.name}", e)
         for p in d.get("l2_pws", []):
             if not p.ignored:
                 out[f"pw|{p.service_type}|{p.service}|{p.peer}|{p.pw_id}"] = (
@@ -308,6 +335,7 @@ class OspfMplsHealthModule(BaseModule):
             return [x for r in run.results for x in r.data.get(key, []) if not getattr(x, "ignored", False)]
 
         nbrs, sess, lsps, pws = items("neighbors"), items("sessions"), items("lsps"), items("l2_pws")
+        srte, evpn = items("srte"), items("evpn")
         findings = run.findings
         return {
             "devices_total": len(run.results),
@@ -324,6 +352,10 @@ class OspfMplsHealthModule(BaseModule):
             "sr_prefixes": sum(len(r.data.get("sr", [])) for r in run.results),
             "pw_total": len(pws),
             "pw_up": sum(1 for p in pws if p.is_up),
+            "srte_total": len(srte),
+            "srte_up": sum(1 for p in srte if p.is_up),
+            "evpn_total": len(evpn),
+            "evpn_ok": sum(1 for e in evpn if e.state == "UP"),
             "critical": sum(1 for f in findings if f.severity == Severity.CRITICAL),
             "warning": sum(1 for f in findings if f.severity == Severity.WARNING),
         }
@@ -332,7 +364,8 @@ class OspfMplsHealthModule(BaseModule):
         return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
                 f"IGP {s['igp_up']}/{s['igp_total']} · LDP {s['ldp_operational']}/{s['ldp_total']} · "
                 f"TE {s['te_up']}/{s['te_total']} · SR {s['sr_prefixes']} prefixos · "
-                f"PW {s['pw_up']}/{s['pw_total']} · {s['sync_gaps']} IGP sem LDP · "
+                f"SR-TE {s['srte_up']}/{s['srte_total']} · PW {s['pw_up']}/{s['pw_total']} · "
+                f"EVPN {s['evpn_ok']}/{s['evpn_total']} · {s['sync_gaps']} IGP sem LDP · "
                 f"{s['critical']} críticos · {s['warning']} alertas")
 
     # ------------------------------------------------------------------ demo
@@ -354,7 +387,9 @@ class OspfMplsHealthModule(BaseModule):
                        "display mpls te tunnel-interface": "huawei_te_tunnel.txt",
                        "display segment-routing prefix mpls forwarding": "huawei_sr_prefix.txt",
                        "display vsi verbose": "huawei_vsi_verbose.txt",
-                       "display mpls l2vc": "huawei_l2vc.txt"},
+                       "display mpls l2vc": "huawei_l2vc.txt",
+                       "display sr-te policy": "huawei_srte_policy.txt",
+                       "display bgp evpn peer": "huawei_bgp_evpn_peer.txt"},
         "CORE-JN-01": {"show ospf neighbor extensive | display xml": "juniper_ospf_neighbor.xml",
                        "show ospf3 neighbor extensive | display xml": "juniper_ospf3_neighbor.xml",
                        "show ldp session extensive | display xml": "juniper_ldp_session.xml",
@@ -362,20 +397,25 @@ class OspfMplsHealthModule(BaseModule):
                        "show mpls lsp ingress | display xml": "juniper_mpls_lsp.xml",
                        "show route table inet.3": "juniper_inet3.txt",
                        "show vpls connections | display xml": "juniper_vpls.xml",
-                       "show l2circuit connections | display xml": "juniper_l2circuit.xml"},
+                       "show l2circuit connections | display xml": "juniper_l2circuit.xml",
+                       "show spring-traffic-engineering lsp": "juniper_srte_lsp.txt",
+                       "show evpn instance extensive": "juniper_evpn_instance.txt"},
         "PE-CSC-01": {"show ip ospf neighbor detail": "cisco_ios_ospf_neighbor_detail.txt",
                       "show mpls ldp neighbor": "cisco_ios_mpls_ldp_neighbor.txt",
                       "show mpls traffic-eng tunnels brief": "cisco_ios_te_brief.txt",
                       "show mpls forwarding-table": "cisco_ios_mpls_forwarding.txt",
                       "show l2vpn vfi": "cisco_ios_l2vpn_vfi.txt",
-                      "show mpls l2transport vc detail": "cisco_ios_l2transport_detail.txt"},
+                      "show mpls l2transport vc detail": "cisco_ios_l2transport_detail.txt",
+                      "show segment-routing traffic-eng policy all": "cisco_ios_srte_policy.txt"},
         "PE-XR-01": {"show ospf neighbor detail": "cisco_xr_ospf_neighbor_detail.txt",
                      "show isis adjacency": "cisco_xr_isis_adjacency.txt",
                      "show mpls ldp neighbor": "cisco_xr_mpls_ldp_neighbor.txt",
                      "show mpls traffic-eng tunnels brief": "cisco_xr_te_brief.txt",
                      "show isis segment-routing label table": "cisco_xr_sr_label_table.txt",
                      "show l2vpn bridge-domain": "cisco_xr_bridge_domain.txt",
-                     "show l2vpn xconnect": "cisco_xr_xconnect.txt"},
+                     "show l2vpn xconnect": "cisco_xr_xconnect.txt",
+                     "show segment-routing traffic-eng policy": "cisco_xr_srte_policy.txt",
+                     "show bgp l2vpn evpn summary": "cisco_xr_bgp_evpn_summary.txt"},
         "AGG-DM-01": {"show ip ospf neighbor | nomore": "datacom_ospf_neighbor.txt",
                       "show mpls ldp neighbor | nomore": "datacom_mpls_ldp_neighbor.txt",
                       "show mpls l2vpn vpls-group | nomore": "datacom_l2vpn_vpls.txt",
@@ -393,7 +433,8 @@ class OspfMplsHealthModule(BaseModule):
         "LEAF-QFX-01": {"show isis adjacency extensive | display xml": "juniper_qfx_isis.xml",
                         "show ldp session extensive | display xml": "juniper_qfx_ldp_session.xml",
                         "show ldp neighbor | display xml": "juniper_qfx_ldp_neighbor.xml",
-                        "show l2circuit connections | display xml": "juniper_qfx_l2circuit.xml"},
+                        "show l2circuit connections | display xml": "juniper_qfx_l2circuit.xml",
+                        "show evpn instance extensive": "juniper_qfx_evpn_instance.txt"},
     }
 
     def demo(self):
@@ -407,7 +448,7 @@ class OspfMplsHealthModule(BaseModule):
         devices = [
             Device("CORE-HW-01", "10.255.0.1", "huawei", series="ne", site="Matriz", role="core",
                    tags=["core", "p"], vars={
-                       "features": ["ospf", "ospfv3", "ldp", "rsvp", "sr", "vpls", "vpws"],
+                       "features": ["ospf", "ospfv3", "ldp", "rsvp", "sr", "srte", "vpls", "vpws", "evpn"],
                        "ospf": {"min_neighbors": 3, "expected_neighbors": [
                            {"router_id": "10.255.0.2", "description": "CORE-JN-01"},
                            {"router_id": "10.255.0.21", "description": "PE-CSC-01"},
@@ -415,11 +456,12 @@ class OspfMplsHealthModule(BaseModule):
                        "ldp": {"required": True},
                        "sr": {"expected_prefixes": ["10.255.0.2", "10.255.0.31", "10.255.0.21"]}}),
             Device("CORE-JN-01", "10.255.0.2", "juniper", series="mx", site="Matriz", role="core",
-                   tags=["core", "p"], vars={"features": ["ospf", "ospfv3", "ldp", "rsvp", "sr", "vpls", "vpws"]}),
+                   tags=["core", "p"], vars={"features": ["ospf", "ospfv3", "ldp", "rsvp", "sr", "srte", "vpls", "vpws",
+                                                         "evpn"]}),
             Device("PE-CSC-01", "10.255.0.21", "cisco_xe", site="Filial Norte", role="pe", tags=["pe"],
-                   vars={"features": ["ospf", "ldp", "rsvp", "sr", "vpls", "vpws"]}),
+                   vars={"features": ["ospf", "ldp", "rsvp", "sr", "srte", "vpls", "vpws"]}),
             Device("PE-XR-01", "10.255.0.31", "cisco_xr", site="Filial Sul", role="pe", tags=["pe"],
-                   vars={"features": ["ospf", "isis", "ldp", "rsvp", "sr", "vpls", "vpws"]}),
+                   vars={"features": ["ospf", "isis", "ldp", "rsvp", "sr", "srte", "vpls", "vpws", "evpn"]}),
             Device("AGG-DM-01", "10.255.0.51", "datacom", site="Filial Norte", role="agregador", tags=["agg"],
                    vars={"ospf": {"expected_neighbors": [
                        {"router_id": "10.255.0.1", "description": "CORE-HW-01"},
@@ -429,7 +471,7 @@ class OspfMplsHealthModule(BaseModule):
             Device("SW-HW-S-01", "10.255.0.71", "huawei", series="s", site="Matriz", role="acesso",
                    tags=["acesso"], vars={"features": ["ospf", "ldp", "vpls", "vpws"]}),
             Device("LEAF-QFX-01", "10.255.0.81", "juniper", series="qfx", site="Datacenter", role="leaf",
-                   tags=["dc"], vars={"features": ["isis", "ldp", "vpws"]}),
+                   tags=["dc"], vars={"features": ["isis", "ldp", "vpws", "evpn"]}),
         ]
         outputs = {dev: {cmd: read(f) for cmd, f in cmds.items()} for dev, cmds in self.DEMO_FILES.items()}
         return devices, outputs, set()

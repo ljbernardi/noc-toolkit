@@ -23,7 +23,9 @@
   <div class="card {{ 'warning' if summary.sync_gaps else 'ok' }}"><div class="v">{{ summary.sync_gaps }}</div><div class="l">IGP sem LDP<br><span class="muted">sessão ou enlace</span></div></div>
   <div class="card {{ 'critical' if summary.te_up < summary.te_total else 'ok' }}"><div class="v">{{ summary.te_up }}/{{ summary.te_total }}</div><div class="l">LSPs RSVP-TE up</div></div>
   <div class="card"><div class="v">{{ summary.sr_prefixes }}</div><div class="l">Prefix-SIDs SR-MPLS</div></div>
+  <div class="card {{ 'critical' if summary.srte_up < summary.srte_total else 'ok' }}"><div class="v">{{ summary.srte_up }}/{{ summary.srte_total }}</div><div class="l">SR-TE policies up</div></div>
   <div class="card {{ 'critical' if summary.pw_up < summary.pw_total else 'ok' }}"><div class="v">{{ summary.pw_up }}/{{ summary.pw_total }}</div><div class="l">PWs VPLS/VPWS up</div></div>
+  <div class="card {{ 'warning' if summary.evpn_ok < summary.evpn_total else 'ok' }}"><div class="v">{{ summary.evpn_ok }}/{{ summary.evpn_total }}</div><div class="l">EVPN OK<br><span class="muted">instâncias · sessões BGP</span></div></div>
   <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
   <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
 </div>
@@ -63,6 +65,8 @@
 {% set srp = r.data.get('sr', []) %}
 {% set svcs = r.data.get('l2_services', []) %}
 {% set pws = r.data.get('l2_pws', []) %}
+{% set srte = r.data.get('srte', []) %}
+{% set evpn = r.data.get('evpn', []) %}
 {% set feats = r.data.get('features', []) %}
 {% set meta = r.data.get('meta', {}) %}
 <details class="device" id="device-{{ d.name }}" data-sev="{{ r.severity.css }}" {% if r.severity.value >= 2 %}open{% endif %}>
@@ -147,6 +151,24 @@
     </div>
     {% endif %}
 
+    {% if srte or 'SR-TE' in feats %}
+    <div class="sect">SR-TE policies</div>
+    <table>
+      <thead><tr><th>Status</th><th>Policy</th><th>Color</th><th>End-point</th><th>Estado</th><th>Candidate path ativo / melhor</th><th class="n">Uptime</th><th>Observações</th></tr></thead>
+      <tbody>
+      {% for p in srte %}
+        {% set psev = 'ok' if p.ignored else p.severity.css %}
+        <tr class="sev-{{ psev }}" data-item data-sev="{{ psev }}">
+          <td>{{ pill(p) }}</td><td class="mono nw">{{ p.key }}</td><td class="mono">{{ p.color }}</td>
+          <td class="mono">{{ p.endpoint }}</td><td class="nw">{{ p.state_raw or p.state }}</td>
+          <td class="mono">{{ p.active_preference if p.active_preference is not none else '—' }} / {{ p.best_preference if p.best_preference is not none else '—' }}</td>
+          <td class="n" title="{{ p.uptime_raw }}">{{ p.uptime_seconds | duration }}</td><td>{{ notes(p) }}</td>
+        </tr>
+      {% else %}<tr><td colspan="8" class="muted">Nenhuma SR-TE policy.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
     {% if svcs or pws or 'VPLS' in feats or 'VPWS' in feats %}
     <div class="sect">L2VPN — VPLS / VPWS</div>
     <table>
@@ -170,6 +192,24 @@
         </tr>
       {% endfor %}
       {% if not svcs and not pws %}<tr><td colspan="10" class="muted">Nenhum serviço L2VPN encontrado.</td></tr>{% endif %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if evpn or 'EVPN' in feats %}
+    <div class="sect">EVPN</div>
+    <table>
+      <thead><tr><th>Status</th><th>Tipo</th><th>Instância / peer</th><th>Estado</th><th class="n">MACs local/remoto</th><th class="n">Uptime</th><th>Observações</th></tr></thead>
+      <tbody>
+      {% for e in evpn %}
+        {% set psev = 'ok' if e.ignored else e.severity.css %}
+        <tr class="sev-{{ psev }}" data-item data-sev="{{ psev }}">
+          <td>{{ pill(e) }}</td><td class="nw">{{ 'Sessão BGP EVPN' if e.kind == 'bgp' else 'Instância' }}</td>
+          <td class="mono nw">{{ e.name }}</td><td class="nw">{{ e.state_raw or e.state }}</td>
+          <td class="n">{% if e.macs_local is not none %}{{ e.macs_local }} / {{ e.macs_remote }}{% else %}—{% endif %}</td>
+          <td class="n">{{ e.uptime_seconds | duration }}</td><td>{{ notes(e) }}</td>
+        </tr>
+      {% else %}<tr><td colspan="7" class="muted">Nenhuma instância/sessão EVPN.</td></tr>{% endfor %}
       </tbody>
     </table>
     {% endif %}

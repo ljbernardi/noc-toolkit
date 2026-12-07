@@ -15,6 +15,36 @@ _Nada ainda._
 
 ---
 
+## [0.6.0] — 2026-12-06
+
+Descoberta automática para o `ospf-mpls`, **SR-TE** e **EVPN** no mesmo módulo, **relatório executivo de quedas** e o novo módulo **`system`** (CPU, memória, disco, logs e alarmes).
+
+### Adicionado
+- **`ospf-mpls-discover`:** coleta e grava no inventário, como esperados, vizinhos OSPF/OSPFv3/IS-IS, peers LDP, LSPs RSVP-TE, prefix-SIDs, policies SR-TE, serviços VPLS/VPWS e instâncias/peers EVPN. Mesmas regras do `bgp-discover`: preserva comentários e campos manuais, respeita `pin_status`, marca `disabled` o que está fora do ar há mais de `--days` (30), grava de forma atômica com backup; opções `--dry-run`, `--all`, `-F`, `--demo`
+- **SR-TE** (feature `srte`): policies down, policy em candidate path de menor preferência (caminho principal indisponível), flap e `srte.expected_policies`, em Huawei (`display sr-te policy`), Junos (`show spring-traffic-engineering lsp`), IOS-XE e IOS-XR
+- **EVPN** (feature `evpn`): sessões BGP L2VPN-EVPN (Huawei, IOS-XE, IOS-XR) e instâncias EVPN do Junos (down/degradada, interfaces e ESI); `evpn.expected_instances`. Ligada por padrão também nos QFX
+- **Log de eventos** `state/events.jsonl` (600): cada queda, retorno, desaparecimento, recuperação, equipamento inacessível e execução vira uma linha JSON
+- **`executive-report`:** relatório HTML de quedas por período (`--days`, `--since`, `--until`, `-m`): indicadores com variação sobre o período anterior, gráfico de quedas por dia, por categoria, por tipo, top equipamentos, reincidentes, últimas verificações e eventos filtráveis; `--json`, `--demo`
+- **Módulo `system`** (System Health Check) para Huawei NE/S, Juniper MX/QFX/EX, Cisco IOS/IOS-XE/IOS-XR/NX-OS e Datacom:
+  - CPU, memória e disco/flash por componente (RE, nó, partição), com limites de alerta/crítico ajustáveis no `settings.yaml` e por equipamento
+  - Logs da janela (`--hours`, padrão 24h): eventos crit/alert/emerg, excesso de erros, eventos de hardware (fan, fonte, temperatura, tensão) e reinício do equipamento; severidade pelo formato do fabricante ou por palavras-chave no Junos
+  - Alarmes ativos (Critical/Major = crítico, Minor/Warning = alerta) com lista `alarm_ignore`
+  - `-C/--check` para verificar só parte dos itens; comandos personalizáveis por plataforma e tipo
+- Contrato de módulo: `report_context(settings)` para variáveis extras no template
+- 32 testes novos (136 no total)
+
+### Alterado
+- **Allowlist de comandos:** além de `show`/`display`, aceita `dir [caminho]` e até dois pipes de filtro (`include`, `match`, `exclude`, `except`, `last N`, `no-more`/`nomore`, `display xml/json`). Pipes que gravam ou desviam saída continuam bloqueados
+- Itens `expected_*` do `ospf-mpls` aceitam texto ou dicionário; `status: disabled` suprime o alarme de ausência
+- Rótulos do histórico usam "IS-IS" e "OSPFv3" (antes "ISIS"/"OSPFV3")
+- `README.md`, `docs/COMANDOS.md` (três seções novas, renumeradas), `docs/ARQUITETURA.md`, exemplos de settings/inventário e CI atualizados
+
+### A validar em equipamento real
+- Datacom: comandos e formatos do `system` (`show system cpu`, `show system memory`, `show log`)
+- SR-TE no Junos e EVPN no Huawei: formatos de amostra baseados na documentação
+
+---
+
 ## [0.5.0] — 2026-12-06
 
 Módulo `ospf-mpls` ampliado para **IGP & MPLS Health Check**. Agora cobre IS-IS, OSPFv3, adjacências LDP, RSVP-TE, SR-MPLS, VPLS e VPWS. Huawei NE/linha S e Juniper MX/QFX/EX passam a ser tratados como séries.

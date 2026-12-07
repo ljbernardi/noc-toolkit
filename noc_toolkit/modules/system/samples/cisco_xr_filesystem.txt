@@ -1,0 +1,5 @@
+File system: disk0:
+      Size(b)      Free(b)        Type  Flags  Prefixes
+   3962216448   1783017408  flash-disk     rw  disk0:
+   1056858112    950116352    harddisk     rw  harddisk:
+            0            0     network     rw  tftp:

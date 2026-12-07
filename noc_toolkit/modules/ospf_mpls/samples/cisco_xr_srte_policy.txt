@@ -1,0 +1,34 @@
+Sun Dec  6 21:00:18.100 BRT
+
+SR-TE policy database
+---------------------
+
+Color: 100, End-point: 10.255.0.1
+  Name: srte_c_100_ep_10.255.0.1
+  Status:
+    Admin: up  Operational: up for 3w2d (since Nov 13 10:00:00.000)
+  Candidate-paths:
+    Preference: 200 (configuration)
+      Name: PRIMARIO-BAIXA-LATENCIA
+      Requested BSID: dynamic
+      Dynamic (inactive)
+        Metric Type: LATENCY,   Path Accumulated Metric: 0
+    Preference: 100 (configuration) (active)
+      Name: SECUNDARIO
+      Requested BSID: dynamic
+      Explicit: segment-list SL-VIA-JN (valid)
+        Weight: 1, Metric Type: TE
+          16002 [Prefix-SID, 10.255.0.2]
+          16001 [Prefix-SID, 10.255.0.1]
+  Attributes:
+    Binding SID: 24017
+    Forward Class: Not Configured
+
+Color: 200, End-point: 10.255.0.2
+  Name: srte_c_200_ep_10.255.0.2
+  Status:
+    Admin: up  Operational: up for 6w0d (since Oct 25 08:00:00.000)
+  Candidate-paths:
+    Preference: 100 (configuration) (active)
+      Name: UNICO
+      Dynamic (valid)

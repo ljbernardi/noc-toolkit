@@ -1,0 +1,5 @@
+Memory:
+  Chassis/Slot: 1/1
+    Total : 2048 MB
+    Used  : 1659 MB
+    Free  : 389 MB

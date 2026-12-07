@@ -1,0 +1,29 @@
+Syslog logging: enabled (0 messages dropped, 0 flushes, 0 overruns)
+    Buffer logging: level debugging, 1876 messages logged
+
+RP/0/RSP0/CPU0:Dec  6 09:13:13.023 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:15:12.022 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+RP/0/RSP0/CPU0:Dec  6 09:17:11.021 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:19:10.020 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+RP/0/RSP0/CPU0:Dec  6 09:21:19.019 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:23:18.018 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+RP/0/RSP0/CPU0:Dec  6 09:25:17.017 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:27:16.016 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+RP/0/RSP0/CPU0:Dec  6 09:29:15.015 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:31:14.014 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+RP/0/RSP0/CPU0:Dec  6 09:33:13.013 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:35:12.012 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+RP/0/RSP0/CPU0:Dec  6 09:37:11.011 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:39:10.010 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+RP/0/RSP0/CPU0:Dec  6 09:41:19.009 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:43:18.008 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+RP/0/RSP0/CPU0:Dec  6 09:45:17.007 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:47:16.006 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+RP/0/RSP0/CPU0:Dec  6 09:49:15.005 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:51:14.004 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+RP/0/RSP0/CPU0:Dec  6 09:53:13.003 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:55:12.002 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+0/RSP0/ADMIN0:Dec  6 08:58:40.990 BRT: envmon[3132]: %PKT_INFRA-FM-2-FAULT_CRITICAL : ALARM_CRITICAL :Power Module Error (PM_VIN_VOLT_OOR) :DECLARE :0/PM1:
+RP/0/RSP0/CPU0:Dec  6 09:57:11.001 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Up
+RP/0/RSP0/CPU0:Dec  6 09:59:10.000 BRT: ifmgr[269]: %PKT_INFRA-LINK-3-UPDOWN : Interface TenGigE0/0/0/7, changed state to Down
+RP/0/RSP0/CPU0:Dec  6 09:35:02.114 BRT: bgp[1092]: %ROUTING-BGP-5-ADJCHANGE : neighbor 10.255.0.3 Down - BGP Notification sent, hold time expired (VRF: default) (AS: 65000)

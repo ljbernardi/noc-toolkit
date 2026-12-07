@@ -1,0 +1,99 @@
+import json
+from datetime import date, datetime, timedelta
+
+from noc_toolkit.core.executive import build, demo_events, load_events, render, y_axis
+from noc_toolkit.core.history import HistoryStore
+from noc_toolkit.core.models import Device, DeviceResult, RunResult
+from noc_toolkit.core.settings import load_settings
+
+
+class _Obj:
+    def __init__(self, up=True, uptime=None, flaps=None):
+        self.is_up, self.uptime_seconds, self.flaps, self.issues, self.state = up, uptime, flaps, [], "x"
+
+    def flag(self, sev, msg):
+        self.issues.append((sev, msg))
+
+
+class _Mod:
+    name, title = "ospf-mpls", "IGP & MPLS Health Check"
+
+    def __init__(self, objs):
+        self.objs = objs
+
+    def history_objects(self, result):
+        return {k: (f"VPWS {k}" if k.startswith("pw") else f"LDP {k}", o) for k, o in self.objs.items()}
+
+    def summarize(self, run):
+        return {"critical": 2, "warning": 1}
+
+
+def _run(ts, error=None):
+    dr = DeviceResult(Device("R1", "1.1.1.1", "huawei"), reachable=error is None)
+    dr.error = error
+    return RunResult("ospf-mpls", "x", started_at=ts, results=[dr])
+
+
+def test_history_writes_events(tmp_path):
+    path = tmp_path / "history.json"
+    t0 = datetime(2026, 12, 1, 8, 0)
+    s = HistoryStore(path)
+    s.apply(_Mod({"pw1": _Obj(uptime=86400), "pw2": _Obj(), "ldp1": _Obj(flaps=2), "gone": _Obj()}), _run(t0))
+    s.save()
+    s = HistoryStore(path)
+    r = _run(t0 + timedelta(days=1))
+    mod = _Mod({"pw1": _Obj(uptime=60), "pw2": _Obj(up=False), "ldp1": _Obj(flaps=5)})
+    s.apply(mod, r)
+    s.record_run(mod, r, mod.summarize(r))
+    s.save()
+    s = HistoryStore(path)
+    s.apply(_Mod({}), _run(t0 + timedelta(days=2), error="Timeout"))
+    s.save()
+    s = HistoryStore(path)
+    s.apply(_Mod({"pw1": _Obj(uptime=10)}), _run(t0 + timedelta(days=3)))
+    s.save()
+
+    ev = load_events(tmp_path / "events.jsonl")
+    types = [(e["type"], e.get("subject"), e.get("count")) for e in ev]
+    assert ("caiu_e_voltou", "VPWS pw1", 1) in types
+    assert ("caiu", "VPWS pw2", 1) in types
+    assert ("novas_quedas", "LDP ldp1", 3) in types
+    assert ("desapareceu", "LDP gone", 1) in types
+    assert ("inacessivel", "R1", 1) in types and ("acessivel", "R1", 1) in types
+    assert any(e["type"] == "execucao" and e["critical"] == 2 for e in ev)
+    assert oct((tmp_path / "events.jsonl").stat().st_mode & 0o777) == "0o600"
+    assert {e["category"] for e in ev if e["type"] == "caiu"} == {"VPWS"}
+
+
+def test_build_aggregations():
+    today = date(2026, 12, 6)
+    ev = demo_events(today)
+    ex = build(ev, today - timedelta(days=6), today)
+    assert len(ex.by_day) == 7 and sum(v for _, _, v in ex.by_day) == ex.total_quedas
+    assert sum(c for _, c in ex.by_category) == ex.total_quedas
+    assert ex.previous_total is not None and ex.execucoes == 28
+    assert ex.recurrent and all(r["count"] >= 2 for r in ex.recurrent)
+    assert ex.by_device[0][1] >= ex.by_device[-1][1]
+    only_bgp = build(ev, today - timedelta(days=6), today, ["bgp"])
+    assert {c for c, _ in only_bgp.by_category} == {"BGP"}
+    empty = build([], today, today)
+    assert empty.total_quedas == 0 and empty.previous_total is None
+
+
+def test_render_and_axis(tmp_path):
+    today = date(2026, 12, 6)
+    ex = build(demo_events(today), today - timedelta(days=6), today)
+    html = render(ex, load_settings(None), tmp_path / "events.jsonl", True, True)
+    assert "Relatório Executivo de Quedas" in html and "Quedas por dia" in html and "<script>alert" not in html
+    assert y_axis(0) == (1, 1) and y_axis(13) == (5, 15) and y_axis(410)[1] >= 410
+
+
+def test_executive_cli(tmp_path, monkeypatch):
+    from noc_toolkit.cli import main
+    monkeypatch.chdir(tmp_path)
+    assert main(["executive-report", "--demo", "--json", "-o", str(tmp_path / "out")]) == 0
+    files = sorted(p.name for p in (tmp_path / "out").iterdir())
+    assert any(f.endswith("_DEMO.html") for f in files) and any(f.endswith("_DEMO.json") for f in files)
+    data = json.loads(next((tmp_path / "out").glob("*.json")).read_text())
+    assert data["total_quedas"] > 0
+    assert main(["executive-report", "--since", "2026-12-10", "--until", "2026-12-01"]) == 3

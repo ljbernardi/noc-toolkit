@@ -1,0 +1,5 @@
+CPU Usage Stat. Cycle: 60 (Second)
+CPU Usage            : 34% Max: 71%
+CPU Usage Stat. Time : 2026-12-06  09:41:12
+CPU utilization for five seconds: 33%: one minute: 34%: five minutes: 31%
+Max CPU Usage Stat. Time : 2026-12-06 02:10:44.

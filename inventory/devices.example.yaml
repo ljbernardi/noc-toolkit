@@ -101,6 +101,15 @@ devices:
       expected_prefixes: [10.255.0.11, 10.255.0.31]
     l2vpn:
       expected_services: [VPLS-CLIENTE-A]
+    # IGP, LDP, LSPs, SIDs, SR-TE e L2VPN/EVPN esperados podem ser preenchidos com:
+    #   noc-toolkit ospf-mpls-discover -d <equipamento>
+    srte:
+      expected_policies:
+        - {name: POL-PEXR-GOLD, color: 100, endpoint: 10.255.0.31}
+    evpn:
+      expected_instances: [10.255.0.2]      # peer BGP EVPN (ou nome da instância, no Junos)
+    system:                                 # limites próprios do módulo system (opcional)
+      disk_warning: 85
 
   - name: SW-HW-S-01
     host: 10.255.0.71
@@ -108,6 +117,9 @@ devices:
     group: agg
     site: Matriz
     features: [ospf, ldp, vpls, vpws]   # opcional: restringe o que é verificado
+    system:
+      cpu_warning: 60                   # switch de acesso: alerta de CPU mais cedo
+      log_ignore: ["ARP_RATE_LIMIT"]
 
   - name: LEAF-QFX-01
     host: 10.255.0.81

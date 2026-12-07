@@ -1,0 +1,15 @@
+PolicyName : POL-PEXR-GOLD
+Endpoint             : 10.255.0.31      Color                : 100
+TunnelId             : 1                TunnelType           : SR-TE Policy
+Binding SID          : 115              MTU                  : 1500
+Policy State         : Up               State Change Time    : 2026-11-20 10:01:02
+Admin State          : UP               Traffic Statistics   : Disable
+Candidate-path Count : 1
+
+PolicyName : POL-PECSC-GOLD
+Endpoint             : 10.255.0.21      Color                : 100
+TunnelId             : 2                TunnelType           : SR-TE Policy
+Binding SID          : 116              MTU                  : 1500
+Policy State         : Down             State Change Time    : 2026-12-06 20:35:10
+Admin State          : UP               Traffic Statistics   : Disable
+Candidate-path Count : 1

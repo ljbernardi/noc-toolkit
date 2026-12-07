@@ -1,0 +1,9 @@
+Dec  6 09:30:01  CORE-JN-01 mgd[61234]: UI_CMDLINE_READ_LINE: User 'noc', command 'show log messages | last 300 '
+Dec  6 08:15:47  CORE-JN-01 chassisd[4021]: CHASSISD_FAN_FAILED: Fan Tray 1 Fan 2 failed
+Dec  6 08:15:48  CORE-JN-01 alarmd[3991]: Alarm set: FAN color=YELLOW, class=CHASSIS, reason=Fan Tray 1 Fan 2 Failure
+Dec  6 06:02:11  CORE-JN-01 rpd[4410]: RPD_OSPF_NBRDOWN: OSPF neighbor 10.0.23.2 (realm ospf-v2 ae1.0 area 0.0.0.0) state changed from Full to Down due to InActiveTimer (event reason: neighbor was inactive and declared dead)
+Dec  6 06:02:12  CORE-JN-01 mib2d[3870]: SNMP_TRAP_LINK_DOWN: ifIndex 541, ifAdminStatus up(1), ifOperStatus down(2), ifName xe-0/1/0
+Dec  6 06:03:40  CORE-JN-01 mib2d[3870]: SNMP_TRAP_LINK_UP: ifIndex 541, ifAdminStatus up(1), ifOperStatus up(1), ifName xe-0/1/0
+Dec  6 06:04:02  CORE-JN-01 rpd[4410]: RPD_OSPF_NBRUP: OSPF neighbor 10.0.23.2 (realm ospf-v2 ae1.0 area 0.0.0.0) state changed from Loading to Full due to LoadDone (event reason: OSPF loading completed)
+Dec  5 23:58:30  CORE-JN-01 /kernel: KERN_ARP_ADDR_CHANGE: arp info overwritten for 10.0.40.9 from 00:11:22:33:44:55 to 00:11:22:33:44:66
+Dec  4 11:20:00  CORE-JN-01 rpd[4410]: RPD_LDP_SESSIONDOWN: LDP session 10.255.0.3 is down, reason: received notification from peer

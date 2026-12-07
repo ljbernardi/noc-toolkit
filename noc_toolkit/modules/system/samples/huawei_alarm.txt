@@ -1,0 +1,7 @@
+NOTE: If the alarm is masked, it will not be displayed.
+--------------------------------------------------------------------------------
+Sequence   AlarmId    Severity Date Time  Description
+--------------------------------------------------------------------------------
+2150       0x8100002B Major    2026-12-06 03:02:18 The power module was removed.(EntPhysicalName=PWR2)
+2189       0x8520003  Minor    2026-12-06 07:45:04 The interface status changes.(ifName=GigabitEthernet0/3/1, AdminStatus=UP, OperStatus=DOWN)
+--------------------------------------------------------------------------------

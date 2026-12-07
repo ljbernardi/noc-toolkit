@@ -1,4 +1,4 @@
-# Referência de comandos — NOC Automation Toolkit v0.5.0
+# Referência de comandos — NOC Automation Toolkit v0.6.0
 
 Todos os comandos rodam a partir da pasta do projeto, com o ambiente virtual ativo:
 
@@ -17,14 +17,17 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 4. [`bgp` — BGP Health Check](#4-bgp--bgp-health-check)
 5. [`bgp-discover` — descoberta de peers](#5-bgp-discover--descoberta-de-peers)
 6. [`ospf-mpls` — IGP & MPLS Health Check](#6-ospf-mpls--igp--mpls-health-check)
-7. [`check-config` — validar configuração](#7-check-config--validar-configuração)
-8. [`keyring-set` — gravar senha no cofre](#8-keyring-set--gravar-senha-no-cofre)
-9. [`list-modules` — listar módulos](#9-list-modules--listar-módulos)
-10. [Variáveis de ambiente](#10-variáveis-de-ambiente)
-11. [Códigos de saída](#11-códigos-de-saída)
-12. [Arquivos gerados](#12-arquivos-gerados)
-13. [Receitas do dia a dia](#13-receitas-do-dia-a-dia)
-14. [Manutenção desta documentação](#14-manutenção-desta-documentação)
+7. [`ospf-mpls-discover` — descoberta de IGP, MPLS e serviços](#7-ospf-mpls-discover--descoberta-de-igp-mpls-e-serviços)
+8. [`system` — System Health Check](#8-system--system-health-check)
+9. [`executive-report` — relatório executivo de quedas](#9-executive-report--relatório-executivo-de-quedas)
+10. [`check-config` — validar configuração](#10-check-config--validar-configuração)
+11. [`keyring-set` — gravar senha no cofre](#11-keyring-set--gravar-senha-no-cofre)
+12. [`list-modules` — listar módulos](#12-list-modules--listar-módulos)
+13. [Variáveis de ambiente](#13-variáveis-de-ambiente)
+14. [Códigos de saída](#14-códigos-de-saída)
+15. [Arquivos gerados](#15-arquivos-gerados)
+16. [Receitas do dia a dia](#16-receitas-do-dia-a-dia)
+17. [Manutenção desta documentação](#17-manutenção-desta-documentação)
 
 ---
 
@@ -38,7 +41,10 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 |---|---|---|---|
 | `bgp` | Verifica a saúde das sessões BGP e gera relatório HTML | Sim (só leitura) | Relatórios e histórico (`state/`) |
 | `bgp-discover` | Descobre os peers BGP e grava em `expected_peers` no inventário | Sim (só leitura) | **Sim**: `devices.yaml` |
-| `ospf-mpls` | Verifica OSPF/OSPFv3/IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, VPLS e VPWS | Sim (só leitura) | Relatórios e histórico (`state/`) |
+| `ospf-mpls` | Verifica OSPF/OSPFv3/IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS e EVPN | Sim (só leitura) | Relatórios e histórico (`state/`) |
+| `ospf-mpls-discover` | Descobre vizinhos IGP, peers LDP, LSPs, SIDs, policies SR-TE e serviços L2VPN/EVPN e grava como esperados no inventário | Sim (só leitura) | **Sim**: `devices.yaml` |
+| `system` | Verifica CPU, memória, disco, logs e alarmes ativos dos equipamentos | Sim (só leitura) | Relatórios e `state/events.jsonl` |
+| `executive-report` | Relatório executivo de quedas por período, a partir do log de eventos | Não | Só o relatório |
 | `check-config` | Valida settings, inventário, credenciais e known_hosts | Não | Não |
 | `keyring-set` | Grava a senha de um perfil no keyring do sistema | Não | Não (grava no cofre do SO) |
 | `list-modules` | Lista os módulos de verificação disponíveis | Não | Não |
@@ -323,7 +329,7 @@ cp inventory/devices.yaml.bak-20261206_214330 inventory/devices.yaml
 
 ## 6. `ospf-mpls` — IGP & MPLS Health Check
 
-Um único comando verifica 8 **features**:
+Um único comando verifica 10 **features**:
 
 | Feature | O que verifica |
 |---|---|
@@ -333,8 +339,10 @@ Um único comando verifica 8 **features**:
 | `ldp` | **Sessões** LDP e **adjacências** LDP por interface, com sincronismo IGP↔LDP |
 | `rsvp` | LSPs/túneis RSVP-TE de cabeceira: estado e uso de caminho de proteção |
 | `sr` | SR-MPLS: prefix-SIDs presentes na tabela de rótulos |
+| `srte` | SR-TE: policies (cor + endpoint) e o candidate path ativo |
 | `vpls` | Serviços VPLS (VSI/VFI/bridge-domain/instância) e seus PWs |
 | `vpws` | PWs ponto a ponto (l2vc, l2circuit, xconnect, l2transport) |
+| `evpn` | EVPN: sessões BGP da família L2VPN-EVPN e instâncias EVPN (interfaces e ESI) |
 
 Em todas elas o toolkit procura **quedas e flaps**: objeto fora do ar, uptime menor que o limiar, contador de transições (quando o equipamento informa) e o [histórico entre execuções](#histórico-entre-execuções).
 
@@ -346,7 +354,7 @@ noc-toolkit ospf-mpls [filtros] [-F FEATURE ...] [-w N] [-o DIR] [--json] [--inc
 | Opção | Descrição | Padrão |
 |---|---|---|
 | *filtros* | Ver [seção 3](#3-filtros-de-seleção-de-equipamentos) | todo o inventário |
-| `-F`, `--feature FEATURE` | Verifica **só** estas features (repetível): `ospf`, `ospfv3`, `isis`, `ldp`, `rsvp`, `sr`, `vpls`, `vpws` | as da plataforma/série |
+| `-F`, `--feature FEATURE` | Verifica **só** estas features (repetível): `ospf`, `ospfv3`, `isis`, `ldp`, `rsvp`, `sr`, `srte`, `vpls`, `vpws`, `evpn` | as da plataforma/série |
 | `-w`, `--workers N` | Conexões SSH simultâneas | `general.workers` (10) |
 | `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
 | `--json` | Também exporta JSON | desligado |
@@ -359,18 +367,18 @@ noc-toolkit ospf-mpls [filtros] [-F FEATURE ...] [-w N] [-o DIR] [--json] [--inc
 
 ### Features por plataforma e série (padrão)
 
-| Plataforma / série | ospf | ospfv3 | isis | ldp | rsvp | sr | vpls | vpws |
-|---|---|---|---|---|---|---|---|---|
-| `huawei_ne` (NetEngine) / `huawei` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `huawei_s` (linha S / CloudEngine S) | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| `juniper_mx` / `juniper` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `juniper_qfx` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ |
-| `juniper_ex` | ✅ | ✅ | ✅ | — | — | — | — | — |
-| `cisco_xe` / `cisco_xr` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `cisco_ios` | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| `cisco_nxos` | ✅ | ✅ | ✅ | ✅ | — | — | — | — |
-| `extreme_exos` | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| `datacom` | ✅ | — | — | ✅ | — | — | ✅ ⚠ | ✅ ⚠ |
+| Plataforma / série | ospf | ospfv3 | isis | ldp | rsvp | sr | srte | vpls | vpws | evpn |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `huawei_ne` (NetEngine) / `huawei` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `huawei_s` (linha S / CloudEngine S) | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | — |
+| `juniper_mx` / `juniper` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `juniper_qfx` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ | ✅ |
+| `juniper_ex` | ✅ | ✅ | ✅ | — | — | — | — | — | — | — |
+| `cisco_xe` / `cisco_xr` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `cisco_ios` | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | — |
+| `cisco_nxos` | ✅ | ✅ | ✅ | ✅ | — | — | — | — | — | — |
+| `extreme_exos` | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | — |
+| `datacom` | ✅ | — | — | ✅ | — | — | — | ✅ ⚠ | ✅ ⚠ | — |
 
 ⚠ = comando/formato ainda não validado em equipamento real. — = desligada por padrão: o recurso não existe na linha ou o comando não foi confirmado. Pode ser ligada (abaixo).
 
@@ -416,9 +424,18 @@ Na linha de comando, `-F` **restringe** as features da execução (ex.: `-F vpls
 | `datacom` | `show mpls traffic-eng tunnels \| nomore` ⚠ | — | `show mpls l2vpn vpls-group \| nomore` ⚠ | `show mpls l2vpn vpws-group \| nomore` ⚠ |
 | `extreme_exos` | `show mpls rsvp-te lsp` ⚠ | — | `show l2vpn vpls` | `show l2vpn vpws` |
 
+| Plataforma | srte | evpn |
+|---|---|---|
+| `huawei` | `display sr-te policy` | `display bgp evpn peer` |
+| `juniper` | `show spring-traffic-engineering lsp` | `show evpn instance extensive` |
+| `cisco_ios` / `cisco_xe` | `show segment-routing traffic-eng policy all` | `show bgp l2vpn evpn summary` |
+| `cisco_xr` | `show segment-routing traffic-eng policy` | `show bgp l2vpn evpn summary` |
+
+No Junos o EVPN é verificado pelas **instâncias** (estado e interfaces); nos demais, pelas **sessões BGP EVPN**.
+
 Huawei NE e linha S usam os mesmos comandos (VRP). Juniper MX, QFX e EX também (Junos). A série só muda as features padrão.
 
-**Trocar comandos** (tipos: `ospf`, `ospfv3`, `isis`, `ldp`, `ldp_adj`, `te`, `sr`, `vpls`, `vpws`):
+**Trocar comandos** (tipos: `ospf`, `ospfv3`, `isis`, `ldp`, `ldp_adj`, `te`, `sr`, `srte`, `vpls`, `vpws`, `evpn`):
 
 ```yaml
 # settings.yaml, por plataforma
@@ -443,7 +460,8 @@ noc-toolkit ospf-mpls                                # inventário inteiro, feat
 noc-toolkit ospf-mpls -r core --open                 # núcleo
 noc-toolkit ospf-mpls -F ospf -F isis -F ldp         # só IGP e LDP
 noc-toolkit ospf-mpls -F vpls -F vpws -r pe          # só L2VPN nos PEs
-noc-toolkit ospf-mpls -F rsvp -F sr                  # só engenharia de tráfego
+noc-toolkit ospf-mpls -F rsvp -F sr -F srte          # só engenharia de tráfego (RSVP-TE, SR, SR-TE)
+noc-toolkit ospf-mpls -F evpn -p juniper_qfx         # EVPN nos QFX
 noc-toolkit ospf-mpls -p huawei_s                    # switches Huawei linha S
 noc-toolkit ospf-mpls -p juniper_qfx -F isis         # IS-IS dos QFX
 noc-toolkit ospf-mpls -p datacom --include-raw       # Datacom com saídas brutas (validação)
@@ -495,6 +513,23 @@ O sincronismo só é avaliado quando o equipamento tem LDP (ao menos uma sessão
 
 Nos Cisco IOS-XE, os prefixos SR são identificados pelo rótulo local dentro do SRGB (`modules.ospf-mpls.srgb`, padrão `[16000, 23999]`); ajuste o SRGB se o seu for outro.
 
+**SR-TE**
+
+| Situação | Severidade |
+|---|---|
+| Policy down; policy de `srte.expected_policies` ausente | CRÍTICO |
+| Policy up num candidate path de **preferência menor** que a do melhor caminho configurado (caminho principal indisponível) | ALERTA |
+| Policy mais nova que `flap_threshold_minutes` (quando o equipamento informa) | ALERTA |
+| Desativada administrativamente | INFO |
+
+**EVPN**
+
+| Situação | Severidade |
+|---|---|
+| Sessão BGP EVPN fora de Established; instância EVPN down; item de `evpn.expected_instances` ausente | CRÍTICO |
+| Instância **degradada** (parte das interfaces down) | ALERTA |
+| Sessão mais nova que `flap_threshold_minutes` | ALERTA |
+
 **VPLS / VPWS**
 
 | Situação | Severidade |
@@ -534,10 +569,19 @@ O uptime dos PWs vem de "last up time" (Huawei), "last-change" (Junos) e "last s
     sr:
       expected_prefixes: [10.255.0.2, 10.255.0.31]       # /32 implícito
       min_prefixes: 10
+    srte:
+      expected_policies:
+        - {name: POL-PEXR-GOLD, color: 100, endpoint: 10.255.0.31}
+      ignore_policies: [POL-LAB]
     l2vpn:
       expected_services: [VPLS-CLIENTE-A]
       ignore_services: [VPLS-LAB]
+    evpn:
+      expected_instances: [EVPN-DC-100, 10.255.0.2]   # instância (Junos) ou peer BGP EVPN
+      ignore_instances: [EVPN-LAB]
 ```
+
+Cada item de `expected_*` pode ser um texto simples ou um dicionário. Com `status: disabled`, o item continua documentado, mas sua ausência não gera alarme (é o que o [`ospf-mpls-discover`](#7-ospf-mpls-discover--descoberta-de-igp-mpls-e-serviços) grava para objetos fora do ar há muito tempo).
 
 ### Configuração no `settings.yaml`
 
@@ -549,6 +593,7 @@ modules:
     check_ldp_ospf_sync: true         # OSPF Full sem sessão LDP (router-id)
     check_ldp_interface_sync: true    # IGP sem adjacência LDP no enlace
     l2vpn_max_flaps: 5
+    discover_disable_after_days: 30   # ospf-mpls-discover: dias fora do ar para disabled
     srgb: [16000, 23999]
     features: {}                      # ver "Mudar as features"
     commands: {}                      # ver "Trocar comandos"
@@ -556,13 +601,13 @@ modules:
 
 ### Relatório HTML
 
-- **Cards:** equipamentos OK, inalcançáveis, adjacências IGP, sessões LDP, IGP sem LDP, LSPs TE, prefix-SIDs, PWs, críticos e alertas.
-- **Por equipamento:** features verificadas e uma seção para cada uma: adjacências IGP (com colunas **Sessão LDP** e **Adj. LDP**), sessões LDP com interfaces, LSPs RSVP-TE, prefix-SIDs SR e L2VPN (serviços e PWs, com uptime e flaps).
+- **Cards:** equipamentos OK, inalcançáveis, adjacências IGP, sessões LDP, IGP sem LDP, LSPs TE, prefix-SIDs, SR-TE policies, PWs, EVPN, críticos e alertas.
+- **Por equipamento:** features verificadas e uma seção para cada uma: adjacências IGP (com colunas **Sessão LDP** e **Adj. LDP**), sessões LDP com interfaces, LSPs RSVP-TE, prefix-SIDs SR, SR-TE policies, L2VPN (serviços e PWs, com uptime e flaps) e EVPN.
 - A série aparece ao lado da plataforma (ex.: `huawei NE`, `juniper QFX`).
 
 ### Histórico entre execuções
 
-Vale para `bgp` e `ospf-mpls`. Como a execução é manual, uma sessão que cai e volta entre duas verificações passaria despercebida. Por isso, a cada execução o toolkit grava o estado e o uptime de cada objeto (peer BGP, adjacência IGP, sessão LDP, LSP, serviço e PW) em `state/history.json` (permissão 600). Na execução seguinte, compara:
+Vale para `bgp` e `ospf-mpls`. Como a execução é manual, uma sessão que cai e volta entre duas verificações passaria despercebida. Por isso, a cada execução o toolkit grava o estado e o uptime de cada objeto (peer BGP, adjacência IGP, sessão LDP, LSP, SR-TE policy, serviço, PW e EVPN) em `state/history.json` (permissão 600). Na execução seguinte, compara:
 
 | Situação desde a última verificação | Severidade |
 |---|---|
@@ -574,10 +619,264 @@ Vale para `bgp` e `ospf-mpls`. Como a execução é manual, uma sessão que cai 
 - **Equipamento inalcançável:** mantém o histórico anterior.
 - **Desligar:** `--no-history` desliga para aquela execução, e `--demo` nunca usa histórico.
 - **Pasta:** `general.state_dir` (padrão `state`).
+- **Log de eventos:** cada queda, retorno, recuperação, equipamento inacessível e cada execução (com totais) é anexada a `state/events.jsonl` (permissão 600, uma linha JSON por evento). É a base do [`executive-report`](#9-executive-report--relatório-executivo-de-quedas). O módulo `system` grava o registro da execução e os equipamentos inacessíveis.
 
 ---
 
-## 7. `check-config` — validar configuração
+## 7. `ospf-mpls-discover` — descoberta de IGP, MPLS e serviços
+
+Mesma ideia do `bgp-discover`: coleta o que existe hoje no equipamento e grava no inventário como **esperado**. Depois disso, o `ospf-mpls` acusa qualquer item que **sumir**, mesmo que nunca tenha sido cadastrado à mão.
+
+```
+noc-toolkit ospf-mpls-discover [filtros | --all] [-F FEATURE ...] [--days N] [--dry-run] [--no-backup]
+                               [--demo] [-w N] [-q]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| *filtros* | Ver [seção 3](#3-filtros-de-seleção-de-equipamentos). **Obrigatório** um filtro ou `--all` | — |
+| `--all` | Permite rodar em todo o inventário sem filtro | desligado |
+| `-F`, `--feature FEATURE` | Descobre só estas features (repetível): `ospf`, `ospfv3`, `isis`, `ldp`, `rsvp`, `sr`, `srte`, `vpls`, `vpws`, `evpn` | as da plataforma/série |
+| `--days N` | Dias fora do ar para gravar `status: disabled` | `discover_disable_after_days` (30) |
+| `--dry-run` | Mostra o que mudaria, sem gravar | desligado |
+| `--no-backup` | Não cria `devices.yaml.bak-<data>` | backup ligado |
+| `--demo` | Usa dados de exemplo e só exibe o YAML gerado | desligado |
+| `-w`, `--workers N` | Conexões simultâneas | `general.workers` (10) |
+| `-q`, `--quiet` | Sem progresso no terminal | desligado |
+
+### O que é gravado
+
+| Feature | Seção / lista | Chave | Campos extras |
+|---|---|---|---|
+| `ospf` / `ospfv3` | `ospf.expected_neighbors` / `ospfv3.expected_neighbors` | `router_id` | `interface`, `description` |
+| `isis` | `isis.expected_neighbors` | `system_id` | `interface` |
+| `ldp` | `ldp.expected_peers` | `lsr_id` | `description` |
+| `rsvp` | `te.expected_lsps` | `name` | `destination` |
+| `sr` | `sr.expected_prefixes` | `prefix` | `label` |
+| `srte` | `srte.expected_policies` | `name` | `color`, `endpoint` |
+| `vpls` / `vpws` | `l2vpn.expected_services` | `name` | `type`, `peers` |
+| `evpn` | `evpn.expected_instances` | `name` | `kind` (`instance` ou `bgp`) |
+
+Todo item recebe `status` e `discovery` (estado + data da coleta):
+
+```yaml
+    srte:
+      expected_policies:
+        - name: POL-PEXR-GOLD
+          color: 100
+          endpoint: 10.255.0.31
+          status: enabled
+          discovery: Up (2026-12-06)
+```
+
+### Regras de mesclagem
+
+- **Status:** `enabled`, exceto quando o equipamento informa há quanto tempo o objeto está fora do ar e isso passa de `--days`; aí vira `disabled`. Itens `disabled` não geram alarme de ausência.
+- **Campos manuais** (`description`, `interface`, `min_prefixes`...) nunca são sobrescritos; só campos vazios são preenchidos.
+- **`pin_status: true`** num item impede que o discover mude o `status` dele.
+- Item que está no inventário e **não foi encontrado** no equipamento é mantido e listado com `?` no resumo.
+- Comentários e a ordem do YAML são preservados; a gravação é atômica e, por padrão, com backup.
+- Equipamento inalcançável não é alterado.
+
+### Variações
+
+```bash
+noc-toolkit ospf-mpls-discover -r core --dry-run          # pré-visualização no núcleo
+noc-toolkit ospf-mpls-discover -r core                    # grava
+noc-toolkit ospf-mpls-discover -r pe -F vpls -F vpws      # só serviços L2VPN dos PEs
+noc-toolkit ospf-mpls-discover -d PE-XR-01 -F srte -F evpn
+noc-toolkit ospf-mpls-discover -p juniper_qfx --days 15
+noc-toolkit ospf-mpls-discover --all --no-backup -q       # inventário inteiro, sem backup
+noc-toolkit ospf-mpls-discover --demo -d CORE-HW-01       # exemplo, só exibe o YAML
+```
+
+---
+
+## 8. `system` — System Health Check
+
+Verifica a saúde do próprio equipamento: **CPU**, **memória**, **disco/flash**, **logs** recentes e **alarmes ativos**. Plataformas: Huawei (NE e linha S), Juniper (MX, QFX, EX), Cisco IOS, IOS-XE, IOS-XR, NX-OS e Datacom. Equipamentos `extreme_exos` são ignorados com aviso.
+
+```
+noc-toolkit system [filtros] [-C CHECK ...] [--hours H] [-w N] [-o DIR] [--json] [--include-raw] [--open]
+                   [--dry-run] [--demo] [--no-history] [-q]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| *filtros* | Ver [seção 3](#3-filtros-de-seleção-de-equipamentos) | todo o inventário |
+| `-C`, `--check CHECK` | Verifica só estes itens (repetível): `cpu`, `memory`, `disk`, `logs`, `alarms` | todos |
+| `--hours H` | Janela de análise dos logs, em horas | `log_window_hours` (24) |
+| `-w`, `--workers N` | Conexões SSH simultâneas | `general.workers` (10) |
+| `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
+| `--json` | Também exporta JSON | desligado |
+| `--include-raw` | Inclui as saídas brutas no relatório | desligado |
+| `--open` | Abre o relatório no navegador | desligado |
+| `--dry-run` | Lista alvos e comandos sem conectar | desligado |
+| `--demo` | Dados fictícios: 8 equipamentos (Huawei NE e S, Juniper MX, Cisco XR, XE e NX-OS, Datacom, 1 inalcançável) | desligado |
+| `--no-history` | Não grava a execução em `state/events.jsonl` | gravação ligada |
+| `-q`, `--quiet` | Sem progresso no terminal | desligado |
+
+### Comandos executados
+
+| Plataforma | CPU | Memória | Disco | Logs | Alarmes |
+|---|---|---|---|---|---|
+| `huawei` | `display cpu-usage` | `display memory-usage` | `dir` | `display logbuffer` | `display alarm active` |
+| `juniper` | `show chassis routing-engine \| display xml` | (mesmo comando) | `show system storage \| display xml` | `show log messages \| last 300` | `show system alarms` e `show chassis alarms` |
+| `cisco_ios` | `show processes cpu \| include CPU utilization` | `show processes memory \| include Processor` | `show file systems` | `show logging` | — |
+| `cisco_xe` | `show processes cpu \| include CPU utilization` | `show processes memory \| include Processor` | `show file systems` | `show logging` | `show facility-alarm status` |
+| `cisco_xr` | `show processes cpu \| include CPU utilization` | `show memory summary` | `show filesystem` | `show logging last 300` | `show alarms brief system active` |
+| `cisco_nxos` | `show system resources` | (mesmo comando) | `dir bootflash:` | `show logging last 300` | — |
+| `datacom` | `show system cpu` ⚠ | `show system memory` ⚠ | — | `show log \| nomore` ⚠ | — |
+
+⚠ = formato ainda não validado em equipamento real (o parser é genérico). No Datacom, disco não é verificado: listar arquivos não é um comando `show`. Um comando que não existir na versão do equipamento vira INFO "comando não suportado"; uma saída com dados que nada reconheceu vira ALERTA "saída não reconhecida".
+
+O bloqueio de comandos foi ampliado só o necessário: além de `show`/`display`, aceita `dir [caminho]` e até dois pipes de filtro (`| include`, `| match`, `| exclude`, `| except`, `| last N`, `| no-more`, `| nomore`, `| display xml/json`). Pipes que gravam ou desviam saída (`save`, `redirect`, `tee`, `append`) continuam bloqueados.
+
+**Trocar comandos** (tipos: `cpu`, `memory`, `disk`, `logs`, `alarms`):
+
+```yaml
+modules:
+  system:
+    commands:
+      datacom:
+        logs: ["show log last 300 | nomore"]
+        alarms: ["show alarm"]
+```
+
+O tipo de cada comando personalizado é deduzido do texto (`alarm` → alarmes, `log` → logs, `dir`/`file system`/`storage` → disco, `cpu`, `memory`).
+
+### Regras de avaliação
+
+| Situação | Severidade |
+|---|---|
+| CPU ≥ `cpu_critical` (90%), memória ≥ `memory_critical` (90%), disco ≥ `disk_critical` (90%) | CRÍTICO |
+| CPU ≥ `cpu_warning` (70%), memória ≥ `memory_warning` (80%), disco ≥ `disk_warning` (80%) | ALERTA |
+| Evento de log com severidade 0–2 (emerg, alert, crit) na janela | CRÍTICO |
+| `log_error_threshold` (20) ou mais eventos de severidade 3 (err) na janela | ALERTA |
+| Evento de hardware no log (FAN, POWER, PSU, PEM, TEMP, OVERHEAT, VOLTAGE) | ALERTA |
+| Reinício/recarga registrado no log (`SYS-5-RESTART`, cold/warm start...) | ALERTA |
+| Alarme ativo Critical ou Major | CRÍTICO |
+| Alarme ativo Minor ou Warning | ALERTA |
+| Comando não suportado nesta versão | INFO |
+
+**Severidade dos logs:** Huawei (`%%01MOD/3/MNEMONIC`), Cisco (`%FAC-3-MNEMONIC`) e Datacom (`[error]`, `[warning]`...) informam a severidade na própria linha. O syslog do Junos não informa: o toolkit a deduz por palavras-chave (marcada com `*` no relatório) — *panic*, *crash*, *core dump* e falha de fonte/ventilador como crítico; *down*, *error*, *fail*, *timeout* como erro; *flap*, *threshold* como aviso.
+
+**Janela:** só entram eventos das últimas `--hours` horas, pelo relógio do servidor. Se o relógio do equipamento estiver adiantado, a referência passa a ser o último evento do log. Logs sem ano (Junos, Cisco) assumem o ano corrente, com tratamento da virada de ano. **Mantenha NTP nos equipamentos.**
+
+**Disco no Junos:** só os pontos de montagem úteis (`/`, `/var`, `/config`, `/tmp`, `/var/log`, com ou sem `/.mount`). Os pacotes somente leitura (sempre 100%) ficam de fora; ajuste com `junos_mounts` (lista de regex).
+
+### Configuração
+
+```yaml
+# settings.yaml
+modules:
+  system:
+    checks: [cpu, memory, disk, logs, alarms]
+    cpu_warning: 70
+    cpu_critical: 90
+    memory_warning: 80
+    memory_critical: 90
+    disk_warning: 80
+    disk_critical: 90
+    log_window_hours: 24
+    log_max_lines: 300
+    log_error_threshold: 20
+    log_reference: now              # now | latest (último evento do log como "agora")
+    log_ignore:                     # regex; eventos descartados
+      - "SSH_USER_LOGIN|SEC_LOGIN-5-LOGIN_SUCCESS"
+    alarm_ignore:                   # texto ou regex
+      - "Rescue configuration is not set"
+      - "Autorecovery information needs to be saved"
+    junos_mounts: []
+    commands: {}
+
+# inventário, por equipamento (sobrescreve o settings)
+  - name: AGG-HW-S-01
+    platform: huawei_s
+    system:
+      cpu_warning: 60
+      log_ignore: ["ARP_RATE_LIMIT"]
+```
+
+### Relatório HTML
+
+- **Cards:** equipamentos OK, inalcançáveis, maior uso de CPU, memória e disco (com equipamento e componente), alarmes ativos, eventos críticos no log, críticos e alertas.
+- **Uso de recursos:** uma linha por equipamento com barras de CPU, memória e disco (maior valor), alarmes e contagem de eventos crit/err/warn na janela.
+- **Por equipamento:** recursos por componente (RE, nó, partição), alarmes ativos (os ignorados aparecem marcados), resumo dos logs por mnemônico e a lista dos eventos da janela.
+
+### Variações
+
+```bash
+noc-toolkit system                                   # inventário inteiro
+noc-toolkit system -r core --open                    # núcleo
+noc-toolkit system -C cpu -C memory -C disk          # só recursos (rápido)
+noc-toolkit system -C logs --hours 4 -d PE-XR-01     # logs das últimas 4 horas
+noc-toolkit system -C alarms -t borda                # só alarmes nas bordas
+noc-toolkit system -p datacom --include-raw          # Datacom com saídas brutas (validação)
+noc-toolkit system --dry-run -p juniper_mx           # alvos e comandos, sem conectar
+noc-toolkit system --demo --open                     # exemplo
+```
+
+---
+
+## 9. `executive-report` — relatório executivo de quedas
+
+Consolida o log de eventos (`state/events.jsonl`, gravado pelo `bgp` e pelo `ospf-mpls`) num relatório para gestão: quantas quedas houve no período, quando, em quê, em quais equipamentos e quais objetos reincidem. Não acessa a rede.
+
+```
+noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD] [-m MÓDULO ...]
+                             [-o DIR] [--json] [--open] [--demo]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `--days N` | Período em dias até hoje (inclusive) | 7 |
+| `--since AAAA-MM-DD` | Início do período; substitui `--days` | — |
+| `--until AAAA-MM-DD` | Fim do período | hoje |
+| `-m`, `--module MÓDULO` | Só eventos destes módulos (repetível): `bgp`, `ospf-mpls`, `system` | todos |
+| `-o`, `--output-dir DIR` | Pasta do relatório | `general.output_dir` (`reports`) |
+| `--json` | Também exporta os dados agregados em JSON | desligado |
+| `--open` | Abre o relatório no navegador | desligado |
+| `--demo` | Usa 14 dias de eventos fictícios | desligado |
+
+### O que conta como queda
+
+| Evento | Origem |
+|---|---|
+| **caiu** | Objeto estava ativo e agora está fora do ar |
+| **caiu e voltou** | Uptime menor que o intervalo desde a última verificação |
+| **novas quedas** | Contador de flaps aumentou (conta o incremento) |
+| **desapareceu** | Objeto ativo sumiu da saída |
+| **inacessível** | Equipamento não respondeu (SSH) |
+
+*Recuperado*, *acessível* e as execuções aparecem na lista de eventos, mas não somam quedas.
+
+### Conteúdo do relatório
+
+- **Indicadores:** total de quedas com variação sobre o período anterior de mesmo tamanho, objetos afetados, equipamentos afetados, objetos reincidentes e verificações executadas.
+- **Quedas por dia:** gráfico de barras (passe o mouse para ver o valor; "Ver dados" mostra a tabela).
+- **Por categoria** (BGP, OSPF, IS-IS, LDP, TE, SR-TE, VPLS, VPWS, EVPN...), **por tipo de evento** e **top 10 equipamentos**.
+- **Reincidentes:** objetos com 2 ou mais quedas no período (até 15).
+- **Últimas verificações** e a **lista de eventos** (até 300, com filtro).
+
+O relatório só é tão completo quanto a frequência das verificações: rode `bgp` e `ospf-mpls` regularmente (ex.: no início de cada turno) para que as quedas entre execuções sejam capturadas.
+
+### Variações
+
+```bash
+noc-toolkit executive-report --open                       # últimos 7 dias
+noc-toolkit executive-report --days 30 --json             # mês, com JSON
+noc-toolkit executive-report --since 2026-11-01 --until 2026-11-30
+noc-toolkit executive-report -m bgp --days 7              # só BGP
+noc-toolkit executive-report -m ospf-mpls -m bgp -o /srv/relatorios
+noc-toolkit executive-report --demo --open                # exemplo
+```
+
+Arquivo gerado: `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` (e `.json` com `--json`).
+
+---
+
+## 10. `check-config` — validar configuração
 
 Valida tudo **sem conectar** nos equipamentos.
 
@@ -599,7 +898,7 @@ Verifica:
 
 ---
 
-## 8. `keyring-set` — gravar senha no cofre
+## 11. `keyring-set` — gravar senha no cofre
 
 ```
 noc-toolkit keyring-set profile
@@ -623,7 +922,7 @@ noc-toolkit keyring-set juniper      # perfil usado pelos Juniper
 
 ---
 
-## 9. `list-modules` — listar módulos
+## 12. `list-modules` — listar módulos
 
 ```bash
 noc-toolkit list-modules
@@ -633,7 +932,7 @@ Mostra nome, título e descrição de cada módulo disponível. Hoje: `bgp` e `o
 
 ---
 
-## 10. Variáveis de ambiente
+## 13. Variáveis de ambiente
 
 Podem ficar no arquivo `.env` na pasta do projeto (proteja com `chmod 600 .env`).
 
@@ -649,14 +948,14 @@ Ordem de busca da senha: **variável de ambiente → keyring → prompt interati
 
 ---
 
-## 11. Códigos de saída
+## 14. Códigos de saída
 
-| Código | `bgp` | `bgp-discover` | `check-config` / outros |
+| Código | `bgp`, `ospf-mpls`, `system` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report` / outros |
 |---|---|---|---|
-| `0` | Tudo OK (ou só INFO) / `--dry-run` (vale também para `ospf-mpls`) | Gravado com sucesso / `--dry-run` / `--demo` | OK |
+| `0` | Tudo OK (ou só INFO) / `--dry-run` | Gravado com sucesso / `--dry-run` / `--demo` | OK |
 | `1` | Há ALERTAS | Gravado, mas algum equipamento falhou | — |
 | `2` | Há ocorrências CRÍTICAS | — | — |
-| `3` | Erro de configuração/execução, nenhum alvo | Nenhum equipamento atualizado, sem filtro/`--all`, erro de configuração | Erro |
+| `3` | Erro de configuração/execução, nenhum alvo | Nenhum equipamento atualizado, sem filtro/`--all`, erro de configuração | Erro (ex.: `--since` depois de `--until`) |
 
 ```bash
 noc-toolkit bgp -r borda -q
@@ -665,7 +964,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 12. Arquivos gerados
+## 15. Arquivos gerados
 
 | Arquivo | Gerado por | Permissão |
 |---|---|---|
@@ -673,14 +972,17 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 | `reports/bgp_health_AAAAMMDD_HHMMSS.json` | `bgp --json` | 640 |
 | `reports/bgp_health_..._DEMO.html` | `bgp --demo` | 640 |
 | `reports/ospf-mpls_health_AAAAMMDD_HHMMSS.html` / `.json` | `ospf-mpls` / `ospf-mpls --json` | 640 |
+| `reports/system_health_AAAAMMDD_HHMMSS.html` / `.json` | `system` / `system --json` | 640 |
+| `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` / `.json` | `executive-report` | 640 |
 | `state/history.json` | `bgp` e `ospf-mpls` (sem `--no-history`) | 600 |
-| `inventory/devices.yaml` (atualizado) | `bgp-discover` | mantém a original |
-| `inventory/devices.yaml.bak-AAAAMMDD_HHMMSS` | `bgp-discover` (sem `--no-backup`) | mantém a original |
+| `state/events.jsonl` | `bgp`, `ospf-mpls` e `system` (sem `--no-history`) | 600 |
+| `inventory/devices.yaml` (atualizado) | `bgp-discover`, `ospf-mpls-discover` | mantém a original |
+| `inventory/devices.yaml.bak-AAAAMMDD_HHMMSS` | `bgp-discover`, `ospf-mpls-discover` (sem `--no-backup`) | mantém a original |
 | `logs/noc-toolkit.log` (rotação 5 × 5 MB, senhas mascaradas) | todos | — |
 
 ---
 
-## 13. Receitas do dia a dia
+## 16. Receitas do dia a dia
 
 ```bash
 # Primeira configuração
@@ -693,8 +995,15 @@ noc-toolkit check-config
 noc-toolkit bgp-discover -r borda --dry-run
 noc-toolkit bgp-discover -r borda
 
+# Popular o inventário com IGP, LDP, LSPs e serviços L2 esperados
+noc-toolkit ospf-mpls-discover -r core --dry-run
+noc-toolkit ospf-mpls-discover -r core
+
 # Verificação matinal das bordas
 noc-toolkit bgp -r borda --open
+
+# Saúde das caixas (CPU, memória, disco, logs, alarmes)
+noc-toolkit system -r core -r borda --open
 
 # Saúde do núcleo MPLS (IGP + LDP + TE + SR)
 noc-toolkit ospf-mpls -r core --open
@@ -711,6 +1020,9 @@ noc-toolkit bgp --json -q --open
 # Incidente em um trânsito: evidência com saídas brutas
 noc-toolkit bgp -t transito --include-raw --json --open
 
+# Relatório semanal de quedas para a gestão
+noc-toolkit executive-report --days 7 --open
+
 # Depois de uma janela de manutenção em um PE
 noc-toolkit bgp -d PE-CSC-01 --open
 
@@ -721,7 +1033,7 @@ tail -50 logs/noc-toolkit.log
 
 ---
 
-## 14. Manutenção desta documentação
+## 17. Manutenção desta documentação
 
 O script `scripts/check_docs.py` lê a CLI real e confere se este arquivo menciona:
 

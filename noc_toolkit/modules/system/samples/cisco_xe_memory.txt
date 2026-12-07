@@ -1,0 +1,2 @@
+Processor Pool Total: 1918245616 Used:  402831579 Free: 1515414037
+reserve P Pool Total:     102404 Used:         88 Free:     102316

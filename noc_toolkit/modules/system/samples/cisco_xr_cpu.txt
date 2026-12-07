@@ -1,0 +1,1 @@
+CPU utilization for one minute: 94%; five minutes: 92%; fifteen minutes: 81%

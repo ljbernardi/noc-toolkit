@@ -1,0 +1,7 @@
+Directory of flash:/
+
+  Idx  Attr     Size(Byte)  Date        Time(LMT)  FileName
+    0  -rw-    145,307,260  Jul 21 2026 10:20:01   S5735-L-V200R021C00SPC100.cc
+    1  -rw-         12,861  Dec 05 2026 23:00:00   vrpcfg.zip
+
+524,288 KB total (314,573 KB free)

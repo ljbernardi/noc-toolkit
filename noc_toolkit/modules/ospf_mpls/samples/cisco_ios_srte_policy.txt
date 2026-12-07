@@ -1,0 +1,9 @@
+Name: POL-CSC-PEXR (Color: 100 End-point: 10.255.0.31)
+  Owners : CLI
+  Status:
+    Admin: up, Operational: up for 16:30:46 (since 12-06 04:33:04.499)
+  Candidate-paths:
+    Preference 10 (CLI):
+      Explicit: segment-list SL-PEXR (active)
+        Weight: 1, Metric Type: TE
+          16031 [Prefix-SID, 10.255.0.31]

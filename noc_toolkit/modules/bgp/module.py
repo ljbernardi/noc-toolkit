@@ -89,6 +89,10 @@ class BgpHealthModule(BaseModule):
             "warning": sum(1 for f in findings if f.severity == Severity.WARNING),
         }
 
+    @staticmethod
+    def history_category(label: str) -> str:
+        return "BGP"
+
     def history_objects(self, result) -> dict[str, tuple[str, Any]]:
         out = {}
         for p in result.data.get("peers", []):

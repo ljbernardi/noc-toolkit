@@ -5,7 +5,9 @@ Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Da
 | Módulo | Comando | O que verifica | Plataformas |
 |---|---|---|---|
 | BGP Health Check | `noc-toolkit bgp` / `bgp-discover` | Sessões BGP IPv4/IPv6/VPNv4/VPNv6 | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS) |
-| IGP & MPLS Health Check | `noc-toolkit ospf-mpls` | OSPF, OSPFv3, IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, VPLS, VPWS | Huawei, Juniper, Cisco, **Datacom DmOS**, **Extreme EXOS** |
+| IGP & MPLS Health Check | `noc-toolkit ospf-mpls` / `ospf-mpls-discover` | OSPF, OSPFv3, IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS, EVPN | Huawei, Juniper, Cisco, **Datacom DmOS**, **Extreme EXOS** |
+| System Health Check | `noc-toolkit system` | CPU, memória, disco/flash, logs recentes e alarmes ativos | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS), Datacom DmOS |
+| Relatório executivo | `noc-toolkit executive-report` | Quedas por dia, categoria, equipamento e reincidência no período | — (usa o histórico local) |
 
 **Linhas suportadas:** Huawei **NE** (roteadores) e **linha S** (switches); Juniper **MX** (roteadores), **QFX** e **EX** (switches). Cisco IOS/IOS-XE/IOS-XR/NX-OS, Datacom DmOS e Extreme EXOS / Switch Engine.
 
@@ -22,7 +24,7 @@ Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/C
 
 - Python **3.10+**
 - Acesso SSH aos equipamentos a partir da máquina que executa o toolkit
-- Usuário somente leitura nos equipamentos (seção 5)
+- Usuário somente leitura nos equipamentos (seção 9)
 
 ## 2. Instalação
 
@@ -54,6 +56,8 @@ pip install -e ".[keyring,dev]"
 pytest -q                        # testes dos parsers e regras
 noc-toolkit bgp --demo --open        # relatório BGP com dados fictícios
 noc-toolkit ospf-mpls --demo --open  # relatório OSPF/MPLS com dados fictícios
+noc-toolkit system --demo --open     # relatório CPU/memória/disco/logs/alarmes com dados fictícios
+noc-toolkit executive-report --demo --open   # relatório executivo de quedas (14 dias fictícios)
 ```
 
 ## 3. Configuração
@@ -121,6 +125,8 @@ noc-toolkit bgp --dry-run                    # mostra alvos e comandos sem conec
 noc-toolkit bgp -w 20                        # 20 conexões simultâneas
 noc-toolkit -v bgp                           # logs detalhados no console
 noc-toolkit ospf-mpls -r core --open         # OSPF + LDP do núcleo (seção 6)
+noc-toolkit system -r core --open            # CPU, memória, disco, logs e alarmes (seção 7)
+noc-toolkit executive-report --days 7 --open # quedas da semana para a gestão (seção 8)
 ```
 
 Os relatórios ficam em `reports/bgp_health_AAAAMMDD_HHMMSS.html`. Os logs ficam em `logs/noc-toolkit.log`, com rotação e senhas mascaradas.
@@ -206,7 +212,7 @@ O limite de dias padrão fica em `settings.yaml`: `modules.bgp.discover_disable_
 
 ## 6. IGP & MPLS Health Check (`ospf-mpls`)
 
-Um comando, 8 features: **OSPF, OSPFv3, IS-IS, LDP** (sessões e adjacências), **RSVP-TE, SR-MPLS, VPLS e VPWS**. Cada plataforma e série tem um conjunto padrão; `-F` restringe a execução.
+Um comando, 10 features: **OSPF, OSPFv3, IS-IS, LDP** (sessões e adjacências), **RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS e EVPN**. Cada plataforma e série tem um conjunto padrão; `-F` restringe a execução.
 
 ```bash
 noc-toolkit ospf-mpls                                # tudo, features padrão por plataforma/série
@@ -223,7 +229,9 @@ noc-toolkit ospf-mpls --demo --open                  # exemplo: NE, S, MX, QFX, 
 | LDP | Sessão fora de Operational; **IGP Full sem sessão LDP**; **enlace com adjacência IGP sem adjacência LDP** (risco de blackhole de label) |
 | RSVP-TE | LSP de cabeceira down; **LSP no caminho de proteção** (primário indisponível) |
 | SR-MPLS | Prefix-SID esperado ausente da tabela de rótulos |
+| SR-TE | Policy down; **policy em candidate path de menor preferência** (caminho principal indisponível) |
 | VPLS / VPWS | Serviço ou PW down; **PW com queda recente**; **PW instável** (muitas transições para Up) |
+| EVPN | Sessão BGP EVPN fora de Established; instância EVPN down ou **degradada** (Junos) |
 | Todas | **Histórico:** caiu e voltou, desapareceu ou novas quedas desde a última verificação |
 
 Comandos por fabricante, matriz de features, regras completas e configuração: [docs/COMANDOS.md](docs/COMANDOS.md#6-ospf-mpls--igp--mpls-health-check).
@@ -235,11 +243,61 @@ Comandos por fabricante, matriz de features, regras completas e configuração: 
 - **Proteção contra falso OK:** se uma saída tiver dados e o parser não reconhecer nada, o equipamento recebe ALERTA "saída não reconhecida". **Valide com `--include-raw` no primeiro uso.**
 - **Relógio dos equipamentos:** o uptime de PWs no Huawei e no Junos é calculado a partir de datas, então os equipamentos precisam de NTP.
 
+### Descoberta automática (`ospf-mpls-discover`)
+
+Sem itens esperados no inventário, o toolkit só enxerga o que está na saída: um vizinho, PW ou LSP que **sumiu** sem nunca ter sido cadastrado passa despercebido. O `ospf-mpls-discover` resolve isso como o `bgp-discover`: grava vizinhos OSPF/OSPFv3/IS-IS, peers LDP, LSPs RSVP-TE, prefix-SIDs, policies SR-TE, serviços VPLS/VPWS e instâncias/peers EVPN como esperados.
+
+```bash
+noc-toolkit ospf-mpls-discover -r core --dry-run   # mostra o que mudaria
+noc-toolkit ospf-mpls-discover -r core             # grava (com backup)
+noc-toolkit ospf-mpls-discover -r pe -F vpls -F vpws --days 15
+```
+
+Campos manuais e comentários são preservados; objetos fora do ar há mais de 30 dias (quando o equipamento informa o tempo) entram como `disabled`. Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#7-ospf-mpls-discover--descoberta-de-igp-mpls-e-serviços).
+
 ### Histórico entre execuções (quedas e flaps)
 
 `bgp` e `ospf-mpls` gravam o estado e o uptime de cada objeto em `state/history.json` e comparam com a execução seguinte. Assim, uma sessão ou PW que caiu e voltou **entre** duas verificações manuais aparece como ALERTA, junto com objetos que sumiram e contadores de queda que aumentaram. Use `--no-history` para um teste pontual que não deve afetar o histórico.
 
-## 7. Usuário somente leitura nos equipamentos (recomendado)
+Cada mudança também é anexada a `state/events.jsonl`, a base do relatório executivo (seção 8).
+
+## 7. System Health Check (`system`)
+
+CPU, memória, disco/flash, logs recentes e alarmes ativos, numa única execução.
+
+```bash
+noc-toolkit system                               # inventário inteiro
+noc-toolkit system -C cpu -C memory -C disk      # só recursos
+noc-toolkit system -C logs --hours 4 -d PE-XR-01 # logs das últimas 4 horas
+noc-toolkit system --demo --open                 # exemplo
+```
+
+| Item | Principais alertas (padrão) |
+|---|---|
+| CPU / memória / disco | Alerta em 70% / 80% / 80%; crítico em 90%. Ajustáveis no `settings.yaml` e por equipamento |
+| Logs (24h) | Eventos crit/alert/emerg; 20+ erros na janela; eventos de hardware (FAN, POWER, PSU, TEMP...); reinício do equipamento |
+| Alarmes ativos | Critical/Major = crítico; Minor/Warning = alerta; lista `alarm_ignore` para ruído conhecido |
+
+- **Junos:** o syslog não traz severidade, então ela é deduzida por palavras-chave (marcada com `*` no relatório). No disco, só `/`, `/var`, `/config` e `/tmp` são avaliados (pacotes read-only sempre aparecem com 100%).
+- **Datacom:** comandos e formatos ainda não validados em equipamento real (parser genérico); disco não é verificado. **Valide com `--include-raw` no primeiro uso.**
+- O bloqueio de comandos passou a aceitar `dir` e pipes de filtro (`| include`, `| match`, `| last N`...). Pipes que gravam ou desviam a saída (`save`, `redirect`, `tee`, `append`) continuam bloqueados.
+
+Comandos por fabricante, regras e configuração: [docs/COMANDOS.md](docs/COMANDOS.md#8-system--system-health-check).
+
+## 8. Relatório executivo de quedas (`executive-report`)
+
+Lê `state/events.jsonl` e gera um relatório HTML para a gestão: total de quedas no período com variação sobre o período anterior, gráfico de quedas por dia, quedas por categoria (BGP, OSPF, LDP, VPWS...), top equipamentos, objetos **reincidentes** e lista filtrável de eventos.
+
+```bash
+noc-toolkit executive-report --open                      # últimos 7 dias
+noc-toolkit executive-report --days 30 --json            # mês
+noc-toolkit executive-report --since 2026-11-01 --until 2026-11-30 -m bgp
+noc-toolkit executive-report --demo --open               # exemplo
+```
+
+O relatório depende da frequência das verificações: rode `bgp` e `ospf-mpls` em todo turno para capturar as quedas entre execuções.
+
+## 9. Usuário somente leitura nos equipamentos (recomendado)
 
 **Juniper**
 ```
@@ -257,7 +315,7 @@ ssh user noc-ro service-type stelnet
 ```
 Os comandos `display bgp` costumam funcionar no nível 1. Se algum for negado, ajuste o nível com `command-privilege` conforme a versão do VRP.
 
-**Cisco**: IOS/XE com usuário `privilege 1` (ou parser view restrita a `show bgp`, `show ip ospf` e `show mpls ldp`); NX-OS com role `network-operator`; IOS-XR com usergroup somente leitura (ex.: `read-only-tg`).
+**Cisco**: IOS/XE com usuário `privilege 1` (ou parser view restrita a `show bgp`, `show ip ospf`, `show mpls ldp`, `show processes`, `show logging` e `show file systems`); NX-OS com role `network-operator`; IOS-XR com usergroup somente leitura (ex.: `read-only-tg`).
 
 **Extreme EXOS**
 ```
@@ -272,7 +330,7 @@ aaa user noc-ro password <senha> group audit
 commit
 ```
 
-## 8. Solução de problemas
+## 10. Solução de problemas
 
 | Sintoma | Causa provável |
 |---|---|
@@ -290,8 +348,12 @@ commit
 | Uptime de PW negativo, ausente ou estranho (Huawei/Junos) | Relógio do equipamento fora de sincronia: configure NTP |
 | Muitos INFO "comando não retornou dados" | Feature não usada naquele equipamento: desligue com `features:` no inventário ou em `settings.yaml` |
 | Histórico acusando quedas após troca de equipamento | Apague `state/history.json` (ou só a entrada do equipamento) |
+| `system`: logs fora da janela ou vazios | Relógio do equipamento fora de sincronia (NTP) ou buffer de log pequeno; aumente o buffer ou a janela com `--hours` |
+| `system`: alarme conhecido sempre presente | Adicione o texto em `modules.system.alarm_ignore` (ou `system.alarm_ignore` no equipamento) |
+| `system`: Cisco IOS `show logging` lento | Buffer grande; use `modules.system.commands.cisco_ios.logs: ["show logging \| include %"]` |
+| `executive-report` vazio | Ainda não há `state/events.jsonl`: rode `bgp`/`ospf-mpls` sem `--no-history` |
 
-## 9. Estrutura
+## 11. Estrutura
 
 ```
 noc-toolkit/
@@ -301,12 +363,14 @@ noc-toolkit/
 ├── docs/ARQUITETURA.md · docs/COMANDOS.md
 ├── noc_toolkit/
 │   ├── cli.py
-│   ├── core/          settings, inventory, credentials, connection, drivers, runner, report, history, models
+│   ├── core/          settings, inventory, credentials, connection, drivers, runner, report, history,
+│   │                  executive (relatório de quedas), yamledit (edição do inventário), models
 │   ├── modules/
 │   │   ├── base.py    contrato dos módulos
 │   │   ├── bgp/       module, parsers, evaluator, discovery, samples/
-│   │   └── ospf_mpls/ module, parsers (IGP/LDP), te_sr, l2vpn, evaluator, samples/
-│   └── templates/     base.html, bgp_health.html, ospf_mpls_health.html
+│   │   ├── ospf_mpls/ module, parsers (IGP/LDP), te_sr, srte_evpn, l2vpn, evaluator, discovery, samples/
+│   │   └── system/    module, parsers (CPU, memória, disco, logs, alarmes), samples/
+│   └── templates/     base, bgp_health, ospf_mpls_health, system_health, executive (.html)
 ├── scripts/check_docs.py   confere se docs/COMANDOS.md cobre toda a CLI
 └── tests/
 ```

@@ -134,6 +134,36 @@ def build_parser() -> argparse.ArgumentParser:
     dp.add_argument("-w", "--workers", type=int, help="conexões simultâneas")
     dp.add_argument("-q", "--quiet", action="store_true", help="sem progresso no terminal")
 
+    op = sub.add_parser("ospf-mpls-discover", parents=common,
+                        help="descobre IGP, LDP, TE, SR, SR-TE, L2VPN e EVPN e grava as listas esperadas",
+                        description="Coleta o estado atual (módulo ospf-mpls) e grava ospf/ospfv3/isis.expected_neighbors, "
+                                    "ldp.expected_peers, te.expected_lsps, sr.expected_prefixes, srte.expected_policies, "
+                                    "l2vpn.expected_services e evpn.expected_instances no devices.yaml.")
+    _add_filters(op)
+    op.add_argument("--all", action="store_true", help="permite rodar em todo o inventário sem filtros")
+    op.add_argument("-F", "--feature", action="append", choices=REGISTRY["ospf-mpls"].FEATURES_LIST,
+                    help="descobre só estas features (repetível)")
+    op.add_argument("--days", type=int, help="dias fora do ar para marcar disabled (padrão 30)")
+    op.add_argument("--dry-run", action="store_true", help="mostra o que mudaria, sem gravar")
+    op.add_argument("--no-backup", action="store_true", help="não cria devices.yaml.bak-<data>")
+    op.add_argument("--demo", action="store_true", help="usa dados de exemplo e só exibe o YAML gerado")
+    op.add_argument("-w", "--workers", type=int, help="conexões simultâneas")
+    op.add_argument("-q", "--quiet", action="store_true", help="sem progresso no terminal")
+
+    ex = sub.add_parser("executive-report", parents=common,
+                        help="relatório executivo de quedas (a partir do histórico das verificações)",
+                        description="Consolida os eventos gravados pelo histórico (state/events.jsonl) em um relatório "
+                                    "executivo: quedas por dia, por tipo de objeto e por equipamento, reincidentes e "
+                                    "comparação com o período anterior.")
+    ex.add_argument("--days", type=int, default=7, help="período em dias até hoje (padrão 7)")
+    ex.add_argument("--since", help="início do período (AAAA-MM-DD); substitui --days")
+    ex.add_argument("--until", help="fim do período (AAAA-MM-DD; padrão: hoje)")
+    ex.add_argument("-m", "--module", action="append", choices=list(REGISTRY), help="só eventos destes módulos")
+    ex.add_argument("-o", "--output-dir", help="diretório do relatório")
+    ex.add_argument("--json", action="store_true", help="também exporta os dados agregados em JSON")
+    ex.add_argument("--open", action="store_true", help="abre o relatório no navegador")
+    ex.add_argument("--demo", action="store_true", help="usa eventos fictícios de exemplo")
+
     sub.add_parser("list-modules", help="lista módulos disponíveis", parents=common)
     sub.add_parser("check-config", help="valida settings, inventário e credenciais sem conectar",
                    parents=common)
@@ -252,6 +282,7 @@ def cmd_run_module(args) -> int:
     if not args.demo and not args.no_history:
         store = HistoryStore(Path(general.get("state_dir", "state")).expanduser() / "history.json")
         n = store.apply(module, run)
+        store.record_run(module, run, module.summarize(run))
         store.save()
         if n and not args.quiet:
             print(f"Histórico: {n} mudança(s) desde a última verificação", file=sys.stderr)
@@ -352,6 +383,143 @@ def cmd_bgp_discover(args) -> int:
     return EXIT_WARNING if failed else EXIT_OK
 
 
+def cmd_ospf_mpls_discover(args) -> int:
+    from .core.settings import module_settings
+    from .core.yamledit import MergeReport, dump_snippet, edit_inventory
+    from .modules.ospf_mpls.discovery import SECTIONS, apply_to_device, discover
+
+    module = REGISTRY["ospf-mpls"]
+    module.configure(args, {})
+    settings_path, inventory_path = _paths(args)
+    settings = load_settings(settings_path)
+    cfg = module_settings(settings, module.name, module.default_settings)
+    days = args.days if args.days is not None else int(cfg.get("discover_disable_after_days", 30))
+    workers = args.workers or int(settings["general"].get("workers", 10))
+    has_filter = any([args.device, args.site, args.role, args.tag, args.platform])
+
+    if args.demo:
+        devices, outputs, unreachable = module.demo()
+        devices = filter_devices(devices, args.device, args.site, args.role, args.tag, args.platform)
+        factory = _demo_session_factory(outputs, unreachable)
+        credentials = {d.credential: Credential(d.credential, "demo", source="demo") for d in devices}
+    else:
+        if not has_filter and not args.all:
+            print("Informe um filtro (-d/-s/-r/-t/-p) ou --all para atualizar todo o inventário.", file=sys.stderr)
+            return EXIT_ERROR
+        devices = _supported(module, filter_devices(load_inventory(inventory_path), args.device, args.site,
+                                                    args.role, args.tag, args.platform), args.quiet)
+        factory = SSHSession
+        credentials = {p: resolve_credential(p, settings) for p in sorted({d.credential for d in devices})}
+    if not devices:
+        print("Nenhum equipamento corresponde aos filtros.", file=sys.stderr)
+        return EXIT_ERROR
+
+    run = run_module(module, devices, credentials, settings, factory, workers, {}, demo=args.demo, quiet=args.quiet)
+    found_by_dev: dict[str, dict] = {}
+    failed = []
+    for r in run.results:
+        if r.error:
+            failed.append(f"{r.device.name}: {r.error}")
+            continue
+        found = discover(r.data, days)
+        found_by_dev[r.device.name] = found
+        print(f"\n{r.device.name} ({r.device.platform_label}):")
+        for section, _, _, label in SECTIONS:
+            items = found.get(section, [])
+            if items:
+                dis = sum(1 for e in items if e.get("status") == "disabled")
+                print(f"  {label.strip():<7} {len(items):>3} item(ns){f' ({dis} disabled)' if dis else ''}")
+    for f in failed:
+        print(f"\nFALHA {f} — equipamento não atualizado", file=sys.stderr)
+    if not found_by_dev:
+        return EXIT_ERROR
+
+    if args.demo:
+        from ruamel.yaml.comments import CommentedMap
+
+        nodes = []
+        for name, found in found_by_dev.items():
+            node = CommentedMap(name=name)
+            apply_to_device(node, found, MergeReport(name))
+            nodes.append(node)
+        print("\n--- YAML gerado (demo, nada foi gravado) ---")
+        print(dump_snippet(nodes))
+        return EXIT_OK
+
+    def mutate(data):
+        devs = {str(d.get("name")): d for d in data.get("devices") or []}
+        reports = []
+        for name, found in found_by_dev.items():
+            if name not in devs:
+                raise KeyError(f"Equipamento '{name}' não existe em {inventory_path}")
+            rep = MergeReport(name)
+            apply_to_device(devs[name], found, rep)
+            reports.append(rep)
+        return reports
+
+    reports, backup, _ = edit_inventory(inventory_path, mutate, backup=not args.no_backup, dry_run=args.dry_run)
+    for rep in reports:
+        print(f"\n[{rep.device}] adicionados: {len(rep.added)} · atualizados: {len(rep.updated)} · "
+              f"mudança de status: {len(rep.status_changed)}")
+        for line in rep.added:
+            print(f"   + {line}")
+        for line in rep.status_changed:
+            print(f"   ~ {line}")
+        for line in rep.pinned:
+            print(f"   = {line} (pin_status: mantido)")
+        for line in rep.not_found:
+            print(f"   ? {line} está no inventário mas não foi encontrado no equipamento (mantido)")
+    if args.dry_run:
+        print("\n--dry-run: nenhuma alteração gravada.")
+    else:
+        print(f"\nInventário atualizado: {inventory_path}" + (f" (backup: {backup.name})" if backup else ""))
+    return EXIT_WARNING if failed else EXIT_OK
+
+
+def cmd_executive_report(args) -> int:
+    import dataclasses
+    import json
+    from datetime import date, datetime, timedelta
+
+    from .core.executive import build, demo_events, load_events, render
+
+    settings_path, _ = _paths(args)
+    settings = load_settings(settings_path)
+    general = settings["general"]
+    events_path = Path(general.get("state_dir", "state")).expanduser() / "events.jsonl"
+    try:
+        until = date.fromisoformat(args.until) if args.until else date.today()
+        since = date.fromisoformat(args.since) if args.since else until - timedelta(days=max(1, args.days) - 1)
+    except ValueError:
+        print("Datas devem estar no formato AAAA-MM-DD.", file=sys.stderr)
+        return EXIT_ERROR
+    if since > until:
+        print("--since posterior a --until.", file=sys.stderr)
+        return EXIT_ERROR
+    events = demo_events(until) if args.demo else load_events(events_path)
+    ex = build(events, since, until, args.module)
+    html = render(ex, settings, events_path, bool(events), args.demo)
+    output_dir = Path(args.output_dir or general.get("output_dir", "reports")).expanduser()
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    name = f"executivo_quedas_{since:%Y%m%d}-{until:%Y%m%d}_{stamp}{'_DEMO' if args.demo else ''}"
+    html_path = write_html(html, output_dir / f"{name}.html")
+    print(f"Relatório: {html_path.resolve()}")
+    if args.json:
+        from .core.report import _secure_write
+        payload = dataclasses.asdict(ex)
+        _secure_write(output_dir / f"{name}.json", json.dumps(payload, default=str, ensure_ascii=False, indent=2))
+        print(f"JSON:      {(output_dir / f'{name}.json').resolve()}")
+    prev = "" if ex.previous_total is None else f" (período anterior: {ex.previous_total})"
+    print(f"Resumo: {ex.total_quedas} quedas{prev} · {ex.objetos_afetados} objetos · "
+          f"{ex.equipamentos_afetados} equipamentos · {len(ex.recurrent)} reincidentes · {ex.execucoes} verificações")
+    if not events:
+        print(f"Aviso: nenhum evento em {events_path}. Rode as verificações (sem --no-history) para alimentar o "
+              f"relatório, ou use --demo.", file=sys.stderr)
+    if args.open:
+        webbrowser.open(html_path.resolve().as_uri())
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     _load_env(Path.cwd())
@@ -369,6 +537,10 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_keyring_set(args)
         if args.command == "bgp-discover":
             return cmd_bgp_discover(args)
+        if args.command == "ospf-mpls-discover":
+            return cmd_ospf_mpls_discover(args)
+        if args.command == "executive-report":
+            return cmd_executive_report(args)
         return cmd_run_module(args)
     except ConfigError as exc:
         print(f"ERRO de configuração: {exc}", file=sys.stderr)

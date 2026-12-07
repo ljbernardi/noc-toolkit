@@ -1,0 +1,16 @@
+Logging buffer configuration and contents : enabled
+Allowed max buffer size : 1024
+Actual buffer size : 512
+Channel number : 4 , Channel name : logbuffer
+Dropped messages : 0
+Overwritten messages : 1835
+Current messages : 512
+
+Dec  6 2026 09:12:40-03:00 CORE-HW-01 %%01SSH/5/SSH_USER_LOGIN(s)[2201]:The SSH user succeeded in logging in. (ServiceType=stelnet, UserName=noc, IPAddress=10.10.0.5, VpnInstanceName=_public_.)
+Dec  6 2026 07:45:03-03:00 CORE-HW-01 %%01OSPF/3/NBR_DOWN_REASON(l)[2188]:Neighbor state left full or changed to Down. (ProcessId=1, NeighborRouterId=10.255.0.21, NeighborIp=10.0.12.2, NeighborAreaId=0.0.0.0, NeighborInterface=GE0/3/1, NeighborDownImmediate reason=Neighbor Down Due to Inactivity)
+Dec  6 2026 07:45:04-03:00 CORE-HW-01 %%01IFNET/4/LINK_STATE(l)[2189]:The line protocol IP on the interface GigabitEthernet0/3/1 has entered the DOWN state.
+Dec  6 2026 07:46:31-03:00 CORE-HW-01 %%01IFNET/4/LINK_STATE(l)[2190]:The line protocol IP on the interface GigabitEthernet0/3/1 has entered the UP state.
+Dec  6 2026 03:02:18-03:00 CORE-HW-01 %%01DEVM/2/hwPowerRemove_active(l)[2150]:The power module was removed. (EntityPhysicalIndex=16842753, EntPhysicalIndex=16842753, EntPhysicalName=PWR2, EntityType=4, EntityTrapFaultID=136448)
+Dec  6 2026 03:02:19-03:00 CORE-HW-01 %%01DEVM/4/hwBoardInvalid(l)[2151]:The power supply is insufficient for boards. (Slot=PWR2)
+Dec  5 2026 22:30:00-03:00 CORE-HW-01 %%01INFO/6/SUPPRESS_LOG(l)[2140]:Last message repeated 3 times.
+Dec  4 2026 18:11:09-03:00 CORE-HW-01 %%01LDP/4/SSNHOLDTMREXP(l)[2001]:Sessions were deleted because the session hold timer expired. (PeerId=10.255.0.2)

@@ -58,14 +58,40 @@ modules:
     check_ldp_interface_sync: true  # adjacência IGP num enlace sem adjacência LDP = ALERTA
     l2vpn_max_flaps: 5              # PW com N ou mais transições para Up (Junos) = ALERTA
     srgb: [16000, 23999]            # faixa de rótulos SR (usada no Cisco IOS-XE)
+    discover_disable_after_days: 30 # ospf-mpls-discover: fora do ar há mais que isso = status disabled
     # Features por plataforma ou plataforma_série (padrão: ver docs/COMANDOS.md, seção 6):
     # features:
     #   huawei_s: [ospf, ldp, vpls, vpws]
     #   juniper_qfx: [isis, ldp, vpws]
     #   datacom: [ospf, ldp, vpls, vpws]
-    # Sobrescreve comandos por plataforma e tipo (ospf, ospfv3, isis, ldp, ldp_adj, te, sr, vpls, vpws):
+    # Sobrescreve comandos por plataforma e tipo (ospf, ospfv3, isis, ldp, ldp_adj, te, sr, srte, vpls, vpws, evpn):
     # commands:
     #   datacom:
     #     vpws: ["show mpls l2vpn vpws-group | nomore"]
     #   extreme_exos:
     #     te: ["show mpls rsvp-te lsp"]
+
+  system:
+    checks: [cpu, memory, disk, logs, alarms]   # -C na CLI restringe a execução
+    cpu_warning: 70                 # % de uso (alerta / crítico)
+    cpu_critical: 90
+    memory_warning: 80
+    memory_critical: 90
+    disk_warning: 80
+    disk_critical: 90
+    log_window_hours: 24            # janela dos logs (--hours na CLI)
+    log_max_lines: 300              # últimas N linhas analisadas por equipamento
+    log_error_threshold: 20         # N+ eventos "err" na janela = ALERTA
+    log_reference: now              # now = relógio do servidor; latest = último evento do log
+    log_ignore: []                  # regex de eventos a descartar, ex.: ["SSH_USER_LOGIN", "LOGIN_SUCCESS"]
+    alarm_ignore:                   # texto ou regex de alarmes conhecidos (aparecem como IGNORADO)
+      - "Rescue configuration is not set"
+      - "Autorecovery information needs to be saved"
+    junos_mounts: []                # regex de pontos de montagem avaliados no Junos (vazio = /, /var, /config, /tmp)
+    # Sobrescreve comandos por plataforma e tipo (cpu, memory, disk, logs, alarms):
+    # commands:
+    #   datacom:
+    #     logs: ["show log last 300 | nomore"]
+    #     alarms: ["show alarm"]
+    #   cisco_ios:
+    #     logs: ["show logging | include %"]

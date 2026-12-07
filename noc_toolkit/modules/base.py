@@ -45,6 +45,10 @@ class BaseModule(ABC):
         is_up, uptime_seconds, flaps e flag(). Vazio = módulo não usa histórico."""
         return {}
 
+    def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:
+        """Variáveis extras para o template do relatório (opcional)."""
+        return {}
+
     def summary_line(self, summary: dict[str, Any]) -> str:
         """Linha de resumo impressa no terminal ao final da execução."""
         return (f"{summary.get('devices_total', 0)} equipamentos "

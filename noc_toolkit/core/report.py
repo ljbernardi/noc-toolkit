@@ -37,6 +37,7 @@ def render_html(module, run: RunResult, settings: dict[str, Any], include_raw: b
         header=settings["general"].get("report_header", ""),
         version=__version__,
         include_raw=include_raw,
+        **module.report_context(settings),
     )
 
 

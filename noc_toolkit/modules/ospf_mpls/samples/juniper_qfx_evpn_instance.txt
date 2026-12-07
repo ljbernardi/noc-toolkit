@@ -1,0 +1,12 @@
+Instance: EVPN-DC-100
+  Route Distinguisher: 10.255.0.81:100
+  MAC database status                Local  Remote
+    Total MAC addresses:                40      122
+  Number of local interfaces: 3 (3 up)
+    Interface name  ESI                            Mode             Status
+    xe-0/0/10.100   00:00:00:00:00:00:00:00:00:00  single-homed     Up
+    xe-0/0/11.100   00:00:00:00:00:00:00:00:00:00  single-homed     Up
+    ae0.100         00:aa:bb:cc:dd:ee:ff:00:11:22  all-active       Up
+  Number of IRB interfaces: 1 (1 up)
+    Interface name  VLAN   VNI    Status  L3 context
+    irb.100         100           Up      VRF-DC

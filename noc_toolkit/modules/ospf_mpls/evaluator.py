@@ -8,6 +8,7 @@ from ...core.utils import format_duration, normalize_ip
 from .common import norm_if
 from .l2vpn import L2Pw, L2Service
 from .parsers import LdpAdjacency, LdpSession, OspfNeighbor
+from .srte_evpn import EvpnItem, SrtePolicy
 from .te_sr import SrPrefix, TeLsp
 
 PROTO_LABEL = {"ospf": "OSPF", "ospfv3": "OSPFv3", "isis": "IS-IS"}
@@ -39,6 +40,16 @@ def _entries(items: Any, key: str, alt: str | None = None) -> dict[tuple[str, st
 
 def _disabled(entry: dict) -> bool:
     return str(entry.get("status", "enabled")).lower() == "disabled"
+
+
+def _named(items: Any, key: str) -> dict[str, dict]:
+    """Listas esperadas aceitam texto ('Tunnel1') ou mapa ({name: Tunnel1, status: disabled})."""
+    out: dict[str, dict] = {}
+    for e in items or []:
+        e = {key: e} if not isinstance(e, dict) else dict(e)
+        if e.get(key) is not None:
+            out[str(e[key]).lower()] = e
+    return out
 
 
 def _flapping(obj, flap_s: int, what: str) -> None:
@@ -166,6 +177,8 @@ def _evaluate_te(device: Device, lsps: list[TeLsp], cfg: dict, findings: list[Fi
     tv = device.vars.get("te") or {}
     flap_s = int(cfg.get("flap_threshold_minutes", 60)) * 60
     ignore = {str(x).lower() for x in tv.get("ignore_lsps") or []}
+    expected = _named(tv.get("expected_lsps"), "name")
+    ignore |= {k for k, e in expected.items() if _disabled(e)}
     for t in lsps:
         if t.name.lower() in ignore:
             t.ignored = True
@@ -179,18 +192,19 @@ def _evaluate_te(device: Device, lsps: list[TeLsp], cfg: dict, findings: list[Fi
                 t.flag(Severity.WARNING, f"LSP usando caminho de proteção ({t.active_path}) — primário indisponível")
             _flapping(t, flap_s, "LSP estabelecida")
     names = {t.name.lower() for t in lsps}
-    for name in tv.get("expected_lsps") or []:
-        if str(name).lower() not in names:
-            findings.append(Finding(Severity.CRITICAL, device.name, f"TE {name}", "LSP RSVP-TE esperada não encontrada"))
+    for key, e in expected.items():
+        if key not in names and not _disabled(e):
+            findings.append(Finding(Severity.CRITICAL, device.name, f"TE {e['name']}",
+                                    "LSP RSVP-TE esperada não encontrada"))
 
 
 # =========================================================================== SR-MPLS
 def _evaluate_sr(device: Device, prefixes: list[SrPrefix], findings: list[Finding]) -> None:
     sv = device.vars.get("sr") or {}
     have = {p.prefix for p in prefixes}
-    for pfx in sv.get("expected_prefixes") or []:
-        pfx = str(pfx) if "/" in str(pfx) else f"{pfx}/32"
-        if pfx not in have:
+    for e in _named(sv.get("expected_prefixes"), "prefix").values():
+        pfx = str(e["prefix"]) if "/" in str(e["prefix"]) else f"{e['prefix']}/32"
+        if pfx not in have and not _disabled(e):
             findings.append(Finding(Severity.CRITICAL, device.name, f"SR {pfx}",
                                     "Prefix-SID esperado ausente na tabela SR-MPLS"))
     if sv.get("min_prefixes") is not None and len(have) < int(sv["min_prefixes"]):
@@ -207,6 +221,8 @@ def _evaluate_l2(device: Device, services: list[L2Service], pws: list[L2Pw], cfg
     flap_s = int(cfg.get("flap_threshold_minutes", 60)) * 60
     max_flaps = int(cfg.get("l2vpn_max_flaps", 5))
     ignore = {str(x).lower() for x in lv.get("ignore_services") or []}
+    expected = _named(lv.get("expected_services"), "name")
+    ignore |= {k for k, e in expected.items() if _disabled(e)}
     for s in services:
         if s.name.lower() in ignore:
             s.ignored = True
@@ -228,10 +244,65 @@ def _evaluate_l2(device: Device, services: list[L2Service], pws: list[L2Pw], cfg
         if p.flaps is not None and p.flaps >= max_flaps:
             p.flag(Severity.WARNING, f"{p.flaps} transições para Up desde a criação/limpeza (PW instável)")
     names = {s.name.lower() for s in services} | {p.service.lower() for p in pws}
-    for name in lv.get("expected_services") or []:
-        if str(name).lower() not in names:
-            findings.append(Finding(Severity.CRITICAL, device.name, f"L2VPN {name}",
+    for key, e in expected.items():
+        if key not in names and not _disabled(e):
+            findings.append(Finding(Severity.CRITICAL, device.name, f"L2VPN {e['name']}",
                                     "Serviço VPLS/VPWS esperado não encontrado"))
+
+
+# =========================================================================== SR-TE
+def _evaluate_srte(device: Device, policies: list[SrtePolicy], cfg: dict, findings: list[Finding]) -> None:
+    sv = device.vars.get("srte") or {}
+    flap_s = int(cfg.get("flap_threshold_minutes", 60)) * 60
+    expected = _named(sv.get("expected_policies"), "name")
+    ignore = {str(x).lower() for x in sv.get("ignore_policies") or []} | \
+        {k for k, e in expected.items() if _disabled(e)}
+    for p in policies:
+        if p.key.lower() in ignore:
+            p.ignored = True
+            continue
+        if p.admin == "DOWN":
+            p.flag(Severity.INFO, "SR-TE policy desativada administrativamente")
+        elif not p.is_up:
+            p.flag(Severity.CRITICAL, f"SR-TE policy down (color {p.color or '?'} → {p.endpoint or '?'})")
+        else:
+            if p.active_preference is not None and p.best_preference and p.active_preference < p.best_preference:
+                p.flag(Severity.WARNING, f"Candidate path ativo (preferência {p.active_preference}) não é o de maior "
+                                         f"preferência ({p.best_preference}) — caminho preferido indisponível")
+            _flapping(p, flap_s, "SR-TE policy operacional")
+    keys = {p.key.lower() for p in policies}
+    for key, e in expected.items():
+        if key not in keys and not _disabled(e):
+            findings.append(Finding(Severity.CRITICAL, device.name, f"SR-TE {e['name']}",
+                                    "SR-TE policy esperada não encontrada"))
+
+
+# =========================================================================== EVPN
+def _evaluate_evpn(device: Device, items: list[EvpnItem], cfg: dict, findings: list[Finding]) -> None:
+    ev = device.vars.get("evpn") or {}
+    flap_s = int(cfg.get("flap_threshold_minutes", 60)) * 60
+    expected = _named(ev.get("expected_instances"), "name")
+    ignore = {str(x).lower() for x in ev.get("ignore_instances") or []} | \
+        {k for k, e in expected.items() if _disabled(e)}
+    for i in items:
+        if i.name.lower() in ignore:
+            i.ignored = True
+            continue
+        if i.kind == "bgp":
+            if not i.is_up:
+                i.flag(Severity.CRITICAL, f"Sessão BGP EVPN em {i.state_raw or 'down'}")
+            else:
+                _flapping(i, flap_s, "Sessão BGP EVPN estabelecida")
+        elif i.state == "DOWN":
+            i.flag(Severity.CRITICAL, f"Instância EVPN sem interfaces ativas ({i.state_raw})")
+        elif i.state == "DEGRADED":
+            extra = f": {', '.join(i.down_interfaces)}" if i.down_interfaces else ""
+            i.flag(Severity.WARNING, f"Instância EVPN degradada ({i.state_raw}){extra}")
+    names = {i.name.lower() for i in items}
+    for key, e in expected.items():
+        if key not in names and not _disabled(e):
+            findings.append(Finding(Severity.CRITICAL, device.name, f"EVPN {e['name']}",
+                                    "Instância/sessão EVPN esperada não encontrada"))
 
 
 # =========================================================================== entrada
@@ -240,6 +311,7 @@ def evaluate(device: Device, neighbors: list[OspfNeighbor], sessions: list[LdpSe
              adjacencies: list[LdpAdjacency] | None = None, adj_collected: bool = False,
              lsps: list[TeLsp] | None = None, sr: list[SrPrefix] | None = None, sr_collected: bool = False,
              l2_services: list[L2Service] | None = None, l2_pws: list[L2Pw] | None = None,
+             srte: list[SrtePolicy] | None = None, evpn: list[EvpnItem] | None = None,
              collected: set[str] | None = None, unrecognized: list[str] | None = None) -> list[Finding]:
     findings: list[Finding] = []
     collected = collected if collected is not None else {"ospf"}
@@ -249,6 +321,8 @@ def evaluate(device: Device, neighbors: list[OspfNeighbor], sessions: list[LdpSe
     if sr_collected:
         _evaluate_sr(device, sr or [], findings)
     _evaluate_l2(device, l2_services or [], l2_pws or [], cfg, findings)
+    _evaluate_srte(device, srte or [], cfg, findings)
+    _evaluate_evpn(device, evpn or [], cfg, findings)
 
     def subj_ldp(s): return f"LDP {s.peer}{f' {s.description}' if s.description else ''}"
     def subj_te(t): return f"TE {t.name}{f' → {t.destination}' if t.destination else ''}"
@@ -260,6 +334,9 @@ def evaluate(device: Device, neighbors: list[OspfNeighbor], sessions: list[LdpSe
     findings += [Finding(sev, device.name, f"{s.service_type.upper()} {s.name}", m)
                  for s in l2_services or [] for sev, m in s.issues]
     findings += [Finding(sev, device.name, subj_pw(p), m) for p in l2_pws or [] for sev, m in p.issues]
+    findings += [Finding(sev, device.name, f"SR-TE {p.key}", m) for p in srte or [] for sev, m in p.issues]
+    findings += [Finding(sev, device.name, f"EVPN {'BGP ' if i.kind == 'bgp' else ''}{i.name}", m)
+                 for i in evpn or [] for sev, m in i.issues]
     for msg in unrecognized or []:
         findings.append(Finding(Severity.WARNING, device.name, "parser", msg))
     for err in command_errors or []:

@@ -1,0 +1,9 @@
+Directory of cfcard:/
+
+  Idx  Attr     Size(Byte)  Date        Time(LMT)  FileName
+    0  -rw-    612,451,328  Oct 02 2026 03:11:52   NE40E-V800R021C10SPC600.cc
+    1  -rw-    598,102,016  Mar 14 2026 02:40:09   NE40E-V800R013C00SPC200.cc
+    2  -rw-        184,233  Dec 05 2026 23:00:11   vrpcfg.zip
+    3  drw-              -  Dec 06 2026 00:00:02   logfile
+
+1,858,560 KB total available (260,198 KB free)

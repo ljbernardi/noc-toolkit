@@ -1,0 +1,4 @@
+ CPU Usage Stat. Cycle: 60 (Second)
+ CPU Usage            : 66% Max: 88%
+ CPU Usage Stat. Time : 2026-12-06  09:40:51
+ CPU utilization for five seconds: 69%: one minute: 66%: five minutes: 63%

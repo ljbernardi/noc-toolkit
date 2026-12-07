@@ -1,0 +1,8 @@
+Sun Dec  6 21:00:19.000 BRT
+BGP router identifier 10.255.0.31, local AS number 65000
+BGP generic scan interval 60 secs
+BGP table state: Active
+
+Neighbor        Spk    AS MsgRcvd MsgSent   TblVer  InQ OutQ  Up/Down  St/PfxRcd
+10.255.0.2        0 65000  120112  120221     9120    0    0    3w3d         410
+10.255.0.3        0 65000       0       0        0    0    0 01:12:40 Idle

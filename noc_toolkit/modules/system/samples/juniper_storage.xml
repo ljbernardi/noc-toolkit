@@ -1,0 +1,10 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <system-storage-information junos:style="brief">
+        <filesystem><filesystem-name>/dev/gpt/junos</filesystem-name><total-blocks junos:format="4.4G">9262912</total-blocks><used-blocks junos:format="1.2G">2522176</used-blocks><available-blocks junos:format="2.9G">6000696</available-blocks><used-percent> 30</used-percent><mounted-on>/.mount</mounted-on></filesystem>
+        <filesystem><filesystem-name>/dev/gpt/var</filesystem-name><total-blocks junos:format="11G">23574528</total-blocks><used-blocks junos:format="9.8G">20541184</used-blocks><available-blocks junos:format="1.0G">2147418</available-blocks><used-percent> 91</used-percent><mounted-on>/.mount/var</mounted-on></filesystem>
+        <filesystem><filesystem-name>tmpfs</filesystem-name><total-blocks junos:format="3.2G">6815744</total-blocks><used-blocks junos:format="12M">24576</used-blocks><available-blocks junos:format="3.2G">6791168</available-blocks><used-percent> 0</used-percent><mounted-on>/.mount/tmp</mounted-on></filesystem>
+        <filesystem><filesystem-name>/dev/md2.uzip</filesystem-name><total-blocks junos:format="27M">55296</total-blocks><used-blocks junos:format="27M">55296</used-blocks><available-blocks junos:format="0B">0</available-blocks><used-percent>100</used-percent><mounted-on>/.mount/packages/mnt/os-runtime</mounted-on></filesystem>
+        <filesystem><filesystem-name>/dev/md4.uzip</filesystem-name><total-blocks junos:format="9.2M">18816</total-blocks><used-blocks junos:format="9.2M">18816</used-blocks><available-blocks junos:format="0B">0</available-blocks><used-percent>100</used-percent><mounted-on>/.mount/packages/mnt/os-libs-12</mounted-on></filesystem>
+    </system-storage-information>
+    <cli><banner>{master}</banner></cli>
+</rpc-reply>

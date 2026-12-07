@@ -1,0 +1,328 @@
+"""Módulo System Health: CPU, memória, disco, logs e alarmes do equipamento."""
+from __future__ import annotations
+
+import re
+from collections import Counter
+from datetime import datetime, timedelta
+from importlib import resources
+from typing import Any
+
+from ...core.models import Device, Finding, RunResult, Severity
+from ...core.settings import deep_merge, module_settings
+from ..base import BaseModule
+from .parsers import (SEV_NAMES, Alarm, LogEntry, Resource, command_error, kinds_of, parse_alarms, parse_cpu,
+                      parse_disk, parse_logs, parse_memory, summarize_tags)
+
+CHECKS = ("cpu", "memory", "disk", "logs", "alarms")
+KIND_LABEL = {"cpu": "CPU", "memory": "Memória", "disk": "Disco"}
+
+DEFAULT_COMMANDS: dict[str, dict[str, list[str]]] = {
+    "huawei": {"cpu": ["display cpu-usage"], "memory": ["display memory-usage"], "disk": ["dir"],
+               "logs": ["display logbuffer"], "alarms": ["display alarm active"]},
+    "juniper": {"cpu": ["show chassis routing-engine | display xml"], "memory": [],
+                "disk": ["show system storage | display xml"], "logs": ["show log messages | last 300"],
+                "alarms": ["show system alarms", "show chassis alarms"]},
+    "cisco_ios": {"cpu": ["show processes cpu | include CPU utilization"],
+                  "memory": ["show processes memory | include Processor"], "disk": ["show file systems"],
+                  "logs": ["show logging"], "alarms": []},
+    "cisco_xe": {"cpu": ["show processes cpu | include CPU utilization"],
+                 "memory": ["show processes memory | include Processor"], "disk": ["show file systems"],
+                 "logs": ["show logging"], "alarms": ["show facility-alarm status"]},
+    "cisco_xr": {"cpu": ["show processes cpu | include CPU utilization"], "memory": ["show memory summary"],
+                 "disk": ["show filesystem"], "logs": ["show logging last 300"],
+                 "alarms": ["show alarms brief system active"]},
+    "cisco_nxos": {"cpu": ["show system resources"], "memory": [], "disk": ["dir bootflash:"],
+                   "logs": ["show logging last 300"], "alarms": []},
+    "datacom": {"cpu": ["show system cpu"], "memory": ["show system memory"], "disk": [],
+                "logs": ["show log | nomore"], "alarms": []},
+}
+
+_HW = re.compile(r"\b(FAN\w*|POWER|PSU\w*|PEM\w*|TEMP\w*|OVERHEAT\w*|VOLT\w*)\b", re.I)
+_RESTART = re.compile(r"SYS-5-RE(START|LOAD)|SNMP_TRAP_(COLD|WARM)_START|cold ?start|warm ?start"
+                      r"|system (re)?start(ed)?|system (was )?reboot|reboot (reason|cause)", re.I)
+
+
+class SystemHealthModule(BaseModule):
+    name = "system"
+    title = "System Health Check"
+    description = "CPU, memória, disco, logs e alarmes ativos do equipamento"
+    template = "system_health.html"
+    platforms = frozenset(DEFAULT_COMMANDS)
+    default_settings: dict[str, Any] = {
+        "checks": list(CHECKS),
+        "cpu_warning": 70, "cpu_critical": 90,
+        "memory_warning": 80, "memory_critical": 90,
+        "disk_warning": 80, "disk_critical": 90,
+        "log_window_hours": 24,
+        "log_max_lines": 300,
+        "log_error_threshold": 20,          # quantidade de eventos "err" (sev 3) na janela
+        "log_reference": "now",             # now | latest (usa o último evento do log como "agora")
+        "log_ignore": [],                   # regex; eventos ignorados
+        "alarm_ignore": ["Rescue configuration is not set", "Autorecovery information needs to be saved"],
+        "junos_mounts": [],                 # regex de pontos de montagem (vazio = padrão: /, /var, /config, /tmp, /.mount)
+        "commands": {},                     # {plataforma: {cpu|memory|disk|logs|alarms: [comandos]}}
+    }
+
+    # ------------------------------------------------------------------ CLI
+    def add_arguments(self, parser) -> None:
+        parser.add_argument("-C", "--check", action="append", choices=CHECKS,
+                            help="verifica só estes itens (repetível): " + ", ".join(CHECKS))
+        parser.add_argument("--hours", type=float, help="janela de análise dos logs em horas (padrão 24)")
+
+    def configure(self, args, settings: dict[str, Any]) -> None:
+        mod = settings.setdefault("modules", {}).setdefault(self.name, {}) or {}
+        settings["modules"][self.name] = mod
+        if getattr(args, "check", None):
+            mod["checks"] = list(dict.fromkeys(args.check))
+        if getattr(args, "hours", None):
+            mod["log_window_hours"] = args.hours
+        if getattr(args, "demo", False):
+            mod["log_reference"] = "latest"     # amostras têm data fixa
+        cfg = module_settings(settings, self.name, self.default_settings)
+        self._mounts = list(cfg.get("junos_mounts") or []) or None
+        self._max_lines = int(cfg.get("log_max_lines") or 300)
+
+    # ------------------------------------------------------------------ coleta
+    def config_for(self, device: Device, settings: dict[str, Any]) -> dict[str, Any]:
+        cfg = module_settings(settings, self.name, self.default_settings)
+        return deep_merge(cfg, device.vars.get("system") or {})
+
+    def commands_for(self, device: Device, settings: dict[str, Any]) -> list[str]:
+        cfg = self.config_for(device, settings)
+        table = deep_merge(DEFAULT_COMMANDS[device.platform], (cfg.get("commands") or {}).get(device.platform) or {})
+        cmds: list[str] = []
+        for kind in cfg.get("checks") or CHECKS:
+            for c in table.get(kind) or []:
+                if c not in cmds:
+                    cmds.append(c)
+        # Junos/NX-OS: memória vem do mesmo comando da CPU
+        if "memory" in (cfg.get("checks") or CHECKS) and not table.get("memory"):
+            for c in table.get("cpu") or []:
+                if c not in cmds:
+                    cmds.append(c)
+        return cmds
+
+    # ------------------------------------------------------------------ parsing
+    def parse(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
+        res: list[Resource] = []
+        logs: list[LogEntry] = []
+        alarms: list[Alarm] = []
+        notes: list[tuple[Severity, str, str]] = []
+        kinds_seen: set[str] = set()
+        now = datetime.now()
+        for cmd, out in outputs.items():
+            kinds = kinds_of(cmd)
+            kinds_seen |= kinds
+            err = command_error(out)
+            if err:
+                notes.append((Severity.INFO, cmd, f"comando não suportado nesta versão ({err}); "
+                                                  f"ajuste modules.system.commands.{device.platform}"))
+                continue
+            got = 0
+            if "cpu" in kinds:
+                r = parse_cpu(device.platform, out)
+                res += r
+                got += len(r)
+            if "memory" in kinds:
+                r = parse_memory(device.platform, out)
+                res += r
+                got += len(r)
+            if "disk" in kinds:
+                r = parse_disk(device.platform, out, self._mounts)
+                res += r
+                got += len(r)
+            if "logs" in kinds:
+                e = parse_logs(device.platform, out, now, self._max_lines)
+                logs += e
+                got += len(e) or (0 if out.strip() else 1)
+            if "alarms" in kinds:
+                a, ok = parse_alarms(out)
+                alarms += a
+                got += len(a) or int(ok or not out.strip())
+            if not got and out.strip():
+                notes.append((Severity.WARNING, cmd, "saída não reconhecida — nada foi interpretado; "
+                                                     "verifique o formato ou o comando configurado"))
+        return {"resources": res, "logs": logs, "alarms": alarms, "notes": notes, "kinds": sorted(kinds_seen)}
+
+    _mounts: list[str] | None = None
+    _max_lines: int = 300
+
+    # ------------------------------------------------------------------ regras
+    def evaluate(self, device: Device, data: dict[str, Any], settings: dict[str, Any]) -> list[Finding]:
+        cfg = self.config_for(device, settings)
+        f: list[Finding] = []
+
+        def add(sev: Severity, subject: str, msg: str) -> None:
+            f.append(Finding(sev, device.name, subject, msg))
+
+        for sev, cmd, msg in data.get("notes", []):
+            add(sev, cmd, msg)
+
+        # Recursos
+        for r in data["resources"]:
+            warn, crit = float(cfg[f"{r.kind}_warning"]), float(cfg[f"{r.kind}_critical"])
+            label = KIND_LABEL[r.kind] + ("" if r.component in ("CPU", "Sistema") else f" {r.component}")
+            if r.used_pct >= crit:
+                r.flag(Severity.CRITICAL, f"{r.used_pct:.0f}% ≥ limite crítico {crit:.0f}%")
+            elif r.used_pct >= warn:
+                r.flag(Severity.WARNING, f"{r.used_pct:.0f}% ≥ limite de alerta {warn:.0f}%")
+            for sev, msg in r.issues:
+                add(sev, label, msg)
+
+        # Logs dentro da janela
+        logs: list[LogEntry] = data["logs"]
+        ignore = [re.compile(p, re.I) for p in cfg.get("log_ignore") or []]
+        stamps = [e.timestamp for e in logs if e.timestamp]
+        ref = datetime.now()
+        if stamps and (cfg.get("log_reference") == "latest" or max(stamps) > ref):
+            ref = max(stamps)
+        start = ref - timedelta(hours=float(cfg["log_window_hours"]))
+        window = [e for e in logs if (e.timestamp is None or e.timestamp >= start)
+                  and not any(p.search(e.raw) for p in ignore)]
+        data["log_window"] = window
+        data["log_window_start"], data["log_window_end"] = start, ref
+        data["log_counts"] = dict(Counter(e.severity for e in window if e.severity is not None))
+        data["log_top"] = summarize_tags([e for e in window if e.severity is not None and e.severity <= 4])
+        hours = f"{float(cfg['log_window_hours']):g}h"
+
+        crit = [e for e in window if e.severity is not None and e.severity <= 2]
+        for tag, items in _group(crit).items():
+            last = items[-1]
+            kind = " (palavra-chave)" if last.heuristic else ""
+            add(Severity.CRITICAL, f"Log {tag}",
+                f"{len(items)} evento(s) {last.sev_name}{kind} em {hours}; último {_hm(last)}: {last.text[:180]}")
+
+        errors = [e for e in window if e.severity == 3]
+        if len(errors) >= int(cfg["log_error_threshold"]):
+            top = ", ".join(f"{t} ({len(v)})" for t, v in
+                            sorted(_group(errors).items(), key=lambda kv: -len(kv[1]))[:3])
+            add(Severity.WARNING, "Log", f"{len(errors)} eventos de erro em {hours} "
+                                         f"(limite {cfg['log_error_threshold']}); principais: {top}")
+
+        crit_ids = {id(e) for e in crit}
+        hw = [e for e in window if e.severity is not None and e.severity <= 4 and id(e) not in crit_ids
+              and _HW.search(f"{e.tag} {e.text}")]
+        for tag, items in _group(hw).items():
+            last = items[-1]
+            add(Severity.WARNING, f"Hardware {tag}",
+                f"{len(items)} evento(s) de hardware em {hours}; último {_hm(last)}: {last.text[:180]}")
+
+        restarts = [e for e in window if _RESTART.search(e.raw)]
+        if restarts:
+            last = restarts[-1]
+            add(Severity.WARNING, "Reinício", f"reinício/recarga registrado no log em {_hm(last)}: "
+                                              f"{last.text[:160]}")
+
+        # Alarmes ativos
+        a_ignore = [re.compile(re.escape(p) if not _is_regex(p) else p, re.I) for p in cfg.get("alarm_ignore") or []]
+        for a in data["alarms"]:
+            a.ignored = any(p.search(a.raw) for p in a_ignore)
+            if not a.ignored:
+                add(a.level, f"Alarme {a.severity_text}", a.description[:200])
+        return f
+
+    # ------------------------------------------------------------------ resumo
+    def summarize(self, run: RunResult) -> dict[str, Any]:
+        def top(kind: str):
+            best = None
+            for r in run.results:
+                for x in r.data.get("resources", []):
+                    if x.kind == kind and (best is None or x.used_pct > best[0]):
+                        best = (x.used_pct, r.device.name, x.component)
+            return best
+
+        findings = run.findings
+        window = [e for r in run.results for e in r.data.get("log_window", [])]
+        alarms = [a for r in run.results for a in r.data.get("alarms", []) if not a.ignored]
+        return {
+            "devices_total": len(run.results),
+            "devices_ok": sum(1 for r in run.results if r.severity <= Severity.INFO),
+            "devices_unreachable": sum(1 for r in run.results if r.error),
+            "cpu_max": top("cpu"), "memory_max": top("memory"), "disk_max": top("disk"),
+            "log_events": len(window),
+            "log_critical": sum(1 for e in window if e.severity is not None and e.severity <= 2),
+            "log_errors": sum(1 for e in window if e.severity == 3),
+            "alarms_active": len(alarms),
+            "alarms_critical": sum(1 for a in alarms if a.level == Severity.CRITICAL),
+            "critical": sum(1 for x in findings if x.severity == Severity.CRITICAL),
+            "warning": sum(1 for x in findings if x.severity == Severity.WARNING),
+        }
+
+    def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:
+        return {"thresholds": module_settings(settings, self.name, self.default_settings)}
+
+    def summary_line(self, s: dict[str, Any]) -> str:
+        def fmt(v):
+            return f"{v[0]:.0f}% ({v[1]})" if v else "—"
+        return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
+                f"CPU máx {fmt(s['cpu_max'])} · memória máx {fmt(s['memory_max'])} · disco máx {fmt(s['disk_max'])} · "
+                f"{s['alarms_active']} alarmes · {s['critical']} críticos · {s['warning']} alertas")
+
+    # ------------------------------------------------------------------ demo
+    def demo(self):
+        samples = resources.files("noc_toolkit.modules.system") / "samples"
+
+        def read(name: str) -> str:
+            return (samples / name).read_text(encoding="utf-8")
+
+        devices = [
+            Device("CORE-HW-01", "10.255.0.1", "huawei", series="ne", site="Matriz", role="core", tags=["core"]),
+            Device("AGG-HW-S-01", "10.255.1.1", "huawei", series="s", site="Matriz", role="agregacao",
+                   tags=["agregacao"], vars={"system": {"cpu_warning": 60}}),
+            Device("CORE-JN-01", "10.255.0.11", "juniper", series="mx", site="Matriz", role="core", tags=["core"]),
+            Device("PE-XR-01", "10.255.0.31", "cisco_xr", site="Filial Sul", role="pe", tags=["pe"]),
+            Device("PE-CSC-01", "10.255.0.21", "cisco_xe", site="Filial Norte", role="pe", tags=["pe"]),
+            Device("DC-NX-01", "10.255.2.1", "cisco_nxos", site="Datacenter", role="dc", tags=["dc"]),
+            Device("OLT-DM-01", "10.255.3.1", "datacom", site="Filial Norte", role="acesso", tags=["acesso"]),
+            Device("AGG-DM-02", "10.255.3.2", "datacom", site="Filial Sul", role="acesso", tags=["acesso"]),
+        ]
+        outputs = {
+            "CORE-HW-01": {"display cpu-usage": read("huawei_cpu.txt"),
+                           "display memory-usage": read("huawei_memory.txt"),
+                           "dir": read("huawei_dir.txt"), "display logbuffer": read("huawei_logbuffer.txt"),
+                           "display alarm active": read("huawei_alarm.txt")},
+            "AGG-HW-S-01": {"display cpu-usage": read("huawei_s_cpu.txt"),
+                            "display memory-usage": read("huawei_s_memory.txt"),
+                            "dir": read("huawei_s_dir.txt"), "display logbuffer": read("huawei_s_logbuffer.txt"),
+                            "display alarm active": "Info: No alarm.\n"},
+            "CORE-JN-01": {"show chassis routing-engine | display xml": read("juniper_re.xml"),
+                           "show system storage | display xml": read("juniper_storage.xml"),
+                           "show log messages | last 300": read("juniper_messages.txt"),
+                           "show system alarms": read("juniper_system_alarms.txt"),
+                           "show chassis alarms": read("juniper_chassis_alarms.txt")},
+            "PE-XR-01": {"show processes cpu | include CPU utilization": read("cisco_xr_cpu.txt"),
+                         "show memory summary": read("cisco_xr_memory.txt"),
+                         "show filesystem": read("cisco_xr_filesystem.txt"),
+                         "show logging last 300": read("cisco_xr_logging.txt"),
+                         "show alarms brief system active": read("cisco_xr_alarms.txt")},
+            "PE-CSC-01": {"show processes cpu | include CPU utilization": read("cisco_xe_cpu.txt"),
+                          "show processes memory | include Processor": read("cisco_xe_memory.txt"),
+                          "show file systems": read("cisco_xe_filesystems.txt"),
+                          "show logging": read("cisco_xe_logging.txt"),
+                          "show facility-alarm status": read("cisco_xe_alarms.txt")},
+            "DC-NX-01": {"show system resources": read("nxos_resources.txt"),
+                         "dir bootflash:": read("nxos_dir.txt"),
+                         "show logging last 300": read("nxos_logging.txt")},
+            "OLT-DM-01": {"show system cpu": read("datacom_cpu.txt"),
+                          "show system memory": read("datacom_memory.txt"),
+                          "show log | nomore": read("datacom_log.txt")},
+        }
+        return devices, outputs, {"AGG-DM-02"}
+
+
+def _group(entries: list[LogEntry]) -> dict[str, list[LogEntry]]:
+    out: dict[str, list[LogEntry]] = {}
+    for e in entries:
+        out.setdefault(e.tag or e.text[:40], []).append(e)
+    return out
+
+
+def _hm(e: LogEntry) -> str:
+    return e.timestamp.strftime("%d/%m %H:%M") if e.timestamp else "—"
+
+
+def _is_regex(p: str) -> bool:
+    return any(ch in p for ch in "^$[]()|*+?\\")
+
+
+__all__ = ["SystemHealthModule", "SEV_NAMES"]

@@ -12,6 +12,11 @@ despercebida. O toolkit guarda, por equipamento, o estado e o uptime de cada obj
 
 Arquivo: <general.state_dir>/history.json (permissão 600). Equipamentos com falha de
 coleta mantêm o histórico anterior.
+
+Cada mudança também vira um EVENTO em <state_dir>/events.jsonl (uma linha JSON por evento),
+base do relatório executivo (`noc-toolkit executive-report`). Tipos:
+  caiu · caiu_e_voltou · novas_quedas (count = N) · desapareceu · recuperado
+  inacessivel · acessivel (equipamento) · execucao (resumo de cada verificação)
 """
 from __future__ import annotations
 
@@ -27,9 +32,14 @@ from .utils import format_duration
 TOLERANCE_S = 120  # margem para relógio/tempo de coleta
 
 
+QUEDA_TYPES = ("caiu", "caiu_e_voltou", "novas_quedas", "desapareceu", "inacessivel")
+
+
 class HistoryStore:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, events_path: Path | None = None):
         self.path = path
+        self.events_path = events_path or path.with_name("events.jsonl")
+        self.events: list[dict[str, Any]] = []
         self.data: dict[str, Any] = {}
         if path.exists():
             try:
@@ -37,8 +47,27 @@ class HistoryStore:
             except (OSError, ValueError):
                 self.data = {}
 
+    def _event(self, run: RunResult, module: str, device: str, etype: str, category: str = "", subject: str = "",
+               count: int = 1, detail: str = "", **extra: Any) -> None:
+        self.events.append({"ts": run.started_at.isoformat(timespec="seconds"), "module": module, "device": device,
+                            "type": etype, "category": category, "subject": subject, "count": count,
+                            "detail": detail, **extra})
+
+    def record_run(self, module, run: RunResult, summary: dict[str, Any]) -> None:
+        """Evento-resumo de cada execução (contagens de crítico/alerta e inalcançáveis)."""
+        self._event(run, module.name, "*", "execucao", detail=module.title,
+                    devices=len(run.results), critical=int(summary.get("critical", 0)),
+                    warning=int(summary.get("warning", 0)),
+                    unreachable=sum(1 for r in run.results if r.error))
+
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.events:
+            fd = os.open(self.events_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as fh:
+                for e in self.events:
+                    fh.write(json.dumps(e, ensure_ascii=False) + "\n")
+            self.events = []
         tmp = self.path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -51,12 +80,21 @@ class HistoryStore:
         Retorna o número de ocorrências geradas pelo histórico.
         """
         mod = self.data.setdefault(module.name, {})
+        category_of = getattr(module, "history_category", None) or (lambda label: label.split()[0] if label else "")
         added = 0
         for dr in run.results:
+            dev = dr.device.name
+            prev_dev = mod.get(dev) or {}
             if dr.error:
-                continue  # sem coleta: mantém o histórico anterior deste equipamento
+                # sem coleta: mantém o histórico anterior; registra a transição para inacessível
+                if prev_dev and prev_dev.get("_reachable", True):
+                    self._event(run, module.name, dev, "inacessivel", "Equipamento", dev, detail=dr.error)
+                if prev_dev:
+                    prev_dev["_reachable"] = False
+                continue
+            if prev_dev and prev_dev.get("_reachable") is False:
+                self._event(run, module.name, dev, "acessivel", "Equipamento", dev)
             objs: dict[str, tuple[str, Any]] = module.history_objects(dr)
-            prev_dev = mod.get(dr.device.name) or {}
             prev_ts = prev_dev.get("_ts")
             prev_items: dict[str, Any] = prev_dev.get("items") or {}
             elapsed = None
@@ -75,16 +113,26 @@ class HistoryStore:
                 uptime = getattr(obj, "uptime_seconds", None)
                 flaps = getattr(obj, "flaps", None)
                 msgs: list[tuple[Severity, str]] = []
+                cat = category_of(label)
                 already_flap = any("flap" in m or "queda" in m for _, m in getattr(obj, "issues", []))
-                if up and p.get("up") and uptime is not None and uptime + TOLERANCE_S < elapsed \
-                        and not already_flap:
-                    msgs.append((Severity.WARNING, f"Caiu e voltou desde a última verificação: ativo há "
-                                                   f"{format_duration(uptime)}{since}"))
+                came_back = up and p.get("up") and uptime is not None and uptime + TOLERANCE_S < elapsed
+                if came_back:
+                    self._event(run, module.name, dev, "caiu_e_voltou", cat, label,
+                                detail=f"ativo há {format_duration(uptime)}")
+                    if not already_flap:
+                        msgs.append((Severity.WARNING, f"Caiu e voltou desde a última verificação: ativo há "
+                                                       f"{format_duration(uptime)}{since}"))
                 elif up and p.get("up") is False:
+                    self._event(run, module.name, dev, "recuperado", cat, label)
                     msgs.append((Severity.INFO, f"Recuperado desde a última verificação{since}"))
+                elif not up and p.get("up"):
+                    self._event(run, module.name, dev, "caiu", cat, label,
+                                detail=str(getattr(obj, "state_raw", "") or getattr(obj, "state", "")))
                 if flaps is not None and p.get("flaps") is not None and flaps > p["flaps"]:
-                    msgs.append((Severity.WARNING, f"{flaps - p['flaps']} nova(s) queda(s) desde a última "
-                                                   f"verificação{since}"))
+                    n = flaps - p["flaps"]
+                    if not came_back:
+                        self._event(run, module.name, dev, "novas_quedas", cat, label, count=n)
+                    msgs.append((Severity.WARNING, f"{n} nova(s) queda(s) desde a última verificação{since}"))
                 for sev, msg in msgs:
                     if hasattr(obj, "flag"):
                         obj.flag(sev, msg)
@@ -95,10 +143,13 @@ class HistoryStore:
                 if key not in objs and p.get("up"):
                     msg = f"Desapareceu desde a última verificação (estava ativo){since}"
                     dr.findings.append(Finding(Severity.WARNING, dr.device.name, p.get("label", key), msg))
+                    self._event(run, module.name, dev, "desapareceu", category_of(p.get("label", key)),
+                                p.get("label", key))
                     added += 1
 
             mod[dr.device.name] = {
                 "_ts": run.started_at.isoformat(timespec="seconds"),
+                "_reachable": True,
                 "items": {key: {"label": label, "up": bool(getattr(obj, "is_up", True)),
                                 "uptime": getattr(obj, "uptime_seconds", None),
                                 "flaps": getattr(obj, "flaps", None)}
