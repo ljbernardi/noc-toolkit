@@ -144,7 +144,7 @@ def test_kbd_first_never_sends_rejected_password():
     sock, port = _serve(kbd=True, server_cls=_Count)
     try:
         assert _connect(KbdInteractiveSSHClient, port, PASS, kbd_first=True)
-        assert _Count.tries == ["keyboard-interactive"]
+        assert _Count.tries == ["keyboard-interactive"]                       # sem senha recusada antes
     finally:
         sock.close()
 
@@ -187,3 +187,45 @@ def test_a10_uses_kbd_first(monkeypatch):
 def test_eof_after_login_message():
     from noc_toolkit.core.connection import classify_error
     assert "encerrou a conexão SSH logo após o login" in classify_error(EOFError())
+
+
+class _A10(_Server):
+    """Como o A10: só keyboard-interactive vale, e o 1º pedido de autenticação da conexão é sempre recusado."""
+    def __init__(self, kbd):
+        super().__init__(True)
+        self.requests = []
+
+    def check_auth_none(self, username):
+        self.requests.append("none")
+        return paramiko.AUTH_FAILED
+
+    def check_auth_password(self, username, password):
+        self.requests.append("password")
+        return paramiko.AUTH_FAILED
+
+    def check_auth_interactive(self, username, submethods):
+        self.requests.append("keyboard-interactive")
+        if len(self.requests) == 1:           # 1º pedido da conexão: recusado
+            return paramiko.AUTH_FAILED
+        return super().check_auth_interactive(username, submethods)
+
+
+def test_a10_first_request_is_discarded_none_absorbs_it():
+    sock, port = _serve(kbd=True, server_cls=_A10)
+    try:
+        assert _connect(KbdInteractiveSSHClient, port, PASS, kbd_first=True)   # none → keyboard-interactive
+        with pytest.raises(paramiko.AuthenticationException):
+            _connect(paramiko.SSHClient, port, PASS)                          # paramiko puro: falha (o visto)
+    finally:
+        sock.close()
+
+
+def test_a10_auth_timeout_floor():
+    from noc_toolkit.core.connection import SSHSession
+    from noc_toolkit.core.credentials import Credential
+    from noc_toolkit.core.models import Device
+    cfg = {"strict_host_key_checking": False, "auth_timeout": 20, "banner_timeout": 20}
+    p = SSHSession(Device("A", "1", "a10"), Credential("default", "u", "p"), cfg)._params()
+    assert p["auth_timeout"] == 30 and p["banner_timeout"] == 30
+    p = SSHSession(Device("H", "1", "huawei"), Credential("default", "u", "p"), cfg)._params()
+    assert p["auth_timeout"] == 20
