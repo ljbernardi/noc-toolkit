@@ -168,6 +168,10 @@ O `system` implementa `metrics()` (maior uso de CPU, memória e disco do equipam
 
 O `environment` (Rx de cada óptico com luz, com o alarme baixo do módulo) e o `gpon` (mediana do Rx das ONUs por PON) gravam o campo `optics` na mesma linha `metrica`. `build_rx_trends()` pega o pior Rx do dia de cada enlace, calcula variação, tendência em dB/dia, margem até o limite e dias até o alarme, e classifica em no alarme / atenção / degradando / estável.
 
+## Painel web (`web/index.php`)
+
+PHP sem dependências e somente leitura. Lista os `.html` de `reports_dir` (mais recentes primeiro, até `max_files`), tira o módulo e a data de geração do nome do arquivo (`<módulo>_health_AAAAMMDD_HHMMSS[_DEMO].html`, `executivo_quedas_<início>-<fim>_<data>.html`) e lê só os primeiros 96 KB de cada relatório para achar o status (`<div class="banner …">`) e o resumo. Os relatórios são entregues pelo próprio script (`?view=` / `?json=`): o nome passa por uma expressão regular, o `realpath` precisa estar dentro da pasta, e a resposta usa a mesma Content-Security-Policy dos relatórios. O nginx expõe apenas o `index.php`.
+
 ## Severidades
 
 | Nível | Uso no módulo BGP |

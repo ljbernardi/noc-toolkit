@@ -26,7 +26,7 @@ Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/C
 
 - Python **3.10+**
 - Acesso SSH aos equipamentos a partir da máquina que executa o toolkit
-- Usuário somente leitura nos equipamentos (seção 11)
+- Usuário somente leitura nos equipamentos (seção 12)
 
 ## 2. Instalação
 
@@ -358,7 +358,40 @@ noc-toolkit executive-report --demo --open               # exemplo
 
 O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`, `system`, `environment` e `gpon` em todo turno para capturar as quedas entre execuções e ter pontos suficientes para as tendências.
 
-## 11. Usuário somente leitura nos equipamentos (recomendado)
+## 11. Painel web dos relatórios (nginx + PHP)
+
+`web/index.php` lista todos os relatórios HTML da pasta `reports/`, com o mesmo visual dos relatórios:
+
+- **Última execução de cada módulo**, com status (OK / ALERTA / CRÍTICO), data, "há quanto tempo" e aviso quando o módulo não roda há mais de 24h.
+- **Relatórios por dia** (gráfico dos últimos 14 dias; clique numa barra para filtrar o dia).
+- **Lista completa** agrupada por dia, com hora de geração, módulo, resumo, tamanho e links para o HTML e o JSON; filtros por texto, módulo, status, período (24h / 7 / 30 dias) e opção de ocultar demonstrações.
+
+É somente leitura: os relatórios são entregues pelo próprio `index.php` (`?view=arquivo.html`), com validação do nome do arquivo, então a pasta `reports/` não fica exposta no nginx.
+
+**Instalação (Debian/Ubuntu)** — com o toolkit em `/opt/noc-toolkit`:
+
+```bash
+sudo apt install nginx php-fpm
+# o PHP-FPM (www-data) precisa ler os relatórios (criados com permissão 640):
+sudo chgrp -R www-data /opt/noc-toolkit/reports
+sudo chmod 2750 /opt/noc-toolkit/reports        # setgid: relatórios novos herdam o grupo www-data
+sudo chmod 755 /opt/noc-toolkit /opt/noc-toolkit/web
+cp /opt/noc-toolkit/web/config.example.php /opt/noc-toolkit/web/config.php   # edite reports_dir e title
+sudo cp /opt/noc-toolkit/web/nginx.conf.example /etc/nginx/sites-available/noc-toolkit
+sudo ln -s ../sites-available/noc-toolkit /etc/nginx/sites-enabled/noc-toolkit
+# edite server_name e o socket do PHP-FPM (ls /run/php/) no arquivo copiado
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+**Fedora/RHEL:** `sudo dnf install nginx php-fpm`; o usuário do PHP-FPM é `apache` (ou `nginx`, conforme `/etc/php-fpm.d/www.conf`), o socket é `/run/php-fpm/www.sock` e não existe `snippets/fastcgi-php.conf` (use `include fastcgi_params;` e `fastcgi_param SCRIPT_FILENAME $document_root/index.php;`). Com SELinux: `sudo chcon -R -t httpd_sys_content_t /opt/noc-toolkit/web /opt/noc-toolkit/reports`.
+
+**Configuração** do painel (`web/config.php` ou variáveis de ambiente do pool PHP-FPM): `reports_dir` / `NOC_REPORTS_DIR` (mesma pasta de `general.output_dir`), `title` / `NOC_TITLE`, `timezone` / `NOC_TIMEZONE`, `max_files` / `NOC_MAX_FILES`.
+
+**Segurança:** os relatórios mostram IPs, nomes e topologia da rede. No `nginx.conf.example` há `allow`/`deny` por rede e `auth_basic` comentados: **ative pelo menos um** antes de expor o painel. O `general.output_dir` deve apontar para uma pasta absoluta (ex.: `/opt/noc-toolkit/reports`), para que relatórios gerados de qualquer diretório apareçam no painel.
+
+**Validar sem nginx:** `NOC_REPORTS_DIR=reports php -S 127.0.0.1:8080 -t web` e abra `http://127.0.0.1:8080`.
+
+## 12. Usuário somente leitura nos equipamentos (recomendado)
 
 **Juniper**
 ```
@@ -391,7 +424,7 @@ aaa user noc-ro password <senha> group audit
 commit
 ```
 
-## 12. Solução de problemas
+## 13. Solução de problemas
 
 | Sintoma | Causa provável |
 |---|---|
@@ -418,9 +451,12 @@ commit
 | `gpon`: "saída não reconhecida" (FiberHome/Datacom) | Comando ou layout diferente na sua versão: rode com `--include-raw`, ajuste `modules.gpon.commands` e envie a amostra para ajustar o parser |
 | `gpon`: Huawei sem sinal (Rx "—") | `display ont info summary` não existe na versão: troque `signal_port` em `modules.gpon.commands.huawei_olt` |
 | `gpon` demora em OLT grande | Limite a 2ª rodada com `max_ports` ou fixe as PONs em `gpon.ports`; ou rode `-C status` |
+| Painel: "Pasta de relatórios não encontrada" | `reports_dir` em `web/config.php` (ou `NOC_REPORTS_DIR`) errado, ou o PHP-FPM sem permissão de leitura na pasta |
+| Painel lista a pasta, mas não os relatórios novos | Relatórios gerados em outra pasta (use `general.output_dir` absoluto) ou sem o grupo do PHP-FPM (`chmod 2750` + `chgrp` na pasta) |
+| Painel: 502 Bad Gateway | Socket do PHP-FPM errado no `fastcgi_pass` (veja `ls /run/php/`) ou serviço parado (`systemctl status php*-fpm`) |
 | `executive-report` vazio | Ainda não há `state/events.jsonl`: rode `bgp`/`ospf-mpls` sem `--no-history` |
 
-## 13. Estrutura
+## 14. Estrutura
 
 ```
 noc-toolkit/
@@ -440,6 +476,7 @@ noc-toolkit/
 │   │   ├── environment/ module, parsers (fontes, ventiladores, sensores, ópticos, contadores), samples/
 │   │   └── gpon/      module, parsers (Huawei, ZTE, Nokia, FiberHome, Datacom), samples/
 │   └── templates/     base, bgp_health, ospf_mpls_health, system_health, environment_health, gpon_health, executive
+├── web/                index.php (painel de relatórios), config.example.php, nginx.conf.example
 ├── scripts/check_docs.py   confere se docs/COMANDOS.md cobre toda a CLI
 └── tests/
 ```

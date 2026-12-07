@@ -4,7 +4,7 @@
 
 general:
   report_header: "CGR — Centro de Gerência de Rede"
-  output_dir: reports          # onde os relatórios HTML/JSON são gravados
+  output_dir: reports          # onde os relatórios HTML/JSON são gravados (para o painel web, use caminho absoluto: /opt/noc-toolkit/reports)
   log_dir: logs
   log_level: INFO              # DEBUG para investigar problemas
   state_dir: state             # histórico entre execuções (quedas/flaps entre verificações)

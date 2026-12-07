@@ -1,0 +1,486 @@
+<?php
+/**
+ * NOC Automation Toolkit — painel de relatórios.
+ *
+ * Lista os relatórios HTML gerados pelo toolkit (pasta reports/), com data/hora de criação,
+ * módulo, status geral (OK / ALERTA / CRÍTICO) e filtros. Também entrega os relatórios
+ * (?view=arquivo.html) e o JSON correspondente (?json=arquivo.json), sem expor a pasta.
+ *
+ * Configuração (variáveis de ambiente do PHP-FPM, ou web/config.php — veja config.example.php):
+ *   NOC_REPORTS_DIR  pasta dos relatórios           (padrão: ../reports, relativo a este arquivo)
+ *   NOC_TITLE        texto acima do título            (padrão: "NOC Automation Toolkit")
+ *   NOC_TIMEZONE     fuso horário                     (padrão: America/Sao_Paulo)
+ *   NOC_MAX_FILES    máximo de relatórios listados    (padrão: 3000, os mais recentes)
+ *
+ * Somente leitura: não grava, não apaga e não executa nada.
+ */
+declare(strict_types=1);
+
+$config = [
+    'reports_dir' => getenv('NOC_REPORTS_DIR') ?: __DIR__ . '/../reports',
+    'title'       => getenv('NOC_TITLE') ?: 'NOC Automation Toolkit',
+    'timezone'    => getenv('NOC_TIMEZONE') ?: 'America/Sao_Paulo',
+    'max_files'   => (int)(getenv('NOC_MAX_FILES') ?: 3000),
+];
+if (is_file(__DIR__ . '/config.php')) {
+    $local = require __DIR__ . '/config.php';
+    if (is_array($local)) {
+        $config = array_merge($config, $local);
+    }
+}
+date_default_timezone_set($config['timezone']);
+
+const VERSION = '0.9.0';
+const MODULES = [
+    'bgp'         => 'BGP Health Check',
+    'ospf-mpls'   => 'IGP & MPLS Health Check',
+    'system'      => 'System Health Check',
+    'environment' => 'Environment Health Check',
+    'gpon'        => 'GPON Health Check',
+    'executivo'   => 'Relatório Executivo',
+];
+const STATUS = [
+    'critical' => ['CRÍTICO', 3],
+    'warning'  => ['ALERTA', 2],
+    'ok'       => ['OK', 1],
+    'info'     => ['RELATÓRIO', 0],
+];
+const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+function h(?string $s): string
+{
+    return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function reports_dir(array $config): ?string
+{
+    $dir = realpath($config['reports_dir']);
+    return ($dir !== false && is_dir($dir)) ? $dir : null;
+}
+
+/** Caminho seguro de um relatório: só nome simples (.html/.json) dentro da pasta. */
+function safe_path(?string $dir, string $name, string $ext): ?string
+{
+    if ($dir === null || !preg_match('/^[A-Za-z0-9][A-Za-z0-9_.\-]{0,200}\.' . $ext . '$/', $name)) {
+        return null;
+    }
+    $path = realpath($dir . DIRECTORY_SEPARATOR . $name);
+    if ($path === false || dirname($path) !== $dir || !is_file($path) || !is_readable($path)) {
+        return null;
+    }
+    return $path;
+}
+
+/** Módulo, data de geração e período (executivo) a partir do nome do arquivo. */
+function parse_name(string $name, int $mtime): array
+{
+    $info = ['module' => 'outro', 'ts' => $mtime, 'demo' => str_contains($name, '_DEMO'), 'period' => ''];
+    if (preg_match('/^(.+?)_health_(\d{8})_(\d{6})(?:_DEMO)?\.html$/', $name, $m)) {
+        $info['module'] = $m[1];
+        $info['ts'] = stamp($m[2], $m[3]) ?? $mtime;
+    } elseif (preg_match('/^executivo_quedas_(\d{8})-(\d{8})_(\d{8})_(\d{6})(?:_DEMO)?\.html$/', $name, $m)) {
+        $info['module'] = 'executivo';
+        $info['ts'] = stamp($m[3], $m[4]) ?? $mtime;
+        $info['period'] = substr($m[1], 6, 2) . '/' . substr($m[1], 4, 2) . ' a '
+            . substr($m[2], 6, 2) . '/' . substr($m[2], 4, 2) . '/' . substr($m[2], 0, 4);
+    }
+    return $info;
+}
+
+function stamp(string $ymd, string $his): ?int
+{
+    $d = DateTime::createFromFormat('YmdHis', $ymd . $his);
+    return $d ? $d->getTimestamp() : null;
+}
+
+/** Status geral e resumo, lidos do início do HTML (banner e título), sem carregar o arquivo inteiro. */
+function read_meta(string $path): array
+{
+    $meta = ['status' => 'info', 'title' => '', 'summary' => ''];
+    $fh = @fopen($path, 'rb');
+    if (!$fh) {
+        return $meta;
+    }
+    $head = (string)fread($fh, 96 * 1024);
+    fclose($fh);
+    if (preg_match('/<div class="banner (critical|warning|ok)">\s*(.*?)\s*<\/div>/s', $head, $m)) {
+        $meta['status'] = $m[1];
+        $meta['summary'] = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($m[2]), ENT_QUOTES, 'UTF-8')));
+        $meta['summary'] = preg_replace('/^Status geral:\s*(CRÍTICO|ALERTA|OK)?\s*[—-]?\s*/u', '', $meta['summary']);
+    }
+    if (preg_match('/<h1>(.*?)<\/h1>/s', $head, $m)) {
+        $meta['title'] = trim(html_entity_decode(strip_tags($m[1]), ENT_QUOTES, 'UTF-8'));
+    }
+    if (preg_match('/<div class="v">(\d+)<\/div>\s*<div class="l">Quedas no período/s', $head, $m)) {
+        $meta['summary'] = $m[1] . ' quedas no período';
+    }
+    return $meta;
+}
+
+function list_reports(?string $dir, int $max): array
+{
+    if ($dir === null) {
+        return [];
+    }
+    $files = [];
+    foreach (new DirectoryIterator($dir) as $f) {
+        if ($f->isFile() && strtolower($f->getExtension()) === 'html' && $f->isReadable()) {
+            $files[] = [$f->getFilename(), $f->getMTime(), $f->getSize()];
+        }
+    }
+    $rows = [];
+    foreach ($files as [$name, $mtime, $size]) {
+        $rows[] = array_merge(['name' => $name, 'size' => $size], parse_name($name, $mtime));
+    }
+    usort($rows, fn($a, $b) => $b['ts'] <=> $a['ts'] ?: strcmp($a['name'], $b['name']));
+    $rows = array_slice($rows, 0, max(1, $max));
+    foreach ($rows as &$r) {
+        $r = array_merge($r, read_meta($dir . DIRECTORY_SEPARATOR . $r['name']));
+        $json = preg_replace('/\.html$/', '.json', $r['name']);
+        $r['json'] = is_file($dir . DIRECTORY_SEPARATOR . $json) ? $json : null;
+    }
+    return $rows;
+}
+
+function ago(int $ts, int $now): string
+{
+    $s = max(0, $now - $ts);
+    if ($s < 60) {
+        return 'agora';
+    }
+    if ($s < 3600) {
+        return 'há ' . intdiv($s, 60) . ' min';
+    }
+    if ($s < 86400) {
+        return 'há ' . intdiv($s, 3600) . 'h' . str_pad((string)intdiv($s % 3600, 60), 2, '0', STR_PAD_LEFT);
+    }
+    $d = intdiv($s, 86400);
+    return 'há ' . $d . ($d === 1 ? ' dia' : ' dias');
+}
+
+function day_label(int $ts): string
+{
+    return WEEKDAYS[(int)date('w', $ts)] . ' ' . date('d/m/Y', $ts);
+}
+
+function size_label(int $b): string
+{
+    return $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.') . ' MB' : number_format($b / 1024, 0, ',', '.') . ' KB';
+}
+
+function module_label(string $m): string
+{
+    return MODULES[$m] ?? $m;
+}
+
+// --------------------------------------------------------------------------- entrega de arquivos
+$dir = reports_dir($config);
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: no-referrer');
+header('X-Frame-Options: SAMEORIGIN');
+
+if (isset($_GET['view']) || isset($_GET['json'])) {
+    $isJson = isset($_GET['json']);
+    $path = safe_path($dir, (string)($isJson ? $_GET['json'] : $_GET['view']), $isJson ? 'json' : 'html');
+    if ($path === null) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "Relatório não encontrado.\n";
+        exit;
+    }
+    header('Cache-Control: private, max-age=300');
+    if ($isJson) {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Disposition: inline; filename="' . basename($path) . '"');
+    } else {
+        // mesma política dos relatórios: sem recursos externos
+        header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:");
+        header('Content-Type: text/html; charset=utf-8');
+    }
+    header('Content-Length: ' . filesize($path));
+    readfile($path);
+    exit;
+}
+
+// --------------------------------------------------------------------------- painel
+header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:");
+header('Content-Type: text/html; charset=utf-8');
+header('Cache-Control: no-store');
+
+$now = time();
+$rows = list_reports($dir, $config['max_files']);
+$real = array_values(array_filter($rows, fn($r) => !$r['demo']));
+$last = [];
+foreach ($rows as $r) {                                   // mais recente por módulo (preferindo não-demo)
+    $k = $r['module'];
+    if (!isset($last[$k]) || ($last[$k]['demo'] && !$r['demo'])) {
+        $last[$k] = $r;
+    }
+}
+$order = array_flip(array_keys(MODULES));
+uksort($last, fn($a, $b) => ($order[$a] ?? 99) <=> ($order[$b] ?? 99));
+$count24 = count(array_filter($rows, fn($r) => $now - $r['ts'] <= 86400));
+$lastCrit = count(array_filter($last, fn($r) => $r['status'] === 'critical'));
+$lastWarn = count(array_filter($last, fn($r) => $r['status'] === 'warning'));
+$newest = $rows[0]['ts'] ?? null;
+
+// relatórios por dia (14 dias), por status — visão de quando foram gerados
+$days = [];
+for ($i = 13; $i >= 0; $i--) {
+    $d = strtotime("-$i day", strtotime('today', $now));
+    $days[date('Y-m-d', $d)] = ['ts' => $d, 'n' => 0, 'critical' => 0, 'warning' => 0, 'ok' => 0, 'info' => 0];
+}
+foreach ($rows as $r) {
+    $k = date('Y-m-d', $r['ts']);
+    if (isset($days[$k])) {
+        $days[$k]['n']++;
+        $days[$k][$r['status']]++;
+    }
+}
+$maxDay = max(1, max(array_column($days, 'n')));
+$step = $maxDay <= 4 ? 1 : ($maxDay <= 10 ? 2 : ($maxDay <= 25 ? 5 : ($maxDay <= 50 ? 10 : 25)));
+$top = (int)(ceil($maxDay / $step) * $step);
+$modulesPresent = array_values(array_unique(array_column($rows, 'module')));
+?>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relatórios — <?= h($config['title']) ?></title>
+<style>
+:root{
+  --bg:#f4f6f9; --panel:#ffffff; --text:#1b2230; --muted:#5e6a7b; --border:#dfe4eb; --head:#f8f9fb;
+  --ok:#1d7f46; --ok-bg:#e5f5ec; --info:#245fc0; --info-bg:#e7effc;
+  --warning:#9a5a00; --warning-bg:#fff1d9; --critical:#c02626; --critical-bg:#fde8e8; --accent:#1d4e89;
+  --series-1:#257de0;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0f141b; --panel:#171d26; --text:#e4e8ee; --muted:#93a0b1; --border:#29323f; --head:#1c2430;
+    --ok:#4cc38a; --ok-bg:#14301f; --info:#6ea8ff; --info-bg:#16243d;
+    --warning:#f0a43a; --warning-bg:#382811; --critical:#ff6b6b; --critical-bg:#3b1818; --accent:#6ea8ff;
+    --series-1:#338ced; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+header.top{background:var(--panel);border-bottom:1px solid var(--border);padding:18px 28px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+header.top .org{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+header.top h1{margin:2px 0 0;font-size:22px}
+header.top .meta{color:var(--muted);font-size:12.5px;text-align:right}
+main{max-width:1500px;margin:0 auto;padding:22px 28px 40px}
+h2{font-size:16px;margin:28px 0 10px}
+.banner{border-radius:10px;padding:12px 16px;font-weight:600;margin-bottom:18px;border:1px solid}
+.banner.info{background:var(--info-bg);color:var(--info);border-color:var(--info);font-weight:500}
+.banner.critical{background:var(--critical-bg);color:var(--critical);border-color:var(--critical)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.card .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.card .l{color:var(--muted);font-size:12.5px}
+.card.critical .v{color:var(--critical)} .card.warning .v{color:var(--warning)} .card.ok .v{color:var(--ok)}
+.mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.mod{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;border-left:4px solid var(--border)}
+.mod.critical{border-left-color:var(--critical)} .mod.warning{border-left-color:var(--warning)} .mod.ok{border-left-color:var(--ok)}
+.mod .t{font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.mod .when{font-size:13px} .mod .sum{color:var(--muted);font-size:12.5px;min-height:18px}
+.mod.stale .when{color:var(--warning)}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--border);vertical-align:middle}
+th{background:var(--head);font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em;position:sticky;top:0;z-index:1}
+td.n,th.n{text-align:right;white-space:nowrap}
+td.nw{white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tr.day td{background:var(--head);font-weight:600;font-size:12.5px;color:var(--muted);padding:6px 10px}
+tr.sev-critical td{background:color-mix(in srgb,var(--critical-bg) 55%,transparent)}
+tr.sev-warning td{background:color-mix(in srgb,var(--warning-bg) 55%,transparent)}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;border:1px solid}
+.pill.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok)}
+.pill.info{color:var(--info);background:var(--info-bg);border-color:var(--info)}
+.pill.warning{color:var(--warning);background:var(--warning-bg);border-color:var(--warning)}
+.pill.critical{color:var(--critical);background:var(--critical-bg);border-color:var(--critical)}
+.pill.info.neutral,.pill.demo{color:var(--muted);background:transparent;border-color:var(--border);font-weight:600}
+.muted{color:var(--muted)} .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.toolbar{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.toolbar input[type=search],.toolbar select{padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text)}
+.toolbar input[type=search]{min-width:280px}
+.toolbar label{color:var(--muted);user-select:none}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{padding:6px 10px;border:0;border-right:1px solid var(--border);background:var(--panel);color:var(--text);cursor:pointer}
+.seg button:last-child{border-right:0} .seg button.on{background:var(--info-bg);color:var(--info);font-weight:600}
+.chart{padding:14px 16px}
+.chart svg{width:100%;height:auto;display:block}
+.chart .grid{stroke:var(--border);stroke-width:1} .chart .axis{stroke:var(--muted);stroke-width:1}
+.chart .tick{fill:var(--muted);font-size:12px}
+.chart .mark{fill:var(--series-1)} .chart .bar:hover .mark{opacity:.8}
+.tip{position:fixed;pointer-events:none;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.12);z-index:10}
+details.data{margin-top:8px} details.data summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+details.data table{max-width:360px;margin-top:6px}
+.empty{padding:28px;text-align:center;color:var(--muted)}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <div class="org"><?= h($config['title']) ?></div>
+    <h1>Relatórios</h1>
+  </div>
+  <div class="meta">
+    Atualizado em <?= h(date('d/m/Y H:i:s', $now)) ?> · <?= count($rows) ?> relatório(s)<br>
+    <?= $newest ? 'Mais recente: ' . h(date('d/m/Y H:i', $newest)) . ' (' . h(ago($newest, $now)) . ')' : 'Nenhum relatório ainda' ?>
+  </div>
+</header>
+<main>
+<?php if ($dir === null): ?>
+  <div class="banner critical">Pasta de relatórios não encontrada: <span class="mono"><?= h($config['reports_dir']) ?></span>. Ajuste <span class="mono">NOC_REPORTS_DIR</span> ou <span class="mono">web/config.php</span>.</div>
+<?php elseif (!$rows): ?>
+  <div class="banner info">Nenhum relatório em <span class="mono"><?= h($dir) ?></span>. Gere um com, por exemplo, <span class="mono">noc-toolkit bgp</span> ou <span class="mono">noc-toolkit gpon --demo</span>.</div>
+<?php endif; ?>
+
+<div class="cards">
+  <div class="card"><div class="v"><?= count($rows) ?></div><div class="l">Relatórios disponíveis<br><span class="muted"><?= count($rows) - count($real) ?> de demonstração</span></div></div>
+  <div class="card"><div class="v"><?= $count24 ?></div><div class="l">Gerados nas últimas 24h</div></div>
+  <div class="card"><div class="v"><?= count($last) ?></div><div class="l">Módulos com relatório</div></div>
+  <div class="card <?= $lastCrit ? 'critical' : 'ok' ?>"><div class="v"><?= $lastCrit ?></div><div class="l">Módulos em CRÍTICO<br><span class="muted">na última execução</span></div></div>
+  <div class="card <?= $lastWarn ? 'warning' : 'ok' ?>"><div class="v"><?= $lastWarn ?></div><div class="l">Módulos em ALERTA<br><span class="muted">na última execução</span></div></div>
+</div>
+
+<?php if ($last): ?>
+<h2>Última execução de cada módulo</h2>
+<div class="mods">
+<?php foreach ($last as $mod => $r):
+    $stale = ($now - $r['ts']) > 86400 && $mod !== 'executivo'; ?>
+  <a class="mod <?= h($r['status']) ?><?= $stale ? ' stale' : '' ?>" href="?view=<?= rawurlencode($r['name']) ?>" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">
+    <div class="t"><span><?= h(module_label($mod)) ?></span><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(STATUS[$r['status']][0]) ?></span></div>
+    <div class="when"><b><?= h(date('d/m/Y H:i', $r['ts'])) ?></b> · <?= h(ago($r['ts'], $now)) ?><?= $r['demo'] ? ' · <span class="pill demo">DEMO</span>' : '' ?><?= $stale ? ' · sem execução nas últimas 24h' : '' ?></div>
+    <div class="sum"><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?></div>
+  </a>
+<?php endforeach; ?>
+</div>
+<?php endif; ?>
+
+<h2>Relatórios por dia (últimos 14 dias)</h2>
+<div class="panel chart">
+<?php
+$W = 1100; $H = 200; $L = 36; $B = 34; $T = 10;
+$n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
+?>
+  <svg viewBox="0 0 <?= $W ?> <?= $H ?>" role="img" aria-label="Quantidade de relatórios gerados por dia">
+<?php for ($v = 0; $v <= $top; $v += $step): $y = $H - $B - ($H - $B - $T) * $v / $top; ?>
+    <line x1="<?= $L ?>" x2="<?= $W - 10 ?>" y1="<?= $y ?>" y2="<?= $y ?>" class="grid"/>
+    <text x="<?= $L - 8 ?>" y="<?= $y + 4 ?>" class="tick" text-anchor="end"><?= $v ?></text>
+<?php endfor; $i = 0; foreach ($days as $key => $d):
+    $x = $L + $slot * $i + ($slot - $bw) / 2; $h = ($H - $B - $T) * $d['n'] / $top; $y0 = $H - $B;
+    $tip = day_label($d['ts']) . ': ' . $d['n'] . ' relatório(s)' . ($d['n'] ? ' — ' . $d['critical'] . ' crítico(s), ' . $d['warning'] . ' alerta(s), ' . $d['ok'] . ' OK' : ''); ?>
+    <g class="bar" data-tip="<?= h($tip) ?>" data-day="<?= h($key) ?>" style="cursor:pointer">
+      <rect x="<?= $L + $slot * $i ?>" y="<?= $T ?>" width="<?= $slot ?>" height="<?= $H - $B - $T ?>" fill="transparent"/>
+<?php if ($d['n'] > 0): $r = min(4, $h, $bw / 2); ?>
+      <path class="mark" d="M<?= $x ?>,<?= $y0 ?> V<?= $y0 - $h + $r ?> Q<?= $x ?>,<?= $y0 - $h ?> <?= $x + $r ?>,<?= $y0 - $h ?> H<?= $x + $bw - $r ?> Q<?= $x + $bw ?>,<?= $y0 - $h ?> <?= $x + $bw ?>,<?= $y0 - $h + $r ?> V<?= $y0 ?> Z"/>
+<?php endif; ?>
+      <text x="<?= $x + $bw / 2 ?>" y="<?= $H - $B + 16 ?>" class="tick" text-anchor="middle"><?= h(WEEKDAYS[(int)date('w', $d['ts'])] . ' ' . date('d/m', $d['ts'])) ?></text>
+    </g>
+<?php $i++; endforeach; ?>
+    <line x1="<?= $L ?>" x2="<?= $W - 10 ?>" y1="<?= $H - $B ?>" y2="<?= $H - $B ?>" class="axis"/>
+  </svg>
+  <details class="data"><summary>Ver dados</summary>
+    <table><thead><tr><th>Dia</th><th class="n">Relatórios</th><th class="n">Críticos</th><th class="n">Alertas</th><th class="n">OK</th></tr></thead><tbody>
+<?php foreach ($days as $d): ?>
+      <tr><td><?= h(day_label($d['ts'])) ?></td><td class="n"><?= $d['n'] ?></td><td class="n"><?= $d['critical'] ?></td><td class="n"><?= $d['warning'] ?></td><td class="n"><?= $d['ok'] ?></td></tr>
+<?php endforeach; ?>
+    </tbody></table>
+  </details>
+</div>
+
+<h2>Todos os relatórios</h2>
+<div class="toolbar">
+  <input type="search" id="q" placeholder="Filtrar por nome, módulo, resumo...">
+  <select id="mod"><option value="">Todos os módulos</option>
+<?php foreach ($modulesPresent as $m): ?>
+    <option value="<?= h($m) ?>"><?= h(module_label($m)) ?></option>
+<?php endforeach; ?>
+  </select>
+  <select id="st"><option value="">Todos os status</option><option value="critical">CRÍTICO</option><option value="warning">ALERTA</option><option value="ok">OK</option></select>
+  <span class="seg" id="range"><button type="button" data-h="24">24h</button><button type="button" data-h="168">7 dias</button><button type="button" data-h="720">30 dias</button><button type="button" data-h="0" class="on">Tudo</button></span>
+  <label><input type="checkbox" id="nodemo"> Ocultar demonstração</label>
+  <span class="muted" id="count"></span>
+</div>
+<div class="panel">
+<table id="list">
+  <thead><tr><th>Status</th><th>Gerado em</th><th>Há</th><th>Módulo</th><th>Resumo</th><th>Arquivo</th><th class="n">Tamanho</th><th></th></tr></thead>
+  <tbody>
+<?php $prevDay = null; foreach ($rows as $r):
+    $day = date('Y-m-d', $r['ts']);
+    if ($day !== $prevDay): $prevDay = $day; ?>
+    <tr class="day" data-dayrow="<?= h($day) ?>"><td colspan="8"><?= h(day_label($r['ts'])) ?></td></tr>
+<?php endif; ?>
+    <tr data-row data-mod="<?= h($r['module']) ?>" data-st="<?= h($r['status']) ?>" data-ts="<?= (int)$r['ts'] ?>" data-demo="<?= $r['demo'] ? 1 : 0 ?>" data-day="<?= h($day) ?>" class="<?= in_array($r['status'], ['critical', 'warning'], true) ? 'sev-' . h($r['status']) : '' ?>">
+      <td><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(STATUS[$r['status']][0]) ?></span></td>
+      <td class="nw"><b><?= h(date('H:i:s', $r['ts'])) ?></b> <span class="muted"><?= h(date('d/m/Y', $r['ts'])) ?></span></td>
+      <td class="nw muted"><?= h(ago($r['ts'], $now)) ?></td>
+      <td class="nw"><?= h(module_label($r['module'])) ?><?= $r['demo'] ? ' <span class="pill demo">DEMO</span>' : '' ?></td>
+      <td><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?></td>
+      <td class="mono"><?= h($r['name']) ?></td>
+      <td class="n"><?= h(size_label($r['size'])) ?></td>
+      <td class="nw"><a href="?view=<?= rawurlencode($r['name']) ?>" target="_blank" rel="noopener">Abrir</a><?php if ($r['json']): ?> · <a href="?json=<?= rawurlencode($r['json']) ?>" target="_blank" rel="noopener">JSON</a><?php endif; ?></td>
+    </tr>
+<?php endforeach; ?>
+<?php if (!$rows): ?>
+    <tr><td colspan="8" class="empty">Nenhum relatório encontrado.</td></tr>
+<?php endif; ?>
+  </tbody>
+</table>
+</div>
+<div id="tip" class="tip" hidden></div>
+</main>
+<footer>NOC Automation Toolkit v<?= VERSION ?> · painel somente leitura · <?= h($dir ?? '') ?></footer>
+<script>
+(function(){
+  const q = document.getElementById('q'), mod = document.getElementById('mod'), st = document.getElementById('st');
+  const nodemo = document.getElementById('nodemo'), count = document.getElementById('count');
+  const rows = Array.from(document.querySelectorAll('#list tr[data-row]'));
+  const days = Array.from(document.querySelectorAll('#list tr[data-dayrow]'));
+  let hours = 0, day = '';
+  const now = <?= $now ?>;
+  function apply(){
+    const t = q.value.trim().toLowerCase();
+    let n = 0; const seen = new Set();
+    rows.forEach(function(r){
+      const ok = (!t || r.textContent.toLowerCase().includes(t)) && (!mod.value || r.dataset.mod === mod.value)
+        && (!st.value || r.dataset.st === st.value) && (!nodemo.checked || r.dataset.demo === '0')
+        && (!hours || now - Number(r.dataset.ts) <= hours * 3600) && (!day || r.dataset.day === day);
+      r.hidden = !ok;
+      if (ok){ n++; seen.add(r.dataset.day); }
+    });
+    days.forEach(function(d){ d.hidden = !seen.has(d.dataset.dayrow); });
+    count.textContent = n + ' de ' + rows.length + ' relatório(s)' + (day ? ' · dia ' + day.split('-').reverse().join('/') + ' (clique de novo no gráfico para limpar)' : '');
+    try { localStorage.setItem('noc-index', JSON.stringify({mod: mod.value, st: st.value, nodemo: nodemo.checked, hours: hours})); } catch(e) {}
+  }
+  try {
+    const s = JSON.parse(localStorage.getItem('noc-index') || '{}');
+    if (s.mod) mod.value = s.mod; if (s.st) st.value = s.st; nodemo.checked = !!s.nodemo; hours = s.hours || 0;
+  } catch(e) {}
+  document.querySelectorAll('#range button').forEach(function(b){
+    b.classList.toggle('on', Number(b.dataset.h) === hours);
+    b.addEventListener('click', function(){
+      hours = Number(b.dataset.h);
+      document.querySelectorAll('#range button').forEach(function(x){ x.classList.toggle('on', x === b); });
+      apply();
+    });
+  });
+  [q, mod, st, nodemo].forEach(function(el){ el.addEventListener('input', apply); el.addEventListener('change', apply); });
+  const tip = document.getElementById('tip');
+  document.querySelectorAll('[data-tip]').forEach(function(el){
+    el.addEventListener('mousemove', function(ev){
+      tip.textContent = el.dataset.tip; tip.hidden = false;
+      const w = tip.offsetWidth, x = ev.clientX + 14 + w > window.innerWidth ? ev.clientX - w - 14 : ev.clientX + 14;
+      tip.style.left = x + 'px'; tip.style.top = (ev.clientY + 14) + 'px';
+    });
+    el.addEventListener('mouseleave', function(){ tip.hidden = true; });
+    el.addEventListener('click', function(){ day = (day === el.dataset.day) ? '' : el.dataset.day; apply(); });
+  });
+  apply();
+})();
+</script>
+</body>
+</html>

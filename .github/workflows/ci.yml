@@ -19,6 +19,8 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Testes
         run: pytest -q
+      - name: Painel web (sintaxe PHP)
+        run: php -l web/index.php
       - name: Documentação de comandos em dia
         run: python scripts/check_docs.py
       - name: Demo de ponta a ponta

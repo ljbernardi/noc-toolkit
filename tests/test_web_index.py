@@ -1,0 +1,67 @@
+"""Painel web (web/index.php): roda com o PHP de linha de comando, se disponível."""
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from noc_toolkit import __version__
+
+ROOT = Path(__file__).resolve().parents[1]
+INDEX = ROOT / "web" / "index.php"
+pytestmark = pytest.mark.skipif(shutil.which("php") is None, reason="php não instalado")
+
+
+def php(code: str, reports: Path) -> str:
+    env = dict(os.environ, NOC_REPORTS_DIR=str(reports), NOC_TITLE="Teste <CGR>", NOC_TIMEZONE="America/Sao_Paulo")
+    r = subprocess.run(["php", "-r", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+
+def make_reports(d: Path) -> None:
+    banner = '<header class="top"><h1>{t}</h1></header><div class="banner {s}">Status geral: {lbl} — {m}</div>'
+    (d / "bgp_health_20261206_083000.html").write_text(banner.format(t="BGP Health Check", s="critical",
+                                                                     lbl="CRÍTICO", m="3 ocorrência(s)"))
+    (d / "bgp_health_20261206_083000.json").write_text("{}")
+    (d / "gpon_health_20261207_071826_DEMO.html").write_text(banner.format(t="GPON", s="ok", lbl="OK", m="tudo ok"))
+    (d / "executivo_quedas_20261201-20261207_20261207_080000.html").write_text(
+        '<h1>Relatório Executivo de Quedas</h1><div class="v">46</div>\n    <div class="l">Quedas no período</div>')
+    (d / "<script>.html").write_text("x")
+    (d / "notas.txt").write_text("não listar")
+
+
+def test_list(tmp_path):
+    make_reports(tmp_path)
+    out = php('include "web/index.php";', tmp_path)
+    assert "bgp_health_20261206_083000.html" in out and "gpon_health_20261207_071826_DEMO.html" in out
+    table = out.split('id="list"')[1]
+    assert table.index("executivo_quedas") < table.index("bgp_health")      # mais recente primeiro
+    assert "?json=bgp_health_20261206_083000.json" in out
+    assert "3 ocorrência(s)" in out and "46 quedas no período" in out and "Período 01/12 a 07/12/2026" in out
+    assert "notas.txt" not in out
+    assert "<script>.html" not in out and "&lt;script&gt;.html" in out    # nome escapado
+    assert "Teste &lt;CGR&gt;" in out
+    assert f"v{__version__}" in out
+
+
+def test_view_and_traversal(tmp_path):
+    make_reports(tmp_path)
+    ok = php('$_GET=["view"=>"bgp_health_20261206_083000.html"]; include "web/index.php";', tmp_path)
+    assert "BGP Health Check" in ok
+    for bad in ("../web/index.php", "/etc/passwd", "notas.txt", "x.html", "..", "bgp_health_20261206_083000.json"):
+        out = php(f'$_GET=["view"=>{bad!r}]; include "web/index.php";', tmp_path)
+        assert "não encontrado" in out
+    js = php('$_GET=["json"=>"bgp_health_20261206_083000.json"]; include "web/index.php";', tmp_path)
+    assert js.strip() == "{}"
+
+
+def test_missing_dir(tmp_path):
+    out = php('include "web/index.php";', tmp_path / "nao-existe")
+    assert "Pasta de relatórios não encontrada" in out
+
+
+def test_php_lint():
+    r = subprocess.run(["php", "-l", str(INDEX)], capture_output=True, text=True)
+    assert "No syntax errors" in r.stdout

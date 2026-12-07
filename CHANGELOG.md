@@ -15,6 +15,19 @@ _Nada ainda._
 
 ---
 
+## [0.9.0] — 2026-12-07
+
+**Painel web** para navegar pelos relatórios (nginx + PHP).
+
+### Adicionado
+- `web/index.php`: lista todos os relatórios HTML com o mesmo visual dos relatórios — última execução de cada módulo (status, data, "há quanto tempo", aviso de módulo parado há mais de 24h), gráfico de relatórios por dia (14 dias, clicável), lista agrupada por dia com hora de geração, módulo, resumo, tamanho e links para HTML/JSON; filtros por texto, módulo, status, período e demonstração (lembrados no navegador)
+- Entrega dos relatórios pelo próprio painel (`?view=`/`?json=`), com validação do nome e do caminho e a mesma CSP dos relatórios — a pasta `reports/` não fica exposta
+- `web/config.example.php` e `web/nginx.conf.example` (só o `index.php` publicado; exemplos de restrição por rede e `auth_basic`)
+- Instruções de instalação no README (Debian/Ubuntu e Fedora/RHEL, permissões com setgid, SELinux)
+- 4 testes do painel com o PHP de linha de comando (182 no total); CI valida a sintaxe do PHP
+
+---
+
 ## [0.8.0] — 2026-12-07
 
 Novo módulo **`gpon`** para OLTs (Huawei, ZTE, Nokia, FiberHome e Datacom) e **evolução do Rx por enlace** no relatório executivo.

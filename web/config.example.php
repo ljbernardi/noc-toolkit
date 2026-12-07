@@ -1,0 +1,9 @@
+<?php
+// Copie para web/config.php e ajuste. Alternativa: variáveis de ambiente no pool do PHP-FPM
+// (env[NOC_REPORTS_DIR] = /opt/noc-toolkit/reports).
+return [
+    'reports_dir' => '/opt/noc-toolkit/reports',   // mesma pasta de general.output_dir
+    'title'       => 'Vero Internet — CGR',          // texto acima do título
+    'timezone'    => 'America/Sao_Paulo',
+    'max_files'   => 3000,                           // relatórios listados (os mais recentes)
+];

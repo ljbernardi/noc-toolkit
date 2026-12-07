@@ -1,0 +1,36 @@
+# /etc/nginx/sites-available/noc-toolkit  (ative com: ln -s ../sites-available/noc-toolkit /etc/nginx/sites-enabled/)
+# Painel de relatórios do NOC Automation Toolkit: só o index.php é exposto; os relatórios
+# são entregues por ele (?view=arquivo.html), então a pasta reports/ não fica publicada.
+server {
+    listen 80;
+    server_name noc-relatorios.exemplo.local;
+
+    root /opt/noc-toolkit/web;
+    index index.php;
+
+    # Recomendado: restringir à rede do NOC e/ou exigir senha
+    # allow 10.0.0.0/8;
+    # deny all;
+    # auth_basic "NOC";
+    # auth_basic_user_file /etc/nginx/noc-toolkit.htpasswd;   # htpasswd -c ... usuario
+
+    server_tokens off;
+    add_header X-Content-Type-Options nosniff always;
+
+    location = / {
+        try_files /index.php =404;
+        include snippets/fastcgi-php.conf;
+        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_pass unix:/run/php/php-fpm.sock;   # ajuste: php8.3-fpm.sock (Debian/Ubuntu), 127.0.0.1:9000 (RHEL)
+    }
+
+    location = /index.php {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:/run/php/php-fpm.sock;
+    }
+
+    # nada além do index.php (config.php, exemplos e arquivos ocultos ficam inacessíveis)
+    location / {
+        return 404;
+    }
+}
