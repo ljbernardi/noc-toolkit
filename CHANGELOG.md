@@ -15,6 +15,17 @@ _Nada ainda._
 
 ---
 
+## [0.17.4] - 2026-12-07
+
+### Corrigido
+- **A10: login.** Os logs mostraram que o A10 descarta o **primeiro pedido de autenticação de cada conexão** (leva
+  13–15 s e recusa, seja `password` ou keyboard-interactive) e só aceita a senha por keyboard-interactive. O `ssh` do
+  terminal não sofre porque o 1º pedido dele é `none` (só pergunta os métodos). Agora, nos A10, o toolkit faz igual:
+  `none` → keyboard-interactive → `password`, e espera até 30 s pela autenticação e pelo banner
+  (`SLOW_AUTH_PLATFORMS`). Teste com servidor SSH que reproduz o comportamento.
+
+---
+
 ## [0.17.3] - 2026-12-07
 
 ### Corrigido

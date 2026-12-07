@@ -10,6 +10,7 @@ keyboard-interactive, respondendo a senha às perguntas do equipamento. Desligá
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 import paramiko
@@ -21,9 +22,9 @@ class KbdInteractiveSSHClient(paramiko.SSHClient):
     """SSHClient que usa `keyboard-interactive` além de `password`.
 
     kbd_first=False: tenta `password`; se recusada, tenta keyboard-interactive (fallback).
-    kbd_first=True: tenta keyboard-interactive primeiro, como o OpenSSH, e só depois `password`. Necessário em
-    equipamentos que derrubam a conexão depois de uma tentativa de senha recusada (visto no A10: a recusa pelo
-    método `password` + autenticação externa estoura o tempo de login e o A10 fecha a sessão logo após o login).
+    kbd_first=True: faz como o OpenSSH — pedido 'none' (lista de métodos), keyboard-interactive e só depois
+    `password`. Necessário no A10, que descarta o 1º pedido de autenticação de cada conexão (~15 s e recusa,
+    qualquer método) e só aceita a senha por keyboard-interactive.
     """
 
     def __init__(self, kbd_first: bool = False) -> None:
@@ -48,6 +49,18 @@ class KbdInteractiveSSHClient(paramiko.SSHClient):
         password = getattr(self, "_noc_password", None)
         transport = self.get_transport()
         if self.kbd_first and password and transport is not None:
+            # Como o OpenSSH: o 1º pedido de autenticação é 'none' (só pergunta os métodos aceitos). O A10 descarta
+            # o 1º pedido de cada conexão (demora ~15 s e recusa, qualquer método); sem o 'none', a senha seria
+            # gasta nele.
+            try:
+                t0 = time.monotonic()
+                transport.auth_none(self._noc_user)
+                log.debug("autenticado sem senha (método none)")
+                return
+            except paramiko.BadAuthenticationType as e:
+                log.debug("métodos aceitos: %s (%.1fs)", ", ".join(e.allowed_types), time.monotonic() - t0)
+            except paramiko.SSHException:
+                log.debug("pedido 'none' recusado; seguindo")
             try:
                 if self._kbd(transport):
                     log.debug("autenticado por keyboard-interactive")

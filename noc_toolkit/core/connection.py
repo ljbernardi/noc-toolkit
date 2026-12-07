@@ -32,6 +32,10 @@ def assert_read_only(command: str) -> None:
         raise UnsafeCommandError(f"Comando bloqueado (apenas show/display/dir e pipes de filtro são permitidos): {command!r}")
 
 
+# plataformas com autenticação lenta: tempos de espera de login com piso de 30 s
+SLOW_AUTH_PLATFORMS = frozenset({"a10"})
+
+
 class Session(Protocol):
     def __enter__(self) -> "Session": ...
     def __exit__(self, *exc: Any) -> None: ...
@@ -75,6 +79,10 @@ class SSHSession:
             if kh and Path(kh).expanduser().exists():
                 params["alt_host_keys"] = True
                 params["alt_key_file"] = str(Path(kh).expanduser())
+        if self.device.platform in SLOW_AUTH_PLATFORMS:
+            # A10: o 1º pedido de autenticação de cada conexão leva ~15 s (descartado pelo equipamento)
+            params["auth_timeout"] = max(int(params["auth_timeout"]), 30)
+            params["banner_timeout"] = max(int(params["banner_timeout"]), 30)
         if cfg.get("disabled_algorithms"):
             params["disabled_algorithms"] = cfg["disabled_algorithms"]
         return params

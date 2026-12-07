@@ -1381,7 +1381,7 @@ noc-toolkit cgnat [filtros] [-C CHECK ...] [-w N] [-o DIR] [--json] [--include-r
 
 O SRX também passa a receber os módulos que já atendem Juniper (`bgp`, `ospf-mpls`, `system`, `environment`). A10, Hillstone e F5 só recebem o `cgnat`. No F5, o usuário precisa cair no `tmsh` (ou ter o shell `tmsh` como padrão).
 
-**A10:** depois do login, o driver entra no modo privilegiado com `enable` e responde a senha **em branco** (padrão do ACOS), necessário para os comandos `show`. O A10 aceita a senha só por *keyboard-interactive* e **derruba a conexão** se antes receber uma tentativa recusada pelo método `password`; por isso, nos A10, o toolkit usa keyboard-interactive **primeiro**, como o `ssh` do terminal (nas outras plataformas, keyboard-interactive só entra se a senha for recusada). `ssh.keyboard_interactive: first` aplica a ordem do A10 a todos; `false` desliga.
+**A10:** depois do login, o driver entra no modo privilegiado com `enable` e responde a senha **em branco** (padrão do ACOS), necessário para os comandos `show`. O A10 aceita a senha só por *keyboard-interactive* e **descarta o primeiro pedido de autenticação de cada conexão** (leva ~15 s e recusa, qualquer método). Por isso, nos A10, o toolkit faz como o `ssh` do terminal: manda primeiro o pedido `none` (só pergunta os métodos aceitos), depois keyboard-interactive, e espera até 30 s pela autenticação. Nas outras plataformas, keyboard-interactive só entra se a senha for recusada. `ssh.keyboard_interactive: first` aplica a ordem do A10 a todos; `false` desliga.
 
 ### NAT dinâmico × NAT fixo
 
