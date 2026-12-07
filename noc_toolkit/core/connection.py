@@ -14,7 +14,7 @@ log = logging.getLogger(__name__)
 
 # Somente comandos de leitura: show/display, com pipes de formatação inofensivos.
 _READ_ONLY = re.compile(
-    r"^(show|display)\s+[\w\s.:/\-]+(\|\s*(display\s+(xml|json)|no-more))?\s*$",
+    r"^(show|display)\s+[\w\s.:/\-]+(\|\s*(display\s+(xml|json)|no-more|nomore))?\s*$",
     re.IGNORECASE,
 )
 
@@ -75,10 +75,16 @@ class SSHSession:
         return params
 
     def __enter__(self) -> "SSHSession":
-        from netmiko import ConnectHandler  # import tardio: CLI inicia mais rápido
-
         log.debug("Conectando em %s (%s:%s)", self.device.name, self.device.host, self.device.port)
-        self.conn = ConnectHandler(**self._params())
+        params = self._params()
+        if self.device.platform == "datacom":  # sem driver nativo no Netmiko
+            from .drivers import DatacomDmosSSH
+
+            self.conn = DatacomDmosSSH(**params)
+        else:
+            from netmiko import ConnectHandler  # import tardio: CLI inicia mais rápido
+
+            self.conn = ConnectHandler(**params)
         return self
 
     def __exit__(self, *exc: Any) -> None:

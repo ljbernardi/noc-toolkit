@@ -1,0 +1,102 @@
+# Changelog
+
+Todas as mudanças relevantes do NOC Automation Toolkit.
+
+Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem [SemVer](https://semver.org/lang/pt-BR/):
+`0.x.Y` correção · `0.X.0` módulo ou funcionalidade nova · `1.0.0` validado em produção.
+
+**Para publicar uma release:** crie a tag `vX.Y.Z` e use como descrição a seção da versão correspondente abaixo.
+
+---
+
+## [Não publicado]
+
+_Nada ainda._
+
+---
+
+## [0.4.0] — 2026-12-06
+
+Novo módulo **OSPF & MPLS Health Check** e suporte a **Datacom DmOS** e **Extreme EXOS**.
+
+### Adicionado
+- **Módulo `ospf-mpls`** (`noc-toolkit ospf-mpls`):
+  - Adjacências OSPF: estado, uptime (possível flap), interface, área e papel (DR/BDR/DROther)
+  - Sessões LDP: estado, uptime e interfaces de descoberta
+  - **Sincronismo OSPF↔LDP:** alerta quando um vizinho OSPF Full não tem sessão LDP com o mesmo router-id (risco de blackhole de label)
+  - Dicas de causa para adjacências travadas (ExStart/Exchange → MTU, Init → hello em um sentido etc.)
+  - Regras opcionais por equipamento: `ospf.expected_neighbors`, `ospf.min_neighbors`, `ospf.ignore_neighbors`, `ldp.expected_peers`, `ldp.required`, `ldp.sync_exclude`
+  - Relatório HTML próprio (tabelas OSPF e LDP por equipamento, coluna de sincronismo) e modo `--demo` com os 5 fabricantes
+- **Plataformas novas:** `datacom` (DmOS) e `extreme_exos` (EXOS / Switch Engine)
+  - Driver SSH próprio para Datacom DmOS (`core/drivers.py`), sem driver nativo no Netmiko
+  - Pipe `| nomore` liberado na allowlist de comandos somente leitura
+- Parser de duração aceita `dd:hh:mm:ss` e `0d:14h:51m:53s` (Extreme) e `DDDD:HH:MM` (SsnAge do LDP Huawei)
+- Módulos declaram as plataformas suportadas; equipamentos de outras plataformas são ignorados com aviso
+- Cada módulo define a própria linha de resumo no terminal
+- CI executa também o demo do `ospf-mpls`
+- `CHANGELOG.md`
+
+### Alterado
+- `README.md`, `docs/COMANDOS.md` e `docs/ARQUITETURA.md` cobrem o novo módulo e as novas plataformas
+- Exemplos de `settings.yaml` e `devices.yaml` com seções `ospf`/`ldp`, Datacom e Extreme
+
+### Limitações conhecidas
+- **Datacom DmOS:** não há exemplos públicos de saída; o parser aceita tabela ou blocos, mas deve ser validado com `--include-raw` no primeiro uso
+- Os parsers foram validados com saídas de exemplo, não com equipamentos em produção
+- OSPFv3, IS-IS, RSVP-TE e Segment Routing ainda não são verificados
+
+---
+
+## [0.3.0] — 2026-12-06
+
+Primeira versão publicada no GitHub.
+
+### Adicionado
+- Opções globais `-v`, `--inventory` e `--settings` aceitas **antes ou depois** do comando, em todos os comandos
+- `scripts/check_docs.py`: confere se `docs/COMANDOS.md` cobre todos os comandos, opções, valores e argumentos da CLI
+- Teste automatizado (`tests/test_docs.py`) que falha se a CLI ganhar algo sem documentação
+- CI no GitHub Actions: `pytest`, `check_docs` e demos em Python 3.10, 3.12 e 3.13
+- `docs/COMANDOS.md`: referência completa de comandos, opções, variações, códigos de saída e receitas
+
+### Corrigido
+- Argumento `profile` do `keyring-set` não documentado (detectado pelo `check_docs`)
+- Comando encadeado com `head`/`less` (BrokenPipe) agora sai limpo
+
+---
+
+## [0.2.0] — 2026-12-06
+
+### Adicionado
+- **Comando `bgp-discover`:** coleta peers IPv4, IPv6, VPNv4 e VPNv6 (inclusive de VPN-instance/VRF) e grava em `bgp.expected_peers` do `devices.yaml`
+  - `status: disabled` para peers sem conexão há mais de 30 dias (`--days` / `discover_disable_after_days`)
+  - Preserva comentários e campos manuais, backup automático, gravação atômica, `pin_status` para exceções
+  - Exige filtro ou `--all`; `--dry-run` e `--demo`
+- Coleta de **VPNv6** no Huawei (`display bgp vpnv6 all peer`)
+- Health check BGP respeita `status: disabled` (exibido como DESABILITADO, sem alarme)
+- Alerta quando o AS remoto difere de `remote_as` do inventário
+- Peers esperados identificados por endereço + VRF; `afi` aceita lista
+
+---
+
+## [0.1.0] — 2026-12-06
+
+Versão inicial.
+
+### Adicionado
+- **Núcleo:** inventário YAML com grupos e filtros, configurações com padrões, execução paralela, relatório HTML (Jinja2) e exportação JSON
+- **Segurança:**
+  - Allowlist de comandos (`show`/`display` apenas)
+  - Senhas nunca em YAML (variável de ambiente, `.env` com aviso de permissão, keyring ou prompt)
+  - Verificação de host key SSH ligada por padrão
+  - Logs com senhas mascaradas e `defusedxml` para XML do Junos
+  - Relatórios com autoescape e CSP, gravados com permissão 640
+- **Módulo `bgp`** (BGP Health Check) para Huawei VRP, Juniper Junos e Cisco IOS/IOS-XE/IOS-XR/NX-OS:
+  - Sessões fora de Established, maximum-prefix, flaps, prefixos recebidos (0, mínimo, máximo), OutQ, peers esperados
+- Comandos `check-config`, `keyring-set` e `list-modules`; modo `--demo`
+- Códigos de saída para automação: 0 OK · 1 alerta · 2 crítico · 3 erro
+
+[Não publicado]: https://github.com/ljbernardi/noc-toolkit/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ljbernardi/noc-toolkit/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/ljbernardi/noc-toolkit/releases/tag/v0.3.0
+[0.2.0]: https://github.com/ljbernardi/noc-toolkit/releases/tag/v0.3.0
+[0.1.0]: https://github.com/ljbernardi/noc-toolkit/releases/tag/v0.3.0

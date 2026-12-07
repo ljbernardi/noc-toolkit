@@ -1,0 +1,35 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <ospf-neighbor-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-routing">
+        <ospf-neighbor>
+            <neighbor-address>10.0.12.1</neighbor-address>
+            <interface-name>ae0.0</interface-name>
+            <ospf-neighbor-state>Full</ospf-neighbor-state>
+            <neighbor-id>10.255.0.1</neighbor-id>
+            <neighbor-priority>128</neighbor-priority>
+            <activity-timer>36</activity-timer>
+            <ospf-area>0.0.0.0</ospf-area>
+            <options>0x52</options>
+            <dr-address>0.0.0.0</dr-address>
+            <bdr-address>0.0.0.0</bdr-address>
+            <neighbor-up-time junos:seconds="10191900">16w5d 23:05:00</neighbor-up-time>
+            <neighbor-adjacency-time junos:seconds="10191880">16w5d 23:04:40</neighbor-adjacency-time>
+        </ospf-neighbor>
+        <ospf-neighbor>
+            <neighbor-address>10.0.23.2</neighbor-address>
+            <interface-name>xe-0/0/1.0</interface-name>
+            <ospf-neighbor-state>Full</ospf-neighbor-state>
+            <neighbor-id>10.255.0.31</neighbor-id>
+            <neighbor-priority>128</neighbor-priority>
+            <activity-timer>33</activity-timer>
+            <ospf-area>0.0.0.0</ospf-area>
+            <options>0x52</options>
+            <dr-address>0.0.0.0</dr-address>
+            <bdr-address>0.0.0.0</bdr-address>
+            <neighbor-up-time junos:seconds="2160000">3w4d 0:00:00</neighbor-up-time>
+            <neighbor-adjacency-time junos:seconds="2159990">3w3d 23:59:50</neighbor-adjacency-time>
+        </ospf-neighbor>
+    </ospf-neighbor-information>
+    <cli>
+        <banner>{master}</banner>
+    </cli>
+</rpc-reply>

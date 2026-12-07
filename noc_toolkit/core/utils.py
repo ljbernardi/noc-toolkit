@@ -5,6 +5,7 @@ import ipaddress
 import re
 
 _UNITS = {"y": 31_536_000, "w": 604_800, "d": 86_400, "h": 3_600, "m": 60, "s": 1}
+_CLOCK4 = re.compile(r"(\d+):(\d{1,2}):(\d{1,2}):(\d{1,2})\s*$")   # dd:hh:mm:ss (Extreme EXOS)
 _CLOCK = re.compile(r"(\d+):(\d{1,2})(?::(\d{1,2}))?\s*$")
 _TOKEN = re.compile(r"(\d+)\s*([ywdhms])")
 
@@ -13,7 +14,8 @@ def parse_duration(value: str | None) -> int | None:
     """Converte uptime de vários fabricantes para segundos.
 
     Exemplos aceitos: '00:05:12', '0120h15m' (Huawei), '1d02h', '2w3d', '1y2w' (Cisco),
-    '1w2d 3:04:05', '5:12' (Juniper). Retorna None para 'never' ou valores ilegíveis.
+    '1w2d 3:04:05', '5:12' (Juniper), '00:11:04:05' e '0d:14h:51m:53s' (Extreme EXOS).
+    Retorna None para 'never' ou valores ilegíveis.
     """
     if value is None:
         return None
@@ -22,6 +24,10 @@ def parse_duration(value: str | None) -> int | None:
         return None
     total = 0
     matched = False
+    clock4 = _CLOCK4.search(text)
+    if clock4:
+        d, h, m, s = (int(x) for x in clock4.groups())
+        return d * 86_400 + h * 3_600 + m * 60 + s
     clock = _CLOCK.search(text)
     if clock:
         a, b, c = clock.groups()

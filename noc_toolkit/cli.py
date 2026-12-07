@@ -137,6 +137,15 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _supported(module, devices, quiet: bool = False):
+    ok = [d for d in devices if module.supports(d)]
+    skipped = [d for d in devices if not module.supports(d)]
+    if skipped and not quiet:
+        names = ", ".join(f"{d.name} ({d.platform})" for d in skipped)
+        print(f"Ignorados — plataforma não suportada por '{module.name}': {names}", file=sys.stderr)
+    return ok
+
+
 # --------------------------------------------------------------------------- comandos
 def cmd_list_modules() -> int:
     for name, m in REGISTRY.items():
@@ -214,6 +223,7 @@ def cmd_run_module(args) -> int:
         factory = SSHSession
         credentials = {}
 
+    devices = _supported(module, devices, args.quiet)
     if not devices:
         print("Nenhum equipamento corresponde aos filtros.", file=sys.stderr)
         return EXIT_ERROR
@@ -240,10 +250,7 @@ def cmd_run_module(args) -> int:
         json_path = write_json(run, report_path(output_dir, run, "json"), include_raw=args.include_raw)
         print(f"JSON:      {json_path.resolve()}")
 
-    s = module.summarize(run)
-    print(f"Resumo: {s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
-          f"{s['peers_established']}/{s['peers_total']} peers established · "
-          f"{s['critical']} críticos · {s['warning']} alertas")
+    print(f"Resumo: {module.summary_line(module.summarize(run))}")
     if args.open:
         webbrowser.open(html_path.resolve().as_uri())
 
@@ -274,8 +281,8 @@ def cmd_bgp_discover(args) -> int:
         if not has_filter and not args.all:
             print("Informe um filtro (-d/-s/-r/-t/-p) ou --all para atualizar todo o inventário.", file=sys.stderr)
             return EXIT_ERROR
-        devices = filter_devices(load_inventory(inventory_path), args.device, args.site, args.role,
-                                 args.tag, args.platform)
+        devices = _supported(module, filter_devices(load_inventory(inventory_path), args.device, args.site,
+                                                    args.role, args.tag, args.platform), args.quiet)
         factory = SSHSession
         credentials = {p: resolve_credential(p, settings) for p in sorted({d.credential for d in devices})}
     if not devices:

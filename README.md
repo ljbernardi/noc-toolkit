@@ -1,7 +1,13 @@
 # NOC Automation Toolkit
 
-Verificações de rede via SSH (somente leitura) para Huawei, Juniper e Cisco, com relatório HTML.
-Primeiro módulo: **BGP Health Check**.
+Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Datacom e Extreme, com relatório HTML.
+
+| Módulo | Comando | Plataformas |
+|---|---|---|
+| BGP Health Check | `noc-toolkit bgp` / `bgp-discover` | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS) |
+| OSPF & MPLS Health Check | `noc-toolkit ospf-mpls` | Huawei, Juniper, Cisco, **Datacom DmOS**, **Extreme EXOS** |
+
+Histórico de versões: [CHANGELOG.md](CHANGELOG.md).
 
 Detalhes de arquitetura e segurança: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/COMANDOS.md).
@@ -42,7 +48,8 @@ pip install -e ".[keyring,dev]"
 
 ```bash
 pytest -q                        # testes dos parsers e regras
-noc-toolkit bgp --demo --open    # gera um relatório com dados fictícios
+noc-toolkit bgp --demo --open        # relatório BGP com dados fictícios
+noc-toolkit ospf-mpls --demo --open  # relatório OSPF/MPLS com dados fictícios
 ```
 
 ## 3. Configuração
@@ -56,7 +63,8 @@ cp .env.example .env && chmod 600 .env
 - **settings.yaml**: limiares, timeouts, perfis de credencial, comandos por plataforma.
 - **devices.yaml**: equipamentos, grupos, sites, tags e regras BGP por equipamento (`expected_peers`, `ignore_peers`, `min_prefixes`/`max_prefixes`).
 
-Plataformas aceitas: `huawei`, `juniper`, `cisco_ios`, `cisco_xe`, `cisco_xr`, `cisco_nxos`.
+Plataformas aceitas: `huawei`, `juniper`, `cisco_ios`, `cisco_xe`, `cisco_xr`, `cisco_nxos`, `datacom` (DmOS), `extreme_exos` (EXOS / Switch Engine).
+Cada módulo ignora, com aviso, os equipamentos de plataformas que não suporta.
 
 ### Credenciais (do mais ao menos recomendado)
 
@@ -99,6 +107,7 @@ noc-toolkit bgp --platform juniper --json    # também exporta JSON (histórico/
 noc-toolkit bgp --dry-run                    # mostra alvos e comandos sem conectar
 noc-toolkit bgp -w 20                        # 20 conexões simultâneas
 noc-toolkit -v bgp                           # logs detalhados no console
+noc-toolkit ospf-mpls -r core --open         # OSPF + LDP do núcleo (seção 6)
 ```
 
 Os relatórios ficam em `reports/bgp_health_AAAAMMDD_HHMMSS.html`. Os logs ficam em `logs/noc-toolkit.log`, com rotação e senhas mascaradas.
@@ -182,7 +191,34 @@ Limites de cada plataforma:
 
 O limite de dias padrão fica em `settings.yaml`: `modules.bgp.discover_disable_after_days`.
 
-## 6. Usuário somente leitura nos equipamentos (recomendado)
+## 6. OSPF & MPLS Health Check (`ospf-mpls`)
+
+Verifica as adjacências OSPF, as sessões LDP e o **sincronismo OSPF↔LDP**. Um vizinho OSPF Full sem sessão LDP com o mesmo router-id é um risco clássico de blackhole de label: o tráfego MPLS segue o IGP por um enlace sem labels.
+
+```bash
+noc-toolkit ospf-mpls                          # inventário inteiro
+noc-toolkit ospf-mpls -r core --open           # núcleo
+noc-toolkit ospf-mpls -p datacom --include-raw # Datacom, com saídas brutas
+noc-toolkit ospf-mpls --demo --open            # exemplo com os 5 fabricantes
+```
+
+| Situação | Severidade |
+|---|---|
+| Adjacência em Init / ExStart / Exchange / Loading / Down (com dica: MTU, ACL, router-id duplicado...) | CRÍTICO |
+| Sessão LDP fora de Operational | CRÍTICO |
+| Vizinho/peer esperado ausente, abaixo de `min_neighbors`, ou `ldp.required` sem LDP | CRÍTICO |
+| OSPF Full sem sessão LDP (sincronismo) | ALERTA |
+| Adjacência/sessão recente (possível flap) ou em interface diferente da esperada | ALERTA |
+| 2-Way entre DROthers | INFO |
+
+Regras opcionais por equipamento no inventário: `ospf.expected_neighbors`, `ospf.min_neighbors`, `ospf.ignore_neighbors`, `ldp.expected_peers`, `ldp.required`, `ldp.sync_exclude`. Comandos, exemplos e o formato completo estão em [docs/COMANDOS.md](docs/COMANDOS.md#6-ospf-mpls--ospf--mpls-health-check).
+
+**Sobre Datacom e Extreme:**
+- **Extreme EXOS / Switch Engine:** usa o driver `extreme_exos` do Netmiko. Os parsers seguem os exemplos da documentação oficial da Extreme.
+- **Datacom DmOS:** o Netmiko não tem driver para DmOS, então o toolkit traz um próprio (`noc_toolkit/core/drivers.py`). Os comandos levam `| nomore` (pipe da CLI DmOS) para evitar paginação.
+- **Validação:** não há exemplos públicos da saída do DmOS. O parser aceita a saída em tabela ou em blocos, mas **valide com `--include-raw` no primeiro uso**. Se o layout for diferente, ajuste os comandos em `settings.yaml` ou envie uma amostra para ajustar o parser.
+
+## 7. Usuário somente leitura nos equipamentos (recomendado)
 
 **Juniper**
 ```
@@ -200,9 +236,22 @@ ssh user noc-ro service-type stelnet
 ```
 Os comandos `display bgp` costumam funcionar no nível 1. Se algum for negado, ajuste o nível com `command-privilege` conforme a versão do VRP.
 
-**Cisco**: IOS/XE com usuário `privilege 1` (ou parser view restrita a `show bgp`); NX-OS com role `network-operator`; IOS-XR com usergroup somente leitura (ex.: `read-only-tg`).
+**Cisco**: IOS/XE com usuário `privilege 1` (ou parser view restrita a `show bgp`, `show ip ospf` e `show mpls ldp`); NX-OS com role `network-operator`; IOS-XR com usergroup somente leitura (ex.: `read-only-tg`).
 
-## 7. Solução de problemas
+**Extreme EXOS**
+```
+create account user noc-ro
+```
+Contas `user`, diferente de `admin`, executam apenas `show`. A senha é pedida pelo próprio equipamento.
+
+**Datacom DmOS**: crie um usuário local num grupo sem permissão de configuração. Nas versões que conhecemos, o grupo é `audit`; confirme na documentação da versão em uso:
+```
+config
+aaa user noc-ro password <senha> group audit
+commit
+```
+
+## 8. Solução de problemas
 
 | Sintoma | Causa provável |
 |---|---|
@@ -213,21 +262,26 @@ Os comandos `display bgp` costumam funcionar no nível 1. Se algum for negado, a
 | VPNv4 muito grande dá timeout | Aumente `ssh.read_timeout` |
 | `'...' não retornou dados` (INFO) | AF não configurada no equipamento; remova o comando da lista |
 | Juniper "sem rpc-reply" | Comando sem `\| display xml` |
+| Datacom trava em `--More--` / timeout | Versão do DmOS sem `\| nomore`: ajuste os comandos em `modules.ospf-mpls.commands.datacom` |
+| `ospf-mpls` sem vizinhos num Datacom | Layout de saída diferente: rode com `--include-raw` e compare com `noc_toolkit/modules/ospf_mpls/samples/` |
+| Coluna LDP "NÃO" num enlace sem MPLS de propósito | Adicione o router-id em `ldp.sync_exclude` |
 
-## 8. Estrutura
+## 9. Estrutura
 
 ```
 noc-toolkit/
 ├── config/settings.example.yaml
 ├── inventory/devices.example.yaml
+├── CHANGELOG.md
 ├── docs/ARQUITETURA.md · docs/COMANDOS.md
 ├── noc_toolkit/
 │   ├── cli.py
-│   ├── core/          settings, inventory, credentials, connection, runner, report, models
+│   ├── core/          settings, inventory, credentials, connection, drivers, runner, report, models
 │   ├── modules/
 │   │   ├── base.py    contrato dos módulos
-│   │   └── bgp/       module, parsers, evaluator, discovery, samples/
-│   └── templates/     base.html, bgp_health.html
+│   │   ├── bgp/       module, parsers, evaluator, discovery, samples/
+│   │   └── ospf_mpls/ module, parsers, evaluator, samples/
+│   └── templates/     base.html, bgp_health.html, ospf_mpls_health.html
 ├── scripts/check_docs.py   confere se docs/COMANDOS.md cobre toda a CLI
 └── tests/
 ```

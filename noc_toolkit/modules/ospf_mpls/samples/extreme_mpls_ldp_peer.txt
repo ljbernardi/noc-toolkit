@@ -1,0 +1,2 @@
+IP Address      LDP Peer             State        Uptime          Adjacencies
+10.255.0.61     10.255.0.31:0        Operational  9d:2h:15m:30s   1

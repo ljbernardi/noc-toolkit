@@ -17,9 +17,13 @@ PLATFORMS: dict[str, str] = {
     "cisco_xe": "cisco_xe",
     "cisco_xr": "cisco_xr",
     "cisco_nxos": "cisco_nxos",
+    "datacom": "datacom_dmos",       # driver próprio (core/drivers.py)
+    "extreme_exos": "extreme_exos",
 }
 ALIASES = {"junos": "juniper", "juniper_junos": "juniper", "cisco": "cisco_ios", "ios": "cisco_ios",
-           "iosxe": "cisco_xe", "iosxr": "cisco_xr", "nxos": "cisco_nxos", "vrp": "huawei"}
+           "iosxe": "cisco_xe", "iosxr": "cisco_xr", "nxos": "cisco_nxos", "vrp": "huawei",
+           "dmos": "datacom", "datacom_dmos": "datacom", "exos": "extreme_exos", "extreme": "extreme_exos",
+           "switch_engine": "extreme_exos"}
 
 _DEVICE_FIELDS = {"name", "host", "platform", "port", "site", "role", "tags", "credential", "group"}
 

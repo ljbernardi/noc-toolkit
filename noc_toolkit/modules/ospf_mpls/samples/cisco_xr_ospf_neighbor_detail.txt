@@ -1,0 +1,30 @@
+Sun Dec  6 21:00:12.441 BRT
+
+* Indicates MADJ interface
+# Indicates Neighbor awaiting BFD session up
+
+Neighbors for OSPF 1
+
+ Neighbor 10.255.0.2, interface address 10.0.23.1
+    In the area 0 via interface TenGigE0/0/0/0 , BFD enabled, Mode: Default
+    Neighbor priority is 1, State is FULL, 6 state changes
+    DR is 0.0.0.0 BDR is 0.0.0.0
+    Options is 0x52
+    LLS Options is 0x1 (LR)
+    Dead timer due in 00:00:37
+    Neighbor is up for 3w3d
+    Number of DBD retrans during last exchange 0
+    Index 1/1, retransmission queue length 0, number of retransmission 1
+
+ Neighbor 10.255.0.61, interface address 10.0.36.2
+    In the area 0 via interface GigabitEthernet0/0/0/5 , BFD disabled
+    Neighbor priority is 1, State is FULL, 4 state changes
+    DR is 10.0.36.1 BDR is 10.0.36.2
+    Options is 0x42
+    Dead timer due in 00:00:33
+    Neighbor is up for 1w2d
+    Number of DBD retrans during last exchange 0
+    Index 2/2, retransmission queue length 0, number of retransmission 0
+
+
+Total neighbor count: 2

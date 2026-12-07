@@ -1,0 +1,30 @@
+
+          OSPF Process 1 with Router ID 10.255.0.1
+                  Neighbors
+
+ Area 0.0.0.0 interface 10.0.12.1(Eth-Trunk1)'s neighbors
+ Router ID: 10.255.0.2          Address: 10.0.12.2
+   State: Full  Mode:Nbr is  Master  Priority: 1
+   DR: None  BDR: None  MTU: 0
+   Dead timer due in 33  sec
+   Retrans timer interval: 5
+   Neighbor is up for 2830:12:15
+   Authentication Sequence: [ 0 ]
+
+ Area 0.0.0.0 interface 10.0.121.1(GigabitEthernet0/3/1)'s neighbors
+ Router ID: 10.255.0.21         Address: 10.0.121.2
+   State: Full  Mode:Nbr is  Slave  Priority: 1
+   DR: None  BDR: None  MTU: 0
+   Dead timer due in 37  sec
+   Retrans timer interval: 5
+   Neighbor is up for 00:25:10
+   Authentication Sequence: [ 0 ]
+
+ Area 0.0.0.0 interface 10.0.151.1(GigabitEthernet0/3/5)'s neighbors
+ Router ID: 10.255.0.51         Address: 10.0.151.2
+   State: ExStart  Mode:Nbr is  Slave  Priority: 1
+   DR: None  BDR: None  MTU: 0
+   Dead timer due in 31  sec
+   Retrans timer interval: 5
+   Neighbor is up for 00:00:00
+   Authentication Sequence: [ 0 ]

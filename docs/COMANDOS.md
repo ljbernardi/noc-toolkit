@@ -1,4 +1,4 @@
-# Referência de comandos — NOC Automation Toolkit v0.3.0
+# Referência de comandos — NOC Automation Toolkit v0.4.0
 
 Todos os comandos rodam a partir da pasta do projeto, com o ambiente virtual ativo:
 
@@ -16,14 +16,15 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 3. [Filtros de seleção de equipamentos](#3-filtros-de-seleção-de-equipamentos)
 4. [`bgp` — BGP Health Check](#4-bgp--bgp-health-check)
 5. [`bgp-discover` — descoberta de peers](#5-bgp-discover--descoberta-de-peers)
-6. [`check-config` — validar configuração](#6-check-config--validar-configuração)
-7. [`keyring-set` — gravar senha no cofre](#7-keyring-set--gravar-senha-no-cofre)
-8. [`list-modules` — listar módulos](#8-list-modules--listar-módulos)
-9. [Variáveis de ambiente](#9-variáveis-de-ambiente)
-10. [Códigos de saída](#10-códigos-de-saída)
-11. [Arquivos gerados](#11-arquivos-gerados)
-12. [Receitas do dia a dia](#12-receitas-do-dia-a-dia)
-13. [Manutenção desta documentação](#13-manutenção-desta-documentação)
+6. [`ospf-mpls` — OSPF & MPLS Health Check](#6-ospf-mpls--ospf--mpls-health-check)
+7. [`check-config` — validar configuração](#7-check-config--validar-configuração)
+8. [`keyring-set` — gravar senha no cofre](#8-keyring-set--gravar-senha-no-cofre)
+9. [`list-modules` — listar módulos](#9-list-modules--listar-módulos)
+10. [Variáveis de ambiente](#10-variáveis-de-ambiente)
+11. [Códigos de saída](#11-códigos-de-saída)
+12. [Arquivos gerados](#12-arquivos-gerados)
+13. [Receitas do dia a dia](#13-receitas-do-dia-a-dia)
+14. [Manutenção desta documentação](#14-manutenção-desta-documentação)
 
 ---
 
@@ -37,6 +38,7 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 |---|---|---|---|
 | `bgp` | Verifica a saúde das sessões BGP e gera relatório HTML | Sim (só leitura) | Só gera relatórios |
 | `bgp-discover` | Descobre os peers BGP e grava em `expected_peers` no inventário | Sim (só leitura) | **Sim**: `devices.yaml` |
+| `ospf-mpls` | Verifica adjacências OSPF, sessões LDP e o sincronismo entre eles | Sim (só leitura) | Só gera relatórios |
 | `check-config` | Valida settings, inventário, credenciais e known_hosts | Não | Não |
 | `keyring-set` | Grava a senha de um perfil no keyring do sistema | Não | Não (grava no cofre do SO) |
 | `list-modules` | Lista os módulos de verificação disponíveis | Não | Não |
@@ -79,7 +81,7 @@ noc-toolkit check-config --inventory inventory/lab.yaml    # validar o inventár
 
 ## 3. Filtros de seleção de equipamentos
 
-Valem para `bgp` e `bgp-discover`.
+Valem para `bgp`, `bgp-discover` e `ospf-mpls`.
 
 | Opção | Campo do inventário | Regra |
 |---|---|---|
@@ -87,7 +89,7 @@ Valem para `bgp` e `bgp-discover`.
 | `-s`, `--site SITE` | `site` | valor exato (sem diferenciar maiúsculas) |
 | `-r`, `--role FUNÇÃO` | `role` | valor exato (sem diferenciar maiúsculas) |
 | `-t`, `--tag TAG` | `tags` | o equipamento tem **pelo menos uma** das tags informadas |
-| `-p`, `--platform PLAT` | `platform` | `huawei`, `juniper`, `cisco_ios`, `cisco_xe`, `cisco_xr`, `cisco_nxos` |
+| `-p`, `--platform PLAT` | `platform` | `huawei`, `juniper`, `cisco_ios`, `cisco_xe`, `cisco_xr`, `cisco_nxos`, `datacom`, `extreme_exos` |
 
 Como se combinam:
 
@@ -106,11 +108,14 @@ Como se combinam:
 -t transito -t ix                    # tag transito OU ix
 -p huawei                            # só Huawei
 -p cisco_xe -p cisco_xr              # IOS-XE e IOS-XR
+-p datacom -p extreme_exos           # Datacom DmOS e Extreme EXOS
 -r borda -p juniper                  # bordas Juniper
 -t transito -s Matriz -p huawei      # trânsito, na Matriz, Huawei
 ```
 
 > Para conferir a seleção antes de executar: `noc-toolkit bgp <filtros> --dry-run`.
+>
+> Equipamentos de plataforma que o módulo não suporta são **ignorados com aviso** (ex.: `datacom` e `extreme_exos` no `bgp`).
 
 ---
 
@@ -143,6 +148,8 @@ Comandos executados nos equipamentos:
 | `cisco_ios` / `cisco_xe` | `show bgp all summary` |
 | `cisco_xr` | `show bgp all all summary` |
 | `cisco_nxos` | `show bgp all summary vrf all` |
+
+> `datacom` e `extreme_exos` não são suportados pelo `bgp` (ignorados com aviso).
 
 > Para trocar os comandos: `modules.bgp.commands.<plataforma>` no `settings.yaml`, ou `bgp.commands` em um equipamento do inventário.
 
@@ -307,7 +314,125 @@ cp inventory/devices.yaml.bak-20261206_214330 inventory/devices.yaml
 
 ---
 
-## 6. `check-config` — validar configuração
+## 6. `ospf-mpls` — OSPF & MPLS Health Check
+
+Verifica as adjacências OSPF, as sessões LDP e o **sincronismo OSPF↔LDP** (vizinho OSPF Full sem sessão LDP com o mesmo router-id = risco de blackhole de label).
+
+```
+noc-toolkit ospf-mpls [filtros] [-w N] [-o DIR] [--json] [--include-raw] [--open] [--dry-run] [--demo] [-q]
+```
+
+As opções são as mesmas do `bgp` (ver [seção 4](#4-bgp--bgp-health-check)).
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| *filtros* | Ver [seção 3](#3-filtros-de-seleção-de-equipamentos) | todo o inventário |
+| `-w`, `--workers N` | Conexões SSH simultâneas | `general.workers` (10) |
+| `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
+| `--json` | Também exporta JSON | desligado |
+| `--include-raw` | Inclui as saídas brutas no relatório | desligado |
+| `--open` | Abre o relatório no navegador | desligado |
+| `--dry-run` | Lista alvos e comandos sem conectar | desligado |
+| `--demo` | Dados fictícios: 6 equipamentos, um de cada plataforma | desligado |
+| `-q`, `--quiet` | Sem progresso no terminal | desligado |
+
+### Comandos executados
+
+| Plataforma | OSPF | LDP |
+|---|---|---|
+| `huawei` | `display ospf peer` | `display mpls ldp session` |
+| `juniper` | `show ospf neighbor extensive \| display xml` | `show ldp session extensive \| display xml` |
+| `cisco_ios` / `cisco_xe` | `show ip ospf neighbor detail` | `show mpls ldp neighbor` |
+| `cisco_xr` | `show ospf neighbor detail` | `show mpls ldp neighbor` |
+| `cisco_nxos` | `show ip ospf neighbors detail` | `show mpls ldp neighbor` |
+| `datacom` | `show ip ospf neighbor \| nomore` | `show mpls ldp neighbor \| nomore` |
+| `extreme_exos` | `show ospf neighbor detail` | `show mpls ldp peer` |
+
+Para trocar os comandos:
+
+- **No `settings.yaml`, por plataforma:** `modules.ospf-mpls.commands.<plataforma>.ospf` / `.ldp`.
+- **No inventário, por equipamento:** `ospf.commands` / `ldp.commands`.
+
+Um equipamento sem MPLS simplesmente não retorna sessões LDP. O comando aparece como INFO e o sincronismo não é avaliado.
+
+### Variações
+
+```bash
+noc-toolkit ospf-mpls                               # inventário inteiro
+noc-toolkit ospf-mpls -r core --open                # núcleo
+noc-toolkit ospf-mpls -t p -t pe                    # roteadores P e PE
+noc-toolkit ospf-mpls -p datacom -p extreme_exos    # só Datacom e Extreme
+noc-toolkit ospf-mpls -d CORE-HW-01 --include-raw   # um equipamento, com saídas brutas
+noc-toolkit ospf-mpls -s Matriz --json              # com JSON para histórico
+noc-toolkit ospf-mpls --dry-run                     # alvos e comandos, sem conectar
+noc-toolkit ospf-mpls --demo --open                 # relatório de exemplo
+noc-toolkit ospf-mpls -d AGG-DM-01 -v               # diagnosticar um Datacom
+```
+
+### Regras de avaliação
+
+| Situação | Severidade |
+|---|---|
+| Adjacência OSPF em Init, ExStart, Exchange, Loading, Down ou Attempt (com dica de causa) | CRÍTICO |
+| Vizinho de `ospf.expected_neighbors` ausente | CRÍTICO |
+| Menos vizinhos Full que `ospf.min_neighbors` | CRÍTICO |
+| Sessão LDP fora de Operational | CRÍTICO |
+| Peer de `ldp.expected_peers` ausente | CRÍTICO |
+| `ldp.required: true` e nenhuma sessão LDP operacional | CRÍTICO |
+| Adjacência Full ou sessão LDP mais nova que `flap_threshold_minutes` | ALERTA |
+| **OSPF Full sem sessão LDP operacional com o mesmo router-id** | ALERTA |
+| Vizinho em interface diferente da `interface` esperada | ALERTA |
+| Nenhum vizinho OSPF encontrado | ALERTA |
+| 2-Way (normal entre DROthers); vira CRÍTICO com `two_way_is_ok: false` | INFO |
+| Comando sem dados (protocolo não configurado) | INFO |
+| `ignore_neighbors` / `ignore_peers` / `status: disabled` | não avaliado (IGNORADO) |
+
+O sincronismo só é avaliado quando o equipamento tem ao menos uma sessão LDP (ou `ldp.required: true`). Exceções, como vizinhos sem MPLS de propósito, vão em `ldp.sync_exclude`.
+
+### Configuração no inventário
+
+```yaml
+  - name: CORE-HW-01
+    host: 10.255.0.1
+    platform: huawei
+    ospf:
+      min_neighbors: 3
+      expected_neighbors:
+        - router_id: 10.255.0.2
+          description: CORE-JN-01
+          interface: Eth-Trunk1        # opcional: alerta se a adjacência subir por outra interface
+        - router_id: 10.255.0.51
+          status: disabled             # não avalia
+      ignore_neighbors: [10.255.0.200]
+    ldp:
+      required: true
+      expected_peers:
+        - lsr_id: 10.255.0.2
+          description: CORE-JN-01
+      sync_exclude: [10.255.0.90]      # vizinho OSPF sem MPLS de propósito
+```
+
+### Configuração no `settings.yaml`
+
+```yaml
+modules:
+  ospf-mpls:
+    flap_threshold_minutes: 60
+    two_way_is_ok: true
+    check_ldp_ospf_sync: true
+```
+
+### Relatório HTML
+
+- Cards: equipamentos OK, inalcançáveis, vizinhos OSPF Full, adjacências com falha, sessões LDP operacionais, OSPF Full sem LDP, críticos e alertas
+- Por equipamento, duas tabelas:
+  - **Vizinhos OSPF:** router-id, descrição, endereço, interface, área, estado/papel, uptime e coluna **LDP** (SIM/NÃO)
+  - **Sessões LDP:** LSR-ID, estado, uptime e interfaces
+- Mesma busca, filtro "somente itens com problema" e versão para impressão do `bgp`
+
+---
+
+## 7. `check-config` — validar configuração
 
 Valida tudo **sem conectar** nos equipamentos.
 
@@ -329,7 +454,7 @@ Verifica:
 
 ---
 
-## 7. `keyring-set` — gravar senha no cofre
+## 8. `keyring-set` — gravar senha no cofre
 
 ```
 noc-toolkit keyring-set profile
@@ -353,17 +478,17 @@ noc-toolkit keyring-set juniper      # perfil usado pelos Juniper
 
 ---
 
-## 8. `list-modules` — listar módulos
+## 9. `list-modules` — listar módulos
 
 ```bash
 noc-toolkit list-modules
 ```
 
-Mostra nome, título e descrição de cada módulo disponível. Hoje: `bgp`.
+Mostra nome, título e descrição de cada módulo disponível. Hoje: `bgp` e `ospf-mpls`.
 
 ---
 
-## 9. Variáveis de ambiente
+## 10. Variáveis de ambiente
 
 Podem ficar no arquivo `.env` na pasta do projeto (proteja com `chmod 600 .env`).
 
@@ -379,11 +504,11 @@ Ordem de busca da senha: **variável de ambiente → keyring → prompt interati
 
 ---
 
-## 10. Códigos de saída
+## 11. Códigos de saída
 
 | Código | `bgp` | `bgp-discover` | `check-config` / outros |
 |---|---|---|---|
-| `0` | Tudo OK (ou só INFO) / `--dry-run` | Gravado com sucesso / `--dry-run` / `--demo` | OK |
+| `0` | Tudo OK (ou só INFO) / `--dry-run` (vale também para `ospf-mpls`) | Gravado com sucesso / `--dry-run` / `--demo` | OK |
 | `1` | Há ALERTAS | Gravado, mas algum equipamento falhou | — |
 | `2` | Há ocorrências CRÍTICAS | — | — |
 | `3` | Erro de configuração/execução, nenhum alvo | Nenhum equipamento atualizado, sem filtro/`--all`, erro de configuração | Erro |
@@ -395,20 +520,21 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 11. Arquivos gerados
+## 12. Arquivos gerados
 
 | Arquivo | Gerado por | Permissão |
 |---|---|---|
 | `reports/bgp_health_AAAAMMDD_HHMMSS.html` | `bgp` | 640 |
 | `reports/bgp_health_AAAAMMDD_HHMMSS.json` | `bgp --json` | 640 |
 | `reports/bgp_health_..._DEMO.html` | `bgp --demo` | 640 |
+| `reports/ospf-mpls_health_AAAAMMDD_HHMMSS.html` / `.json` | `ospf-mpls` / `ospf-mpls --json` | 640 |
 | `inventory/devices.yaml` (atualizado) | `bgp-discover` | mantém a original |
 | `inventory/devices.yaml.bak-AAAAMMDD_HHMMSS` | `bgp-discover` (sem `--no-backup`) | mantém a original |
 | `logs/noc-toolkit.log` (rotação 5 × 5 MB, senhas mascaradas) | todos | — |
 
 ---
 
-## 12. Receitas do dia a dia
+## 13. Receitas do dia a dia
 
 ```bash
 # Primeira configuração
@@ -423,6 +549,12 @@ noc-toolkit bgp-discover -r borda
 
 # Verificação matinal das bordas
 noc-toolkit bgp -r borda --open
+
+# Saúde do núcleo MPLS (OSPF + LDP)
+noc-toolkit ospf-mpls -r core --open
+
+# Após manutenção em enlace de agregação Datacom
+noc-toolkit ospf-mpls -p datacom -s "Filial Norte" --open
 
 # Verificação completa com histórico
 noc-toolkit bgp --json -q --open
@@ -440,7 +572,7 @@ tail -50 logs/noc-toolkit.log
 
 ---
 
-## 13. Manutenção desta documentação
+## 14. Manutenção desta documentação
 
 O script `scripts/check_docs.py` lê a CLI real e confere se este arquivo menciona:
 

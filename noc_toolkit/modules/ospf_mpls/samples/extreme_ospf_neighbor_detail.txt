@@ -1,0 +1,18 @@
+Neighbor 10.255.0.31, interface address 10.0.36.1
+    In the area 0.0.0.0 via interface core-xr
+    Neighbor priority is 1,  State is FULL, 6 state changes
+    DR is 10.0.36.1 BDR is 10.0.36.2
+    Options is 0x42
+    Neighbor is up for 09:02:15:44
+    Time since last Hello 00:00:00:02
+    Retransmission queue length is 0
+    BFD Session State: None
+Neighbor 10.255.0.62, interface address 10.0.60.2
+    In the area 0.0.0.0 via interface acesso-sul
+    Neighbor priority is 1,  State is 2WAY, 2 state changes
+    DR is 10.0.60.3 BDR is 10.0.60.4
+    Options is 0x42
+    Neighbor is up for 00:20:37:17
+    Time since last Hello 00:00:00:04
+    Retransmission queue length is 0
+    BFD Session State: None

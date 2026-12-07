@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block content %}
+{% if run.demo %}<div class="banner demo">Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado.</div>{% endif %}
+{% set sev = run.severity %}
+<div class="banner {{ sev.css }}">
+  {% if sev.name == 'CRITICAL' %}Status geral: CRÍTICO — {{ summary.critical }} ocorrência(s) crítica(s) exigem ação.
+  {% elif sev.name == 'WARNING' %}Status geral: ALERTA — {{ summary.warning }} ponto(s) de atenção.
+  {% else %}Status geral: OK — adjacências OSPF e sessões LDP saudáveis.{% endif %}
+</div>
+
+<div class="cards">
+  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">Equipamentos sem problemas</div></div>
+  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">Inalcançáveis / erro</div></div>
+  <div class="card"><div class="v">{{ summary.ospf_full }}/{{ summary.ospf_total }}</div><div class="l">Vizinhos OSPF Full</div></div>
+  <div class="card {{ 'critical' if summary.ospf_down else 'ok' }}"><div class="v">{{ summary.ospf_down }}</div><div class="l">Adjacências OSPF com falha</div></div>
+  <div class="card"><div class="v">{{ summary.ldp_operational }}/{{ summary.ldp_total }}</div><div class="l">Sessões LDP operacionais</div></div>
+  <div class="card {{ 'warning' if summary.sync_gaps else 'ok' }}"><div class="v">{{ summary.sync_gaps }}</div><div class="l">OSPF Full sem LDP</div></div>
+  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
+  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
+</div>
+
+<h2>Ocorrências</h2>
+{% set issues = run.findings | selectattr('severity', 'ge', 2) | list %}
+{% if issues %}
+<div class="panel">
+<table>
+  <thead><tr><th>Severidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th></tr></thead>
+  <tbody>
+  {% for f in issues %}
+    <tr class="sev-{{ f.severity.css }}"><td><span class="pill {{ f.severity.css }}">{{ f.severity.label }}</span></td>
+      <td><a href="#device-{{ f.device }}" data-jump="{{ f.device }}">{{ f.device }}</a></td>
+      <td class="mono">{{ f.subject }}</td><td>{{ f.message }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">Nenhuma ocorrência crítica ou de alerta.</p>
+{% endif %}
+
+<h2>Detalhe por equipamento</h2>
+<div class="toolbar">
+  <input type="search" id="q" placeholder="Filtrar por router-id, interface, área, descrição, equipamento...">
+  <label><input type="checkbox" id="only-issues"> Somente itens com problema</label>
+  <button type="button" id="expand">Expandir tudo</button>
+  <button type="button" id="collapse">Recolher tudo</button>
+</div>
+
+{% for r in run.results %}
+{% set d = r.device %}
+{% set nbrs = r.data.get('neighbors', []) %}
+{% set sess = r.data.get('sessions', []) %}
+{% set meta = r.data.get('meta', {}) %}
+<details class="device" id="device-{{ d.name }}" data-sev="{{ r.severity.css }}" {% if r.severity.value >= 2 %}open{% endif %}>
+  <summary>
+    <span class="pill {{ r.severity.css }}">{{ r.severity.label }}</span>
+    <span class="name">{{ d.name }}</span>
+    <span class="muted mono">{{ d.host }}</span>
+    <span class="muted">{{ d.platform }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
+    <span class="right">
+      {% if r.error %}falha na coleta{% else %}OSPF {{ nbrs | selectattr('full') | list | length }}/{{ nbrs | length }} Full · LDP {{ sess | selectattr('operational') | list | length }}/{{ sess | length }} oper{% endif %}
+      {% if meta.get('router_id') %} · RID {{ meta.router_id }}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s
+    </span>
+  </summary>
+  <div class="body">
+  {% if r.error %}
+    <div class="err">{{ r.error }}</div>
+  {% else %}
+    <div style="padding:10px 14px 4px;font-weight:600">Vizinhos OSPF</div>
+    <table>
+      <thead><tr><th>Status</th><th>Router ID</th><th>Descrição</th><th>Endereço</th><th>Interface</th><th>Área</th><th>Estado</th><th class="n">Uptime</th><th>LDP</th><th>Observações</th></tr></thead>
+      <tbody>
+      {% for n in nbrs %}
+        {% set psev = 'ok' if n.ignored else n.severity.css %}
+        <tr class="sev-{{ psev }}" data-item data-sev="{{ psev }}">
+          <td>{% if n.ignored %}<span class="pill info">IGNORADO</span>{% else %}<span class="pill {{ n.severity.css }}">{{ n.severity.label }}</span>{% endif %}</td>
+          <td class="mono">{{ n.router_id }}</td>
+          <td class="nw">{{ n.description }}</td>
+          <td class="mono">{{ n.address }}</td>
+          <td class="mono nw">{{ n.interface }}</td>
+          <td>{{ n.area }}</td>
+          <td class="nw">{{ n.state }}{% if n.role %}/{{ n.role }}{% endif %}</td>
+          <td class="n" title="{{ n.uptime_raw }}">{{ n.uptime_seconds | duration }}</td>
+          <td>{% if n.ldp_peer is true %}<span class="pill ok">SIM</span>{% elif n.ldp_peer is false %}<span class="pill warning">NÃO</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>{% for s, m in n.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="10" class="muted">Nenhum vizinho OSPF encontrado.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div style="padding:14px 14px 4px;font-weight:600;border-top:1px solid var(--border)">Sessões LDP</div>
+    <table>
+      <thead><tr><th>Status</th><th>Peer (LSR-ID)</th><th>Descrição</th><th>Estado</th><th class="n">Uptime</th><th>Interfaces</th><th>Observações</th></tr></thead>
+      <tbody>
+      {% for s in sess %}
+        {% set psev = 'ok' if s.ignored else s.severity.css %}
+        <tr class="sev-{{ psev }}" data-item data-sev="{{ psev }}">
+          <td>{% if s.ignored %}<span class="pill info">IGNORADO</span>{% else %}<span class="pill {{ s.severity.css }}">{{ s.severity.label }}</span>{% endif %}</td>
+          <td class="mono">{{ s.peer }}</td>
+          <td class="nw">{{ s.description }}</td>
+          <td class="nw">{{ s.state_raw or s.state }}</td>
+          <td class="n" title="{{ s.uptime_raw }}">{{ s.uptime_seconds | duration }}</td>
+          <td class="mono">{{ s.interfaces | join(', ') }}</td>
+          <td>{% for sv, m in s.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">{% if r.data.get('ldp_collected') %}Nenhuma sessão LDP.{% else %}LDP não coletado (comando sem dados).{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% for f in r.findings if f.subject in ('comando', 'OSPF', 'LDP') or 'esperad' in f.message %}
+      <div class="{{ 'err' if f.severity.value >= 3 else 'muted' }}" style="padding:6px 14px">• {{ f.subject }}: {{ f.message }}</div>
+    {% endfor %}
+  {% endif %}
+  {% if include_raw and r.raw_outputs %}
+    {% for cmd, out in r.raw_outputs.items() %}
+      <details style="border-top:1px solid var(--border)"><summary style="padding:8px 14px;cursor:pointer" class="mono">{{ cmd }}</summary><pre class="raw">{{ out }}</pre></details>
+    {% endfor %}
+  {% endif %}
+  </div>
+</details>
+{% endfor %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  const q = document.getElementById('q');
+  const only = document.getElementById('only-issues');
+  const devices = Array.from(document.querySelectorAll('details.device'));
+  function apply(){
+    const term = q.value.trim().toLowerCase();
+    devices.forEach(function(dev){
+      const devMatch = !term || dev.querySelector('summary').textContent.toLowerCase().includes(term);
+      let visible = 0;
+      dev.querySelectorAll('tr[data-item]').forEach(function(tr){
+        const okText = devMatch || tr.textContent.toLowerCase().includes(term);
+        const okSev = !only.checked || tr.dataset.sev !== 'ok';
+        tr.hidden = !(okText && okSev);
+        if (!tr.hidden) visible++;
+      });
+      const hasErr = dev.querySelector('.err') !== null;
+      const show = visible > 0 || (devMatch && (!only.checked || hasErr));
+      dev.hidden = !show;
+      if ((term || only.checked) && show) dev.open = true;
+    });
+  }
+  q.addEventListener('input', apply);
+  only.addEventListener('change', apply);
+  document.getElementById('expand').onclick = function(){ devices.forEach(function(d){ d.open = true; }); };
+  document.getElementById('collapse').onclick = function(){ devices.forEach(function(d){ d.open = false; }); };
+  document.querySelectorAll('a[data-jump]').forEach(function(a){
+    a.addEventListener('click', function(ev){
+      ev.preventDefault();
+      const el = document.getElementById('device-' + a.dataset.jump);
+      if (el){ el.hidden = false; el.open = true; el.scrollIntoView({behavior:'smooth', block:'start'}); }
+    });
+  });
+})();
+</script>
+{% endblock %}

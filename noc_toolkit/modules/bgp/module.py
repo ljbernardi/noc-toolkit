@@ -27,6 +27,7 @@ class BgpHealthModule(BaseModule):
     title = "BGP Health Check"
     description = "Estado das sessões BGP, flaps, prefixos recebidos e peers esperados"
     template = "bgp_health.html"
+    platforms = frozenset(DEFAULT_COMMANDS)
     default_settings: dict[str, Any] = {
         "flap_threshold_minutes": 60,
         "warn_zero_prefixes": True,
@@ -87,6 +88,11 @@ class BgpHealthModule(BaseModule):
             "critical": sum(1 for f in findings if f.severity == Severity.CRITICAL),
             "warning": sum(1 for f in findings if f.severity == Severity.WARNING),
         }
+
+    def summary_line(self, s: dict[str, Any]) -> str:
+        return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
+                f"{s['peers_established']}/{s['peers_total']} peers established · "
+                f"{s['critical']} críticos · {s['warning']} alertas")
 
     # ------------------------------------------------------------------ demo
     def demo(self):

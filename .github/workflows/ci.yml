@@ -25,3 +25,4 @@ jobs:
         run: |
           noc-toolkit bgp --demo -q || test $? -le 2
           noc-toolkit bgp-discover --demo -q
+          noc-toolkit ospf-mpls --demo -q || test $? -le 2

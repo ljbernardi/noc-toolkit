@@ -13,6 +13,10 @@ class BaseModule(ABC):
     description: str = ""
     template: str = ""        # template HTML em noc_toolkit/templates
     default_settings: dict[str, Any] = {}
+    platforms: frozenset[str] = frozenset()  # plataformas suportadas (vazio = todas)
+
+    def supports(self, device: Device) -> bool:
+        return not self.platforms or device.platform in self.platforms
 
     @abstractmethod
     def commands_for(self, device: Device, settings: dict[str, Any]) -> list[str]:
@@ -29,6 +33,12 @@ class BaseModule(ABC):
     @abstractmethod
     def summarize(self, run: RunResult) -> dict[str, Any]:
         """Indicadores para os cards do relatório."""
+
+    def summary_line(self, summary: dict[str, Any]) -> str:
+        """Linha de resumo impressa no terminal ao final da execução."""
+        return (f"{summary.get('devices_total', 0)} equipamentos "
+                f"({summary.get('devices_unreachable', 0)} inalcançáveis) · "
+                f"{summary.get('critical', 0)} críticos · {summary.get('warning', 0)} alertas")
 
     def demo(self) -> tuple[list[Device], dict[str, dict[str, str]], set[str]]:
         """(equipamentos, {equipamento: {comando: saída}}, equipamentos inalcançáveis)."""

@@ -1,0 +1,8 @@
+    Peer LDP Ident: 10.255.0.31:0; Local LDP Ident 10.255.0.21:0
+        TCP connection: 10.255.0.31.646 - 10.255.0.21.41532
+        State: Oper; Msgs sent/rcvd: 152044/152031; Downstream
+        Up time: 6w0d
+        LDP discovery sources:
+          Targeted Hello 10.255.0.21 -> 10.255.0.31, active, passive
+        Addresses bound to peer LDP Ident:
+          10.0.23.2       10.0.36.1      10.255.0.31

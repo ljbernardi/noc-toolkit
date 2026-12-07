@@ -1,5 +1,5 @@
 # Inventário de equipamentos — copie para inventory/devices.yaml
-# Plataformas: huawei | juniper | cisco_ios | cisco_xe | cisco_xr | cisco_nxos
+# Plataformas: huawei | juniper | cisco_ios | cisco_xe | cisco_xr | cisco_nxos | datacom | extreme_exos
 # Senhas NÃO são aceitas aqui.
 
 defaults:
@@ -16,6 +16,9 @@ groups:
   pe:
     role: pe
     tags: [pe]
+  agg:
+    role: agregador
+    tags: [agg]
 
 devices:
   - name: BORDA-HW-01
@@ -67,4 +70,38 @@ devices:
     host: 10.255.0.31
     platform: cisco_xr
     group: pe
+    site: Filial Sul
+
+  # ----------------------------------------------------------- núcleo MPLS (módulo ospf-mpls)
+  - name: CORE-HW-01
+    host: 10.255.0.101
+    platform: huawei
+    role: core
+    tags: [core, p]
+    site: Matriz
+    ospf:
+      min_neighbors: 2             # menos vizinhos Full que isso = CRÍTICO
+      expected_neighbors:
+        - router_id: 10.255.0.11
+          description: BORDA-JN-01
+          interface: Eth-Trunk1    # opcional: alerta se a adjacência subir por outra interface
+        - router_id: 10.255.0.51
+          description: AGG-DM-01
+    ldp:
+      required: true               # sem nenhuma sessão LDP operacional = CRÍTICO
+      expected_peers:
+        - lsr_id: 10.255.0.11
+          description: BORDA-JN-01
+      # sync_exclude: [10.255.0.90]  # vizinho OSPF sem MPLS de propósito
+
+  - name: AGG-DM-01
+    host: 10.255.0.51
+    platform: datacom
+    group: agg
+    site: Filial Norte
+
+  - name: AGG-EX-01
+    host: 10.255.0.61
+    platform: extreme_exos
+    group: agg
     site: Filial Sul

@@ -3,5 +3,6 @@ from __future__ import annotations
 
 from .base import BaseModule
 from .bgp.module import BgpHealthModule
+from .ospf_mpls.module import OspfMplsHealthModule
 
-REGISTRY: dict[str, BaseModule] = {m.name: m for m in [BgpHealthModule()]}
+REGISTRY: dict[str, BaseModule] = {m.name: m for m in [BgpHealthModule(), OspfMplsHealthModule()]}

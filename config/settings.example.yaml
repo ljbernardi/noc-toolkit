@@ -49,3 +49,16 @@ modules:
     #   cisco_xe: ["show bgp all summary"]
     #   cisco_xr: ["show bgp all all summary"]
     #   cisco_nxos: ["show bgp all summary vrf all"]
+
+  ospf-mpls:
+    flap_threshold_minutes: 60   # adjacência OSPF / sessão LDP mais nova que isso = ALERTA
+    two_way_is_ok: true          # 2-Way entre DROthers é normal (INFO); false = CRÍTICO
+    check_ldp_ospf_sync: true    # OSPF Full sem sessão LDP de mesmo router-id = ALERTA
+    # Sobrescreve comandos por plataforma (somente show/display):
+    # commands:
+    #   datacom:
+    #     ospf: ["show ip ospf neighbor | nomore"]
+    #     ldp: ["show mpls ldp neighbor | nomore"]
+    #   extreme_exos:
+    #     ospf: ["show ospf neighbor detail"]
+    #     ldp: ["show mpls ldp peer"]

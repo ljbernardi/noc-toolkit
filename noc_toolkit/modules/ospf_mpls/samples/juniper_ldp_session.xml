@@ -1,0 +1,30 @@
+<rpc-reply xmlns:junos="http://xml.juniper.net/junos/21.4R3/junos">
+    <ldp-session-information xmlns="http://xml.juniper.net/junos/21.4R3/junos-routing">
+        <ldp-session>
+            <ldp-neighbor-address>10.255.0.1</ldp-neighbor-address>
+            <ldp-session-state>Operational</ldp-session-state>
+            <ldp-connection-state>Open</ldp-connection-state>
+            <ldp-remaining-time>26</ldp-remaining-time>
+            <ldp-session-adv-mode>DU</ldp-session-adv-mode>
+            <ldp-session-up-time junos:seconds="10187460">16w5d 21:51:00</ldp-session-up-time>
+        </ldp-session>
+        <ldp-session>
+            <ldp-neighbor-address>10.255.0.31</ldp-neighbor-address>
+            <ldp-session-state>Operational</ldp-session-state>
+            <ldp-connection-state>Open</ldp-connection-state>
+            <ldp-remaining-time>22</ldp-remaining-time>
+            <ldp-session-adv-mode>DU</ldp-session-adv-mode>
+            <ldp-session-up-time junos:seconds="2159900">3w3d 23:58:20</ldp-session-up-time>
+        </ldp-session>
+        <ldp-session>
+            <ldp-neighbor-address>10.255.0.99</ldp-neighbor-address>
+            <ldp-session-state>Nonexistent</ldp-session-state>
+            <ldp-connection-state>Closed</ldp-connection-state>
+            <ldp-remaining-time>0</ldp-remaining-time>
+            <ldp-session-adv-mode>DU</ldp-session-adv-mode>
+        </ldp-session>
+    </ldp-session-information>
+    <cli>
+        <banner>{master}</banner>
+    </cli>
+</rpc-reply>

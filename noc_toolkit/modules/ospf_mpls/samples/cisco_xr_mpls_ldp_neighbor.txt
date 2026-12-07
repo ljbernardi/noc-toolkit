@@ -1,0 +1,33 @@
+Sun Dec  6 21:00:14.118 BRT
+
+Peer LDP Identifier: 10.255.0.2:0
+  TCP connection: 10.255.0.2:646 - 10.255.0.31:39012
+  Graceful Restart: No
+  Session Holdtime: 180 sec
+  State: Oper; Msgs sent/rcvd: 301012/300998; Downstream-Unsolicited
+  Up time: 3w3d
+  LDP Discovery Sources:
+    IPv4: (1)
+      TenGigE0/0/0/0
+    IPv6: (0)
+  Addresses bound to this peer:
+    IPv4: (2)
+      10.0.12.2      10.255.0.2
+
+Peer LDP Identifier: 10.255.0.61:0
+  TCP connection: 10.255.0.61:646 - 10.255.0.31:46214
+  Graceful Restart: No
+  Session Holdtime: 180 sec
+  State: Oper; Msgs sent/rcvd: 88120/88119; Downstream-Unsolicited
+  Up time: 1w2d
+  LDP Discovery Sources:
+    IPv4: (1)
+      GigabitEthernet0/0/0/5
+    IPv6: (0)
+
+Peer LDP Identifier: 10.255.0.21:0
+  TCP connection: 10.255.0.21:41532 - 10.255.0.31:646
+  Graceful Restart: No
+  Session Holdtime: 180 sec
+  State: Oper; Msgs sent/rcvd: 152031/152044; Downstream-Unsolicited
+  Up time: 6w0d

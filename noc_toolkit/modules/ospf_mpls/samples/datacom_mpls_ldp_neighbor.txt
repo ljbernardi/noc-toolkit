@@ -1,0 +1,6 @@
+Peer LDP Ident: 10.255.0.53:0; Local LDP Ident 10.255.0.51:0
+    TCP connection: 10.255.0.53.646 - 10.255.0.51.50311
+    State: Oper; Msgs sent/rcvd: 10220/10219; Downstream
+    Up time: 5d03h
+    LDP discovery sources:
+      l3-ANEL-NORTE, Src IP addr: 10.0.153.2

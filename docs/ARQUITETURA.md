@@ -5,7 +5,7 @@
 | Definição | Decisão |
 |---|---|
 | Acesso | SSH (Netmiko/Paramiko), **somente leitura**: só são executados comandos `show`/`display` |
-| Fabricantes | Huawei VRP, Juniper Junos, Cisco IOS / IOS-XE / IOS-XR / NX-OS |
+| Fabricantes | Huawei VRP, Juniper Junos, Cisco IOS / IOS-XE / IOS-XR / NX-OS, Datacom DmOS, Extreme EXOS |
 | Saída | HTML autocontido (um arquivo, sem dependências externas), JSON opcional |
 | Execução | Manual, via CLI (`noc-toolkit <módulo>`), com códigos de saída prontos para agendamento futuro |
 
@@ -23,8 +23,12 @@
 │  bgp/                        │◄───►│  inventory.py   equipamentos     │
 │    module.py   comandos      │     │  credentials.py env/keyring/tty  │
 │    parsers.py  Huawei/JN/CSC │     │  connection.py  SSH read-only    │
+│  drivers.py     SSH Datacom      │
 │    evaluator.py regras       │
-│    discovery.py peers→YAML   │     │  runner.py      paralelismo      │
+│    discovery.py peers→YAML   │
+│  ospf_mpls/                  │
+│    parsers  OSPF + LDP       │
+│    evaluator  regras + sync  │     │  runner.py      paralelismo      │
 │    samples/    saídas demo   │     │  report.py      HTML/JSON        │
 │  (futuros: interfaces, ldp,  │     │  models.py      Device/Finding   │
 │   optics, env, gpon...)      │     │  logging_setup  logs mascarados  │
@@ -57,6 +61,8 @@
 | `evaluate(device, data, settings)` | Regras → lista de `Finding(severity, device, subject, message)` |
 | `summarize(run)` | Indicadores dos cards do relatório |
 | `demo()` | Equipamentos e saídas fictícias para `--demo` e testes |
+| `platforms` | Plataformas suportadas; as demais são ignoradas com aviso |
+| `summary_line(summary)` | Linha de resumo impressa no terminal |
 
 ### Como adicionar um módulo novo
 
@@ -83,6 +89,14 @@
 
 Reaproveita a coleta e os parsers do módulo BGP. Depois agrupa as linhas por **endereço + VRF**, juntando as AFs (ipv4/ipv6/vpnv4/vpnv6), e aplica a regra de status. O merge no YAML usa `ruamel.yaml` em modo round-trip, que preserva comentários, ordem e campos manuais. A gravação é atômica, com backup. O avaliador do health check lê `status`, `vrf`, `afi` e `remote_as` dessas entradas.
 
+## Plataformas sem driver Netmiko
+
+`core/drivers.py` traz drivers próprios para plataformas que o Netmiko não cobre (hoje: Datacom DmOS). `SSHSession` instancia o driver diretamente; todo o resto (allowlist read-only, host key, credenciais) continua igual.
+
+## Parsers tolerantes a formato
+
+O `ospf-mpls` detecta o formato pela própria saída: XML do Junos, blocos Huawei, blocos "Neighbor X, interface address" (Cisco e EXOS) ou tabela genérica. Assim um mesmo parser cobre várias plataformas. Uma saída OSPF fora do previsto vira "nenhum vizinho OSPF encontrado" (ALERTA), não um falso OK; por isso, valide plataformas novas com `--include-raw`.
+
 ## Severidades
 
 | Nível | Uso no módulo BGP |
@@ -99,7 +113,7 @@ Reaproveita a coleta e os parsers do módulo BGP. Depois agrupa as linhas por **
 | 1 | **bgp** ✅ | Sessões, flaps, prefixos, peers esperados + descoberta automática (`bgp-discover`) |
 | 2 | interfaces | Up/down inesperado, erros/CRC, descards, utilização |
 | 3 | optics | DDM: potência RX/TX, temperatura fora de faixa |
-| 4 | igp-mpls | Adjacências OSPF/IS-IS e sessões LDP esperadas |
+| 4 | **ospf-mpls** ✅ | Adjacências OSPF, sessões LDP, sincronismo OSPF↔LDP (5 fabricantes) |
 | 5 | environment | CPU, memória, fontes, ventiladores, temperatura |
 | 6 | gpon | ONUs offline por PON, sinal ruim |
 | 7 | executive | Consolida os JSONs em relatório executivo com tendência |
