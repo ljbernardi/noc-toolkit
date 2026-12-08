@@ -118,7 +118,21 @@
       {% for t, v in s.by_stack.items() %}<div><span class="muted">{{ t }}</span><b>{{ n(v) }}</b></div>{% endfor %}
     </div>
     {% endif %}
+    {% if s.by_domain %}<div class="kv">{% for d, v in s.by_domain.items() %}<div><span class="muted">domínio {{ d }}</span><b>{{ n(v) }}</b></div>{% endfor %}</div>{% endif %}
     {% for sv, m in s.issues %}<div class="note {{ sv.css }}">{{ statuspill(sv) }} {{ m }}</div>{% endfor %}
+    {% endif %}
+    {% if r.data.get('domain_usage') %}
+    <div class="sect">Uso por domínio (informado pelo equipamento)</div>
+    <table><thead><tr><th>Domínio(s)</th><th class="n">Online</th><th style="min-width:170px">IPv4</th><th style="min-width:170px">IPv6 ND/RA</th><th style="min-width:170px">IPv6 PD</th><th>Observações</th></tr></thead><tbody>
+    {% for du in r.data.domain_usage %}
+      {% set worst = du.usage.values() | map(attribute='severity') | max %}
+      <tr class="sev-{{ worst.css }}" data-item><td class="mono">{{ du.domains | join(', ') }}</td><td class="n">{{ n(du.users) }}</td>
+      {% for k in ['ipv4', 'v6_addr', 'v6_pd'] %}{% set p = du.usage.get(k) %}
+        <td>{% if p %}{{ meter(p.usage, p.severity) }}<div class="muted small">{{ n(p.used) }} / {{ n(p.total) }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
+      {% endfor %}
+        <td>{% for p in du.usage.values() %}{% for sv, m in p.issues %}{{ m }}<br>{% endfor %}{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table>
     {% endif %}
     {% if r.data.get('pool_groups') %}
     <div class="sect">Grupos e cadeias de pools</div>

@@ -14,6 +14,7 @@ from ...core.utils import unparsed_excerpt
 from .parsers import (License, Pool, PoolGroup, RadiusServer, ServiceCard, Subscribers, command_error,
                       parse_dhcpv6_bindings, parse_ipv6_prefixes, parse_ipv6_pool_list,
                       parse_domains_v6, parse_ip_pool_groups, resolve_pool_groups,
+                      parse_domain_users, parse_ip_pool_usage, parse_ipv6_pool_usage, merge_domain_usage,
                       group_pools, parse_cards, parse_domains, parse_license, parse_pool_links, parse_pools,
                       parse_radius, parse_sessions, parse_subscribers, subscriber_license)
 
@@ -27,18 +28,22 @@ LINK_CMD = "show configuration access address-assignment | display set | match l
 # Perfis de comando: huawei (ME60 / NE40E / NE8000 com BRAS), juniper (MX com subscriber management)
 # CGNAT: huawei_cgnat (placa CGN/VSU), juniper_cgnat_spc3 (MX-SPC3 / vms-), juniper_cgnat_msmpc (MS-MPC / ms-)
 POOL_GROUP_CMD = "display current-configuration | include ip.pool"   # Huawei: `ip pool-group X` → ` ip-pool Y`
+V4_DOMAIN_USAGE = "display ip-pool pool-usage"
+V6_DOMAIN_USAGE = "display ipv6-pool pool-usage"
 V6_PREFIX_LIST = "display ipv6 prefix"
 V6_PREFIX_DETAIL = "display ipv6 prefix {name}"      # Huawei: uso de um prefixo (livres / em uso)
 
 PROFILES: dict[str, dict[str, list[str]]] = {
-    "huawei": {"subscribers": ["display access-user online-total-number"], "pools": ["display ip pool"],
+    "huawei": {"subscribers": ["display access-user online-total-number"],
+               # pool-usage: uso por domínio AAA calculado pelo próprio equipamento (validado em NE40)
+               "pools": ["display ip pool", V4_DOMAIN_USAGE],
                # domínio → pools (para agrupar); `exclude cipher` tira senhas de local-user da saída
                "domains": ["display current-configuration configuration aaa | exclude cipher",  # AAA_CMD
                            POOL_GROUP_CMD],      # domínios com `ip-pool-group`: membros de cada grupo
                "radius": ["display radius-server configuration"], "license": ["display license resource usage"],
                # IPv6: assinantes por pilha vêm no online-total-number; pools/prefixos IPv6 (ND/RA, PD).
                # As listas não trazem uso: cada prefixo é consultado numa 2ª rodada (V6_PREFIX_DETAIL)
-               "ipv6": ["display ipv6 pool", "display ipv6 prefix"]},
+               "ipv6": ["display ipv6 pool", "display ipv6 prefix", V6_DOMAIN_USAGE]},
     "huawei_cgnat": {"nat_pools": ["display nat address-group usage"], "sessions": ["display nat session table size"],
                      "cards": ["display nat instance"]},
     "juniper": {"subscribers": ["show subscribers summary"],
@@ -179,6 +184,7 @@ class BngHealthModule(BaseModule):
                     kind_of.setdefault(c, k)
         data: dict[str, Any] = {"subscribers": None, "pools": [], "pools_v6": [], "v6_bound": None,
                                 "v6_pool_list": [], "domains_v6": {}, "ip_pool_groups": {},
+                                "usage_v4": {}, "usage_v6": {}, "domain_users": {}, "domain_usage": [],
                                 "domains": {}, "chains": {}, "radius": [],
                                 "license": [],
                                 "nat_pools": [],
@@ -192,8 +198,12 @@ class BngHealthModule(BaseModule):
                                                           f"modules.bng.commands"))
                 continue
             got: Any = None
-            if kind == "subscribers":
+            if cmd in (V4_DOMAIN_USAGE, V6_DOMAIN_USAGE):
+                got = parse_ip_pool_usage(out) if cmd == V4_DOMAIN_USAGE else parse_ipv6_pool_usage(out)
+                data["usage_v4" if cmd == V4_DOMAIN_USAGE else "usage_v6"].update(got)
+            elif kind == "subscribers":
                 got = data["subscribers"] = parse_subscribers(out)
+                data["domain_users"].update(parse_domain_users(out))
             elif kind == "pools":
                 got = parse_pools(out, "ip")
                 data["pools"] += [p for p in got if p.family != "ipv6"]
@@ -264,6 +274,10 @@ class BngHealthModule(BaseModule):
                                       + ", ".join(missing) + f"); confira a saída de '{POOL_GROUP_CMD}'"))
             data["domains"] = {d: v for d, v in resolve_pool_groups(data["domains"], data["ip_pool_groups"]).items()
                                if v}
+        if data["usage_v4"] or data["usage_v6"]:
+            data["domain_usage"] = merge_domain_usage(data["usage_v4"], data["usage_v6"], data["domain_users"])
+        if data["subscribers"] is not None and data["domain_users"]:
+            data["subscribers"].by_domain = {d: n for d, n in data["domain_users"].items() if n}
         no_use = [p.name for p in data["pools_v6"] if p.total is None]
         if no_use:
             data["notes"].append((Severity.INFO, "Pools IPv6", f"uso não informado para {len(no_use)} prefixo(s) "
@@ -340,6 +354,29 @@ class BngHealthModule(BaseModule):
                 g.flag(Severity.WARNING, f"{u:.0f}% em uso {onde} (≥ {cfg['pool_warning']}%)")
             for sev, msg in g.issues:
                 add(sev, f"{'Cadeia de pools' if g.source == 'link' else 'Grupo de pools'} {g.name}", msg)
+        # uso por domínio informado pelo equipamento: alarma o que os grupos/prefixos não cobrem
+        covered = {frozenset(d.strip() for d in g.name.split("(")[-1].rstrip(")").split(","))
+                   for g in groups_ip if g.source == "domain"}
+        v6_known = any(p.usage is not None for p in data.get("pools_v6", []))
+        label = {"ipv4": "IPv4", "v6_addr": "IPv6 ND/RA", "v6_ndra": "IPv6 ND/RA (não compart.)", "v6_pd": "IPv6 PD"}
+        for du in data.get("domain_usage", []):
+            for k, p in du.usage.items():
+                u = p.usage
+                if u is None:
+                    continue
+                w, c = (warn, crit) if k == "ipv4" else (v6w, v6c)
+                if u >= 100 or p.free == 0:
+                    p.flag(Severity.CRITICAL, f"{label[k]} esgotado no domínio ({u:.0f}%): novos assinantes ficam sem "
+                                              f"{'IP' if k == 'ipv4' else 'IPv6'}")
+                elif u >= c:
+                    p.flag(Severity.CRITICAL, f"{label[k]}: {u:.0f}% em uso no domínio (≥ {c:g}%)")
+                elif u >= w:
+                    p.flag(Severity.WARNING, f"{label[k]}: {u:.0f}% em uso no domínio (≥ {w:g}%)")
+                dup = (k == "ipv4" and frozenset(du.domains) in covered) or (k != "ipv4" and v6_known)
+                if dup:
+                    continue                 # o grupo de pools / prefixo IPv6 já alarma (mesmos números)
+                for sv, m in p.issues:
+                    add(sv, f"Domínio {', '.join(du.domains)}", m)
         by_group: dict[str, list] = {}
         for g in groups_ip:
             for p in g.pools:
@@ -632,6 +669,9 @@ class BngHealthModule(BaseModule):
               POOL_GROUP_CMD: read("huawei_ip_pool_group.txt"),
               "display radius-server configuration": read("huawei_radius.txt"),
               "display license resource usage": read("huawei_license.txt"),
+              V4_DOMAIN_USAGE: read("huawei_ip_pool_usage_ne40.txt").replace("16378  8561    52%", "36320 25270    69%"),
+              V6_DOMAIN_USAGE: read("huawei_ipv6_pool_usage_ne40.txt").replace("7820       2%", "12127       4%")
+              .replace("65536    8107      12%", "65536   61815      94%"),
               "display ipv6 pool": read("huawei_ipv6_pool_list.txt"),
               "display ipv6 prefix": read("huawei_ipv6_prefix_list.txt"),
               "display ipv6 prefix prefix_ipv6_ndra": read("huawei_ipv6_prefix_detail_ndra.txt"),
@@ -651,6 +691,7 @@ class BngHealthModule(BaseModule):
                           "display ip pool": read("huawei_ip_pool_ne40.txt"),
                           AAA_CMD: read("huawei_aaa_domains.txt"),
                           POOL_GROUP_CMD: "",
+                          V4_DOMAIN_USAGE: "", V6_DOMAIN_USAGE: "",
                           "display radius-server configuration": read("huawei2_radius.txt"),
                           "display license resource usage": read("huawei2_license.txt"),
                           "display ipv6 pool": "",

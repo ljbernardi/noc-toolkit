@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.19.0] - 2026-12-08
+
+### Adicionado
+- `bng` Huawei: **uso por domínio AAA** informado pelo próprio equipamento — `display ip-pool pool-usage` (IPv4) e `display ipv6-pool pool-usage` (IPv6 ND/RA e PD), formatos validados em NE40. Tabela "Uso por domínio" no relatório (domínios com os mesmos pools numa linha, com assinantes online), alarmes 80/90% sem duplicar os de grupo de pools/prefixo.
+- `bng` Huawei: **assinantes online por domínio** (bloco "Domain-name / Online-user" do `display access-user`).
+- Contagem por pilha (IPv4 / IPv6 / Dual-stack) validada com a saída real do NE40.
+
+---
+
 ## [0.18.4] - 2026-12-08
 
 ### Corrigido

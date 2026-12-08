@@ -189,11 +189,11 @@ def test_commands_with_and_without_cgnat():
     m = BngHealthModule()
     s = load_settings(None)
     plain = m.commands_for(Device("B", "1", "huawei", series="ne"), s)
-    assert plain == ["display access-user online-total-number", "display ip pool",
+    assert plain == ["display access-user online-total-number", "display ip pool", "display ip-pool pool-usage",
                      "display current-configuration configuration aaa | exclude cipher",
                      "display current-configuration | include ip.pool",
                      "display radius-server configuration", "display license resource usage",
-                     "display ipv6 pool", "display ipv6 prefix"]
+                     "display ipv6 pool", "display ipv6 prefix", "display ipv6-pool pool-usage"]
     s2 = load_settings(None)
     s2.setdefault("modules", {})["bng"] = {"pool_group_domain": False}
     assert not any("aaa" in c for c in m.commands_for(Device("B", "1", "huawei", series="ne"), s2))
@@ -508,3 +508,33 @@ def test_ne40_pool_group_real_output_and_ipv6_with_pools():
             "radius_down": 0, "radius_total": 0, "cgnat_devices": 0, "critical": 0, "warning": 0}
     line = m.summary_line(summ)
     assert "assinantes não coletados" in line and "RADIUS" not in line and "CGNAT" not in line
+
+
+def test_ne40_domain_usage_real_output():
+    from noc_toolkit.modules.bng.parsers import (merge_domain_usage, parse_domain_users, parse_ip_pool_usage,
+                                                 parse_ipv6_pool_usage)
+    au = sample("huawei_access_user_ne40.txt")
+    sub = parse_subscribers(au)
+    assert sub.total == 8705 and sub.by_stack == {"IPv4": 529, "IPv6": 0, "Dual-stack": 8174}
+    assert sub.v6 == 8174 and sub.v6_share == 93.9
+    users = parse_domain_users(au)
+    assert users["vero-nacional"] == 8703 and users["default_admin"] == 2
+    v4 = parse_ip_pool_usage(sample("huawei_ip_pool_usage_ne40.txt"))
+    assert v4["bras-empire"] == (16378, 8561) and "Total" not in v4 and "total" not in "".join(v4)
+    v6 = parse_ipv6_pool_usage(sample("huawei_ipv6_pool_usage_ne40.txt"))
+    assert v6["vero-nacional"] == {"v6_addr": (262143, 7820), "v6_ndra": (0, 0), "v6_pd": (65536, 8107)}
+    assert not any(k.lower().startswith("total") for k in v6)
+    rows = merge_domain_usage(v4, v6, users)
+    assert [r.domains for r in rows] == [["bras-empire", "vero-nacional"], ["debito"]]   # sem default0/1/admin
+    assert rows[0].users == 8703 and rows[0].usage["v6_pd"].usage == 12.3 and "v6_ndra" not in rows[0].usage
+    # no módulo: domínio sem grupo/prefixo que cubra → alarma pelo domínio
+    m = BngHealthModule()
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    from noc_toolkit.modules.bng.module import V4_DOMAIN_USAGE, V6_DOMAIN_USAGE
+    hot = sample("huawei_ip_pool_usage_ne40.txt").replace("16378  8561    52%", "16378 15000    91%")
+    data = m.parse(d, {"display access-user online-total-number": au, V4_DOMAIN_USAGE: hot,
+                       V6_DOMAIN_USAGE: sample("huawei_ipv6_pool_usage_ne40.txt")})
+    assert data["subscribers"].by_domain == {"default_admin": 2, "vero-nacional": 8703}
+    f = {x.subject: x for x in m.evaluate(d, data, load_settings(None))}
+    assert f["Domínio bras-empire, vero-nacional"].severity == Severity.CRITICAL
+    assert "IPv4: 92% em uso no domínio" in f["Domínio bras-empire, vero-nacional"].message

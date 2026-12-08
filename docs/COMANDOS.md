@@ -1199,6 +1199,7 @@ O módulo só atende equipamentos `huawei`/`huawei_ne` e `juniper`/`juniper_mx` 
 | Domínio / cadeia de pools | `display current-configuration configuration aaa \| exclude cipher` (domínios com `ip-pool` ou `ip-pool-group`, validado em NE40) + `display current-configuration \| include ip.pool` (membros de cada `ip pool-group`, validado em NE40) | `show configuration access address-assignment \| display set \| match link` (validado em MX204) |
 | RADIUS | `display radius-server configuration` | `show network-access aaa radius-servers` |
 | Licenças | `display license resource usage` | `show system license usage` |
+| Uso por domínio AAA | `display ip-pool pool-usage` e `display ipv6-pool pool-usage` (validados em NE40) | — |
 | IPv6 — assinantes | pilha IPv4 / IPv6 / Dual-stack na saída de `display access-user online-total-number` ⚠ | `show dhcpv6 server binding summary` (vínculos DHCPv6 *bound*) ⚠ |
 | IPv6 — pools (NA / PD) | `display ipv6 pool` e `display ipv6 prefix` (listas, formato do NE40 validado) + `display ipv6 prefix NOME` por prefixo, numa 2ª rodada, para o uso ⚠ | linhas `inet6` de `show network-access address-assignment address-pools` ⚠ |
 | CGNAT — pools NAT | `display nat address-group usage` ⚠ | SPC3: `show services nat source pool all` · MS-MPC: `show services nat pool detail` |
@@ -1238,6 +1239,14 @@ modules:
 | Todos os servidores RADIUS de um grupo/perfil down | CRÍTICO — novas autenticações falham |
 | Parte dos servidores RADIUS down | ALERTA — grupo sem redundância |
 | Licença (usuários BAS, `scale-subscriber`, sessões CGN...) ≥ `license_critical` (90%) / `license_warning` (80%) | CRÍTICO / ALERTA |
+
+**Uso por domínio** (Huawei; o próprio equipamento soma os pools de cada domínio)
+
+| Situação | Severidade |
+|---|---|
+| IPv4, IPv6 ND/RA ou IPv6 PD do domínio esgotado, ≥ `pool_critical`/`ipv6_pool_critical` (90%) ou ≥ `pool_warning`/`ipv6_pool_warning` (80%) | CRÍTICO / ALERTA |
+
+Domínios com os mesmos pools (mesmos números) aparecem numa linha só. Para não alarmar duas vezes, o domínio só alarma o que o grupo de pools (IPv4) ou o prefixo IPv6 ainda não cobre. O relatório mostra também os assinantes online por domínio (`display access-user`).
 
 **IPv6** (rodam junto com `subscribers`/`pools`; `ipv6: false` desliga)
 
