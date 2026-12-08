@@ -13,7 +13,7 @@ from ..base import BaseModule
 from ...core.utils import unparsed_excerpt
 from .parsers import (License, Pool, PoolGroup, RadiusServer, ServiceCard, Subscribers, command_error,
                       parse_dhcpv6_bindings, parse_ipv6_prefixes, parse_ipv6_pool_list,
-                      parse_domains_v6, parse_domains_radius, parse_ip_pool_groups, resolve_pool_groups,
+                      parse_domains_v6, parse_domains_radius, parse_ipv6_pool_prefixes, link_v6_pools, parse_bgp_route_present, parse_ip_pool_groups, resolve_pool_groups,
                       parse_domain_users, parse_ip_pool_usage, parse_ipv6_pool_usage, merge_domain_usage,
                       group_pools, parse_cards, parse_domains, parse_license, parse_pool_links, parse_pools,
                       parse_radius, parse_sessions, parse_subscribers, subscriber_license)
@@ -33,7 +33,10 @@ DOMAIN_USERS_MAX_LINES = 400                         # mais que isso = a versão
 V4_DOMAIN_USAGE = "display ip-pool pool-usage"
 V6_DOMAIN_USAGE = "display ipv6-pool pool-usage"
 V6_PREFIX_LIST = "display ipv6 prefix"
-V6_PREFIX_DETAIL = "display ipv6 prefix {name}"      # Huawei: uso de um prefixo (livres / em uso)
+V6_PREFIX_DETAIL = "display ipv6 prefix {name}"
+V6_POOL_LIST = "display ipv6 pool"
+V6_POOL_DETAIL = "display ipv6 pool {name}"          # Huawei: prefixo(s) usado(s) pelo pool ⚠
+V6_ROUTE_CMD = "display bgp ipv6 routing-table {address} {length}"   # rota do PD na BGP (opcional) ⚠      # Huawei: uso de um prefixo (livres / em uso)
 
 PROFILES: dict[str, dict[str, list[str]]] = {
     "huawei": {"subscribers": ["display access-user online-total-number", DOMAIN_USERS_CMD],
@@ -89,7 +92,10 @@ class BngHealthModule(BaseModule):
         "domain_users": True,            # Huawei: online por domínio (`display access-user`)
         "unexpected_domains": ["default0", "default1"],   # assinante online aqui = ALERTA              # assinantes só com IPv6 acima disso = ALERTA (-1 desliga)
         "ipv6_prefix_detail": True,      # Huawei: consulta o uso de cada prefixo listado (2ª rodada)
-        "ipv6_max_prefixes": 32,   # uso de pools/prefixos IPv6 (%)
+        "ipv6_max_prefixes": 32,
+        "ipv6_pool_detail": True,        # Huawei: `display ipv6 pool NOME` → prefixo de cada pool
+        "ipv6_route_check": False,       # Huawei: confere se cada prefixo PD público está na BGP IPv6 do BNG
+        "ipv6_route_cmd": V6_ROUTE_CMD,   # uso de pools/prefixos IPv6 (%)
         "min_subscribers": 0,           # mínimo esperado (0 = não verifica)
         "stuck_pct_warning": 5,         # Junos: % de sessões fora de ACTIVE (INIT, TERMINATING...)
         "pool_warning": 80, "pool_critical": 90,          # uso de pools de IP (%)
@@ -173,16 +179,28 @@ class BngHealthModule(BaseModule):
         return list(cmds)
 
     def followup_commands(self, device: Device, outputs: dict[str, str], settings: dict[str, Any]) -> list[str]:
-        """Huawei: `display ipv6 prefix` só lista nomes e tamanhos — o uso vem de `display ipv6 prefix NOME`."""
-        if device.platform != "huawei" or V6_PREFIX_LIST not in outputs:
+        """Huawei: as listas IPv6 não trazem uso nem vínculos — 2ª rodada com um comando por prefixo/pool:
+        uso do prefixo, prefixo de cada pool e (opcional) a rota BGP de cada PD público."""
+        if device.platform != "huawei":
             return []
         cfg = self.config_for(device, settings)
-        if not cfg.get("ipv6_prefix_detail", True):
-            return []
         ign = [re.compile(p) for p in cfg.get("ignore_pools") or []]
-        names = [p.name for p in parse_ipv6_prefixes(outputs[V6_PREFIX_LIST])
-                 if p.total is None and not any(r.search(p.name) for r in ign)]
-        return [V6_PREFIX_DETAIL.format(name=n) for n in names[:int(cfg.get("ipv6_max_prefixes") or 32)]]
+        cap = int(cfg.get("ipv6_max_prefixes") or 32)
+        cmds: list[str] = []
+        prefixes = parse_ipv6_prefixes(outputs[V6_PREFIX_LIST]) if V6_PREFIX_LIST in outputs else []
+        if cfg.get("ipv6_prefix_detail", True):
+            names = [p.name for p in prefixes if p.total is None and not any(r.search(p.name) for r in ign)]
+            cmds += [V6_PREFIX_DETAIL.format(name=n) for n in names[:cap]]
+        if cfg.get("ipv6_pool_detail", True) and V6_POOL_LIST in outputs:
+            pools = [n for n, _ in parse_ipv6_pool_list(outputs[V6_POOL_LIST]) if not any(r.search(n) for r in ign)]
+            cmds += [V6_POOL_DETAIL.format(name=n) for n in pools[:cap]]
+        if cfg.get("ipv6_route_check"):
+            tpl = str(cfg.get("ipv6_route_cmd") or V6_ROUTE_CMD)
+            for p in prefixes:
+                addr, _, ln = p.prefix.partition("/")
+                if "DELEG" in p.v6_type and ln and re.match(r"^[23]", addr):      # só global unicast (2000::/3)
+                    cmds.append(tpl.format(address=addr, length=ln, name=p.name))
+        return cmds
 
     # ------------------------------------------------------------------ parsing
     def parse(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
@@ -194,7 +212,8 @@ class BngHealthModule(BaseModule):
         data: dict[str, Any] = {"subscribers": None, "pools": [], "pools_v6": [], "v6_bound": None,
                                 "v6_pool_list": [], "domains_v6": {}, "ip_pool_groups": {},
                                 "usage_v4": {}, "usage_v6": {}, "domain_users": {}, "domain_usage": [],
-                                "domains_radius": {}, "captive_users": None,
+                                "domains_radius": {}, "captive_users": None, "v6_pool_prefix": {},
+                                "v6_routes": {},
                                 "domains": {}, "chains": {}, "radius": [],
                                 "license": [],
                                 "nat_pools": [],
@@ -208,6 +227,12 @@ class BngHealthModule(BaseModule):
                                                           f"modules.bng.commands"))
                 continue
             got: Any = None
+            if cmd.startswith(V6_POOL_LIST + " "):
+                data["v6_pool_prefix"][cmd[len(V6_POOL_LIST) + 1:].strip()] = parse_ipv6_pool_prefixes(out)
+                continue
+            if re.match(r"^display bgp ipv6 routing-table \S+ \d+$", cmd):
+                data["v6_routes"][cmd] = out
+                continue
             if cmd in (V4_DOMAIN_USAGE, V6_DOMAIN_USAGE):
                 got = parse_ip_pool_usage(out) if cmd == V4_DOMAIN_USAGE else parse_ipv6_pool_usage(out)
                 data["usage_v4" if cmd == V4_DOMAIN_USAGE else "usage_v6"].update(got)
@@ -312,6 +337,14 @@ class BngHealthModule(BaseModule):
             data["domain_usage"] = merge_domain_usage(data["usage_v4"], data["usage_v6"], data["domain_users"])
         if data["subscribers"] is not None and data["domain_users"]:
             data["subscribers"].by_domain = {d: n for d, n in data["domain_users"].items() if n}
+        link_v6_pools(data)
+        for p in data["pools_v6"]:                    # rota BGP do PD (ipv6_route_check)
+            addr, _, ln = p.prefix.partition("/")
+            out = next((o for c, o in data["v6_routes"].items()
+                        if ln and c.split()[-2].lower() == addr.lower() and c.split()[-1] == ln), None)
+            if out is not None:
+                ok = parse_bgp_route_present(out, addr)
+                p.route = "ok" if ok else "ausente" if ok is False else "?"
         no_use = [p.name for p in data["pools_v6"] if p.total is None]
         if no_use:
             data["notes"].append((Severity.INFO, "Pools IPv6", f"uso não informado para {len(no_use)} prefixo(s) "
@@ -361,8 +394,16 @@ class BngHealthModule(BaseModule):
         v6w, v6c = float(cfg["ipv6_pool_warning"]), float(cfg["ipv6_pool_critical"])
         data["pools_v6"] = [p for p in data.get("pools_v6", []) if not any(r.search(p.name) for r in ign)]
         for p in data["pools_v6"]:
+            if p.route == "ausente" and not captive(p.name):
+                p.flag(Severity.WARNING, f"prefixo PD {p.prefix} não está na tabela BGP IPv6 do BNG: o assinante recebe "
+                                         f"o prefixo, mas a volta do tráfego pode não chegar (anúncio/agregado)")
+            elif p.route == "?":
+                p.flag(Severity.INFO, f"rota BGP de {p.prefix} não verificada: saída não reconhecida "
+                                      f"(--include-raw e envie '{cfg.get('ipv6_route_cmd')}')")
             u = p.usage
             if u is None:
+                for sv, m in p.issues:
+                    add(sv, f"Pool IPv6 {p.name}", m)
                 continue
             if captive(p.name):
                 captive_note(p, u)
@@ -785,12 +826,15 @@ class BngHealthModule(BaseModule):
               "display ipv6 prefix": read("huawei_ipv6_prefix_list.txt"),
               "display ipv6 prefix prefix_ipv6_ndra": read("huawei_ipv6_prefix_detail_ndra.txt"),
               "display ipv6 prefix prefix_ipv6_pd": read("huawei_ipv6_prefix_detail_pd.txt"),
+              "display ipv6 pool pool_ipv6_pd": read("huawei_ipv6_pool_detail_pd.txt"),
+              **{f"display ipv6 pool {n}": "" for n in ("pool_ipv6_ndra", "pool-debito-v6", "wan-debito-v6",
+                                                        "dhcpv6-pd-suspenso-ipv6", "ndra-suspenso-ipv6")},
               "display ipv6 prefix debito-v6": read("huawei_ipv6_prefix_detail_pd.txt")
               .replace("prefix_ipv6_pd", "debito-v6").replace("2001:DB8:200::", "FD00:DB8::")
               .replace(": 40", ": 48").replace(": 3721", ": 210").replace(": 61815", ": 46"),
               "display ipv6 prefix debito-wan": read("huawei_ipv6_prefix_detail_ndra.txt")
               .replace("prefix_ipv6_ndra", "debito-wan").replace("2001:DB8:D0::", "FD00:DB8:1::")
-              .replace(": 44", ": 64").replace(": 1036533", ": 65534").replace(": 12043", ": 1"),
+              .replace(": 44", ": 64").replace(": 250016", ": 65534").replace(": 12127", ": 1"),
               "display nat address-group usage": read("huawei_nat_address_group.txt"),
               "display nat session table size": read("huawei_nat_session.txt"),
               "display nat instance": read("huawei_nat_instance.txt")}

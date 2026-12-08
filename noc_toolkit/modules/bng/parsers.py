@@ -237,6 +237,10 @@ class Pool(_Flag):
     v6_type: str = ""                 # IPv6: LOCAL (ND/RA, /64 por assinante) | DELEGATION (PD)
     prefix: str = ""                  # IPv6: endereço/tamanho do prefixo (ex.: 2001:db8::/40)
     deleg_len: int | None = None      # IPv6 PD: tamanho do prefixo entregue a cada assinante
+    v6_pools: list = field(default_factory=list)   # IPv6: pools que usam este prefixo
+    domains: list = field(default_factory=list)    # IPv6: domínios AAA que usam esses pools (ipv6-pool)
+    link_src: str = ""                # como o pool foi ligado ao prefixo: "equipamento" | "nome"
+    route: str = ""                   # PD: "ok" | "ausente" | "" (não verificado)
     detail: str = ""
     severity: Severity = Severity.OK
     issues: list = field(default_factory=list)
@@ -409,6 +413,61 @@ def _v6_capacity(length: int | None, deleg: int | None, v6_type: str) -> int | N
     if sub < length or sub - length > 40:
         return None
     return 2 ** (sub - length)
+
+
+def parse_ipv6_pool_prefixes(text: str) -> list[str]:
+    """Huawei `display ipv6 pool NOME`: prefixo(s) do pool — "Prefix name : X" ou linha de configuração
+    "prefix X" (formato ainda não validado; o vínculo cai para a comparação de nomes se nada for lido)."""
+    out: list[str] = []
+    for line in text.splitlines():
+        m = re.match(r"^\s*(?:prefix[-_ ]?(?:pool[-_ ]?)?name|prefix)\s*:?\s+([A-Za-z][\w.\-]*)\s*$", line, re.I)
+        if m and m[1].lower() not in ("name", "length", "type"):
+            out.append(m[1])
+    return list(dict.fromkeys(out))
+
+
+def _norm_v6_name(name: str) -> str:
+    toks = [t for t in re.split(r"[-_]", name.lower()) if t not in ("pool", "prefix", "pfx", "ipv6", "v6", "")]
+    return "-".join(toks)
+
+
+def link_v6_pools(data: dict) -> None:
+    """Liga cada prefixo IPv6 aos pools que o usam e aos domínios desses pools (ipv6-pool no AAA).
+    Fonte: `display ipv6 pool NOME`; sem ela, nomes iguais sem "pool/prefix/ipv6" (pool_ipv6_pd ↔ prefix_ipv6_pd)."""
+    prefixes = data.get("pools_v6") or []
+    if not prefixes:
+        return
+    by_name = {p.name: p for p in prefixes}
+    pools = [n for n, _ in data.get("v6_pool_list") or []] or list(data.get("v6_pool_prefix") or {})
+    for pool in pools:
+        found = [by_name[x] for x in (data.get("v6_pool_prefix") or {}).get(pool, []) if x in by_name]
+        src = "equipamento"
+        if not found:
+            found = [p for p in prefixes if _norm_v6_name(p.name) == _norm_v6_name(pool)]
+            src = "nome"
+        for p in found:
+            if pool not in p.v6_pools:
+                p.v6_pools.append(pool)
+                p.link_src = p.link_src or src
+    doms = data.get("domains_v6") or {}
+    for p in prefixes:
+        p.domains = sorted({d for d, ps in doms.items() if set(ps) & set(p.v6_pools)})
+
+
+def parse_bgp_route_present(text: str, address: str) -> bool | None:
+    """Saída de `display bgp ipv6 routing-table ADDR LEN`: True se a rota está na tabela, False se o equipamento
+    diz que não existe / saída vazia, None se não deu para concluir (formato desconhecido)."""
+    t = text.strip()
+    if not t:
+        return False
+    if re.search(r"not exist|no (such )?route|does not exist|not found|total number of routes\s*:\s*0", t, re.I):
+        return False
+    if re.search(r"^\s*(Error|%)", t, re.I | re.M):
+        return None
+    a = address.lower().rstrip(":")
+    if a in t.lower() and re.search(r"paths?\s*:|routing table entry|best|valid|from\s*:", t, re.I):
+        return True
+    return None
 
 
 def parse_ipv6_pool_list(text: str) -> list[tuple[str, str]]:
@@ -888,5 +947,5 @@ def command_error(output: str) -> bool:
                           r"Unrecognized command|% ?Command authori[sz]ation failed)", head, re.I | re.M))
 
 
-__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_dhcpv6_bindings", "parse_ipv6_prefixes", "parse_ipv6_pool_list", "parse_domains", "parse_domain_users", "parse_ip_pool_usage", "parse_ipv6_pool_usage", "merge_domain_usage", "DomainUsage", "parse_domains_v6", "parse_domains_radius", "parse_ip_pool_groups", "resolve_pool_groups", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
+__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_dhcpv6_bindings", "parse_ipv6_prefixes", "parse_ipv6_pool_list", "parse_ipv6_pool_prefixes", "link_v6_pools", "parse_bgp_route_present", "parse_domains", "parse_domain_users", "parse_ip_pool_usage", "parse_ipv6_pool_usage", "merge_domain_usage", "DomainUsage", "parse_domains_v6", "parse_domains_radius", "parse_ip_pool_groups", "resolve_pool_groups", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
                       "parse_pools", "parse_radius", "parse_license", "parse_sessions", "parse_cards", "command_error"]

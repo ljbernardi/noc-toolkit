@@ -13,8 +13,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
-- [ ] Vínculo **pool → prefixo** IPv6 (`display ipv6 pool NOME`) na tabela de pools IPv6 e nos domínios (`ipv6-pool`).
+- [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
 - [ ] Uso do **PD no executivo**, com previsão de dias até esgotar (como a licença de assinantes).
+
+---
+
+## [0.20.0] - 2026-12-08
+
+Parte 3/5 das melhorias de 08/12.
+
+### Adicionado
+- `bng` Huawei: **vínculo pool → prefixo IPv6** com `display ipv6 pool NOME` na 2ª rodada (`ipv6_pool_detail`, padrão ligado) ⚠; sem leitura, liga pelo nome (`pool_ipv6_pd` ↔ `prefix_ipv6_pd`, marcado "pelo nome"). A tabela de pools IPv6 mostra os pools e os **domínios** (`ipv6-pool` no AAA) de cada prefixo.
+- `bng` Huawei: **rota BGP dos prefixos PD** (`ipv6_route_check: true`, desligado por padrão): `display bgp ipv6 routing-table PREFIXO TAMANHO` para cada PD global; prefixo fora da BGP do BNG = ALERTA. Comando configurável em `ipv6_route_cmd` ⚠.
+- Testes: a demonstração agora é verificada também na 2ª rodada de comandos.
 
 ---
 
