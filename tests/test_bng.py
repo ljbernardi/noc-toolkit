@@ -156,7 +156,8 @@ def test_demo_rules():
     m, run = _run(BngHealthModule().demo_state(datetime(2026, 12, 7, 9, 0)))
     f = {(x.device, x.subject): x for x in run.findings}
     assert f[("BNG-HW-01", "Pool ipoe-pub-1")].severity == Severity.CRITICAL
-    assert f[("BNG-HW-01", "Pool pppoe-cgn-1")].severity == Severity.WARNING
+    # pppoe-cgn-1 a 86% dentro do ip-pool-group poolpub (70%): uso em sequência, não alarma
+    assert ("BNG-HW-01", "Pool pppoe-cgn-1") not in f or f[("BNG-HW-01", "Pool pppoe-cgn-1")].severity <= Severity.INFO
     assert f[("BNG-HW-01", "RADIUS radius-vero")].severity == Severity.WARNING
     assert f[("BNG-HW-01", "Pool NAT cgn-pub-1")].severity == Severity.CRITICAL
     assert "queda de 35%" in f[("BNG-HW-01", "Assinantes")].message
@@ -562,3 +563,20 @@ def test_ne40_online_total_number_dual_users():
     # rótulo desconhecido → INFO de contagem incompleta
     data = m.parse(d, {cmd: sample("huawei_access_user_total_ne40.txt").replace("Dual users", "Xyz users")})
     assert any("contagem por pilha incompleta" in x.message for x in m.evaluate(d, data, load_settings(None)))
+
+
+def test_ip_pool_group_first_pool_full_is_info():
+    """NE40: pool-cgnat-pppoe-dynamic-01 a 99% com o poolpub a 52% — o ip-pool-group usa os pools em sequência."""
+    from noc_toolkit.modules.bng.module import AAA_CMD, POOL_GROUP_CMD
+    from noc_toolkit.modules.bng.parsers import Pool
+    m = BngHealthModule()
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    data = m.parse(d, {AAA_CMD: sample("huawei_aaa_pool_group.txt"),
+                       POOL_GROUP_CMD: sample("huawei_ip_pool_group_ne40.txt")})
+    data["pools"] = [Pool("pool-cgnat-pppoe-dynamic-01", total=8189, used=8150),
+                     Pool("pool-cgnat-pppoe-dynamic-02", total=8189, used=411)]
+    f = m.evaluate(d, data, load_settings(None))
+    assert not [x for x in f if x.severity >= Severity.WARNING]
+    p1 = data["pools"][0]
+    assert p1.severity == Severity.INFO and "normal no ip-pool-group" in p1.issues[0][1]
+    assert data["pool_groups"][0].name == "poolpub (bras-empire, vero-nacional)" and data["pool_groups"][0].ordered

@@ -501,6 +501,7 @@ class PoolGroup(_Flag):
     name: str
     pools: list = field(default_factory=list)
     source: str = "auto"              # auto | config
+    ordered: bool = False             # Huawei ip-pool-group: pools usados em sequência (encher o 1º é normal)
     severity: Severity = Severity.OK
     issues: list = field(default_factory=list)
 
