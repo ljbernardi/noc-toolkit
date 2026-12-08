@@ -120,6 +120,13 @@ class HistoryStore:
                 continue
             if prev_dev and prev_dev.get("_reachable") is False:
                 self._event(run, module.name, dev, "acessivel", "Equipamento", dev)
+            old_cred = prev_dev.get("_credential")
+            if dr.credential and old_cred and old_cred != dr.credential:
+                self._event(run, module.name, dev, "credencial", "Equipamento", dev,
+                            detail=f"perfil de credencial {old_cred} → {dr.credential}")
+                dr.findings.append(Finding(Severity.INFO, dev, "Credencial",
+                                           f"perfil de credencial mudou desde a última verificação: "
+                                           f"{old_cred} → {dr.credential}"))
             objs: dict[str, tuple[str, Any]] = module.history_objects(dr)
             prev_ts = prev_dev.get("_ts")
             prev_items: dict[str, Any] = prev_dev.get("items") or {}
@@ -176,6 +183,7 @@ class HistoryStore:
             mod[dr.device.name] = {
                 "_ts": run.started_at.isoformat(timespec="seconds"),
                 "_reachable": True,
+                "_credential": dr.credential or prev_dev.get("_credential", ""),
                 "items": {key: {"label": label, "up": bool(getattr(obj, "is_up", True)),
                                 "uptime": getattr(obj, "uptime_seconds", None),
                                 "flaps": getattr(obj, "flaps", None)}

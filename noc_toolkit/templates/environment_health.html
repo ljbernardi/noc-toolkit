@@ -122,7 +122,7 @@
     {% for sev, cmd, msg in r.data.get('notes', []) %}<div class="note {{ sev.css }}"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
     {% if r.data.get('unparsed') %}
     <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
-    {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
     {% endif %}
     {% if hw %}
@@ -193,7 +193,7 @@
   {% endif %}
   {% if include_raw and r.raw_outputs %}
     <details class="raw"><summary>Saídas brutas</summary>
-    {% for cmd, out in r.raw_outputs.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    {% for cmd, out in r.raw_outputs.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
   {% endif %}
   </div>

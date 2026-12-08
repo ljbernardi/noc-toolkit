@@ -55,6 +55,8 @@ class DeviceResult:
     error: str | None = None
     elapsed: float = 0.0
     raw_outputs: dict[str, str] = field(default_factory=dict)
+    timings: dict[str, float] = field(default_factory=dict)    # segundos por comando
+    credential: str = ""                                        # perfil de credencial usado
     data: dict[str, Any] = field(default_factory=dict)
     findings: list[Finding] = field(default_factory=list)
 

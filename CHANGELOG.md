@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.21.1] - 2026-12-08
+
+Parte 5/5 das melhorias de 08/12.
+
+### Adicionado
+- **Tempo de cada comando**: na saída bruta do relatório (`--include-raw`, todos os módulos), no `-v` e na linha de progresso quando um comando passa de 10 s ("mais lento: '…' 31.2s").
+- `bng` Huawei: **cache dos membros dos `ip-pool-group`** (`state/bng_cache.json`), relido a cada `pool_group_cache_hours` (padrão 6; 0 = sempre lê) — evita varrer a configuração inteira (~30 s no NE40) em toda execução. O relatório indica quando os grupos vieram do cache.
+- Histórico: **perfil de credencial** usado em cada equipamento; a troca (ex.: TACACS → usuário local) vira evento "credencial" e INFO no relatório.
+
+---
+
 ## [0.21.0] - 2026-12-08
 
 Parte 4/5 das melhorias de 08/12.

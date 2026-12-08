@@ -89,7 +89,8 @@ class BngHealthModule(BaseModule):
         "ipv6_pool_warning": 80, "ipv6_pool_critical": 90,
         "ipv6_only_max": 0,
         "captive_pools": ["suspens", "debito", "bloque"],  # regex: pools/domínios de suspensão (sem alarme)
-        "domain_users": True,            # Huawei: online por domínio (`display access-user`)
+        "domain_users": True,
+        "pool_group_cache_hours": 6,     # Huawei: reusa os membros dos ip-pool-group por N horas (0 = sempre lê)            # Huawei: online por domínio (`display access-user`)
         "unexpected_domains": ["default0", "default1"],   # assinante online aqui = ALERTA              # assinantes só com IPv6 acima disso = ALERTA (-1 desliga)
         "ipv6_prefix_detail": True,      # Huawei: consulta o uso de cada prefixo listado (2ª rodada)
         "ipv6_max_prefixes": 32,
@@ -138,6 +139,10 @@ class BngHealthModule(BaseModule):
             mod["checks"] = list(dict.fromkeys(args.check))
         if getattr(args, "cgnat", False):
             mod["_force_cgnat"] = True
+        if getattr(args, "demo", False):
+            self._cache = {}
+        else:
+            self._load_cache(settings)
 
     def config_for(self, device: Device, settings: dict[str, Any]) -> dict[str, Any]:
         cfg = module_settings(settings, self.name, self.default_settings)
@@ -171,11 +176,42 @@ class BngHealthModule(BaseModule):
             table.update(nat)
         return table
 
+    # ------------------------------------------------------------------ cache dos grupos de pools
+    # `display current-configuration | include ip.pool` varre a configuração inteira (~30 s num NE40) e o
+    # resultado quase nunca muda: fica em state/bng_cache.json e é relido a cada pool_group_cache_hours.
+    _cache: dict[str, Any] = {}
+
+    @staticmethod
+    def _cache_path(settings: dict[str, Any]):
+        from pathlib import Path
+        return Path((settings.get("general") or {}).get("state_dir", "state")).expanduser() / "bng_cache.json"
+
+    def _load_cache(self, settings: dict[str, Any]) -> dict[str, Any]:
+        import json
+        try:
+            self._cache = json.loads(self._cache_path(settings).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self._cache = {}
+        return self._cache
+
+    def _cached_groups(self, device: Device, cfg: dict[str, Any]) -> dict[str, list[str]] | None:
+        hours = float(cfg.get("pool_group_cache_hours") or 0)
+        ent = (self._cache.get("pool_groups") or {}).get(device.name)
+        if not hours or not ent:
+            return None
+        try:
+            age = (datetime.now() - datetime.fromisoformat(ent["ts"])).total_seconds()
+        except (KeyError, ValueError):
+            return None
+        return ent.get("groups") if 0 <= age < hours * 3600 else None
+
     def commands_for(self, device: Device, settings: dict[str, Any]) -> list[str]:
         cfg = self.config_for(device, settings)
         cmds = dict.fromkeys(c for cmds in self._table(device, cfg).values() for c in cmds or [])
         if not cfg.get("domain_users", True):
             cmds.pop(DOMAIN_USERS_CMD, None)
+        if POOL_GROUP_CMD in cmds and self._cached_groups(device, cfg) is not None:
+            cmds.pop(POOL_GROUP_CMD)            # membros dos grupos vêm do cache (parse)
         return list(cmds)
 
     def followup_commands(self, device: Device, outputs: dict[str, str], settings: dict[str, Any]) -> list[str]:
@@ -313,6 +349,11 @@ class BngHealthModule(BaseModule):
                                                              "a saída bruta está anexada abaixo"))
                 data.setdefault("unparsed", {})[cmd] = unparsed_excerpt(out)
         refs = sorted({n[1:] for names in data["domains"].values() for n in names if n.startswith("@")})
+        if refs and not data["ip_pool_groups"] and POOL_GROUP_CMD not in outputs:
+            ent = (self._cache.get("pool_groups") or {}).get(device.name)
+            if ent and ent.get("groups") is not None:
+                data["ip_pool_groups"] = {k: list(v) for k, v in ent["groups"].items()}
+                data["pool_groups_cached"] = ent.get("ts", "")
         if refs:
             missing = [g for g in refs if g not in data["ip_pool_groups"]]
             if missing and data["ip_pool_groups"]:
@@ -612,6 +653,7 @@ class BngHealthModule(BaseModule):
 
     # ------------------------------------------------------------------ comparação com a execução anterior
     def post_run(self, run: RunResult, settings: dict[str, Any], state: dict[str, Any] | None) -> None:
+        self._save_cache(run, settings)
         store = state.setdefault("counts", {}) if state is not None else None
         for dr in run.results:
             if dr.error or not dr.data:
@@ -683,6 +725,29 @@ class BngHealthModule(BaseModule):
                                          "subscribers_v6": v6,
                                          "subscribers_v4_only": s.by_stack.get("IPv4") if s is not None else None,
                                          "subscribers_v6_only": s.v6_only if s is not None else None}
+
+    def _save_cache(self, run: RunResult, settings: dict[str, Any]) -> None:
+        """Grava os membros dos ip-pool-group lidos nesta execução (não na demonstração)."""
+        if run.demo:
+            return
+        fresh = {dr.device.name: {"ts": run.started_at.isoformat(timespec="seconds"),
+                                  "groups": dr.data.get("ip_pool_groups") or {}}
+                 for dr in run.results if not dr.error and POOL_GROUP_CMD in dr.raw_outputs}
+        if not fresh:
+            return
+        import json
+        import os
+        cache = self._load_cache(settings)
+        cache.setdefault("pool_groups", {}).update(fresh)
+        path = self._cache_path(settings)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except OSError:
+            pass
 
     def demo_state(self, now: datetime) -> dict[str, Any]:
         ts = (now - timedelta(hours=1)).isoformat(timespec="seconds")
