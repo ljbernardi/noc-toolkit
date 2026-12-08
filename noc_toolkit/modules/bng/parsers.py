@@ -342,13 +342,15 @@ def parse_ipv6_prefixes(text: str) -> list[Pool]:
         used, free = vals.get("used"), vals.get("free")
         total = vals.get("total")
         if total is None and used is not None and free is not None:
-            total = used + free + vals.get("conflict", 0)
+            total = used + free                 # NE40: livres + em uso = alocáveis (reservados/conflito à parte)
         if total is None:
             total = _v6_capacity(vals.get("len"), cur.deleg_len, cur.v6_type)
         if used is None and total is not None and free is not None:
             used = max(total - free - vals.get("conflict", 0), 0)
         cur.total, cur.used = total, used
         cur.disabled = vals.get("conflict", 0) if total is not None and "total" in vals else 0
+        if vals.get("conflict"):
+            cur.detail = f"{vals['conflict']} reservado(s)/em conflito/excluído(s)"
 
     for line in text.splitlines():
         kv = re.match(r"^\s*([A-Za-z][\w ()/-]*?)\s*:\s*(.*?)\s*$", line)
@@ -363,9 +365,13 @@ def parse_ipv6_prefixes(text: str) -> list[Pool]:
         if cur is None:
             continue
         num = _int(v.split()[0]) if v and re.match(r"^[\d,]+$", v.split()[0]) else None
-        if re.search(r"type", k):
+        if re.search(r"bound|radius|flexibl|lifetime|life time|index", k):
+            continue                            # NE40: contadores de vínculos/RADIUS não são o uso do prefixo
+        if re.fullmatch(r"(prefix )?type", k):
             cur.v6_type = v.strip().upper()
-        elif re.search(r"deleg", k) and "length" in k and num is not None:
+        elif "type" in k:
+            continue
+        elif (re.search(r"deleg", k) and "len" in k or re.fullmatch(r"pd prefix len(gth)?", k)) and num is not None:
             cur.deleg_len = num
         elif re.search(r"address", k) and ":" in v:
             a = v.split()[0].lower()
@@ -378,7 +384,7 @@ def parse_ipv6_prefixes(text: str) -> list[Pool]:
                 cur.prefix += f"/{num}"
         elif num is None:
             continue
-        elif re.search(r"conflict|reserv|disable", k):
+        elif re.search(r"conflict|reserv|disable|exclud", k):
             vals["conflict"] = vals.get("conflict", 0) + num
         elif re.search(r"free|idle|available", k):
             vals["free"] = num
@@ -423,6 +429,56 @@ class PoolGroup(_Flag):
 _SUFFIX = re.compile(r"[-_.]?\d+$")
 
 
+def parse_domains_v6(text: str) -> dict[str, list[str]]:
+    """Domínio AAA → pools IPv6 (`ipv6-pool X` dentro de `domain Y`, Huawei)."""
+    out: dict[str, list[str]] = {}
+    cur, indent = None, -1
+    for line in text.splitlines():
+        ind = len(line) - len(line.lstrip())
+        m = re.match(r"^\s*domain\s+(\S+)\s*$", line)
+        if m:
+            cur, indent = m[1], ind
+            continue
+        if cur is None or not line.strip():
+            continue
+        if ind <= indent:
+            cur = None
+            continue
+        m = re.match(r"^\s*ipv6-pool\s+(\S+)", line)
+        if m:
+            out.setdefault(cur, []).append(m[1])
+    return out
+
+
+def parse_ip_pool_groups(text: str) -> dict[str, list[str]]:
+    """Huawei `ip pool-group NOME [bas]` seguido de ` ip-pool POOL` → {grupo: [pools]}."""
+    out: dict[str, list[str]] = {}
+    cur = None
+    for line in text.splitlines():
+        m = re.match(r"^\s*ip\s+pool-group\s+(\S+)", line)
+        if m:
+            cur = m[1]
+            out.setdefault(cur, [])
+            continue
+        m = re.match(r"^\s+ip-pool\s+(\S+)\s*$", line)
+        if m and cur is not None:
+            out[cur].append(m[1])
+            continue
+        cur = None
+    return out
+
+
+def resolve_pool_groups(domains: dict[str, list[str]], groups: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Troca as referências "@grupo" dos domínios pelos pools do grupo (grupo desconhecido fica de fora)."""
+    out: dict[str, list[str]] = {}
+    for dom, names in domains.items():
+        exp: list[str] = []
+        for n in names:
+            exp += groups.get(n[1:], []) if n.startswith("@") else [n]
+        out[dom] = list(dict.fromkeys(exp))
+    return out
+
+
 def parse_domains(text: str) -> dict[str, list[str]]:
     """Domínio AAA → pools de IP (Huawei). Aceita dois formatos:
     - configuração (`display current-configuration configuration aaa`): `domain X` seguido de `ip-pool Y`;
@@ -451,10 +507,16 @@ def parse_domains(text: str) -> dict[str, list[str]]:
         if indent >= 0 and ind <= indent:            # saiu do bloco `domain` da configuração
             cur, cont = None, False
             continue
+        m = re.match(r"^\s*ip-pool-group\s+(\S+)", line)
+        if m and indent >= 0:
+            out[cur].append("@" + m[1])       # grupo de pools: resolvido com parse_ip_pool_groups
+            continue
         m = re.match(r"^\s*ip-pool\s+(\S+)", line)
         if m and indent >= 0:
             out[cur].append(m[1])
             continue
+        if re.match(r"^\s*ipv6-pool\s+\S+", line):
+            continue                            # pools IPv6 do domínio: lidos por parse_domains_v6
         m = re.match(r"^\s*IP[-_ ]?(?:address[-_ ]?)?pool(?:[-_ ]?name)?s?\s*:\s*(.*)$", line, re.I)
         if m:
             out[cur] += [x for x in re.split(r"[\s,]+", m[1].strip()) if x and x not in ("-", "--")]
@@ -700,5 +762,5 @@ def command_error(output: str) -> bool:
                           r"Unrecognized command|% ?Command authori[sz]ation failed)", head, re.I | re.M))
 
 
-__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_dhcpv6_bindings", "parse_ipv6_prefixes", "parse_ipv6_pool_list", "parse_domains", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
+__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_dhcpv6_bindings", "parse_ipv6_prefixes", "parse_ipv6_pool_list", "parse_domains", "parse_domains_v6", "parse_ip_pool_groups", "resolve_pool_groups", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
                       "parse_pools", "parse_radius", "parse_license", "parse_sessions", "parse_cards", "command_error"]

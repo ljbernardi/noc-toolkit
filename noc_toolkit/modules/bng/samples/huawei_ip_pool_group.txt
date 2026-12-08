@@ -1,0 +1,9 @@
+Info: It will take a long time if the content you search is too much or the string you input is too long, you can press CTRL_C to break.
+ip pool-group poolpub bas
+ ip-pool pppoe-cgn-1
+ ip-pool pppoe-cgn-2
+ ip-pool pppoe-pub-1
+ip pool-group debito-group bas
+ ip-pool debito-1
+  ip-pool-group poolpub
+  ip-pool-group debito-group

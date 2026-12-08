@@ -11,7 +11,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
-_Nada ainda._
+### Planejado — aplicar ao fim da validação do IPv6 no `bng`
+- [ ] Pools de suspensão/débito (`*-suspenso-*`, `debito-*`) como **cativos**: sem alarme de capacidade; mostrar quantos assinantes estão suspensos.
+- [ ] Vínculo **pool → prefixo** IPv6 (`display ipv6 pool NOME`) na tabela de pools IPv6 e nos domínios (`ipv6-pool`).
+- [ ] Uso do **PD no executivo**, com previsão de dias até esgotar (como a licença de assinantes).
+
+---
+
+## [0.18.3] - 2026-12-08
+
+### Corrigido
+- `bng` Huawei (NE40): detalhe do prefixo IPv6 (`display ipv6 prefix NOME`) validado com a saída real — capacidade = livres + em uso; contadores `Bound Prefix Count`, `Radius Used Total/Online` e `Reserved Type` não são mais confundidos com uso, total ou tipo; `PD Prefix Len` lido como tamanho da delegação.
+- `bng` Huawei: domínios com **`ip-pool-group`** (em vez de `ip-pool`) não eram reconhecidos ("nenhum domínio com ip-pool encontrado"). Os membros de cada grupo vêm de `display current-configuration | include ip.pool` ⚠ e o grupo aparece com o nome do `ip-pool-group` e os domínios que o usam (ex.: `poolpub (bras-empire, vero-nacional)`).
+- `bng` Huawei: `ipv6-pool` dos domínios é lido (base para o vínculo pool → prefixo).
 
 ---
 

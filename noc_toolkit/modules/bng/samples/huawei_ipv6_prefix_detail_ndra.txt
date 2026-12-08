@@ -1,11 +1,20 @@
- -------------------------------------------------------------------------------
- Prefix Name                : prefix_ipv6_ndra
- Prefix Index               : 0
- Prefix Type                : LOCAL
- Prefix Address             : 2001:DB8:D0::
- Prefix Length              : 44
- -------------------------------------------------------------------------------
- Free Prefix Count          : 1036533
- Conflict Prefix Count      : 0
- Used Prefix Count          : 12043
- -------------------------------------------------------------------------------
+ ----------------------------------------------------------------------------------
+ Prefix Name        : prefix_ipv6_ndra
+ Prefix Index       : 0
+ Prefix constant index: -
+ Prefix Type        : LOCAL
+ Prefix Address     : 2001:DB8:D0::
+ Prefix Length      : 44
+ Reserved Type      : NONE
+ Valid Lifetime     : 3 Days 0 Hours 0 Minutes
+ Preferred Lifetime : 2 Days 0 Hours 0 Minutes
+ IfLocked           : Unlocked
+ Vpn instance       : -
+ Free Prefix Count  : 250016
+ Used Prefix Count  : 12127
+ Reserved Prefix Count: 0
+ Conflict Prefix Count: 0
+ Excluded Prefix Count: 0
+ Radius Used Total  : 0
+ Radius Used Online : 0
+ ----------------------------------------------------------------------------------
