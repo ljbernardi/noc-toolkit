@@ -1196,7 +1196,7 @@ O módulo só atende equipamentos `huawei`/`huawei_ne` e `juniper`/`juniper_mx` 
 |---|---|---|
 | Assinantes | `display access-user online-total-number` | `show subscribers summary` (por estado e por tipo) |
 | Pools de IP | `display ip pool` (formato em blocos do NE40 validado) | `show network-access address-assignment address-pools` ⚠ |
-| Domínio / cadeia de pools | `display current-configuration configuration aaa \| exclude cipher` (domínios com `ip-pool` ou `ip-pool-group`, validado em NE40) + `display current-configuration \| include ip.pool` (membros de cada `ip pool-group`) ⚠ | `show configuration access address-assignment \| display set \| match link` (validado em MX204) |
+| Domínio / cadeia de pools | `display current-configuration configuration aaa \| exclude cipher` (domínios com `ip-pool` ou `ip-pool-group`, validado em NE40) + `display current-configuration \| include ip.pool` (membros de cada `ip pool-group`, validado em NE40) | `show configuration access address-assignment \| display set \| match link` (validado em MX204) |
 | RADIUS | `display radius-server configuration` | `show network-access aaa radius-servers` |
 | Licenças | `display license resource usage` | `show system license usage` |
 | IPv6 — assinantes | pilha IPv4 / IPv6 / Dual-stack na saída de `display access-user online-total-number` ⚠ | `show dhcpv6 server binding summary` (vínculos DHCPv6 *bound*) ⚠ |

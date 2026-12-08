@@ -492,3 +492,19 @@ def test_huawei_domains_with_ip_pool_group():
     data = m.parse(d, {"display ip pool": sample("huawei_ip_pool.txt"), AAA_CMD: aaa})
     f = m.evaluate(d, data, load_settings(None))
     assert any("ip-pool-group não encontrados (debito-group, poolpub)" in x.message for x in f)
+
+
+def test_ne40_pool_group_real_output_and_ipv6_with_pools():
+    from noc_toolkit.modules.bng.parsers import parse_ip_pool_groups
+    g = parse_ip_pool_groups(sample("huawei_ip_pool_group_ne40.txt"))
+    assert g == {"debito-group": ["debito"],
+                 "poolpub": ["pool-cgnat-pppoe-dynamic-01", "pool-cgnat-pppoe-dynamic-02"]}   # `acl ip-pool` fora
+    m = BngHealthModule()
+    s = load_settings(None)
+    s.setdefault("modules", {})["bng"] = {"checks": ["ipv6", "pools"]}       # -C ipv6 -C pools
+    cmds = m.commands_for(Device("H", "1", "huawei", series="ne", role="bng"), s)
+    assert "display access-user online-total-number" in cmds and "display ipv6 prefix" in cmds
+    summ = {"devices_total": 1, "devices_unreachable": 0, "subscribers": None, "pools_bad": 0, "pools_total": 4,
+            "radius_down": 0, "radius_total": 0, "cgnat_devices": 0, "critical": 0, "warning": 0}
+    line = m.summary_line(summ)
+    assert "assinantes não coletados" in line and "RADIUS" not in line and "CGNAT" not in line

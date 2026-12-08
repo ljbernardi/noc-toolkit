@@ -1,0 +1,16 @@
+Info: It will take a long time if the content you search is too much or the string you input is too long, you can press CTRL_C to break.
+ip pool debito bas local
+ip pool pool-cgnat-pppoe-dynamic-01 bas local
+ip pool pool-cgnat-pppoe-dynamic-02 bas local
+ip pool suspenso bas local
+ip pool-group debito-group bas
+ ip-pool debito
+ip pool-group poolpub bas
+ ip-pool pool-cgnat-pppoe-dynamic-01
+ ip-pool pool-cgnat-pppoe-dynamic-02
+acl ip-pool IPV4_MGMT_BLOCKED
+acl ip-pool IPV4_MGMT_BLOCKED_DST_EXCEPTION
+acl ip-pool IPV4_MGMT_BLOCKED_SRC_EXCEPTION
+  ip-pool-group poolpub
+  ip-pool-group debito-group
+  ip-pool-group poolpub
