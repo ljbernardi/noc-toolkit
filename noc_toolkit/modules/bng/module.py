@@ -13,7 +13,7 @@ from ..base import BaseModule
 from ...core.utils import unparsed_excerpt
 from .parsers import (License, Pool, PoolGroup, RadiusServer, ServiceCard, Subscribers, command_error,
                       parse_dhcpv6_bindings, parse_ipv6_prefixes, parse_ipv6_pool_list,
-                      parse_domains_v6, parse_ip_pool_groups, resolve_pool_groups,
+                      parse_domains_v6, parse_domains_radius, parse_ip_pool_groups, resolve_pool_groups,
                       parse_domain_users, parse_ip_pool_usage, parse_ipv6_pool_usage, merge_domain_usage,
                       group_pools, parse_cards, parse_domains, parse_license, parse_pool_links, parse_pools,
                       parse_radius, parse_sessions, parse_subscribers, subscriber_license)
@@ -85,6 +85,7 @@ class BngHealthModule(BaseModule):
         "ipv6_min_share": 0,            # % mínimo de assinantes com IPv6 (0 = não verifica)
         "ipv6_pool_warning": 80, "ipv6_pool_critical": 90,
         "ipv6_only_max": 0,
+        "captive_pools": ["suspens", "debito", "bloque"],  # regex: pools/domínios de suspensão (sem alarme)
         "domain_users": True,            # Huawei: online por domínio (`display access-user`)
         "unexpected_domains": ["default0", "default1"],   # assinante online aqui = ALERTA              # assinantes só com IPv6 acima disso = ALERTA (-1 desliga)
         "ipv6_prefix_detail": True,      # Huawei: consulta o uso de cada prefixo listado (2ª rodada)
@@ -193,6 +194,7 @@ class BngHealthModule(BaseModule):
         data: dict[str, Any] = {"subscribers": None, "pools": [], "pools_v6": [], "v6_bound": None,
                                 "v6_pool_list": [], "domains_v6": {}, "ip_pool_groups": {},
                                 "usage_v4": {}, "usage_v6": {}, "domain_users": {}, "domain_usage": [],
+                                "domains_radius": {}, "captive_users": None,
                                 "domains": {}, "chains": {}, "radius": [],
                                 "license": [],
                                 "nat_pools": [],
@@ -258,6 +260,7 @@ class BngHealthModule(BaseModule):
                 got = parse_domains(out)
                 data["domains"].update(got)
                 data["domains_v6"].update(parse_domains_v6(out))
+                data["domains_radius"].update(parse_domains_radius(out))
                 if not got and out.strip():
                     data["notes"].append((Severity.INFO, cmd, "nenhum domínio com ip-pool encontrado; "
                                                               "agrupando pools pelo nome"))
@@ -345,11 +348,24 @@ class BngHealthModule(BaseModule):
             add(Severity.WARNING, "Assinantes", "total de assinantes não encontrado na saída")
 
         ign = [re.compile(p) for p in cfg.get("ignore_pools") or []]
+        cap_rx = [re.compile(x, re.I) for x in cfg.get("captive_pools") or []]
+
+        def captive(name: str) -> bool:
+            return any(r.search(name) for r in cap_rx)
+
+        def captive_note(obj, u: float) -> None:
+            obj.captive = True
+            if u >= float(cfg["pool_warning"]):
+                obj.flag(Severity.INFO, f"pool de suspensão/débito com {u:.0f}% em uso — sem alarme de capacidade "
+                                        f"(captive_pools)")
         v6w, v6c = float(cfg["ipv6_pool_warning"]), float(cfg["ipv6_pool_critical"])
         data["pools_v6"] = [p for p in data.get("pools_v6", []) if not any(r.search(p.name) for r in ign)]
         for p in data["pools_v6"]:
             u = p.usage
             if u is None:
+                continue
+            if captive(p.name):
+                captive_note(p, u)
                 continue
             if u >= 100 or p.free == 0:
                 p.flag(Severity.CRITICAL, f"esgotado ({u:.0f}%): novos assinantes ficam sem IPv6 (prefixo/endereço)")
@@ -389,6 +405,9 @@ class BngHealthModule(BaseModule):
             u = g.usage
             if u is None:
                 continue
+            if g.pools and all(captive(p.name) for p in g.pools):
+                captive_note(g, u)
+                continue
             onde = "na cadeia" if g.source == "link" else "no grupo"
             if g.free == 0:
                 g.flag(Severity.CRITICAL, f"{'cadeia' if g.source == 'link' else 'grupo'} esgotado ({u:.0f}%): "
@@ -405,6 +424,10 @@ class BngHealthModule(BaseModule):
         v6_known = any(p.usage is not None for p in data.get("pools_v6", []))
         label = {"ipv4": "IPv4", "v6_addr": "IPv6 ND/RA", "v6_ndra": "IPv6 ND/RA (não compart.)", "v6_pd": "IPv6 PD"}
         for du in data.get("domain_usage", []):
+            if all(captive(d) for d in du.domains):
+                for p in du.usage.values():
+                    p.captive = True
+                continue
             for k, p in du.usage.items():
                 u = p.usage
                 if u is None:
@@ -429,6 +452,9 @@ class BngHealthModule(BaseModule):
         for p in pools:
             u = p.usage
             if u is None:
+                continue
+            if captive(p.name):
+                captive_note(p, u)
                 continue
             gs = by_group.get(p.name) or []
             if u >= 100 or p.free == 0:
@@ -462,12 +488,30 @@ class BngHealthModule(BaseModule):
             for sv, m in p.issues:
                 add(sv, f"Pool {p.name}", m)
 
+        du_users = {d: n for d, n in (data.get("domain_users") or {}).items() if captive(d)}
+        cap_pools = [p for p in data["pools"] if captive(p.name) and p.used is not None]
+        if du_users:
+            data["captive_users"] = sum(du_users.values())
+        elif cap_pools:
+            data["captive_users"] = sum(p.used for p in cap_pools)
+        if s is not None and data["captive_users"] is not None:
+            s.captive = data["captive_users"]
+
+        used_tpl = {t for v in (data.get("domains_radius") or {}).values() for t in v}
         groups: dict[str, list[RadiusServer]] = {}
         for r in data["radius"]:
             groups.setdefault(r.group, []).append(r)
         for g, servers in groups.items():
             down = [r for r in servers if r.state == "down"]
             if not down:
+                continue
+            if used_tpl and g not in used_tpl:
+                # template RADIUS que nenhum domínio usa: servidor down não afeta assinantes
+                for r in down:
+                    r.flag(Severity.INFO, "servidor RADIUS down — template não usado por nenhum domínio")
+                add(Severity.INFO, f"RADIUS {g}", f"{len({r.address for r in down})} servidor(es) down "
+                                                  f"({', '.join(sorted({r.address for r in down}))}) — template não "
+                                                  f"usado por nenhum domínio AAA")
                 continue
             if len(down) == len(servers):
                 for r in down:
@@ -628,6 +672,8 @@ class BngHealthModule(BaseModule):
                 out["subscribers_v6"] = s.v6
             if s.v6_only is not None:
                 out["subscribers_v6_only"] = s.v6_only
+            if getattr(s, "captive", None) is not None:
+                out["subscribers_captive"] = s.captive
             lic = subscriber_license(result.data.get("license") or [])
             if lic is not None:
                 out["sub_license"] = lic.installed      # limite da licença de assinantes (executivo)

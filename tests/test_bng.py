@@ -633,3 +633,51 @@ def test_part1_dual_to_v4_only_and_state():
     assert "Os só-IPv4 subiram 4000 (528 → 4528)" in x.message and "reconectando sem IPv6" in x.message
     assert state["counts"]["H"]["subscribers_v4_only"] == 4528 and state["counts"]["H"]["subscribers_v6_only"] == 0
     assert m.metrics(dr)["subscribers_v6_only"] == 0
+
+
+def test_part2_captive_pools_and_suspended_count():
+    from noc_toolkit.modules.bng.module import AAA_CMD, DOMAIN_USERS_CMD, POOL_GROUP_CMD, V4_DOMAIN_USAGE
+    from noc_toolkit.modules.bng.parsers import Pool
+    m = BngHealthModule()
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    st = load_settings(None)
+    data = m.parse(d, {AAA_CMD: sample("huawei_aaa_pool_group.txt"),
+                       POOL_GROUP_CMD: sample("huawei_ip_pool_group_ne40.txt"),
+                       V4_DOMAIN_USAGE: sample("huawei_ip_pool_usage_ne40.txt").replace(
+                           "509     0     0%", "509   500    98%"),
+                       "display access-user online-total-number": sample("huawei_access_user_total_ne40.txt")})
+    data["pools"] = [Pool("suspenso", total=253, used=250), Pool("debito", total=253, used=250),
+                     Pool("pool-cgnat-pppoe-dynamic-01", total=8189, used=100)]
+    f = m.evaluate(d, data, st)
+    assert not [x for x in f if x.severity >= Severity.WARNING], [x.message for x in f]
+    assert all(p.captive for p in data["pools"][:2]) and data["pools"][0].severity == Severity.INFO
+    assert data["subscribers"].captive == 500                  # usados nos pools cativos (sem online por domínio)
+    assert m.metrics(type("R", (), {"data": data})())["subscribers_captive"] == 500
+    # com online por domínio, a contagem vem do domínio cativo
+    au = sample("huawei_access_user_ne40.txt").replace("debito                             : 0",
+                                                       "debito                             : 37")
+    data = m.parse(d, {"display access-user online-total-number": sample("huawei_access_user_total_ne40.txt"),
+                       DOMAIN_USERS_CMD: au})
+    m.evaluate(d, data, st)
+    assert data["subscribers"].captive == 37
+
+
+def test_part2_radius_template_unused_and_time_not_ip():
+    from noc_toolkit.modules.bng.module import AAA_CMD
+    from noc_toolkit.modules.bng.parsers import parse_domains_radius, parse_radius
+    rad = parse_radius("Server-template-name : radius-ispti-100\n"
+                       "  Primary Authentication Server  : 00:56:49 10.10.1.11 :1812 :- :Down\n"
+                       "  Secondary Authentication Server: 10.10.1.12 :1812 :- :Up\n"
+                       "Server-template-name : radius-vero\n"
+                       "  Primary Authentication Server  : 10.10.1.10 :1812 :- :Down\n"
+                       "  Secondary Authentication Server: 10.10.1.13 :1812 :- :Up\n")
+    assert [r.address for r in rad] == ["10.10.1.11", "10.10.1.12", "10.10.1.10", "10.10.1.13"]
+    aaa = " domain vero-nacional\n  radius-server radius-vero\n  ip-pool-group poolpub\n"
+    assert parse_domains_radius(aaa) == {"vero-nacional": ["radius-vero"]}
+    m = BngHealthModule()
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    data = m.parse(d, {AAA_CMD: aaa})
+    data["radius"] = rad
+    f = {x.subject: x for x in m.evaluate(d, data, load_settings(None))}
+    assert f["RADIUS radius-ispti-100"].severity == Severity.INFO and "não usado" in f["RADIUS radius-ispti-100"].message
+    assert f["RADIUS radius-vero"].severity == Severity.WARNING
