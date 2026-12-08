@@ -14,7 +14,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
-- [ ] Uso do **PD no executivo**, com previsão de dias até esgotar (como a licença de assinantes).
+- [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
+
+---
+
+## [0.21.0] - 2026-12-08
+
+Parte 4/5 das melhorias de 08/12.
+
+### Adicionado
+- `executive-report`: coluna **"Com IPv6"** nos assinantes por BNG — parcela com IPv6 na última leitura e variação no período (p.p.; queda de 5 p.p. ou mais em destaque).
+- `executive-report`: **prefixos IPv6** (tipos "IPv6 PD" e "IPv6 ND/RA") na capacidade dos pools, com tendência e previsão de esgotamento.
+- `executive-report`: nos Huawei, o IPv4 vem do **uso por domínio informado pelo BNG** (tipo "domínio IPv4") no lugar dos grupos de pools por domínio.
+- Pools, grupos, prefixos e domínios **cativos** (suspensão/débito) ficam fora da capacidade no executivo.
 
 ---
 

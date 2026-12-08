@@ -250,13 +250,14 @@
     <td class="n">{% if x.license %}{{ br(x.license) }}{% else %}<span class="muted">—</span>{% endif %}</td>
     <td class="n">{% if x.license_pct is not none %}<b>{{ '%.0f%%'|format(x.license_pct) }}</b>{% else %}<span class="muted">—</span>{% endif %}</td>
     <td class="nw">{% if x.license_pct is not none and x.license_pct >= 100 %}já no limite{% elif x.license_eta is not none and x.license_eta > 365 %}<span class="muted">mais de 1 ano</span>{% elif x.license_eta is not none %}~{{ x.license_eta }} dia(s) <span class="muted">({{ '%+.0f'|format(x.slope) }}/dia)</span>{% elif x.license %}<span class="muted">sem crescimento</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="n nw">{% if x.v6_share is not none %}<b>{{ '%.0f%%'|format(x.v6_share) }}</b>{% if x.v6_delta is not none and (x.v6_delta >= 1 or x.v6_delta <= -1) %} <span class="{{ 'down' if x.v6_delta <= -5 else 'muted' }}">({{ '%+.0f'|format(x.v6_delta) }} p.p.)</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
     <td class="nw">{% if x.drop_pct >= 5 %}−{{ '%.0f'|format(x.drop_pct) }}% <span class="muted">({{ br(x.drop_from) }} → {{ br(x.drop_to) }}, {{ x.drop_ts[8:10] }}/{{ x.drop_ts[5:7] }} {{ x.drop_ts[11:16] }})</span>{% else %}<span class="muted">—</span>{% endif %}</td>
     <td>{{ rxspark(x.series) }}</td>
   </tr>
 {%- endmacro %}
 {% if ex.sub_trends %}
 <h2>Assinantes online por BNG</h2>
-<p class="muted">Pico diário de assinantes online de cada BNG (módulo <code>bng</code>). <b>Queda</b>: o pico caiu 10% ou mais no período. <b>Instável</b>: caiu 30% ou mais entre duas verificações seguidas (RADIUS, uplink ou reinício derrubando sessões), mesmo que tenha voltado. <b>Licença</b>: o pico usa 80% ou mais da licença de assinantes, ou chega ao limite em até 60 dias no ritmo atual (tendência do pico diário). <b>No limite</b>: o pico já alcançou a licença — novos assinantes são recusados. <b>Crescendo</b>: subiu 5% ou mais. Junto com a capacidade dos pools logo abaixo, mostra se o crescimento cabe na licença e nos endereços disponíveis.</p>
+<p class="muted">Pico diário de assinantes online de cada BNG (módulo <code>bng</code>). <b>Queda</b>: o pico caiu 10% ou mais no período. <b>Instável</b>: caiu 30% ou mais entre duas verificações seguidas (RADIUS, uplink ou reinício derrubando sessões), mesmo que tenha voltado. <b>Licença</b>: o pico usa 80% ou mais da licença de assinantes, ou chega ao limite em até 60 dias no ritmo atual (tendência do pico diário). <b>No limite</b>: o pico já alcançou a licença — novos assinantes são recusados. <b>Crescendo</b>: subiu 5% ou mais. <b>Com IPv6</b>: parcela dos assinantes com IPv6 (dual-stack ou só IPv6) na última leitura e a variação no período em pontos percentuais — uma queda indica falha de DHCPv6/PD ou RA. Junto com a capacidade dos pools logo abaixo, mostra se o crescimento cabe na licença e nos endereços disponíveis.</p>
 {% if subc %}
 <div class="panel chart trend rxchart">
   <div class="legend"><b>Assinantes online (pico do dia)</b>&nbsp; {% for sr in subc.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
@@ -283,7 +284,7 @@
 {% endif %}
 <div class="panel" style="overflow-x:auto">
 <table>
-  <thead><tr><th>Situação</th><th>BNG</th><th class="n">Pico atual</th><th class="n">Variação no período</th><th class="n">Licença</th><th class="n">Uso da licença</th><th>Chega ao limite</th><th>Maior queda entre verificações</th><th>Evolução</th></tr></thead>
+  <thead><tr><th>Situação</th><th>BNG</th><th class="n">Pico atual</th><th class="n">Variação no período</th><th class="n">Licença</th><th class="n">Uso da licença</th><th>Chega ao limite</th><th class="n">Com IPv6</th><th>Maior queda entre verificações</th><th>Evolução</th></tr></thead>
   <tbody>{% for x in ex.sub_trends %}{{ subrow(x) }}{% endfor %}</tbody>
 </table>
 </div>
@@ -303,7 +304,7 @@
 {%- endmacro %}
 {% if ex.pool_trends %}
 <h2>Capacidade dos pools de IP (BNG e CGNAT)</h2>
-<p class="muted">Maior uso do dia de cada grupo de pools (pools do mesmo domínio somados) e de cada pool fora de grupo, no módulo <code>bng</code>; e uso de portas (ou blocos) dos pools de NAT dinâmico do módulo <code>cgnat</code> (tipo "CGNAT portas"). O uso desconta endereços desabilitados. <b>Crescendo</b>: subiu 5 pontos ou mais no período, ou 0,5 ponto por dia. <b>Atenção</b>: 80% ou mais, ou esgota em até 30 dias no ritmo atual. <b>Crítico</b>: 90% ou mais.</p>
+<p class="muted">Maior uso do dia de cada grupo de pools (pools do mesmo domínio somados) e de cada pool fora de grupo, no módulo <code>bng</code>; e uso de portas (ou blocos) dos pools de NAT dinâmico do módulo <code>cgnat</code> (tipo "CGNAT portas"). O uso desconta endereços desabilitados. Nos Huawei, o IPv4 vem do uso por domínio informado pelo próprio BNG (tipo "domínio IPv4"); os prefixos IPv6 entram como "IPv6 PD" (prefixos delegados) e "IPv6 ND/RA". Pools de suspensão/débito (cativos) ficam de fora. <b>Crescendo</b>: subiu 5 pontos ou mais no período, ou 0,5 ponto por dia. <b>Atenção</b>: 80% ou mais, ou esgota em até 30 dias no ritmo atual. <b>Crítico</b>: 90% ou mais.</p>
 {% if poolc %}
 <div class="panel chart trend rxchart">
   <div class="legend"><b>Uso (%)</b>&nbsp; {% for sr in poolc.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
