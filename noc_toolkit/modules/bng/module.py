@@ -140,8 +140,9 @@ class BngHealthModule(BaseModule):
             table.update({k: v for k, v in base.items()
                           if (k in checks and k != "ipv6") or (k == "ipv6" and v6)
                           or (k == "domains" and "pools" in checks and cfg.get("pool_group_domain", True))})
-            if "ipv6" in checks and not checks & {"subscribers", "pools"}:
-                # -C ipv6 sozinho: precisa do total de assinantes (pilha IP) e dos pools (inet6 no Junos)
+            if "ipv6" in checks and v6:
+                # -C ipv6: precisa do total de assinantes (pilha IP) e dos pools (inet6 no Junos), mesmo junto
+                # com outros -C (ex.: -C ipv6 -C pools)
                 for k in ("subscribers", "pools"):
                     table.setdefault(k, base.get(k, []))
         if cfg.get("cgnat") and "cgnat" in checks:
@@ -566,7 +567,7 @@ class BngHealthModule(BaseModule):
             "devices_total": len(run.results),
             "devices_ok": sum(1 for r in run.results if r.severity <= Severity.INFO),
             "devices_unreachable": sum(1 for r in run.results if r.error),
-            "subscribers": sum(s.total for s in subs),
+            "subscribers": sum(s.total for s in subs) if subs else None,
             "subscribers_prev": sum(s.previous for s in subs if s.previous is not None) if any(
                 s.previous is not None for s in subs) else None,
             "by_type": by_type,
@@ -589,14 +590,20 @@ class BngHealthModule(BaseModule):
         }
 
     def summary_line(self, s: dict[str, Any]) -> str:
-        return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
-                f"{s['subscribers']} assinantes"
-                + (f" ({s['subscribers_v6']} com IPv6)" if s.get('subscribers_v6') is not None else "")
-                + f" · pools {s['pools_bad']}/{s['pools_total']} com problema · "
-                + (f"pools IPv6 {s['pools_v6_bad']}/{s['pools_v6_total']} com problema · " if s.get('pools_v6_total') else "")
-                + f"RADIUS {s['radius_down']}/{s['radius_total']} down · CGNAT em {s['cgnat_devices']} "
-                f"({s['nat_sessions']} sessões, pools NAT {s['nat_pools_bad']}/{s['nat_pools_total']} com problema) · "
-                + f"{s['critical']} críticos · {s['warning']} alertas")
+        parts = [f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis)",
+                 (f"{s['subscribers']} assinantes" if s['subscribers'] is not None else "assinantes não coletados")
+                 + (f" ({s['subscribers_v6']} com IPv6)" if s.get('subscribers_v6') is not None else "")]
+        if s["pools_total"]:
+            parts.append(f"pools {s['pools_bad']}/{s['pools_total']} com problema")
+        if s.get("pools_v6_total"):
+            parts.append(f"pools IPv6 {s['pools_v6_bad']}/{s['pools_v6_total']} com problema")
+        if s["radius_total"]:
+            parts.append(f"RADIUS {s['radius_down']}/{s['radius_total']} down")
+        if s["cgnat_devices"]:
+            parts.append(f"CGNAT em {s['cgnat_devices']} ({s['nat_sessions']} sessões, pools NAT "
+                         f"{s['nat_pools_bad']}/{s['nat_pools_total']} com problema)")
+        parts.append(f"{s['critical']} críticos · {s['warning']} alertas")
+        return " · ".join(parts)
 
     def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:
         return {"cfg": module_settings(settings, self.name, self.default_settings)}

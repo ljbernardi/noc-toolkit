@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.18.4] - 2026-12-08
+
+### Corrigido
+- `bng`: `-C ipv6` junto com outros `-C` (ex.: `-C ipv6 -C pools`) não coletava o total de assinantes — a contagem com IPv6 e a queda do IPv6 ficavam sem dados. Agora `-C ipv6` sempre inclui o comando de assinantes.
+- `bng`: resumo e cards não mostram mais "0 assinantes", "RADIUS 0/0" e "CGNAT em 0" quando esses itens não foram coletados.
+- `bng` Huawei: leitura dos membros de `ip pool-group` validada com a saída real do NE40 (linhas `acl ip-pool` ignoradas).
+
+---
+
 ## [0.18.3] - 2026-12-08
 
 ### Corrigido
