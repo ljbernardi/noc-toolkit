@@ -296,8 +296,12 @@ def build_sub_trends(metrics: list[dict[str, Any]], since: date, until: date) ->
         d += timedelta(days=1)
     reads: dict[str, list[tuple[str, int]]] = defaultdict(list)
     lic: dict[str, tuple[str, int]] = {}
+    v6: dict[str, list[tuple[str, float]]] = defaultdict(list)       # % de assinantes com IPv6 por leitura
     for e in metrics:
         reads[e["device"]].append((e["ts"], int(e["values"]["subscribers"])))
+        sv6, tot = e["values"].get("subscribers_v6"), e["values"].get("subscribers")
+        if sv6 is not None and tot:
+            v6[e["device"]].append((e["ts"], 100.0 * float(sv6) / float(tot)))
         li = e["values"].get("sub_license")
         if li and (e["device"] not in lic or e["ts"] >= lic[e["device"]][0]):
             lic[e["device"]] = (e["ts"], int(li))
@@ -335,7 +339,11 @@ def build_sub_trends(metrics: list[dict[str, Any]], since: date, until: date) ->
             status = "crescendo"
         else:
             status = "estável"
+        shares = sorted(v6.get(dev, []))
+        v6_last = round(shares[-1][1], 1) if shares else None
+        v6_delta = round(shares[-1][1] - shares[0][1], 1) if len(shares) > 1 else None
         out.append({"device": dev, "link": "", "first": first, "last": last, "now": rs[-1][1],
+                    "v6_share": v6_last, "v6_delta": v6_delta,
                     "peak": max(peak.values()), "low": min(n for _, n in rs), "delta": last - first,
                     "delta_pct": delta_pct, "drop_pct": round(drop_pct, 1), "drop_ts": drop_ts,
                     "drop_from": drop_from, "drop_to": drop_to, "status": status,
@@ -591,7 +599,11 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
                                   "type": "metrica", "category": "Métrica", "subject": "", "count": 1, "detail": "",
                                   "pools": pools}
             if dev in subs:
+                share = DEMO_V6.get(dev)
                 ev["values"] = {"subscribers": subs[dev], "sub_license": lic[dev]}
+                if share is not None:
+                    pct = share[0] + share[1] * t
+                    ev["values"]["subscribers_v6"] = int(subs[dev] * pct / 100)
             events.append(ev)
         if d in (3, 9):
             ts = datetime(day.year, day.month, day.day, 17, 30).isoformat(timespec="seconds")
@@ -634,9 +646,13 @@ DEMO_SUBS = (   # equipamento, assinantes no início, variação/dia, dia da que
 )
 
 
+DEMO_V6 = {"BNG-HW-01": (72.0, 0.2), "BNG-HW-02": (70.0, 0.1), "BNG-JN-01": (61.0, 0.1),   # % IPv6, pontos/dia
+           "BNG-JN-02": (88.0, -2.2)}     # JN-02: IPv6 caindo (DHCPv6/PD) com o total estável
+
 DEMO_POOLS = (   # equipamento, grupo/pool, tipo, capacidade, em uso no início, crescimento por dia
     ("BNG-HW-01", "pppoe-cgn", "grupo", 32256, 21300, 190),
     ("BNG-HW-01", "ipoe-pub-1", "pool", 1016, 905, 9),
+    ("BNG-HW-01", "prefix_ipv6_pd", "IPv6 PD", 65536, 52400, 420),
     ("BNG-HW-02", "pppoe-vero, pppoe-empresas", "grupo", 16761, 7600, 75),
     ("BNG-JN-01", "pool-dhcp", "grupo", 8190, 6150, 45),
     ("BNG-JN-02", "pool-pppoe", "grupo", 8190, 3010, 0),

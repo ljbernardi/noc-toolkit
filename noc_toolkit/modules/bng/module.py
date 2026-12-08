@@ -720,16 +720,33 @@ class BngHealthModule(BaseModule):
                 out["sub_license"] = lic.installed      # limite da licença de assinantes (executivo)
         if result.data.get("nat_sessions") is not None:
             out["nat_sessions"] = result.data["nat_sessions"]
-        # capacidade dos pools de IP para a tendência no executivo: grupos (domínio) e pools fora de grupo
+        # capacidade para a tendência no executivo (pools cativos de suspensão/débito ficam de fora):
+        # - IPv4: uso por domínio informado pelo equipamento (Huawei) ou, sem ele, grupos e pools fora de grupo;
+        # - IPv6: prefixos PD e ND/RA (ou, sem o detalhe, o uso por domínio)
         pools: dict[str, list[Any]] = {}
-        groups = result.data.get("pool_groups") or []
-        grouped = {p.name for g in groups for p in g.pools}
+        dus = [du for du in result.data.get("domain_usage") or []
+               if not all(p.captive for p in du.usage.values())]
+        v4_dom = [du for du in dus if du.usage.get("ipv4") is not None]
+        groups = [g for g in result.data.get("pool_groups") or [] if not g.captive]
+        grouped = {p.name for g in result.data.get("pool_groups") or [] for p in g.pools}
+        for du in v4_dom:
+            p = du.usage["ipv4"]
+            pools[f"domínio {', '.join(du.domains)}"] = [p.used, p.total, "domínio IPv4"]
         for g in groups:
-            if g.used is not None and g.available:
+            if g.used is not None and g.available and not (v4_dom and g.source == "domain"):
                 pools[g.name] = [g.used, g.available, "grupo"]
         for p in result.data.get("pools") or []:
-            if p.name not in grouped and p.used is not None and p.available:
+            if p.name not in grouped and not p.captive and p.used is not None and p.available:
                 pools[p.name] = [p.used, p.available, "pool"]
+        v6 = [p for p in result.data.get("pools_v6") or [] if not p.captive and p.used is not None and p.available]
+        for p in v6:
+            pools[p.name] = [p.used, p.available, "IPv6 PD" if "DELEG" in p.v6_type else "IPv6 ND/RA"]
+        if not v6:
+            for du in dus:
+                for k, kind in (("v6_pd", "IPv6 PD"), ("v6_addr", "IPv6 ND/RA")):
+                    p = du.usage.get(k)
+                    if p is not None and p.total:
+                        pools[f"domínio {', '.join(du.domains)} · {kind}"] = [p.used, p.total, kind]
         if pools:
             out["pools"] = pools
         return out

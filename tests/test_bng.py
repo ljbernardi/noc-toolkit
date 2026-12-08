@@ -270,7 +270,13 @@ def test_pool_metrics_and_executive_trend():
     m, run = _run(BngHealthModule().demo_state(datetime(2026, 12, 7, 9, 0)))
     hw2 = next(r for r in run.results if r.device.name == "BNG-HW-02")
     mt = m.metrics(hw2)["pools"]
-    assert mt["pppoe-vero, pppoe-empresas"][2] == "grupo" and mt["debito"] == [0, 509, "pool"]
+    assert mt["pppoe-vero, pppoe-empresas"][2] == "grupo" and "debito" not in mt   # débito = cativo, fora
+    hw1 = m.metrics(next(r for r in run.results if r.device.name == "BNG-HW-01"))["pools"]
+    # Huawei com uso por domínio: o IPv4 vem do domínio (não do grupo), e os prefixos IPv6 entram por tipo
+    assert hw1["domínio bras-empire, vero-nacional"] == [25270, 36320, "domínio IPv4"]
+    assert "poolpub (bras-empire, vero-nacional)" not in hw1 and "domínio debito" not in hw1
+    assert hw1["prefix_ipv6_pd"] == [61815, 65536, "IPv6 PD"] and hw1["prefix_ipv6_ndra"][2] == "IPv6 ND/RA"
+    assert "debito-v6" not in hw1
     assert "pool-cgnat-pppoe-dynamic-01" not in mt          # já contado no grupo
     ev = [{"ts": f"2026-12-0{d}T08:00:00", "device": "B", "module": "bng", "type": "metrica",
            "pools": {"g": [700 + 20 * d, 1000, "grupo"], "s": [100, 1000, "pool"]}} for d in range(1, 8)]
@@ -719,3 +725,14 @@ def test_part3_pool_prefix_link_and_route_check():
           " From: 10.0.0.2\n Paths: 1 available, 1 best\n")
     assert parse_bgp_route_present(ok, "2001:db8:200::") is True
     assert parse_bgp_route_present("weird", "2001:db8:200::") is None
+
+
+def test_part4_executive_ipv6_share():
+    from datetime import date
+    from noc_toolkit.core.executive import build_sub_trends
+    ev = [{"ts": f"2026-12-0{d}T08:00:00", "device": "B", "type": "metrica",
+           "values": {"subscribers": 1000, "subscribers_v6": 900 - 50 * d}} for d in range(1, 8)]
+    x = build_sub_trends(ev, date(2026, 12, 1), date(2026, 12, 7))[0]
+    assert x["v6_share"] == 55.0 and x["v6_delta"] == -30.0
+    ev2 = [{"ts": "2026-12-01T08:00:00", "device": "C", "type": "metrica", "values": {"subscribers": 10}}]
+    assert build_sub_trends(ev2, date(2026, 12, 1), date(2026, 12, 7))[0]["v6_share"] is None
