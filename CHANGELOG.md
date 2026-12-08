@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.19.2] - 2026-12-08
+
+### Corrigido
+- `bng` Huawei: pool cheio dentro de um **`ip-pool-group`** com folga no grupo virava ALERTA ("confira a ordem de uso"). O NE40 esgota um pool antes de usar o próximo do grupo, então é o funcionamento normal: agora é INFO, como nas cadeias `link` do Junos — quem alarma é o grupo (ex.: `poolpub` a 80/90%).
+- Relatório: coluna "Online" da tabela de uso por domínio só aparece quando o comando de assinantes traz o online por domínio.
+
+---
+
 ## [0.19.1] - 2026-12-08
 
 ### Corrigido

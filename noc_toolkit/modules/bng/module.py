@@ -348,7 +348,7 @@ class BngHealthModule(BaseModule):
         for g in groups_ip:              # domínios com ip-pool-group: nomeia pelo grupo (ex.: "poolpub")
             name = pg.get(tuple(sorted(p.name for p in g.pools))) if g.source == "domain" else None
             if name:
-                g.name = f"{name} ({g.name})"
+                g.name, g.ordered = f"{name} ({g.name})", True
         warn, crit = float(cfg["pool_warning"]), float(cfg["pool_critical"])
         for g in groups_ip:
             u = g.usage
@@ -409,6 +409,12 @@ class BngHealthModule(BaseModule):
                 g = next(x for x in gs if x.source == "link")
                 p.flag(Severity.INFO, f"{u:.0f}% em uso — normal em cadeia: o próximo pool do link assume "
                                       f"(cadeia {g.name} com {g.usage:.0f}%)")
+                continue
+            if any(x.ordered for x in gs):
+                # Huawei ip-pool-group: o BNG esgota um pool antes de usar o próximo — quem alarma é o grupo
+                g = next(x for x in gs if x.ordered)
+                p.flag(Severity.INFO, f"{u:.0f}% em uso — normal no ip-pool-group: o próximo pool do grupo assume "
+                                      f"(grupo {g.name} com {g.usage:.0f}%, {g.free} livres)")
                 continue
             if gs and all(x.severity < Severity.WARNING for x in gs) and sev > Severity.WARNING:
                 g = gs[0]

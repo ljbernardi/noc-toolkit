@@ -1246,7 +1246,7 @@ modules:
 |---|---|
 | IPv4, IPv6 ND/RA ou IPv6 PD do domínio esgotado, ≥ `pool_critical`/`ipv6_pool_critical` (90%) ou ≥ `pool_warning`/`ipv6_pool_warning` (80%) | CRÍTICO / ALERTA |
 
-Domínios com os mesmos pools (mesmos números) aparecem numa linha só. Para não alarmar duas vezes, o domínio só alarma o que o grupo de pools (IPv4) ou o prefixo IPv6 ainda não cobre. O relatório mostra também os assinantes online por domínio (`display access-user`).
+Pools de um `ip-pool-group` são usados em sequência (o BNG esgota um antes de passar ao próximo): pool cheio com folga no grupo é INFO; quem alarma é o grupo. Domínios com os mesmos pools (mesmos números) aparecem numa linha só. Para não alarmar duas vezes, o domínio só alarma o que o grupo de pools (IPv4) ou o prefixo IPv6 ainda não cobre. O relatório mostra também os assinantes online por domínio (`display access-user`).
 
 **IPv6** (rodam junto com `subscribers`/`pools`; `ipv6: false` desliga)
 

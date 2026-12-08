@@ -122,11 +122,12 @@
     {% for sv, m in s.issues %}<div class="note {{ sv.css }}">{{ statuspill(sv) }} {{ m }}</div>{% endfor %}
     {% endif %}
     {% if r.data.get('domain_usage') %}
+    {% set du_users = r.data.domain_usage | selectattr('users', 'ne', none) | list %}
     <div class="sect">Uso por domínio (informado pelo equipamento)</div>
-    <table><thead><tr><th>Domínio(s)</th><th class="n">Online</th><th style="min-width:170px">IPv4</th><th style="min-width:170px">IPv6 ND/RA</th><th style="min-width:170px">IPv6 PD</th><th>Observações</th></tr></thead><tbody>
+    <table><thead><tr><th>Domínio(s)</th>{% if du_users %}<th class="n">Online</th>{% endif %}<th style="min-width:170px">IPv4</th><th style="min-width:170px">IPv6 ND/RA</th><th style="min-width:170px">IPv6 PD</th><th>Observações</th></tr></thead><tbody>
     {% for du in r.data.domain_usage %}
       {% set worst = du.usage.values() | map(attribute='severity') | max %}
-      <tr class="sev-{{ worst.css }}" data-item><td class="mono">{{ du.domains | join(', ') }}</td><td class="n">{{ n(du.users) }}</td>
+      <tr class="sev-{{ worst.css }}" data-item><td class="mono">{{ du.domains | join(', ') }}</td>{% if du_users %}<td class="n">{{ n(du.users) }}</td>{% endif %}
       {% for k in ['ipv4', 'v6_addr', 'v6_pd'] %}{% set p = du.usage.get(k) %}
         <td>{% if p %}{{ meter(p.usage, p.severity) }}<div class="muted small">{{ n(p.used) }} / {{ n(p.total) }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
       {% endfor %}
