@@ -18,6 +18,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.19.3] - 2026-12-08
+
+Parte 1/5 das melhorias de 08/12.
+
+### Adicionado
+- `bng` Huawei: **online por domínio** com `display access-user` (resumo do NE40); a coluna "Online" da tabela de uso por domínio volta a ter dados. Proteção: se a versão listar usuário a usuário, a saída é ignorada com INFO (`domain_users: false` desliga).
+- `bng`: **assinantes em domínio inesperado** (`unexpected_domains`, padrão `default0`/`default1`) = ALERTA — usuário fora do domínio certo.
+- `bng` Huawei: **`ip-pool-group` inexistente ou vazio** usado por domínio = ALERTA (assinantes do domínio sem IPv4).
+- `bng`: na queda do IPv6, indica quando os **dual-stack viraram só-IPv4** (reconexão sem IPv6).
+- Histórico: contagem de só-IPv4 e só-IPv6 por BNG (`state/history.json`) e métrica `subscribers_v6_only`.
+
+---
+
 ## [0.19.2] - 2026-12-08
 
 ### Corrigido

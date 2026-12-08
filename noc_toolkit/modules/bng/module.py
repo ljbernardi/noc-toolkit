@@ -28,13 +28,15 @@ LINK_CMD = "show configuration access address-assignment | display set | match l
 # Perfis de comando: huawei (ME60 / NE40E / NE8000 com BRAS), juniper (MX com subscriber management)
 # CGNAT: huawei_cgnat (placa CGN/VSU), juniper_cgnat_spc3 (MX-SPC3 / vms-), juniper_cgnat_msmpc (MS-MPC / ms-)
 POOL_GROUP_CMD = "display current-configuration | include ip.pool"   # Huawei: `ip pool-group X` → ` ip-pool Y`
+DOMAIN_USERS_CMD = "display access-user"            # Huawei NE40: totais + online por domínio (resumo)
+DOMAIN_USERS_MAX_LINES = 400                         # mais que isso = a versão lista usuário a usuário
 V4_DOMAIN_USAGE = "display ip-pool pool-usage"
 V6_DOMAIN_USAGE = "display ipv6-pool pool-usage"
 V6_PREFIX_LIST = "display ipv6 prefix"
 V6_PREFIX_DETAIL = "display ipv6 prefix {name}"      # Huawei: uso de um prefixo (livres / em uso)
 
 PROFILES: dict[str, dict[str, list[str]]] = {
-    "huawei": {"subscribers": ["display access-user online-total-number"],
+    "huawei": {"subscribers": ["display access-user online-total-number", DOMAIN_USERS_CMD],
                # pool-usage: uso por domínio AAA calculado pelo próprio equipamento (validado em NE40)
                "pools": ["display ip pool", V4_DOMAIN_USAGE],
                # domínio → pools (para agrupar); `exclude cipher` tira senhas de local-user da saída
@@ -82,7 +84,9 @@ class BngHealthModule(BaseModule):
         "ipv6_drop_min": 100,           # abaixo disso a queda de IPv6 não alarma
         "ipv6_min_share": 0,            # % mínimo de assinantes com IPv6 (0 = não verifica)
         "ipv6_pool_warning": 80, "ipv6_pool_critical": 90,
-        "ipv6_only_max": 0,              # assinantes só com IPv6 acima disso = ALERTA (-1 desliga)
+        "ipv6_only_max": 0,
+        "domain_users": True,            # Huawei: online por domínio (`display access-user`)
+        "unexpected_domains": ["default0", "default1"],   # assinante online aqui = ALERTA              # assinantes só com IPv6 acima disso = ALERTA (-1 desliga)
         "ipv6_prefix_detail": True,      # Huawei: consulta o uso de cada prefixo listado (2ª rodada)
         "ipv6_max_prefixes": 32,   # uso de pools/prefixos IPv6 (%)
         "min_subscribers": 0,           # mínimo esperado (0 = não verifica)
@@ -162,7 +166,10 @@ class BngHealthModule(BaseModule):
 
     def commands_for(self, device: Device, settings: dict[str, Any]) -> list[str]:
         cfg = self.config_for(device, settings)
-        return list(dict.fromkeys(c for cmds in self._table(device, cfg).values() for c in cmds or []))
+        cmds = dict.fromkeys(c for cmds in self._table(device, cfg).values() for c in cmds or [])
+        if not cfg.get("domain_users", True):
+            cmds.pop(DOMAIN_USERS_CMD, None)
+        return list(cmds)
 
     def followup_commands(self, device: Device, outputs: dict[str, str], settings: dict[str, Any]) -> list[str]:
         """Huawei: `display ipv6 prefix` só lista nomes e tamanhos — o uso vem de `display ipv6 prefix NOME`."""
@@ -202,6 +209,16 @@ class BngHealthModule(BaseModule):
             if cmd in (V4_DOMAIN_USAGE, V6_DOMAIN_USAGE):
                 got = parse_ip_pool_usage(out) if cmd == V4_DOMAIN_USAGE else parse_ipv6_pool_usage(out)
                 data["usage_v4" if cmd == V4_DOMAIN_USAGE else "usage_v6"].update(got)
+            elif cmd == DOMAIN_USERS_CMD:
+                # só o bloco "Domain-name / Online-user"; os totais vêm do online-total-number
+                if len(out.splitlines()) > DOMAIN_USERS_MAX_LINES and not parse_domain_users(out):
+                    data["notes"].append((Severity.INFO, cmd, "nesta versão o comando lista usuário a usuário; "
+                                          "desligue 'domain_users' em modules.bng (settings.yaml)"))
+                    continue
+                got = parse_domain_users(out)
+                data["domain_users"].update(got)
+                if data["subscribers"] is None and got:
+                    data["subscribers"] = parse_subscribers(out)
             elif kind == "subscribers":
                 got = data["subscribers"] = parse_subscribers(out)
                 data["domain_users"].update(parse_domain_users(out))
@@ -270,9 +287,22 @@ class BngHealthModule(BaseModule):
         refs = sorted({n[1:] for names in data["domains"].values() for n in names if n.startswith("@")})
         if refs:
             missing = [g for g in refs if g not in data["ip_pool_groups"]]
-            if missing:
+            if missing and data["ip_pool_groups"]:
+                # a configuração dos grupos foi lida e o grupo não existe: domínio sem pool IPv4
+                for g in missing:
+                    doms = [d for d, v in data["domains"].items() if "@" + g in v]
+                    data["notes"].append((Severity.WARNING, f"Grupo de pools {g}",
+                                          f"ip-pool-group '{g}' usado no(s) domínio(s) {', '.join(doms)} não existe na "
+                                          f"configuração: assinantes desses domínios ficam sem IPv4"))
+            elif missing:
                 data["notes"].append((Severity.INFO, "Grupos de pools", "membros de ip-pool-group não encontrados ("
                                       + ", ".join(missing) + f"); confira a saída de '{POOL_GROUP_CMD}'"))
+            for g in refs:
+                if g in data["ip_pool_groups"] and not data["ip_pool_groups"][g]:
+                    doms = [d for d, v in data["domains"].items() if "@" + g in v]
+                    data["notes"].append((Severity.WARNING, f"Grupo de pools {g}",
+                                          f"ip-pool-group '{g}' está vazio (nenhum ip-pool) e é usado no(s) domínio(s) "
+                                          f"{', '.join(doms)}: assinantes desses domínios ficam sem IPv4"))
             data["domains"] = {d: v for d, v in resolve_pool_groups(data["domains"], data["ip_pool_groups"]).items()
                                if v}
         if data["usage_v4"] or data["usage_v6"]:
@@ -329,6 +359,11 @@ class BngHealthModule(BaseModule):
                 p.flag(Severity.WARNING, f"{u:.0f}% em uso (≥ {cfg['ipv6_pool_warning']}%)")
             for sv, m in p.issues:
                 add(sv, f"Pool IPv6 {p.name}", m)
+        unexpected = [d for d in cfg.get("unexpected_domains") or [] if (data.get("domain_users") or {}).get(d, 0) > 0]
+        for d in unexpected:
+            add(Severity.WARNING, f"Domínio {d}",
+                f"{data['domain_users'][d]} assinante(s) online no domínio '{d}': o usuário não caiu no domínio "
+                f"certo — confira o delimitador (domain-name-delimiter), o login no CPE ou o AAA")
         if s is not None and s.v6_only is not None and int(cfg.get("ipv6_only_max", 0)) >= 0 \
                 and s.v6_only > int(cfg.get("ipv6_only_max", 0)):
             add(Severity.WARNING, "Assinantes IPv6", f"{s.v6_only} assinante(s) só com IPv6 (sem IPv4; esperado até "
@@ -535,9 +570,14 @@ class BngHealthModule(BaseModule):
                             msg = f"IPv6 zerou: {p6} → 0 assinantes com IPv6{when}"
                         else:
                             msg = f"queda de {d6:.0f}% nos assinantes com IPv6: {p6} → {v6}{when}"
+                        v4o, p4o = s.by_stack.get("IPv4"), prev.get("subscribers_v4_only")
+                        moved = (v4o - int(p4o)) if v4o is not None and p4o is not None else 0
                         if d_all < d6 / 2:
                             msg += (f" — só o IPv6 caiu (queda no total: {d_all:.0f}%): DHCPv6/PD, RA ou rota "
                                     f"IPv6; os assinantes continuam navegando em IPv4")
+                            if moved >= (p6 - v6) / 2:
+                                msg += (f". Os só-IPv4 subiram {moved} ({p4o} → {v4o}): os dual-stack estão "
+                                        f"reconectando sem IPv6 (negociação IPv6CP/DHCPv6 falhando)")
                         elif v6 > 0:
                             # a queda geral explica a do IPv6: o alarme de "Assinantes" já cobre
                             sev = Severity.INFO
@@ -555,7 +595,9 @@ class BngHealthModule(BaseModule):
             if store is not None:
                 store[dr.device.name] = {"ts": run.started_at.isoformat(timespec="seconds"),
                                          "subscribers": s.total if s is not None else None, "nat_sessions": n,
-                                         "subscribers_v6": v6}
+                                         "subscribers_v6": v6,
+                                         "subscribers_v4_only": s.by_stack.get("IPv4") if s is not None else None,
+                                         "subscribers_v6_only": s.v6_only if s is not None else None}
 
     def demo_state(self, now: datetime) -> dict[str, Any]:
         ts = (now - timedelta(hours=1)).isoformat(timespec="seconds")
@@ -584,6 +626,8 @@ class BngHealthModule(BaseModule):
             out["subscribers"] = s.total
             if s.v6 is not None:
                 out["subscribers_v6"] = s.v6
+            if s.v6_only is not None:
+                out["subscribers_v6_only"] = s.v6_only
             lic = subscriber_license(result.data.get("license") or [])
             if lic is not None:
                 out["sub_license"] = lic.installed      # limite da licença de assinantes (executivo)
@@ -685,6 +729,9 @@ class BngHealthModule(BaseModule):
               POOL_GROUP_CMD: read("huawei_ip_pool_group.txt"),
               "display radius-server configuration": read("huawei_radius.txt"),
               "display license resource usage": read("huawei_license.txt"),
+              DOMAIN_USERS_CMD: read("huawei_access_user_ne40.txt").replace("default1                           : 0",
+                                                                           "default1                           : 3")
+              .replace("vero-nacional                      : 8703", "vero-nacional                      : 11841"),
               V4_DOMAIN_USAGE: read("huawei_ip_pool_usage_ne40.txt").replace("16378  8561    52%", "36320 25270    69%"),
               V6_DOMAIN_USAGE: read("huawei_ipv6_pool_usage_ne40.txt").replace("7820       2%", "12127       4%")
               .replace("65536    8107      12%", "65536   61815      94%"),
@@ -707,7 +754,7 @@ class BngHealthModule(BaseModule):
                           "display ip pool": read("huawei_ip_pool_ne40.txt"),
                           AAA_CMD: read("huawei_aaa_domains.txt"),
                           POOL_GROUP_CMD: "",
-                          V4_DOMAIN_USAGE: "", V6_DOMAIN_USAGE: "",
+                          V4_DOMAIN_USAGE: "", V6_DOMAIN_USAGE: "", DOMAIN_USERS_CMD: "",
                           "display radius-server configuration": read("huawei2_radius.txt"),
                           "display license resource usage": read("huawei2_license.txt"),
                           "display ipv6 pool": "",
