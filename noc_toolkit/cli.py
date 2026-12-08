@@ -224,8 +224,18 @@ def cmd_check_config(args) -> int:
         user_ok = bool(os.environ.get(cfg.get("username_env", "")) or cfg.get("username"))
         pass_ok = bool(os.environ.get(cfg.get("password_env", "")) or cfg.get("key_file"))
         status = "OK " if user_ok and pass_ok else "AVISO"
+        en = ""
+        if cfg.get("enable_password_env"):
+            en_ok = bool(os.environ.get(str(cfg["enable_password_env"])))
+            en = (", senha de enable definida" if en_ok else
+                  f", senha de enable em branco ({cfg['enable_password_env']} não definida)")
+            status = status if en_ok else "AVISO"
+        elif str(cfg.get("enable_password", "")).lower() == "login":
+            en = ", senha de enable = a do login"
+        else:
+            en = ", senha de enable em branco"
         print(f"[{status}] perfil '{profile}': usuário {'definido' if user_ok else 'ausente'}, "
-              f"senha/chave {'definida' if pass_ok else 'ausente (keyring ou prompt será usado)'}")
+              f"senha/chave {'definida' if pass_ok else 'ausente (keyring ou prompt será usado)'}{en}")
     ssh = settings["ssh"]
     if ssh.get("strict_host_key_checking", True):
         kh = Path(ssh.get("known_hosts_file", "~/.ssh/known_hosts")).expanduser()

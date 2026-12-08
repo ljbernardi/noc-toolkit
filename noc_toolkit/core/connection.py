@@ -68,6 +68,8 @@ class SSHSession:
         }
         if cred.password:
             params["password"] = cred.password
+        if cred.enable_password is not None:
+            params["secret"] = cred.enable_password       # senha do enable (A10, FiberHome...)
         if cred.key_file:
             params.update(use_keys=True, key_file=cred.key_file)
             if cred.key_passphrase:
@@ -149,7 +151,13 @@ def classify_error(exc: BaseException, stage: str = "") -> str:
         return ("Falha de autenticação (usuário, senha ou chave incorretos / sem permissão; "
                 "tentados os métodos password e keyboard-interactive)")
     if "failed to enter enable mode" in low:
-        return "Login aceito, mas o modo enable foi recusado (senha de enable?) — rode com -v para ver o diálogo"
+        if "autoriza" in low:
+            return ("Login aceito, mas o enable foi recusado pela autorização de comandos (TACACS) — libere o "
+                    "enable para o usuário ou ajuste a autorização para usuários locais")
+        if "senha" in low:
+            return ("Login aceito, mas a senha do enable foi recusada — configure 'enable_password_env' no perfil "
+                    "de credencial (settings.yaml) com a senha de enable do equipamento")
+        return "Login aceito, mas o modo enable foi recusado — rode com -v para ver o diálogo"
     if name == "ReadTimeout" or "pattern not detected" in low:
         if stage:
             return (f"Sessão aberta, mas o equipamento parou de responder durante {stage} — saída muito grande "

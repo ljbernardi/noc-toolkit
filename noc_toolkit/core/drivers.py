@@ -90,12 +90,13 @@ class A10AcosSSH(A10SSH):
     def a10_enable(self) -> None:
         if self.check_enable_mode():
             return
-        last = ""
+        last, asked_pw = "", False
         for attempt in range(1, self.enable_attempts + 1):
             self.write_channel(self.normalize_cmd("enable"))
             out = self.read_until_pattern(pattern=self._prompt_or(r"[Pp]assword:?\s*$"),
                                           read_timeout=self.enable_timeout, re_flags=re.M)
             if re.search(r"[Pp]assword:?\s*$", out, re.M):
+                asked_pw = True
                 self.write_channel(self.normalize_cmd(self.secret or ""))      # ACOS: senha de enable em branco
                 out += self.read_until_pattern(pattern=self._prompt_or(r"$^"), read_timeout=self.enable_timeout,
                                                re_flags=re.M)
@@ -106,7 +107,12 @@ class A10AcosSSH(A10SSH):
             log.debug("A10: enable sem sucesso (tentativa %d): %s", attempt,
                       "autorização recusada" if AUTHZ_FAILED.search(out) else out.strip()[-80:])
             time.sleep(1.0)
-        reason = "autorização do comando recusada (TACACS)" if AUTHZ_FAILED.search(last) else "prompt não mudou para #"
+        if AUTHZ_FAILED.search(last):
+            reason = "autorização do comando recusada (TACACS)"
+        elif asked_pw:
+            reason = ("senha do enable recusada" + ("" if self.secret else " (foi enviada em branco)"))
+        else:
+            reason = "prompt não mudou para #"
         raise ValueError(f"Failed to enter enable mode after {self.enable_attempts} attempts: {reason}")
 
     def a10_paging(self) -> None:

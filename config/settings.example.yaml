@@ -32,6 +32,11 @@ credentials:
   juniper:
     username_env: NOC_JUNIPER_USER
     password_env: NOC_JUNIPER_PASSWORD
+  # Usuário local do A10 com senha de enable própria (sem a chave, o enable vai em branco):
+  # a10_local:
+  #   username: veronoc
+  #   password_env: NOC_A10_PASSWORD
+  #   enable_password_env: NOC_A10_ENABLE_PASSWORD   # ou enable_password: login (a mesma do login)
   # Exemplo com chave SSH (recomendado):
   # chave:
   #   username: noc-ro
