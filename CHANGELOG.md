@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.24.0] - 2026-12-08
+
+### Adicionado
+- **`--pdf` nos módulos `bgp`, `bng`, `environment` e `system`**: além do HTML, gera o PDF do relatório (mesmo nome, `.pdf`) pelo Chromium/Chrome headless — A4 paisagem, tema claro, detalhe de todos os equipamentos expandido e saídas brutas (`--include-raw`) completas. Útil para anexar a chamados com operadora ou fornecedor. Se o PDF falhar, o HTML é mantido e o código de saída só vira erro (3) quando não há ALERTA/CRÍTICO a reportar.
+
+---
+
 ## [0.23.0] - 2026-12-08
 
 ### Adicionado

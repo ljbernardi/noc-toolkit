@@ -164,6 +164,7 @@ noc-toolkit bgp --site Matriz --open         # filtra por site e abre no navegad
 noc-toolkit bgp --role borda --tag transito  # filtros combinados
 noc-toolkit bgp -d BORDA-HW-01 --include-raw # um equipamento, com saídas brutas no HTML
 noc-toolkit bgp --platform juniper --json    # também exporta JSON (histórico/relatório executivo)
+noc-toolkit bng -d BNG-HW-01 --pdf           # também gera o PDF (bgp, bng, environment, system; precisa do chromium)
 noc-toolkit bgp --dry-run                    # mostra alvos e comandos sem conectar
 noc-toolkit bgp -w 20                        # 20 conexões simultâneas
 noc-toolkit -v bgp                           # logs detalhados no console
@@ -440,6 +441,7 @@ Com execuções do `bng` e do `cgnat`, mostra os **assinantes online por BNG** (
 ```bash
 noc-toolkit executive-report --open                      # últimos 7 dias
 noc-toolkit executive-report --days 30 --json            # mês
+noc-toolkit executive-report --days 7 --pdf              # semana, com PDF para e-mail (sudo apt install chromium)
 noc-toolkit executive-report --since 2026-11-01 --until 2026-11-30 -m bgp
 noc-toolkit executive-report --demo --open               # exemplo
 ```

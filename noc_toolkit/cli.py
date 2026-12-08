@@ -98,6 +98,9 @@ def _global_options(in_subcommand: bool) -> argparse.ArgumentParser:
     return p
 
 
+PDF_MODULES = ("bgp", "bng", "environment", "system")      # módulos com --pdf (além do executive-report)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="noc-toolkit", description="NOC Automation Toolkit",
                                      parents=[_global_options(False)])
@@ -113,6 +116,9 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("-o", "--output-dir", help="diretório dos relatórios")
         p.add_argument("--json", action="store_true", help="também exporta JSON (base p/ histórico)")
         p.add_argument("--include-raw", action="store_true", help="inclui saídas brutas no relatório")
+        if name in PDF_MODULES:
+            p.add_argument("--pdf", action="store_true",
+                           help="também gera o PDF (A4 paisagem, tema claro) pelo Chromium/Chrome headless")
         p.add_argument("--open", action="store_true", help="abre o relatório no navegador")
         p.add_argument("--dry-run", action="store_true", help="lista os alvos sem conectar")
         p.add_argument("--demo", action="store_true", help="gera relatório com dados de exemplo (sem SSH)")
@@ -331,12 +337,23 @@ def cmd_run_module(args) -> int:
     if args.json:
         json_path = write_json(run, report_path(output_dir, run, "json"), include_raw=args.include_raw)
         print(f"JSON:      {json_path.resolve()}")
+    pdf_failed = False
+    if getattr(args, "pdf", False):
+        from .core.pdf import PdfError, html_to_pdf
+        try:
+            pdf = html_to_pdf(html, html_path.with_suffix(".pdf"), settings)
+            print(f"PDF:       {pdf.resolve()}")
+        except PdfError as exc:
+            print(f"ERRO no PDF: {exc}", file=sys.stderr)
+            pdf_failed = True
 
     print(f"Resumo: {module.summary_line(module.summarize(run))}")
     if args.open:
         webbrowser.open(html_path.resolve().as_uri())
 
     sev = run.severity
+    if pdf_failed and sev < Severity.WARNING:
+        return EXIT_ERROR
     return EXIT_CRITICAL if sev == Severity.CRITICAL else EXIT_WARNING if sev == Severity.WARNING else EXIT_OK
 
 
