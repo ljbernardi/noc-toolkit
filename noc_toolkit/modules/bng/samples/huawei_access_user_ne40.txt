@@ -1,0 +1,27 @@
+  ------------------------------------------------------------------------------
+  Total users                        : 8705
+  IPv4 users                         : 529
+  IPv6 users                         : 0
+  Dual-Stack users                   : 8174
+  Lac users                          : 0
+  RUI local users                    : 0
+  RUI remote users                   : 0
+  Wait authen-ack                    : 0
+  Authentication success             : 8705
+  Accounting ready                   : 2
+  Accounting state                   : 8703
+  Wait leaving-flow-query            : 0
+  Wait accounting-start              : 0
+  Wait accounting-stop               : 0
+  Wait authorization-client          : 0
+  Wait authorization-server          : 0
+  ------------------------------------------------------------------------------
+  Domain-name                        Online-user
+  ------------------------------------------------------------------------------
+  default0                           : 0
+  default1                           : 0
+  default_admin                      : 2
+  bras-empire                        : 0
+  debito                             : 0
+  vero-nacional                      : 8703
+  ------------------------------------------------------------------------------

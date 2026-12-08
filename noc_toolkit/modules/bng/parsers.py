@@ -36,6 +36,7 @@ class Subscribers(_Flag):
     by_state: dict[str, int] = field(default_factory=dict)
     by_stack: dict[str, int] = field(default_factory=dict)   # IPv4 / IPv6 / Dual-stack (Huawei)
     v6_bound: int | None = None       # Juniper: vínculos DHCPv6 (show dhcpv6 server binding summary)
+    by_domain: dict[str, int] = field(default_factory=dict)  # Huawei: online por domínio AAA
     previous: int | None = None
     previous_ts: str = ""
     previous_v6: int | None = None
@@ -66,6 +67,91 @@ _TYPES = {"pppoe": "PPPoE", "ppp": "PPPoE", "ipoe": "IPoE", "dhcp": "DHCP", "l2t
 # pilha IP (dimensão diferente do tipo de acesso): Huawei "IPv4 users", "IPv6 users", "Dual-Stack users"
 _STACK = ((re.compile(r"^dual[-_ ]?stack\b", re.I), "Dual-stack"), (re.compile(r"^ipv6\b", re.I), "IPv6"),
           (re.compile(r"^ipv4\b", re.I), "IPv4"))
+
+
+def parse_domain_users(text: str) -> dict[str, int]:
+    """Huawei `display access-user [online-total-number]`: bloco "Domain-name  Online-user" → {domínio: online}."""
+    out: dict[str, int] = {}
+    inside = False
+    for line in text.splitlines():
+        if re.match(r"^\s*Domain[-_ ]?name\s+Online[-_ ]?user", line, re.I):
+            inside = True
+            continue
+        if not inside:
+            continue
+        m = re.match(r"^\s*(\S+)\s*:\s*(\d+)\s*$", line)
+        if m:
+            out[m[1]] = int(m[2])
+    return out
+
+
+@dataclass
+class DomainUsage:
+    """Uso de endereços/prefixos por domínio AAA, como o equipamento informa (`display ip[v6]-pool pool-usage`).
+    Domínios que compartilham os mesmos pools aparecem com os mesmos números e são agrupados numa linha."""
+    domains: list = field(default_factory=list)
+    usage: dict = field(default_factory=dict)        # ipv4 | v6_addr | v6_ndra | v6_pd → Pool (total, used)
+    users: int | None = None
+
+
+def parse_ip_pool_usage(text: str) -> dict[str, tuple[int, int]]:
+    """Huawei `display ip-pool pool-usage`: "domínio  PoolLen  Used  Ratio%" → {domínio: (total, usado)}."""
+    out: dict[str, tuple[int, int]] = {}
+    for line in text.splitlines():
+        m = re.match(r"^\s*(\S+)\s+(\d+)\s+(\d+)\s+\d+(?:\.\d+)?%\s*$", line)
+        if m and not m[1].lower().startswith("total"):
+            out[m[1]] = (int(m[2]), int(m[3]))
+    return out
+
+
+def parse_ipv6_pool_usage(text: str) -> dict[str, dict[str, tuple[int, int]]]:
+    """Huawei `display ipv6-pool pool-usage`: nome do domínio numa linha e 3 linhas "PoolLen Used Ratio%"
+    (endereço/ND-RA, prefixo ND-RA não compartilhado, delegação PD) → {domínio: {tipo: (total, usado)}}."""
+    kinds = ("v6_addr", "v6_ndra", "v6_pd")
+    out: dict[str, dict[str, tuple[int, int]]] = {}
+    cur: str | None = None
+    rows: list[tuple[int, int]] = []
+
+    def close() -> None:
+        if cur and not cur.lower().startswith("total") and rows:
+            out[cur] = dict(zip(kinds, rows))
+
+    for line in text.splitlines():
+        m = re.match(r"^\s+(\d+)\s+(\d+)\s+\d+(?:\.\d+)?%\s*$", line)
+        if m and cur:
+            rows.append((int(m[1]), int(m[2])))
+            continue
+        m = re.match(r"^\s*([\w.\-@]+):?\s*$", line)
+        if m and not re.match(r"^-+$", m[1]):
+            close()
+            cur, rows = m[1], []
+    close()
+    return out
+
+
+def merge_domain_usage(v4: dict[str, tuple[int, int]], v6: dict[str, dict[str, tuple[int, int]]],
+                       users: dict[str, int] | None = None) -> list[DomainUsage]:
+    """Junta IPv4 e IPv6 por domínio; domínios com números idênticos (mesmos pools) viram uma linha só.
+    Domínios sem nenhum pool (PoolLen 0 em tudo) ficam de fora."""
+    users = users or {}
+    rows: dict[tuple, DomainUsage] = {}
+    for dom in list(dict.fromkeys([*v4, *v6])):
+        vals = {}
+        if dom in v4:
+            vals["ipv4"] = v4[dom]
+        vals.update(v6.get(dom, {}))
+        vals = {k: v for k, v in vals.items() if v[0] > 0}
+        if not vals:
+            continue
+        key = tuple(sorted(vals.items()))
+        du = rows.get(key)
+        if du is None:
+            du = rows[key] = DomainUsage(usage={k: Pool(k, "ip", family="ipv4" if k == "ipv4" else "ipv6",
+                                                         total=t, used=u) for k, (t, u) in vals.items()})
+        du.domains.append(dom)
+        if dom in users:
+            du.users = (du.users or 0) + users[dom]
+    return list(rows.values())
 
 
 def parse_subscribers(text: str) -> Subscribers | None:
@@ -762,5 +848,5 @@ def command_error(output: str) -> bool:
                           r"Unrecognized command|% ?Command authori[sz]ation failed)", head, re.I | re.M))
 
 
-__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_dhcpv6_bindings", "parse_ipv6_prefixes", "parse_ipv6_pool_list", "parse_domains", "parse_domains_v6", "parse_ip_pool_groups", "resolve_pool_groups", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
+__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_dhcpv6_bindings", "parse_ipv6_prefixes", "parse_ipv6_pool_list", "parse_domains", "parse_domain_users", "parse_ip_pool_usage", "parse_ipv6_pool_usage", "merge_domain_usage", "DomainUsage", "parse_domains_v6", "parse_ip_pool_groups", "resolve_pool_groups", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
                       "parse_pools", "parse_radius", "parse_license", "parse_sessions", "parse_cards", "command_error"]
