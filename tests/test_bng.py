@@ -144,6 +144,10 @@ def _run(state=None, settings=None):
         if d.name in outputs:
             cmds = m.commands_for(d, s)
             assert all(c in outputs[d.name] for c in cmds), d.name
+            # a demonstração real também roda a 2ª rodada: toda consulta precisa de saída de exemplo
+            fu = m.followup_commands(d, {c: outputs[d.name][c] for c in cmds}, s)
+            assert all(c in outputs[d.name] for c in fu), (d.name, [c for c in fu if c not in outputs[d.name]])
+            cmds = cmds + [c for c in fu if c not in cmds]
             dr = DeviceResult(d, reachable=True)
             dr.data = m.parse(d, {c: outputs[d.name][c] for c in cmds})
             dr.findings = m.evaluate(d, dr.data, s)
@@ -390,7 +394,7 @@ def test_ipv6_huawei_lists_followup_and_rules():
     st = load_settings(None)
     out = {"display ipv6 pool": sample("huawei_ipv6_pool_list.txt"),
            "display ipv6 prefix": sample("huawei_ipv6_prefix_list.txt")}
-    fu = m.followup_commands(d, out, st)
+    fu = [c for c in m.followup_commands(d, out, st) if c.startswith("display ipv6 prefix ")]
     assert fu == ["display ipv6 prefix prefix_ipv6_ndra", "display ipv6 prefix prefix_ipv6_pd",
                   "display ipv6 prefix debito-v6", "display ipv6 prefix debito-wan"]
     # sem a 2ª rodada: lista reconhecida (nada de "saída não reconhecida"), uso não informado = INFO
@@ -418,8 +422,8 @@ def test_ipv6_huawei_lists_followup_and_rules():
     assert parse_ipv6_prefixes(txt.replace("DELEGATION", "LOCAL"))[0].total is None
     # ignore_pools e ipv6_prefix_detail
     st.setdefault("modules", {})["bng"] = {"ignore_pools": ["debito"]}
-    assert len(m.followup_commands(d, out, st)) == 2
-    st["modules"]["bng"] = {"ipv6_prefix_detail": False}
+    assert len([c for c in m.followup_commands(d, out, st) if c.startswith("display ipv6 prefix ")]) == 2
+    st["modules"]["bng"] = {"ipv6_prefix_detail": False, "ipv6_pool_detail": False}
     assert m.followup_commands(d, out, st) == []
     assert m.followup_commands(Device("J", "1", "juniper", series="mx"), out, st) == []
 
@@ -681,3 +685,37 @@ def test_part2_radius_template_unused_and_time_not_ip():
     f = {x.subject: x for x in m.evaluate(d, data, load_settings(None))}
     assert f["RADIUS radius-ispti-100"].severity == Severity.INFO and "não usado" in f["RADIUS radius-ispti-100"].message
     assert f["RADIUS radius-vero"].severity == Severity.WARNING
+
+
+def test_part3_pool_prefix_link_and_route_check():
+    from noc_toolkit.modules.bng.module import AAA_CMD, V6_PREFIX_LIST, V6_POOL_LIST
+    from noc_toolkit.modules.bng.parsers import parse_bgp_route_present, parse_ipv6_pool_prefixes
+    assert parse_ipv6_pool_prefixes(sample("huawei_ipv6_pool_detail_pd.txt")) == ["prefix_ipv6_pd"]
+    assert parse_ipv6_pool_prefixes(" ipv6 pool x bas delegation\n  prefix pfx-1\n") == ["pfx-1"]
+    m = BngHealthModule()
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    st = load_settings(None)
+    out = {V6_POOL_LIST: sample("huawei_ipv6_pool_list.txt"), V6_PREFIX_LIST: sample("huawei_ipv6_prefix_list.txt"),
+           AAA_CMD: sample("huawei_aaa_pool_group.txt")}
+    fu = m.followup_commands(d, out, st)
+    assert "display ipv6 pool pool_ipv6_pd" in fu and not any("bgp" in c for c in fu)
+    st.setdefault("modules", {})["bng"] = {"ipv6_route_check": True}
+    fu = m.followup_commands(d, out, st)
+    # só PD global unicast (2001:db8:200::/40); debito-v6 é fd00::/48 (ULA) e fica de fora
+    assert [c for c in fu if "bgp" in c] == ["display bgp ipv6 routing-table 2001:db8:200:: 40"]
+    out["display ipv6 pool pool_ipv6_pd"] = sample("huawei_ipv6_pool_detail_pd.txt")
+    out["display ipv6 prefix prefix_ipv6_pd"] = sample("huawei_ipv6_prefix_detail_pd.txt")
+    out["display bgp ipv6 routing-table 2001:db8:200:: 40"] = "Info: The network does not exist.\n"
+    data = m.parse(d, out)
+    v6 = {p.name: p for p in data["pools_v6"]}
+    assert v6["prefix_ipv6_pd"].v6_pools == ["pool_ipv6_pd"] and v6["prefix_ipv6_pd"].link_src == "equipamento"
+    assert v6["prefix_ipv6_pd"].domains == ["bras-empire", "vero-nacional"]
+    assert v6["prefix_ipv6_ndra"].v6_pools == ["pool_ipv6_ndra"] and v6["prefix_ipv6_ndra"].link_src == "nome"
+    assert v6["debito-v6"].v6_pools == ["pool-debito-v6"] and v6["debito-v6"].domains == ["debito"]
+    assert v6["prefix_ipv6_pd"].route == "ausente"
+    f = [x for x in m.evaluate(d, data, st) if x.subject == "Pool IPv6 prefix_ipv6_pd"]
+    assert any(x.severity == Severity.WARNING and "não está na tabela BGP" in x.message for x in f)
+    ok = ("BGP local router ID : 10.0.0.1\n BGP routing table entry information of 2001:DB8:200::/40:\n"
+          " From: 10.0.0.2\n Paths: 1 available, 1 best\n")
+    assert parse_bgp_route_present(ok, "2001:db8:200::") is True
+    assert parse_bgp_route_present("weird", "2001:db8:200::") is None

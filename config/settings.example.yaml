@@ -176,6 +176,9 @@ modules:
     ipv6_pool_critical: 90
     ipv6_prefix_detail: true        # Huawei: `display ipv6 prefix NOME` para cada prefixo listado
     ipv6_max_prefixes: 32
+    ipv6_pool_detail: true          # Huawei: `display ipv6 pool NOME` → prefixo de cada pool
+    ipv6_route_check: false         # Huawei: confere se cada PD público está na BGP IPv6 do BNG
+    # ipv6_route_cmd: "display bgp ipv6 routing-table {address} {length}"   # se o anúncio for por outra tabela
     pool_warning: 80                # pools de IP (%)
     pool_critical: 90
     license_warning: 80

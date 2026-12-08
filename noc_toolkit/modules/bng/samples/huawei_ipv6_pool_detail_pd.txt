@@ -1,0 +1,5 @@
+ Pool name      : pool_ipv6_pd
+ Pool No        : 1
+ Type           : BAS DELEGATION
+ Prefix name    : prefix_ipv6_pd
+ Preference     : 255

@@ -167,11 +167,12 @@
     {% endif %}
     {% if r.data.get('pools_v6') %}
     <div class="sect">Pools IPv6 (NA / PD)</div>
-    <table><thead><tr><th>Status</th><th>Pool / prefixo</th><th>Tipo</th><th>Prefixo</th><th class="n">Total</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
+    <table><thead><tr><th>Status</th><th>Pool / prefixo</th><th>Tipo</th><th>Prefixo</th><th>Pools e domínios</th><th class="n">Total</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
     {% for p in r.data.pools_v6 %}
       <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono">{{ p.name }}{% if p.captive %} <span class="muted small">(cativo)</span>{% endif %}</td>
         <td class="small">{{ {'DELEGATION': 'PD', 'LOCAL': 'ND/RA · NA'}.get(p.v6_type, p.v6_type) or '—' }}</td>
-        <td class="mono small">{{ p.prefix or '—' }}{% if p.deleg_len %} <span class="muted">→ /{{ p.deleg_len }}</span>{% endif %}</td><td class="n">{{ n(p.total) }}</td><td class="n">{{ n(p.used) }}</td><td class="n">{{ n(p.free) }}</td>
+        <td class="mono small">{{ p.prefix or '—' }}{% if p.deleg_len %} <span class="muted">→ /{{ p.deleg_len }}</span>{% endif %}{% if p.route == 'ok' %}<div class="small">BGP ✓</div>{% elif p.route == 'ausente' %}<div class="small">fora da BGP</div>{% endif %}</td>
+        <td class="small">{% if p.v6_pools %}<span class="mono">{{ p.v6_pools | join(', ') }}</span>{% if p.link_src == 'nome' %} <span class="muted">(pelo nome)</span>{% endif %}{% if p.domains %}<div class="muted">{{ p.domains | join(', ') }}</div>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td><td class="n">{{ n(p.total) }}</td><td class="n">{{ n(p.used) }}</td><td class="n">{{ n(p.free) }}</td>
         <td>{{ meter(p.usage, p.severity) }}</td><td>{% for sv, m in p.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
     {% endfor %}
     </tbody></table>
