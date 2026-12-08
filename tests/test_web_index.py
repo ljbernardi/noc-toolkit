@@ -13,9 +13,11 @@ INDEX = ROOT / "web" / "index.php"
 pytestmark = pytest.mark.skipif(shutil.which("php") is None, reason="php não instalado")
 
 
-def php(code: str, reports: Path) -> str:
+def php(code: str, reports: Path, bare: bool = False) -> str:
+    """bare=True: PHP sem php.ini/extensões (-n) — como um php-fpm do Debian sem php-mbstring."""
     env = dict(os.environ, NOC_REPORTS_DIR=str(reports), NOC_TITLE="Teste <CGR>", NOC_TIMEZONE="America/Sao_Paulo")
-    r = subprocess.run(["php", "-r", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+    r = subprocess.run(["php"] + (["-n"] if bare else []) + ["-r", code], cwd=ROOT, env=env, capture_output=True,
+                       text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     return r.stdout
 
@@ -156,3 +158,29 @@ def test_pdf_name_rule_same_in_php_and_python(tmp_path):
         except PdfError:
             want.append(None)
     assert got == want
+
+
+def test_panel_and_pdf_without_extensions(tmp_path):
+    """Regressão: 'Gerar PDF' dava HTTP 500 sem php-mbstring (mb_substr indefinida)."""
+    rep = tmp_path / "r"
+    rep.mkdir()
+    make_reports(rep)
+    exe = _fake_chrome(tmp_path)
+    env = f'putenv("NOC_PDF_BROWSER={exe}");'
+    assert 'data-pdfgen="bgp_health_20261206_083000.html"' in php(env + 'include "web/index.php";', rep, bare=True)
+    post = ('$_SERVER["REQUEST_METHOD"]="POST"; $_SERVER["HTTP_X_NOC_PDF"]="1"; '
+            '$_GET["pdfgen"]="bgp_health_20261206_083000.html"; ')
+    ok = php(env + post + '$_POST["name"]="Relatório é ção ' + "x" * 60 + '"; include "web/index.php";', rep, bare=True)
+    assert ok.startswith("%PDF")
+    # falha do navegador: mensagem legível, não 500 vazio
+    broken = tmp_path / "broken"
+    broken.write_text("#!/bin/sh\necho 'Fontconfig error: No writable cache directories' >&2\nexit 1\n")
+    broken.chmod(0o755)
+    err = php(f'putenv("NOC_PDF_BROWSER={broken}");' + post + '$_POST["name"]="x"; include "web/index.php";', rep,
+              bare=True)
+    assert "O navegador não gerou o PDF: Fontconfig error" in err
+
+
+def test_no_mbstring_dependency():
+    import re
+    assert not re.search(r"\bmb_[a-z_]+\(", INDEX.read_text(encoding="utf-8"))

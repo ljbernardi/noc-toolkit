@@ -41,7 +41,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.26.0';
+const VERSION = '0.26.1';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -190,7 +190,9 @@ function safe_pdf_name(string $s): ?string
 {
     $s = preg_replace('/[<>:"\/\\\\|?*\x00-\x1f\x7f]/u', '', $s) ?? '';
     $s = trim(preg_replace('/\s+/u', ' ', $s) ?? '');
-    $s = rtrim(mb_substr($s, 0, PDF_NAME_MAX, 'UTF-8'), '. ');
+    // até 50 caracteres (não bytes) sem depender da extensão mbstring
+    $s = preg_match('/^.{0,' . PDF_NAME_MAX . '}/su', $s, $m) ? $m[0] : '';
+    $s = rtrim($s, '. ');
     if ($s === '' || $s === '.' || $s === '..' || preg_match('/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(\..*)?$/iu', $s)) {
         return null;
     }
@@ -295,6 +297,35 @@ if (isset($_GET['view']) || isset($_GET['json']) || isset($_GET['pdf'])) {
 
 // --------------------------------------------------------------------------- gerar PDF (POST, download)
 if (isset($_GET['pdfgen'])) {
+    // qualquer falha (inclusive erro fatal do PHP) vira texto para o pop-up, em vez de um 500 vazio
+    register_shutdown_function(function (): void {
+        $e = error_get_last();
+        if ($e && in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+            error_log('noc-toolkit Gerar PDF: ' . $e['message'] . ' em ' . $e['file'] . ':' . $e['line']);
+            if (!headers_sent()) {
+                http_response_code(500);
+                header('Content-Type: text/plain; charset=utf-8');
+            }
+            echo 'Erro no PHP ao gerar o PDF: ' . $e['message'] . ' (detalhes no log do PHP-FPM).';
+        }
+    });
+    set_error_handler(function (int $no, string $msg, string $file, int $line): bool {
+        if (!(error_reporting() & $no)) {
+            return false;
+        }
+        throw new ErrorException($msg, 0, $no, $file, $line);
+    });
+    try {
+        pdf_generate($config, $dir);
+    } catch (Throwable $e) {
+        error_log('noc-toolkit Gerar PDF: ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine());
+        pdf_fail(500, 'Erro ao gerar o PDF: ' . $e->getMessage());
+    }
+    exit;
+}
+
+function pdf_generate(array $config, ?string $dir): void
+{
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_NOC_PDF'] ?? '') !== '1') {
         pdf_fail(405, 'Use o botão "Gerar PDF" do painel.');
     }
@@ -338,7 +369,7 @@ if (isset($_GET['pdfgen'])) {
             $err = trim((string)@file_get_contents("$tmp/err.txt"));
             $lines = preg_split('/\R/', $err) ?: [];
             $last = $err === '' ? "código $rc" : (string)end($lines);
-            pdf_fail(500, 'O navegador não gerou o PDF: ' . mb_substr($last, 0, 300));
+            pdf_fail(500, 'O navegador não gerou o PDF: ' . (preg_match('/^.{0,300}/su', $last, $m) ? $m[0] : $last));
         }
         header('Content-Type: application/pdf');
         header('Content-Disposition: attachment; filename="' . str_replace(['"', '\\'], '', $name) . '.pdf"; filename*=UTF-8\'\''
@@ -350,7 +381,6 @@ if (isset($_GET['pdfgen'])) {
         rmtree($tmp);
         flock($lock, LOCK_UN);
     }
-    exit;
 }
 
 // --------------------------------------------------------------------------- painel
@@ -800,7 +830,13 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
     var body = new URLSearchParams({name: f, only: only.checked && !document.getElementById('pdfonlybox').hidden ? '1' : '0'});
     fetch('?pdfgen=' + encodeURIComponent(src), {method: 'POST', headers: {'X-NOC-PDF': '1'}, body: body,
                                                   credentials: 'same-origin'})
-      .then(function(r){ return r.ok ? r.blob() : r.text().then(function(t){ throw new Error(t || ('HTTP ' + r.status)); }); })
+      .then(function(r){
+        if (r.ok) return r.blob();
+        return r.text().then(function(t){
+          throw new Error((t || '').trim() || ('HTTP ' + r.status + ' sem detalhes — veja o log do nginx/PHP-FPM '
+                                               + '(journalctl -u "php*-fpm" ou /var/log/nginx/error.log)'));
+        });
+      })
       .then(function(blob){
         var a = document.createElement('a'), url = URL.createObjectURL(blob);
         a.href = url; a.download = f + '.pdf'; document.body.appendChild(a); a.click(); a.remove();

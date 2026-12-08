@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.26.1] - 2026-12-08
+
+### Corrigido
+- Painel — **"Gerar PDF" devolvia HTTP 500** em servidores sem a extensão `php-mbstring` (padrão do `php-fpm` no Debian): `mb_substr()` não existia e o PHP parava com erro fatal. O limite de 50 caracteres agora é feito sem mbstring.
+- Painel — qualquer falha ao gerar o PDF (erro do PHP ou do Chromium) vira mensagem legível no pop-up e é registrada no log do PHP-FPM, em vez de um "HTTP 500" sem detalhes.
+- Testes: o painel e o "Gerar PDF" passam a ser testados também com PHP sem extensões (`php -n`).
+
+---
+
 ## [0.26.0] - 2026-12-08
 
 ### Adicionado
