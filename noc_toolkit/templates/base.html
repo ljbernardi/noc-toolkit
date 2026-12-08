@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<script>try{var t=localStorage.getItem('noc-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <title>{{ run.title }} — {{ run.started_at.strftime('%d/%m/%Y %H:%M') }}</title>
 <style>
 :root{
@@ -11,11 +12,14 @@
   --ok:#1d7f46; --ok-bg:#e5f5ec; --info:#245fc0; --info-bg:#e7effc;
   --warning:#9a5a00; --warning-bg:#fff1d9; --critical:#c02626; --critical-bg:#fde8e8; --accent:#1d4e89;
 }
-@media (prefers-color-scheme: dark){
-  :root{ --bg:#0f141b; --panel:#171d26; --text:#e4e8ee; --muted:#93a0b1; --border:#29323f; --head:#1c2430;
+{#- tema: sem data-theme segue o sistema; data-theme="light"|"dark" fixa (botão no cabeçalho) -#}
+{% set dark_vars %}--bg:#0f141b; --panel:#171d26; --text:#e4e8ee; --muted:#93a0b1; --border:#29323f; --head:#1c2430;
     --ok:#4cc38a; --ok-bg:#14301f; --info:#6ea8ff; --info-bg:#16243d;
-    --warning:#f0a43a; --warning-bg:#382811; --critical:#ff6b6b; --critical-bg:#3b1818; --accent:#6ea8ff; }
-}
+    --warning:#f0a43a; --warning-bg:#382811; --critical:#ff6b6b; --critical-bg:#3b1818; --accent:#6ea8ff;{% endset %}
+:root{color-scheme:light dark}
+:root[data-theme=light]{color-scheme:light}
+@media (prefers-color-scheme: dark){ :root:not([data-theme=light]){ {{ dark_vars }} } }
+:root[data-theme=dark]{color-scheme:dark; {{ dark_vars }} }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif}
 a{color:var(--text);font-weight:600;text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:3px}
@@ -71,7 +75,9 @@ details.device .body{border-top:1px solid var(--border);overflow-x:auto}
 .err{padding:12px 14px;color:var(--critical)}
 pre.raw{margin:0;padding:12px 14px;background:var(--head);overflow:auto;max-height:420px;font-size:12px}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
-@media print{ .toolbar{display:none} details.device{break-inside:avoid} body{background:#fff} th{position:static} }
+.theme-btn{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font:inherit;font-size:12px;cursor:pointer;margin-bottom:4px}
+.theme-btn:hover,.theme-btn:focus-visible{border-color:var(--accent);color:var(--accent)}
+@media print{ :root{ --bg:#f4f6f9 !important; --panel:#fff !important; --text:#1b2230 !important; --muted:#5e6a7b !important; --border:#dfe4eb !important; --head:#f8f9fb !important; --ok:#1d7f46 !important; --ok-bg:#e5f5ec !important; --info:#245fc0 !important; --info-bg:#e7effc !important; --warning:#9a5a00 !important; --warning-bg:#fff1d9 !important; --critical:#c02626 !important; --critical-bg:#fde8e8 !important; --accent:#1d4e89 !important; color-scheme:light !important; } .toolbar{display:none} .theme-btn{display:none} details.device{break-inside:avoid} body{background:#fff} th{position:static} }
 </style>
 </head>
 <body>
@@ -81,6 +87,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
     <h1>{{ run.title }}</h1>
   </div>
   <div class="meta">
+    <button type="button" class="theme-btn" id="theme-btn">◐ Automático</button><br>
     Gerado em {{ run.started_at | dt }} · duração {{ "%.1f"|format(run.duration) }}s<br>
     Operador: {{ run.operator }}{% if run.filters %} · Filtros: {% for k, v in run.filters.items() %}{{ k }}={{ v|join(',') }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}
   </div>
@@ -90,5 +97,22 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 </main>
 <footer>NOC Automation Toolkit v{{ version }} · relatório somente leitura gerado automaticamente</footer>
 {% block scripts %}{% endblock %}
+<script>
+/* tema: automático (segue o sistema) → claro → escuro; guardado no navegador e igual em todas as abas */
+(function(){
+  var b = document.getElementById('theme-btn'), root = document.documentElement;
+  if (!b) return;
+  var label = {auto: '◐ Automático', light: '☀ Claro', dark: '☾ Escuro'}, next = {auto: 'light', light: 'dark', dark: 'auto'};
+  function cur(){ return root.getAttribute('data-theme') || 'auto'; }
+  function set(t){ if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t); else root.removeAttribute('data-theme'); show(); }
+  function show(){ var t = cur(); b.textContent = label[t]; b.title = 'Tema: ' + label[t].slice(2) + ' — clique para trocar'; }
+  b.addEventListener('click', function(){
+    var t = next[cur()]; set(t);
+    try { if (t === 'auto') localStorage.removeItem('noc-theme'); else localStorage.setItem('noc-theme', t); } catch (e) {}
+  });
+  window.addEventListener('storage', function(e){ if (e.key === 'noc-theme') set(e.newValue || 'auto'); });
+  show();
+})();
+</script>
 </body>
 </html>

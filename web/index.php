@@ -30,7 +30,7 @@ if (is_file(__DIR__ . '/config.php')) {
 }
 date_default_timezone_set($config['timezone']);
 
-const VERSION = '0.21.1';
+const VERSION = '0.22.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -249,6 +249,7 @@ $modulesPresent = array_values(array_unique(array_column($rows, 'module')));
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try{var t=localStorage.getItem('noc-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <title>Relatórios — <?= h($config['title']) ?></title>
 <style>
 :root{
@@ -257,12 +258,14 @@ $modulesPresent = array_values(array_unique(array_column($rows, 'module')));
   --warning:#9a5a00; --warning-bg:#fff1d9; --critical:#c02626; --critical-bg:#fde8e8; --accent:#1d4e89;
   --series-1:#257de0;
 }
-@media (prefers-color-scheme: dark){
-  :root{ --bg:#0f141b; --panel:#171d26; --text:#e4e8ee; --muted:#93a0b1; --border:#29323f; --head:#1c2430;
-    --ok:#4cc38a; --ok-bg:#14301f; --info:#6ea8ff; --info-bg:#16243d;
-    --warning:#f0a43a; --warning-bg:#382811; --critical:#ff6b6b; --critical-bg:#3b1818; --accent:#6ea8ff;
-    --series-1:#338ced; }
-}
+<?php /* tema: sem data-theme segue o sistema; data-theme="light"|"dark" fixa (botão no cabeçalho, igual aos relatórios) */
+$dark = '--bg:#0f141b; --panel:#171d26; --text:#e4e8ee; --muted:#93a0b1; --border:#29323f; --head:#1c2430;
+        --ok:#4cc38a; --ok-bg:#14301f; --info:#6ea8ff; --info-bg:#16243d;
+        --warning:#f0a43a; --warning-bg:#382811; --critical:#ff6b6b; --critical-bg:#3b1818; --accent:#6ea8ff; --series-1:#338ced;'; ?>
+:root{color-scheme:light dark}
+:root[data-theme=light]{color-scheme:light}
+@media (prefers-color-scheme: dark){ :root:not([data-theme=light]){ <?= $dark ?> } }
+:root[data-theme=dark]{color-scheme:dark; <?= $dark ?> }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif}
 a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
@@ -320,6 +323,9 @@ details.data{margin-top:8px} details.data summary{cursor:pointer;color:var(--mut
 details.data table{max-width:360px;margin-top:6px}
 .empty{padding:28px;text-align:center;color:var(--muted)}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
+.theme-btn{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font:inherit;font-size:12px;cursor:pointer;margin-bottom:4px}
+.theme-btn:hover,.theme-btn:focus-visible{border-color:var(--accent);color:var(--accent)}
+@media print{ :root{ --bg:#f4f6f9 !important; --panel:#fff !important; --text:#1b2230 !important; --muted:#5e6a7b !important; --border:#dfe4eb !important; --head:#f8f9fb !important; --ok:#1d7f46 !important; --ok-bg:#e5f5ec !important; --info:#245fc0 !important; --info-bg:#e7effc !important; --warning:#9a5a00 !important; --warning-bg:#fff1d9 !important; --critical:#c02626 !important; --critical-bg:#fde8e8 !important; --accent:#1d4e89 !important; color-scheme:light !important; } .theme-btn{display:none} body{background:#fff} }
 </style>
 </head>
 <body>
@@ -329,6 +335,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
     <h1>Relatórios</h1>
   </div>
   <div class="meta">
+    <button type="button" class="theme-btn" id="theme-btn">◐ Automático</button><br>
     Atualizado em <?= h(date('d/m/Y H:i:s', $now)) ?> · <?= count($rows) ?> relatório(s)<br>
     <?= $newest ? 'Mais recente: ' . h(date('d/m/Y H:i', $newest)) . ' (' . h(ago($newest, $now)) . ')' : 'Nenhum relatório ainda' ?>
   </div>
@@ -482,6 +489,23 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
     el.addEventListener('click', function(){ day = (day === el.dataset.day) ? '' : el.dataset.day; apply(); });
   });
   apply();
+})();
+</script>
+<script>
+/* tema: automático (segue o sistema) → claro → escuro; guardado no navegador e igual em todas as abas */
+(function(){
+  var b = document.getElementById('theme-btn'), root = document.documentElement;
+  if (!b) return;
+  var label = {auto: '◐ Automático', light: '☀ Claro', dark: '☾ Escuro'}, next = {auto: 'light', light: 'dark', dark: 'auto'};
+  function cur(){ return root.getAttribute('data-theme') || 'auto'; }
+  function set(t){ if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t); else root.removeAttribute('data-theme'); show(); }
+  function show(){ var t = cur(); b.textContent = label[t]; b.title = 'Tema: ' + label[t].slice(2) + ' — clique para trocar'; }
+  b.addEventListener('click', function(){
+    var t = next[cur()]; set(t);
+    try { if (t === 'auto') localStorage.removeItem('noc-theme'); else localStorage.setItem('noc-theme', t); } catch (e) {}
+  });
+  window.addEventListener('storage', function(e){ if (e.key === 'noc-theme') set(e.newValue || 'auto'); });
+  show();
 })();
 </script>
 </body>

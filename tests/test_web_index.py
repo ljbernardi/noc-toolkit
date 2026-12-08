@@ -65,3 +65,12 @@ def test_missing_dir(tmp_path):
 def test_php_lint():
     r = subprocess.run(["php", "-l", str(INDEX)], capture_output=True, text=True)
     assert "No syntax errors" in r.stdout
+
+
+def test_theme_toggle(tmp_path):
+    """Botão de tema (automático → claro → escuro), guardado em localStorage 'noc-theme' — igual aos relatórios."""
+    make_reports(tmp_path)
+    out = php('include "web/index.php";', tmp_path)
+    assert 'id="theme-btn"' in out and "localStorage.getItem('noc-theme')" in out
+    assert ":root[data-theme=dark]{color-scheme:dark; --bg:#0f141b" in out
+    assert ":root:not([data-theme=light])" in out and "<?" not in out
