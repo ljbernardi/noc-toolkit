@@ -1,0 +1,4 @@
+  Total users  : 8699
+  IPv4 users   : 528
+  IPv6 users   : 0
+  Dual users   : 8171

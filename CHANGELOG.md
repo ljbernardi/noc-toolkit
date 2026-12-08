@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.19.1] - 2026-12-08
+
+### Corrigido
+- `bng` Huawei (NE40): o `display access-user online-total-number` escreve **"Dual users"** (e não "Dual-Stack users"); os dual-stack não eram contados e o relatório mostrava "0 com IPv6".
+
+### Adicionado
+- `bng`: **assinantes só com IPv6** (sem IPv4) acima de `ipv6_only_max` (padrão 0) = ALERTA — indica falha na entrega do IPv4 (pool/CGNAT, RADIUS ou perfil do domínio). `-1` desliga.
+- `bng`: INFO quando IPv4 + IPv6 + Dual-stack não fecha com o total (rótulo de pilha não reconhecido), em vez de mostrar uma contagem de IPv6 errada.
+
+---
+
 ## [0.19.0] - 2026-12-08
 
 ### Adicionado

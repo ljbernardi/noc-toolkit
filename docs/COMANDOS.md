@@ -1255,6 +1255,8 @@ Domínios com os mesmos pools (mesmos números) aparecem numa linha só. Para n�
 | Queda dos assinantes com IPv6 ≥ `ipv6_drop_pct_critical` (50%) / `ipv6_drop_pct_warning` (20%), com pelo menos `ipv6_drop_min` (100) antes | CRÍTICO / ALERTA — "só o IPv6 caiu" quando o total ficou estável (DHCPv6/PD, RA ou rota IPv6; os clientes seguem em IPv4) |
 | IPv6 zerou com assinantes online | CRÍTICO |
 | IPv6 caiu junto com a queda geral | INFO — o alarme de **Assinantes** já cobre |
+| Assinantes **só com IPv6** (Huawei "IPv6 users", sem IPv4) acima de `ipv6_only_max` (0; -1 desliga) | ALERTA — falha na entrega do IPv4 (pool IPv4/CGNAT, RADIUS ou perfil do domínio) |
+| IPv4 + IPv6 + Dual-stack diferente do total | INFO — rótulo de pilha não reconhecido |
 | Parcela com IPv6 abaixo de `ipv6_min_share` (padrão 0 = não verifica) | ALERTA |
 | Pool/prefixo IPv6 (NA ou PD) esgotado, ≥ `ipv6_pool_critical` (90%) / `ipv6_pool_warning` (80%) | CRÍTICO / ALERTA — novos clientes ficam sem prefixo IPv6 |
 
@@ -1293,6 +1295,7 @@ modules:
     ipv6_drop_pct_critical: 50
     ipv6_drop_min: 100
     ipv6_min_share: 0              # % mínima de assinantes com IPv6 (0 = não verifica)
+    ipv6_only_max: 0               # assinantes só com IPv6 acima disso = ALERTA (-1 desliga)
     ipv6_pool_warning: 80
     ipv6_pool_critical: 90
     ipv6_prefix_detail: true       # Huawei: consulta o uso de cada prefixo (display ipv6 prefix NOME)

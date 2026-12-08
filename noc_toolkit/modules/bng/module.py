@@ -82,6 +82,7 @@ class BngHealthModule(BaseModule):
         "ipv6_drop_min": 100,           # abaixo disso a queda de IPv6 não alarma
         "ipv6_min_share": 0,            # % mínimo de assinantes com IPv6 (0 = não verifica)
         "ipv6_pool_warning": 80, "ipv6_pool_critical": 90,
+        "ipv6_only_max": 0,              # assinantes só com IPv6 acima disso = ALERTA (-1 desliga)
         "ipv6_prefix_detail": True,      # Huawei: consulta o uso de cada prefixo listado (2ª rodada)
         "ipv6_max_prefixes": 32,   # uso de pools/prefixos IPv6 (%)
         "min_subscribers": 0,           # mínimo esperado (0 = não verifica)
@@ -328,6 +329,15 @@ class BngHealthModule(BaseModule):
                 p.flag(Severity.WARNING, f"{u:.0f}% em uso (≥ {cfg['ipv6_pool_warning']}%)")
             for sv, m in p.issues:
                 add(sv, f"Pool IPv6 {p.name}", m)
+        if s is not None and s.v6_only is not None and int(cfg.get("ipv6_only_max", 0)) >= 0 \
+                and s.v6_only > int(cfg.get("ipv6_only_max", 0)):
+            add(Severity.WARNING, "Assinantes IPv6", f"{s.v6_only} assinante(s) só com IPv6 (sem IPv4; esperado até "
+                                                     f"{cfg.get('ipv6_only_max', 0)}): falha na entrega do IPv4 — pool "
+                                                     f"IPv4/CGNAT, RADIUS ou perfil do domínio")
+        if s is not None and s.stack_gap and abs(s.stack_gap) > max(5, (s.total or 0) // 100):
+            add(Severity.INFO, "Assinantes IPv6", f"contagem por pilha incompleta: IPv4 + IPv6 + Dual-stack = "
+                                                  f"{sum(s.by_stack.values())} de {s.total} — envie a saída de "
+                                                  f"assinantes (--include-raw) para ajustar o leitor")
         if s is not None and s.v6_share is not None and float(cfg.get("ipv6_min_share") or 0) > 0 \
                 and s.total >= int(cfg["drop_min_subscribers"]) and s.v6_share < float(cfg["ipv6_min_share"]):
             add(Severity.WARNING, "Assinantes IPv6", f"só {s.v6_share:.0f}% dos assinantes com IPv6 "
