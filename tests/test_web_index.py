@@ -90,3 +90,14 @@ def test_theme_default_and_tv_mode(tmp_path):
     assert "Últimos relatórios" in tv and 'id="list"' not in tv and "sair do modo TV" in tv
     light = php('$_GET["tv"] = "1"; $_GET["theme"] = "light"; include "web/index.php";', tmp_path)
     assert "setAttribute('data-theme', \"light\")" in light
+
+
+def test_pdf_link_and_delivery(tmp_path):
+    make_reports(tmp_path)
+    (tmp_path / "bgp_health_20261206_083000.pdf").write_bytes(b"%PDF-1.4 teste")
+    out = php('include "web/index.php";', tmp_path)
+    assert "?pdf=bgp_health_20261206_083000.pdf" in out and out.count(">PDF</a>") == 1
+    got = php('$_GET["pdf"] = "bgp_health_20261206_083000.pdf"; include "web/index.php";', tmp_path)
+    assert got.startswith("%PDF")
+    bad = php('$_GET["pdf"] = "../web/index.pdf"; include "web/index.php";', tmp_path)
+    assert "não encontrado" in bad

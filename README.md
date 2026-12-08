@@ -164,7 +164,8 @@ noc-toolkit bgp --site Matriz --open         # filtra por site e abre no navegad
 noc-toolkit bgp --role borda --tag transito  # filtros combinados
 noc-toolkit bgp -d BORDA-HW-01 --include-raw # um equipamento, com saídas brutas no HTML
 noc-toolkit bgp --platform juniper --json    # também exporta JSON (histórico/relatório executivo)
-noc-toolkit bng -d BNG-HW-01 --pdf           # também gera o PDF (bgp, bng, environment, system; precisa do chromium)
+noc-toolkit bng -d BNG-HW-01 --pdf           # também gera o PDF (todos os módulos; precisa do chromium)
+noc-toolkit bgp --pdf-only-problems          # PDF só com os equipamentos em ALERTA/CRÍTICO (para chamados)
 noc-toolkit bgp --dry-run                    # mostra alvos e comandos sem conectar
 noc-toolkit bgp -w 20                        # 20 conexões simultâneas
 noc-toolkit -v bgp                           # logs detalhados no console
@@ -454,7 +455,7 @@ O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`,
 
 - **Última execução de cada módulo**, com status (OK / ALERTA / CRÍTICO), data, "há quanto tempo" e aviso quando o módulo não roda há mais de 24h.
 - **Relatórios por dia** (gráfico dos últimos 14 dias; clique numa barra para filtrar o dia).
-- **Lista completa** agrupada por dia, com hora de geração, módulo, resumo, tamanho e links para o HTML e o JSON; filtros por texto, módulo, status, período (24h / 7 / 30 dias) e opção de ocultar demonstrações.
+- **Lista completa** agrupada por dia, com hora de geração, módulo, resumo, tamanho e links para o HTML, o PDF (quando gerado com `--pdf`) e o JSON; filtros por texto, módulo, status, período (24h / 7 / 30 dias) e opção de ocultar demonstrações.
 
 **Tema claro / escuro:** o botão no canto do cabeçalho alterna entre **Automático** (segue o sistema), **Claro** e **Escuro**. A escolha fica no navegador e vale para o painel e para todos os relatórios abertos por ele (inclusive em outras abas); os relatórios abertos direto do arquivo também têm o botão. Quem ainda não escolheu vê o **tema padrão**: `'theme' => 'dark'` no `web/config.php` (painel e relatórios abertos por ele) e `general.report_theme` no `settings.yaml` (relatórios abertos direto do arquivo). Na impressão, sempre sai no tema claro.
 

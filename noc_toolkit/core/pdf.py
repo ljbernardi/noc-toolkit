@@ -40,7 +40,18 @@ def browser_command(browser: str, html: Path, pdf: Path, profile: Path) -> list[
     return cmd
 
 
-def html_to_pdf(html: str, pdf_path: Path, settings: dict[str, Any], timeout: int = 120) -> Path:
+# --pdf-only-problems: tira do PDF os equipamentos OK/INFO (o resumo e as ocorrências continuam completos)
+_ONLY_PROBLEMS = ("<script>(function(){var n=0;document.querySelectorAll('details.device').forEach(function(d){"
+                  "var s=d.getAttribute('data-sev');if(s!=='warning'&&s!=='critical'){d.remove();n++}});"
+                  "var h=document.querySelector('details.device');var m=document.querySelector('main');"
+                  "if(n&&m){var p=document.createElement('div');p.className='banner info';"
+                  "p.textContent='PDF só com equipamentos em ALERTA ou CRÍTICO: '+n+' equipamento(s) sem problema "
+                  "omitido(s) do detalhe (veja o relatório HTML completo).';"
+                  "(h?h.parentNode.insertBefore(p,h):m.appendChild(p))}})();</script>")
+
+
+def html_to_pdf(html: str, pdf_path: Path, settings: dict[str, Any], timeout: int = 120,
+                only_problems: bool = False) -> Path:
     browser = find_browser(settings)
     if not browser:
         raise PdfError("nenhum Chromium/Chrome encontrado para gerar o PDF — instale (Debian: sudo apt install "
@@ -48,7 +59,8 @@ def html_to_pdf(html: str, pdf_path: Path, settings: dict[str, Any], timeout: in
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="noc-pdf-") as tmp:
         src = Path(tmp) / "relatorio.html"
-        src.write_text(html.replace("</body>", _PRINT_PREP + "</body>", 1), encoding="utf-8")
+        prep = (_ONLY_PROBLEMS if only_problems else "") + _PRINT_PREP
+        src.write_text(html.replace("</body>", prep + "</body>", 1), encoding="utf-8")
         out = Path(tmp) / "relatorio.pdf"
         try:
             r = subprocess.run(browser_command(browser, src, out, Path(tmp) / "perfil"),
