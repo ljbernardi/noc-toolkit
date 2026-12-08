@@ -9,7 +9,7 @@ Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Da
 | System Health Check | `noc-toolkit system` | CPU, memória, disco/flash, logs recentes e alarmes ativos | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS), Datacom DmOS |
 | Environment Health Check | `noc-toolkit environment` | Fontes, ventiladores, temperatura por sensor, sinal dos ópticos (GBIC/SFP), taxa de erros e CRC | Huawei, Juniper, Cisco (IOS, IOS-XE, IOS-XR, NX-OS), Datacom, Extreme |
 | GPON Health Check | `noc-toolkit gpon` | ONUs offline (LOS, dying-gasp) e sinal ruim por PON; PON inteira fora; falta de energia em região | OLTs Huawei (MA5600T/MA5800), ZTE (C300/C320/C600), Nokia ISAM, FiberHome (AN5516 RP1000+/AN6000), Datacom |
-| BNG Health Check | `noc-toolkit bng` | Assinantes PPPoE/IPoE e quedas em massa, pools de IP, RADIUS, licenças; CGNAT opcional (pools NAT, portas, sessões, placas de serviço) | Huawei ME60/NE40E/NE8000, Juniper MX (SPC3 e MS-MPC) |
+| BNG Health Check | `noc-toolkit bng` | Assinantes PPPoE/IPoE e quedas em massa, IPv6 (assinantes e pools NA/PD), pools de IP, RADIUS, licenças; CGNAT opcional (pools NAT, portas, sessões, placas de serviço) | Huawei ME60/NE40E/NE8000, Juniper MX (SPC3 e MS-MPC) |
 | CGNAT Health Check | `noc-toolkit cgnat` | CGNAT dedicado, NAT dinâmico (PAT/PBA) e fixo (determinístico/Fixed-NAT): uso de portas dos pools, falhas de tradução, assinantes estourando o bloco, pool reserva, sessões e HA | A10 Thunder CGN, Juniper SRX, Hillstone, F5 BIG-IP |
 | Relatório executivo | `noc-toolkit executive-report` | Quedas por dia, categoria, equipamento e reincidência; tendência de CPU e disco; evolução do Rx por enlace; assinantes por BNG e capacidade dos pools de IP | — (usa o histórico local) |
 
@@ -401,6 +401,7 @@ noc-toolkit bng --demo --open                # exemplo
 | Pools de IP | Pool esgotado (crítico); uso ≥ 80/90% |
 | RADIUS | Todos os servidores do grupo down (crítico); parte down (alerta, sem redundância) |
 | Licenças | Usuários BAS / `scale-subscriber` / sessões CGN ≥ 80/90% |
+| IPv6 | Queda só dos assinantes com IPv6 (DHCPv6/PD, RA); IPv6 zerado; pools/prefixos NA e PD ≥ 80/90% |
 | CGNAT | Endereços e **portas** dos pools NAT ≥ 80/90%; placa de serviço fora ou com CPU alta; queda de sessões NAT; zero sessões com assinantes online |
 
 O módulo só atende equipamentos marcados como BNG/CGNAT (seção `bng:` no inventário, ou função/tag `bng`, `bras`, `cgnat`); roteadores de núcleo e borda ficam de fora. **CGNAT por equipamento**, no inventário: `bng: {cgnat: true}` (na própria caixa), `cgnat_card: spc3` ou `msmpc` (Juniper) e `subscribers: false` para um CGNAT dedicado. Os comandos de CGNAT da Huawei e o de pools de IP do Junos ainda **precisam ser validados em equipamento real**: rode com `--include-raw` no primeiro uso. Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#11-bng--bng-health-check-com-e-sem-cgnat).

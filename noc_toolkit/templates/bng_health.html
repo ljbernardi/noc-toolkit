@@ -22,8 +22,10 @@
   <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">Equipamentos sem problemas</div></div>
   <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">Inalcançáveis / erro</div></div>
   <div class="card"><div class="v">{{ n(summary.subscribers) }}</div><div class="l">Assinantes online{% if summary.subscribers_prev %}<br><span class="muted">anterior: {{ n(summary.subscribers_prev) }} · {{ delta(summary.subscribers, summary.subscribers_prev) }}</span>{% endif %}</div></div>
+  {% if summary.subscribers_v6 is not none %}<div class="card"><div class="v">{{ n(summary.subscribers_v6) }}</div><div class="l">Assinantes com IPv6{% if summary.v6_share is not none %}<br><span class="muted">{{ '%.0f'|format(summary.v6_share) }}% dos assinantes</span>{% endif %}</div></div>{% endif %}
   {% for t, v in summary.by_type.items() if v %}<div class="card"><div class="v">{{ n(v) }}</div><div class="l">{{ t }}</div></div>{% endfor %}
   <div class="card {{ 'warning' if summary.pools_bad else 'ok' }}"><div class="v">{{ summary.pools_bad }}/{{ summary.pools_total }}</div><div class="l">Pools de IP com problema{% if summary.pool_max %}<br><span class="muted">maior: {{ '%.0f'|format(summary.pool_max[0]) }}% · {{ summary.pool_max[1] }}</span>{% endif %}</div></div>
+  {% if summary.pools_v6_total %}<div class="card {{ 'warning' if summary.pools_v6_bad else 'ok' }}"><div class="v">{{ summary.pools_v6_bad }}/{{ summary.pools_v6_total }}</div><div class="l">Pools IPv6 (NA/PD) com problema</div></div>{% endif %}
   <div class="card {{ 'critical' if summary.radius_down else 'ok' }}"><div class="v">{{ summary.radius_down }}/{{ summary.radius_total }}</div><div class="l">Servidores RADIUS down</div></div>
   {% if summary.cgnat_devices %}
   <div class="card"><div class="v">{{ n(summary.nat_sessions) }}</div><div class="l">Sessões NAT (CGNAT)<br><span class="muted">{{ summary.cgnat_devices }} equipamento(s) com CGNAT</span></div></div>
@@ -51,7 +53,7 @@
 <h2>Visão por equipamento</h2>
 <p class="muted">Limites: pools de IP {{ cfg.pool_warning }}/{{ cfg.pool_critical }}% · licença {{ cfg.license_warning }}/{{ cfg.license_critical }}% · pools NAT {{ cfg.nat_pool_warning }}/{{ cfg.nat_pool_critical }}% (endereços) e {{ cfg.nat_ports_warning }}/{{ cfg.nat_ports_critical }}% (portas) · queda de assinantes {{ cfg.drop_pct_warning }}/{{ cfg.drop_pct_critical }}% desde a execução anterior.</p>
 <div class="panel"><table class="overview">
-  <thead><tr><th>Equipamento</th><th>Função</th><th class="n">Assinantes</th><th>Variação</th><th>Pior pool de IP</th><th class="n">RADIUS</th><th>Maior licença</th><th class="n">Sessões NAT</th><th>Pior pool NAT</th></tr></thead>
+  <thead><tr><th>Equipamento</th><th>Função</th><th class="n">Assinantes</th><th>Variação</th><th class="n">IPv6</th><th>Pior pool de IP</th><th class="n">RADIUS</th><th>Maior licença</th><th class="n">Sessões NAT</th><th>Pior pool NAT</th></tr></thead>
   <tbody>
   {% for r in run.results %}
     {% set s = r.data.get('subscribers') %}
@@ -61,10 +63,11 @@
     {% set rad = r.data.get('radius', []) %}
     <tr data-sev="{{ r.severity.css }}">
       <td class="nw">{{ statuspill(r.severity) }} <a href="#device-{{ r.device.name }}" data-jump="{{ r.device.name }}">{{ r.device.name }}</a><div class="muted small">{{ r.device.platform_label }}</div></td>
-      {% if r.error %}<td colspan="8" class="muted">falha na coleta: {{ r.error }}</td>{% else %}
+      {% if r.error %}<td colspan="9" class="muted">falha na coleta: {{ r.error }}</td>{% else %}
       <td class="nw">{{ 'BNG' if s is not none else '' }}{{ ' + ' if s is not none and 'nat_pools' in r.data.get('kinds', []) else '' }}{{ 'CGNAT' if 'nat_pools' in r.data.get('kinds', []) else '' }}</td>
       <td class="n">{{ n(s.total) if s is not none else '—' }}</td>
       <td class="nw">{{ delta(s.total, s.previous) if s is not none else '' }}</td>
+      <td class="n">{% if s is not none and s.v6 is not none %}{{ n(s.v6) }}<div class="muted small">{{ '%.0f'|format(s.v6_share) if s.v6_share is not none else '—' }}%{% if s.previous_v6 %} · {{ delta(s.v6, s.previous_v6) }}{% endif %}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{% if pools %}{% set p = pools[-1] %}{{ meter(p.usage, p.severity) }}<div class="muted small">{{ p.name }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="n">{% if rad %}{{ rad | selectattr('state', 'ne', 'down') | list | length }}/{{ rad | length }} up{% else %}—{% endif %}</td>
       <td>{% if lics %}{% set l = lics[-1] %}{{ meter(l.pct, l.severity) }}<div class="muted small">{{ l.feature }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
@@ -109,6 +112,12 @@
       {% for t, v in s.by_type.items() %}<div><span class="muted">{{ t }}</span><b>{{ n(v) }}</b></div>{% endfor %}
       {% for t, v in s.by_state.items() %}<div><span class="muted">{{ t }}</span><b>{{ n(v) }}</b></div>{% endfor %}
     </div>
+    {% if s.v6 is not none %}
+    <div class="kv">
+      <div><span class="muted">Com IPv6</span><b>{{ n(s.v6) }}</b> <span class="muted small">{{ '%.1f'|format(s.v6_share) if s.v6_share is not none else '—' }}% do total{% if not s.by_stack %} · vínculos DHCPv6{% endif %}</span>{% if s.previous_v6 %} <span class="muted small">anterior {{ n(s.previous_v6) }}</span> {{ delta(s.v6, s.previous_v6) }}{% endif %}</div>
+      {% for t, v in s.by_stack.items() %}<div><span class="muted">{{ t }}</span><b>{{ n(v) }}</b></div>{% endfor %}
+    </div>
+    {% endif %}
     {% for sv, m in s.issues %}<div class="note {{ sv.css }}">{{ statuspill(sv) }} {{ m }}</div>{% endfor %}
     {% endif %}
     {% if r.data.get('pool_groups') %}
@@ -137,6 +146,15 @@
     {% for g in chains %}
       <tr><td colspan="9" class="chainrow"><details><summary>Cadeia <b class="mono">{{ g.name }}</b> — {{ g.pools | length }} pools na ordem do <code>link</code> · {{ g.pools | selectattr('free', 'eq', 0) | list | length }} esgotado(s) · {{ '%.0f'|format(g.usage) if g.usage is not none else '—' }}% em uso</summary>
         <table><tbody>{% for p in g.pools %}{{ poolrow(p) }}{% endfor %}</tbody></table></details></td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
+    {% if r.data.get('pools_v6') %}
+    <div class="sect">Pools IPv6 (NA / PD)</div>
+    <table><thead><tr><th>Status</th><th>Pool / prefixo</th><th class="n">Total</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
+    {% for p in r.data.pools_v6 %}
+      <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono">{{ p.name }}</td><td class="n">{{ n(p.total) }}</td><td class="n">{{ n(p.used) }}</td><td class="n">{{ n(p.free) }}</td>
+        <td>{{ meter(p.usage, p.severity) }}</td><td>{% for sv, m in p.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
     {% endfor %}
     </tbody></table>
     {% endif %}

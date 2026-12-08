@@ -34,10 +34,27 @@ class Subscribers(_Flag):
     total: int | None = None
     by_type: dict[str, int] = field(default_factory=dict)
     by_state: dict[str, int] = field(default_factory=dict)
+    by_stack: dict[str, int] = field(default_factory=dict)   # IPv4 / IPv6 / Dual-stack (Huawei)
+    v6_bound: int | None = None       # Juniper: vínculos DHCPv6 (show dhcpv6 server binding summary)
     previous: int | None = None
     previous_ts: str = ""
+    previous_v6: int | None = None
     severity: Severity = Severity.OK
     issues: list = field(default_factory=list)
+
+    @property
+    def v6(self) -> int | None:
+        """Assinantes com IPv6 (só IPv6 + dual-stack). None = o equipamento não informou."""
+        if "IPv6" in self.by_stack or "Dual-stack" in self.by_stack:
+            return self.by_stack.get("IPv6", 0) + self.by_stack.get("Dual-stack", 0)
+        return self.v6_bound
+
+    @property
+    def v6_share(self) -> float | None:
+        v6 = self.v6
+        if v6 is None or not self.total:
+            return None
+        return round(100.0 * min(v6, self.total) / self.total, 1)
 
     @property
     def stuck(self) -> int:
@@ -45,8 +62,10 @@ class Subscribers(_Flag):
 
 
 _TYPES = {"pppoe": "PPPoE", "ppp": "PPPoE", "ipoe": "IPoE", "dhcp": "DHCP", "l2tp": "L2TP", "lns": "L2TP",
-          "lac": "L2TP", "vlan": "VLAN", "static": "Estático", "web": "Web", "802.1x": "802.1X", "dot1x": "802.1X",
-          "ipv6": "IPv6", "dual": "Dual-stack"}
+          "lac": "L2TP", "vlan": "VLAN", "static": "Estático", "web": "Web", "802.1x": "802.1X", "dot1x": "802.1X"}
+# pilha IP (dimensão diferente do tipo de acesso): Huawei "IPv4 users", "IPv6 users", "Dual-Stack users"
+_STACK = ((re.compile(r"^dual[-_ ]?stack\b", re.I), "Dual-stack"), (re.compile(r"^ipv6\b", re.I), "IPv6"),
+          (re.compile(r"^ipv4\b", re.I), "IPv4"))
 
 
 def parse_subscribers(text: str) -> Subscribers | None:
@@ -57,7 +76,8 @@ def parse_subscribers(text: str) -> Subscribers | None:
         if not low:
             continue
         if low.startswith("subscribers by"):
-            section = "state" if "state" in low else "type" if "type" in low else "other"
+            section = ("state" if "state" in low else "type" if "type" in low else
+                       "family" if "family" in low or "stack" in low else "other")
             continue
         m = re.match(r"^\s*([A-Za-z][\w .\-/()]*?)\s*[:=]\s*(\d[\d,]*)\s*$", line)
         if not m:
@@ -68,6 +88,10 @@ def parse_subscribers(text: str) -> Subscribers | None:
             continue
         label, val = m[1].strip(), _int(m[2])
         ll = label.lower()
+        stack = next((name for rx, name in _STACK if rx.search(label)), None)
+        if stack and ("user" in ll or "subscriber" in ll or section in ("", "family")):
+            s.by_stack[stack] = s.by_stack.get(stack, 0) + val
+            continue
         if section == "state":
             if ll == "total":
                 s.total = val if s.total is None else max(s.total, val)
@@ -87,11 +111,22 @@ def parse_subscribers(text: str) -> Subscribers | None:
     return s if s.total is not None else None
 
 
+def parse_dhcpv6_bindings(text: str) -> int | None:
+    """Junos `show dhcpv6 server binding summary`: clientes DHCPv6 vinculados (IA_NA/IA_PD).
+    Ex.: '1530 clients, (1500 bound, 0 selecting, ...)'. Prefere 'bound'; senão, o total de clientes."""
+    bound = re.findall(r"(\d[\d,]*)\s+bound\b", text, re.I)
+    if bound:
+        return sum(_int(b) or 0 for b in bound)
+    clients = re.findall(r"(\d[\d,]*)\s+clients?\b", text, re.I)
+    return sum(_int(c) or 0 for c in clients) if clients else None
+
+
 # --------------------------------------------------------------------------- pools (IP e NAT)
 @dataclass
 class Pool(_Flag):
     name: str
     kind: str = "ip"                  # ip | nat
+    family: str = "ipv4"              # ipv4 | ipv6 (prefixos/endereços IPv6: PD, NA, ND)
     total: int | None = None
     used: int | None = None
     pct: float | None = None          # uso de endereços
@@ -123,9 +158,11 @@ class Pool(_Flag):
         return None if self.available is None or self.used is None else max(self.available - self.used, 0)
 
 
-_NAME_COL = re.compile(r"^(pool[-_ ]?name|name|address[-_ ]?group|address[-_ ]?pool|group[-_ ]?name|pool)$", re.I)
-_TOTAL_COL = re.compile(r"^(total|ip[-_ ]?num|size|addresses|total[-_ ]?(addresses|ip|num)|capacity)$", re.I)
-_USED_COL = re.compile(r"^(used|in[-_ ]?use|used[-_ ]?num|allocated|used[-_ ]?addresses)$", re.I)
+_NAME_COL = re.compile(r"^(pool[-_ ]?name|name|address[-_ ]?group|address[-_ ]?pool|group[-_ ]?name|pool|"
+                       r"prefix[-_ ]?name)$", re.I)
+_TOTAL_COL = re.compile(r"^(total|ip[-_ ]?num|size|addresses|total[-_ ]?(addresses|ip|num|prefix(es)?)|capacity)$",
+                        re.I)
+_USED_COL = re.compile(r"^(used|in[-_ ]?use|used[-_ ]?num|allocated|used[-_ ]?(addresses|prefix(es)?))$", re.I)
 _FREE_COL = re.compile(r"^(free|idle|available|unused|free[-_ ]?num)$", re.I)
 _PCT_COL = re.compile(r"^(usage|used\s*\(?%\)?|utili[sz]ation|use\s*rate|usage\s*\(?%\)?|used\(%\))$", re.I)
 _PORT_COL = re.compile(r"^(port[-_ ]?usage|ports?\s*used\s*\(?%\)?|port\s*utili[sz]ation)$", re.I)
@@ -162,6 +199,8 @@ def _parse_pool_table(text: str, kind: str) -> list[Pool]:
         if len(toks) != len(roles):
             continue                                  # linha que não segue a tabela
         p = Pool(toks[[r for _, r in roles].index("name")] if "name" in [r for _, r in roles] else toks[0], kind)
+        if any(t.lower() in ("inet6", "ipv6") for t in toks):
+            p.family = "ipv6"                         # Junos: coluna Family = inet6
         for (_, r), v in zip(roles, toks):
             num = re.sub(r"[,%]", "", v)
             if not re.fullmatch(r"\d+(\.\d+)?", num):
@@ -190,6 +229,7 @@ def _parse_pool_blocks(text: str, kind: str) -> list[Pool]:
     pools: list[Pool] = []
     cur: Pool | None = None
     ports_used = ports_total = None
+    cur_by_pool = False
     for line in text.splitlines():
         if re.match(r"^\s*IP address pool Statistic", line, re.I):
             # Huawei: resumo global ao final do `display ip pool` — não pertence ao último pool
@@ -198,9 +238,13 @@ def _parse_pool_blocks(text: str, kind: str) -> list[Pool]:
             cur = None
             ports_used = ports_total = None
             continue
-        m = re.match(r"^\s*(?:NAT\s+)?pool(?:[-_ ]?name)?\s*:\s*(\S+)", line, re.I) or \
+        m = re.match(r"^\s*(?:NAT\s+)?(?:pool|prefix)(?:[-_ ]?name)?\s*:\s*(\S+)", line, re.I) or \
             re.match(r"^\s*address[-_ ]?group(?:[-_ ]?name)?\s*:\s*(\S+)", line, re.I)
         if m:
+            if cur and cur_by_pool and re.match(r"^\s*prefix", line, re.I) and cur.total is None:
+                # Huawei `display ipv6 pool`: "Prefix name" é atributo do pool, não um bloco novo
+                continue
+            cur_by_pool = bool(re.match(r"^\s*(?:NAT\s+)?pool", line, re.I))
             if cur and ports_used is not None and ports_total:
                 cur.ports_pct = round(100.0 * ports_used / ports_total, 1)
             cur = Pool(m[1].rstrip(",;"), kind)
@@ -220,9 +264,11 @@ def _parse_pool_blocks(text: str, kind: str) -> list[Pool]:
             num = float(v)
         except ValueError:
             continue
-        if re.search(r"^total$|total (addresses|ip)|^addresses$|address(es)? total|total number of address", k):
+        if re.search(r"^total$|total (addresses|ip|prefix)|^addresses$|address(es)? total|total number of "
+                     r"(address|prefix)", k):
             cur.total = int(num)
-        elif re.search(r"addresses in use|used addresses|address(es)? used|^used$|in use", k) and "port" not in k:
+        elif re.search(r"addresses in use|used (addresses|prefix)|address(es)? used|^used$|in use", k) and \
+                "port" not in k:
             cur.used = int(num)
         elif re.search(r"(address )?(usage|utili[sz]ation)|^ratio$", k) and "port" not in k:
             cur.pct = num
@@ -237,8 +283,12 @@ def _parse_pool_blocks(text: str, kind: str) -> list[Pool]:
     return [p for p in pools if p.usage is not None or p.ports_pct is not None]
 
 
-def parse_pools(text: str, kind: str = "ip") -> list[Pool]:
-    return _parse_pool_table(text, kind) or _parse_pool_blocks(text, kind)
+def parse_pools(text: str, kind: str = "ip", family: str | None = None) -> list[Pool]:
+    pools = _parse_pool_table(text, kind) or _parse_pool_blocks(text, kind)
+    if family:
+        for p in pools:
+            p.family = family
+    return pools
 
 
 @dataclass
@@ -551,5 +601,5 @@ def command_error(output: str) -> bool:
                           r"Unrecognized command|% ?Command authori[sz]ation failed)", head, re.I | re.M))
 
 
-__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_domains", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
+__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_dhcpv6_bindings", "parse_domains", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
                       "parse_pools", "parse_radius", "parse_license", "parse_sessions", "parse_cards", "command_error"]

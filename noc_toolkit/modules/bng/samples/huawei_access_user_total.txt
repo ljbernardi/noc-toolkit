@@ -9,4 +9,7 @@
   L2TP users                                  : 0
   Web users                                   : 0
   802.1X users                                : 0
+  IPv4 users                                  : 2950
+  IPv6 users                                  : 8
+  Dual-Stack users                            : 8888
   ------------------------------------------------------------

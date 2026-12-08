@@ -15,6 +15,22 @@ _Nada ainda._
 
 ---
 
+## [0.18.0] - 2026-12-08
+
+### Adicionado
+- **`bng`: verificação de IPv6** (Huawei ME60/NE40E/NE8000 e Juniper MX), nova verificação `ipv6` (roda junto com `subscribers`/`pools`; `-C ipv6` sozinho; `ipv6: false` desliga):
+  - **Assinantes com IPv6**: Huawei pela pilha IPv4/IPv6/Dual-stack do `display access-user online-total-number`; Juniper pelos vínculos de `show dhcpv6 server binding summary`.
+  - **Queda só do IPv6** desde a execução anterior (20/50%, mínimo 100): identifica quando o total ficou estável — falha de DHCPv6/PD, RA ou rota IPv6, que passa despercebida porque os clientes continuam em IPv4. IPv6 zerado é crítico; queda que acompanha a geral vira INFO.
+  - **Pools IPv6 (NA e PD)**: Huawei `display ipv6 pool` / `display ipv6 prefix`; Juniper linhas `inet6` dos address-pools (separadas dos pools IPv4). Limites `ipv6_pool_warning`/`ipv6_pool_critical` (80/90%).
+  - `ipv6_min_share`: alerta se a parcela com IPv6 ficar abaixo do esperado.
+  - Relatório: cards de assinantes com IPv6 e pools IPv6, coluna IPv6 na visão por equipamento, pilha por equipamento e tabela "Pools IPv6 (NA / PD)"; métrica `subscribers_v6` no histórico.
+  - ⚠ Formatos ainda não validados em equipamento real: rode com `--include-raw` no primeiro uso.
+
+### Corrigido
+- `bng`: tipos IPv6/Dual-stack não são mais contados como tipo de acesso (PPPoE/IPoE).
+
+---
+
 ## [0.17.5] - 2026-12-07
 
 ### Corrigido

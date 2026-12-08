@@ -1,0 +1,4 @@
+ Prefix-Name          Type         Prefix/Len               Total     Used      Free
+ ---------------------------------------------------------------------------------
+ pfx-pd-pppoe         Delegation   2804:db8:1000::/44       4096      3790      306
+ pfx-pd-corp          Delegation   2804:db8:2000::/48       256       31        225
