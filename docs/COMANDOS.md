@@ -1949,7 +1949,8 @@ Com o `gh` autenticado (ou `GH_TOKEN` com leitura no repositório), um comando a
 O que ele faz: baixa o `.whl`, o `arquivos.tar.gz` e o `SHA256SUMS`; **confere o SHA256SUMS** (se não bater, apaga o
 download e para sem mudar nada); instala o pacote; atualiza painel web, exemplos, documentação e o próprio script
 (arquivo seu que estiver diferente ganha cópia `.bak-<versão anterior>`); confere a versão instalada e roda o
-`check-config`. **Nunca altera** `config/settings.yaml`, `inventory/devices.yaml`, `.env`, `web/config.php`, `state/`
+`check-config` e, se houver nginx/PHP-FPM no servidor, o `scripts/check_panel.sh` (PHP, Chromium, permissões dos
+relatórios e nginx — só aponta pendências). **Nunca altera** `config/settings.yaml`, `inventory/devices.yaml`, `.env`, `web/config.php`, `state/`
 nem `reports/`. Os downloads ficam em `.releases/` (últimas 3 versões), então voltar de versão não depende de internet.
 Numa pasta que é clone do repositório, o script se recusa a rodar: nela, use `git pull && pip install -e .`.
 
@@ -1968,7 +1969,8 @@ variáveis `NOC_TOOLKIT_SETTINGS` e `NOC_TOOLKIT_INVENTORY`), por isso rode de `
 ### Fluxo de alteração com o `main` protegido
 
 O `main` só aceita alterações por **pull request com o CI verde** (verificação "CI ok", que só passa se os testes
-passarem em todas as versões do Python). Push direto no `main` é recusado, inclusive para administradores.
+passarem em todas as versões do Python **e** o painel e os scripts passarem no PHP/bash do Debian 12 e 13 — job
+`panel-debian`, em contêiner, com o `php-cli` do Debian sem extensões extras, como nos servidores). Push direto no `main` é recusado, inclusive para administradores.
 
 ```bash
 git switch -c minha-alteracao

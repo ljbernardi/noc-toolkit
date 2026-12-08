@@ -41,7 +41,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.26.1';
+const VERSION = '0.26.2';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -248,12 +248,23 @@ function rmtree(string $d): void
     @rmdir($d);
 }
 
+final class PdfFail extends RuntimeException
+{
+}
+
+/** Interrompe a geração com código HTTP e mensagem — por exceção, para o finally limpar o temporário e o lock. */
 function pdf_fail(int $code, string $msg): void
 {
-    http_response_code($code);
-    header('Content-Type: text/plain; charset=utf-8');
+    throw new PdfFail($msg, $code);
+}
+
+function pdf_respond_error(int $code, string $msg): void
+{
+    if (!headers_sent()) {
+        http_response_code($code);
+        header('Content-Type: text/plain; charset=utf-8');
+    }
     echo $msg;
-    exit;
 }
 
 function module_label(string $m): string
@@ -317,9 +328,11 @@ if (isset($_GET['pdfgen'])) {
     });
     try {
         pdf_generate($config, $dir);
+    } catch (PdfFail $e) {
+        pdf_respond_error($e->getCode() ?: 500, $e->getMessage());
     } catch (Throwable $e) {
         error_log('noc-toolkit Gerar PDF: ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine());
-        pdf_fail(500, 'Erro ao gerar o PDF: ' . $e->getMessage());
+        pdf_respond_error(500, 'Erro ao gerar o PDF: ' . $e->getMessage());
     }
     exit;
 }
