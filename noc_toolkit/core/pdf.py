@@ -15,7 +15,9 @@ from typing import Any
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge")
 # no PDF: abre as seções recolhíveis (menos as tabelas "Ver dados" dos gráficos) e esconde o que só faz sentido na tela
 _PRINT_PREP = ("<script>document.querySelectorAll('details:not(.data)').forEach(function(d){d.open=true});</script>"
-               "<style>.theme-btn,.tip,.toolbar{display:none!important}</style>")
+               "<style>.theme-btn,.tip,.toolbar{display:none!important}"
+               "@page{size:A4 landscape;margin:10mm} body{zoom:.78} .panel,details.device .body{overflow:visible!important}"
+               "pre.raw,details.unparsed pre{max-height:none!important;white-space:pre-wrap}</style>")
 
 
 class PdfError(RuntimeError):

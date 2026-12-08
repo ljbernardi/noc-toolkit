@@ -43,3 +43,24 @@ def test_browser_failure(monkeypatch, tmp_path):
                         lambda cmd, **kw: type("R", (), {"returncode": 1, "stderr": "boom: sem display", "stdout": ""})())
     with pytest.raises(pdf.PdfError, match="boom: sem display"):
         pdf.html_to_pdf("<html></html>", tmp_path / "x.pdf", {})
+
+
+def test_module_pdf_option(monkeypatch, tmp_path):
+    from noc_toolkit import cli
+    p = cli.build_parser()
+    for m in ("bgp", "bng", "environment", "system"):
+        assert p.parse_args([m, "--pdf"]).pdf is True
+    assert not hasattr(p.parse_args(["gpon"]), "pdf")                       # só nos 4 módulos pedidos
+    made = []
+
+    def fake(html, path, settings, timeout=120):
+        made.append(path)
+        path.write_bytes(b"%PDF")
+        return path
+
+    monkeypatch.setattr(pdf, "html_to_pdf", fake)
+    rc = cli.main(["system", "--demo", "--pdf", "-q", "-o", str(tmp_path)])
+    assert rc in (0, 1, 2) and made and made[0].suffix == ".pdf" and made[0].with_suffix(".html").exists()
+    # falha no PDF: o relatório HTML continua; código de erro só se não houver problema mais grave
+    monkeypatch.setattr(pdf, "html_to_pdf", lambda *a, **k: (_ for _ in ()).throw(pdf.PdfError("sem chromium")))
+    assert cli.main(["system", "--demo", "--pdf", "-q", "-o", str(tmp_path)]) == cli.EXIT_CRITICAL
