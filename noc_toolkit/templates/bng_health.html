@@ -102,7 +102,7 @@
     {% for sv, cmd, msg in r.data.get('notes', []) %}<div class="note"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
     {% if r.data.get('unparsed') %}
     <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
-    {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
     {% endif %}
     {% if s is not none %}
@@ -138,6 +138,7 @@
     {% endif %}
     {% if r.data.get('pool_groups') %}
     <div class="sect">Grupos e cadeias de pools</div>
+    {% if r.data.get('pool_groups_cached') %}<div class="muted small" style="padding:0 14px">membros dos ip-pool-group do cache de {{ r.data.pool_groups_cached[8:10] }}/{{ r.data.pool_groups_cached[5:7] }} {{ r.data.pool_groups_cached[11:16] }} (pool_group_cache_hours)</div>{% endif %}
     <table><thead><tr><th>Status</th><th>Grupo / domínio</th><th>Pools</th><th class="n">Capacidade</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
     {% for g in r.data.pool_groups %}
       <tr class="sev-{{ g.severity.css }}" data-item><td>{{ statuspill(g.severity) }}</td><td class="mono">{{ g.name }}{% if g.captive %} <span class="muted small">(cativo)</span>{% endif %}{% if g.source == 'auto' %} <span class="muted small">(pelo nome)</span>{% elif g.source == 'domain' %} <span class="muted small">(domínio)</span>{% elif g.source == 'link' %} <span class="muted small">(encadeado)</span>{% else %} <span class="muted small">(configurado)</span>{% endif %}</td>
@@ -219,7 +220,7 @@
   {% endif %}
   {% if include_raw and r.raw_outputs %}
     <details class="raw"><summary>Saídas brutas</summary>
-    {% for cmd, out in r.raw_outputs.items() %}<div class="mono"><b>{{ cmd }}</b></div><pre>{{ out }}</pre>{% endfor %}
+    {% for cmd, out in r.raw_outputs.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
   {% endif %}
   </div>

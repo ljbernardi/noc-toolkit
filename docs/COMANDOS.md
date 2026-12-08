@@ -622,6 +622,7 @@ Vale para `bgp` e `ospf-mpls`. Como a execução é manual, uma sessão que cai 
 | Situação desde a última verificação | Severidade |
 |---|---|
 | Estava ativo e o uptime atual é menor que o intervalo: **caiu e voltou** | ALERTA |
+| Perfil de credencial do equipamento diferente do da execução anterior (vale para todos os módulos) | INFO + evento "credencial" |
 | Contador de transições/flaps aumentou: **N novas quedas** | ALERTA |
 | Estava ativo e **desapareceu** da saída | ALERTA |
 | Estava inativo e agora está ativo: **recuperado** | INFO |
@@ -1254,7 +1255,7 @@ modules:
 | Assinante online em domínio de `unexpected_domains` (padrão `default0`, `default1`) | ALERTA — usuário fora do domínio certo (delimitador, login no CPE, AAA) |
 | `ip-pool-group` usado por domínio que não existe ou está vazio | ALERTA — assinantes do domínio ficam sem IPv4 |
 
-Se uma versão do VRP listar usuário a usuário no `display access-user` (mais de 400 linhas sem o bloco por domínio), a saída é ignorada com INFO: desligue `domain_users`. Pools de um `ip-pool-group` são usados em sequência (o BNG esgota um antes de passar ao próximo): pool cheio com folga no grupo é INFO; quem alarma é o grupo. Domínios com os mesmos pools (mesmos números) aparecem numa linha só. Para não alarmar duas vezes, o domínio só alarma o que o grupo de pools (IPv4) ou o prefixo IPv6 ainda não cobre. O relatório mostra também os assinantes online por domínio (`display access-user`).
+Se uma versão do VRP listar usuário a usuário no `display access-user` (mais de 400 linhas sem o bloco por domínio), a saída é ignorada com INFO: desligue `domain_users`. O `display current-configuration | include ip.pool` varre a configuração inteira (~30 s num NE40): os membros dos grupos ficam em `state/bng_cache.json` e o comando só roda de novo depois de `pool_group_cache_hours` (padrão 6). Pools de um `ip-pool-group` são usados em sequência (o BNG esgota um antes de passar ao próximo): pool cheio com folga no grupo é INFO; quem alarma é o grupo. Domínios com os mesmos pools (mesmos números) aparecem numa linha só. Para não alarmar duas vezes, o domínio só alarma o que o grupo de pools (IPv4) ou o prefixo IPv6 ainda não cobre. O relatório mostra também os assinantes online por domínio (`display access-user`).
 
 **IPv6** (rodam junto com `subscribers`/`pools`; `ipv6: false` desliga)
 
@@ -1306,6 +1307,7 @@ modules:
     ipv6_min_share: 0              # % mínima de assinantes com IPv6 (0 = não verifica)
     ipv6_only_max: 0               # assinantes só com IPv6 acima disso = ALERTA (-1 desliga)
     domain_users: true             # Huawei: online por domínio (display access-user)
+    pool_group_cache_hours: 6      # Huawei: reusa os membros dos ip-pool-group por N horas (0 = sempre lê)
     captive_pools: [suspens, debito, bloque]   # regex: pools/domínios de suspensão (sem alarme)
     unexpected_domains: [default0, default1]   # assinante online aqui = ALERTA
     ipv6_pool_warning: 80
@@ -1770,6 +1772,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 | `reports/environment_health_AAAAMMDD_HHMMSS.html` / `.json` | `environment` / `environment --json` | 640 |
 | `reports/gpon_health_AAAAMMDD_HHMMSS.html` / `.json` | `gpon` / `gpon --json` | 640 |
 | `reports/bng_health_AAAAMMDD_HHMMSS.html` / `.json` | `bng` / `bng --json` | 640 |
+| `state/bng_cache.json` | `bng` em Huawei com `ip-pool-group` (membros dos grupos, relidos a cada `pool_group_cache_hours`) | 600 |
 | `state/events.jsonl` | `bgp`, `ospf-mpls`, `system`, `environment`, `gpon` e `bng` (sem `--no-history`) | 600 |
 | `inventory/devices.yaml` (criado ou atualizado) | `bgp-discover`, `ospf-mpls-discover`, `inventory-import` | mantém a original (640 se criado) |
 | `inventory/devices.yaml.bak-AAAAMMDD_HHMMSS` | `bgp-discover`, `ospf-mpls-discover`, `inventory-import` (sem `--no-backup`) | mantém a original |

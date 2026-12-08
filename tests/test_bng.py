@@ -736,3 +736,59 @@ def test_part4_executive_ipv6_share():
     assert x["v6_share"] == 55.0 and x["v6_delta"] == -30.0
     ev2 = [{"ts": "2026-12-01T08:00:00", "device": "C", "type": "metrica", "values": {"subscribers": 10}}]
     assert build_sub_trends(ev2, date(2026, 12, 1), date(2026, 12, 7))[0]["v6_share"] is None
+
+
+def test_part5_pool_group_cache(tmp_path):
+    from types import SimpleNamespace
+    from noc_toolkit.core.models import DeviceResult, RunResult
+    from noc_toolkit.modules.bng.module import AAA_CMD, POOL_GROUP_CMD
+    m = BngHealthModule()
+    st = load_settings(None)
+    st.setdefault("general", {})["state_dir"] = str(tmp_path)
+    m.configure(SimpleNamespace(check=None, cgnat=False, demo=False), st)
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    assert POOL_GROUP_CMD in m.commands_for(d, st)                 # sem cache: lê a configuração
+    out = {AAA_CMD: sample("huawei_aaa_pool_group.txt"), POOL_GROUP_CMD: sample("huawei_ip_pool_group_ne40.txt")}
+    run = RunResult("bng", "x", started_at=datetime.now())
+    dr = DeviceResult(d, reachable=True, raw_outputs=dict(out))
+    dr.data = m.parse(d, out)
+    run.results.append(dr)
+    m.post_run(run, st, None)
+    assert (tmp_path / "bng_cache.json").exists()
+    m.configure(SimpleNamespace(check=None, cgnat=False, demo=False), st)
+    assert POOL_GROUP_CMD not in m.commands_for(d, st)             # dentro de pool_group_cache_hours
+    data = m.parse(d, {AAA_CMD: sample("huawei_aaa_pool_group.txt")})
+    assert data["ip_pool_groups"]["poolpub"] == ["pool-cgnat-pppoe-dynamic-01", "pool-cgnat-pppoe-dynamic-02"]
+    assert data["pool_groups_cached"]
+    st["modules"]["bng"] = {"pool_group_cache_hours": 0}
+    assert POOL_GROUP_CMD in m.commands_for(d, st)                 # 0 = sempre lê
+    # demonstração não usa nem grava cache
+    m.configure(SimpleNamespace(check=None, cgnat=False, demo=True), st)
+    assert m._cache == {}
+    BngHealthModule._cache = {}
+
+
+def test_part5_timings_and_credential_history(tmp_path):
+    from noc_toolkit.core.history import HistoryStore
+    from noc_toolkit.core.models import DeviceResult, RunResult
+    from noc_toolkit.core.runner import _progress
+    m = BngHealthModule()
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    hs = HistoryStore(tmp_path / "h.json")
+    for i, cred in enumerate(["tacacs", "a10_local"]):
+        run = RunResult("bng", "x", started_at=datetime(2026, 12, 8, 10 + i, 0))
+        dr = DeviceResult(d, reachable=True, credential=cred, timings={"display x": 31.0})
+        run.results.append(dr)
+        hs.apply(m, run)
+    assert any(f.subject == "Credencial" and "tacacs → a10_local" in f.message for f in dr.findings)
+    assert hs.data["bng"]["H"]["_credential"] == "a10_local"
+    assert any(e["type"] == "credencial" for e in hs.events)
+    import io
+    import sys
+    buf, old = io.StringIO(), sys.stderr
+    sys.stderr = buf
+    try:
+        _progress(1, 1, dr, False)
+    finally:
+        sys.stderr = old
+    assert "mais lento: 'display x' 31.0s" in buf.getvalue()

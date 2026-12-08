@@ -170,6 +170,7 @@ modules:
     ipv6_min_share: 0               # % mínima com IPv6 (0 = não verifica)
     ipv6_only_max: 0                # assinantes só com IPv6 (sem IPv4) acima disso = ALERTA (-1 desliga)
     domain_users: true              # Huawei: online por domínio (`display access-user`)
+    pool_group_cache_hours: 6       # Huawei: reusa os membros dos ip-pool-group por N horas (0 = sempre lê)
     captive_pools: [suspens, debito, bloque]   # regex: pools/domínios de suspensão/débito — sem alarme de capacidade
     unexpected_domains: [default0, default1]   # assinante online nesses domínios = ALERTA
     ipv6_pool_warning: 80           # pools/prefixos IPv6 (%)

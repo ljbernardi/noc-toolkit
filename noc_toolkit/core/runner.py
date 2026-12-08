@@ -17,6 +17,7 @@ from .models import Device, DeviceResult, Finding, RunResult, Severity
 log = logging.getLogger(__name__)
 SessionFactory = Callable[[Device, Credential, dict[str, Any]], Any]
 _print_lock = threading.Lock()
+SLOW_CMD_S = 10.0          # comando acima disso aparece na linha de progresso
 
 
 def _progress(done: int, total: int, dr: DeviceResult, quiet: bool) -> None:
@@ -25,6 +26,10 @@ def _progress(done: int, total: int, dr: DeviceResult, quiet: bool) -> None:
     mark = {Severity.OK: "OK  ", Severity.INFO: "OK  ", Severity.WARNING: "WARN",
             Severity.CRITICAL: "CRIT"}[dr.severity]
     extra = f" — {dr.error}" if dr.error else ""
+    if not dr.error and dr.timings:
+        cmd, secs = max(dr.timings.items(), key=lambda kv: kv[1])
+        if secs >= SLOW_CMD_S:
+            extra = f" — mais lento: '{cmd}' {secs:.1f}s"
     with _print_lock:
         print(f"  [{done:>3}/{total}] {mark} {dr.device.name:<24} {dr.elapsed:5.1f}s{extra}", file=sys.stderr)
 
@@ -32,19 +37,25 @@ def _progress(done: int, total: int, dr: DeviceResult, quiet: bool) -> None:
 def run_device(module, device: Device, credential: Credential, settings: dict[str, Any],
                session_factory: SessionFactory) -> DeviceResult:
     t0 = time.monotonic()
-    dr = DeviceResult(device=device)
+    dr = DeviceResult(device=device, credential=getattr(credential, "profile", "") or "")
     stage = ""      # etapa em que a sessão estava, para a mensagem de erro dizer onde parou
     try:
         commands = module.commands_for(device, settings)
         with session_factory(device, credential, settings["ssh"]) as session:
             dr.reachable = True
+            def run_cmd(cmd: str) -> None:
+                t = time.monotonic()
+                dr.raw_outputs[cmd] = session.run(cmd)
+                dr.timings[cmd] = round(time.monotonic() - t, 2)
+                log.debug("%s: '%s' em %.1f s", device.name, cmd, dr.timings[cmd])
+
             for cmd in commands:
                 stage = f"o comando '{cmd}'"
-                dr.raw_outputs[cmd] = session.run(cmd)
+                run_cmd(cmd)
             for cmd in module.followup_commands(device, dict(dr.raw_outputs), settings):
                 if cmd not in dr.raw_outputs:
                     stage = f"o comando '{cmd}'"
-                    dr.raw_outputs[cmd] = session.run(cmd)
+                    run_cmd(cmd)
     except Exception as exc:  # noqa: BLE001 - qualquer falha vira resultado, nunca derruba a execução
         dr.error = classify_error(exc, stage)
         log.warning("%s (%s): %s", device.name, device.host, dr.error)
