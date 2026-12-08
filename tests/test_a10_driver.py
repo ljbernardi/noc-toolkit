@@ -65,7 +65,7 @@ def test_enable_gives_up_with_clear_reason(monkeypatch):
     try:
         FakeA10(["authz"] * 3).a10_enable()
     except ValueError as e:
-        assert "modo enable foi recusado" in classify_error(e)
+        assert "autorização de comandos (TACACS)" in classify_error(e)
 
 
 def test_paging_after_enable():
@@ -98,3 +98,71 @@ def test_session_run_retries_authorization(monkeypatch):
     s = SSHSession(Device("a", "1", "a10"), Credential("default", "u", "p"), {})
     s.conn = Conn()
     assert s.run("show cgnv6 nat pool statistics") == "Pool  Address\n"
+
+
+class FakeA10Pw(FakeA10):
+    """Enable pede senha; só aceita a senha certa."""
+
+    def __init__(self, good):
+        super().__init__([])
+        self.good = good
+
+    def write_channel(self, data):
+        self.sent.append(data)
+        if data.strip() == "enable":
+            self.buffer, self.awaiting_pw = "enable\nPassword:", True
+        elif self.awaiting_pw:
+            self.awaiting_pw = False
+            if data.strip() == self.good:
+                self.mode = "#"
+                self.buffer = f"\n{PROMPT}#"
+            else:
+                self.buffer = f"\n% Access denied\n{PROMPT}>"
+
+
+def test_enable_password_wrong_and_right(monkeypatch):
+    monkeypatch.setattr("noc_toolkit.core.drivers.time.sleep", lambda s: None)
+    a = FakeA10Pw("segredo")
+    with pytest.raises(ValueError, match="senha do enable recusada .foi enviada em branco"):
+        a.a10_enable()
+    from noc_toolkit.core.connection import classify_error
+    try:
+        FakeA10Pw("segredo").a10_enable()
+    except ValueError as e:
+        assert "enable_password_env" in classify_error(e)
+    b = FakeA10Pw("segredo")
+    b.secret = "segredo"
+    b.a10_enable()
+    assert b.mode == "#"
+
+
+def test_enable_password_from_profile(monkeypatch):
+    from noc_toolkit.core.connection import SSHSession
+    from noc_toolkit.core.credentials import resolve_credential
+    from noc_toolkit.core.models import Device
+    monkeypatch.setenv("NOC_T_PW", "loginpw")
+    monkeypatch.setenv("NOC_T_EN", "enablepw")
+    st = {"credentials": {
+        "a": {"username": "u", "password_env": "NOC_T_PW", "enable_password_env": "NOC_T_EN"},
+        "b": {"username": "u", "password_env": "NOC_T_PW", "enable_password": "login"},
+        "c": {"username": "u", "password_env": "NOC_T_PW"},
+        "d": {"username": "u", "password_env": "NOC_T_PW", "enable_password_env": "NOC_T_FALTA"}}}
+    assert resolve_credential("a", st, False).enable_password == "enablepw"
+    assert resolve_credential("b", st, False).enable_password == "loginpw"
+    assert resolve_credential("c", st, False).enable_password is None
+    # variável ausente ou vazia = não informada → enable em branco (sem erro)
+    assert resolve_credential("d", st, False).enable_password is None
+    monkeypatch.setenv("NOC_T_FALTA", "")
+    assert resolve_credential("d", st, False).enable_password is None
+    p = SSHSession(Device("A", "1", "a10"), resolve_credential("a", st, False), {})._params()
+    assert p["secret"] == "enablepw"
+    assert "secret" not in SSHSession(Device("A", "1", "a10"), resolve_credential("c", st, False), {})._params()
+
+
+def test_enable_without_password_sends_blank(monkeypatch):
+    """Sem senha de enable no perfil: o A10 recebe Enter em branco e entra no modo #."""
+    monkeypatch.setattr("noc_toolkit.core.drivers.time.sleep", lambda s: None)
+    a = FakeA10Pw("")
+    a.secret = ""                       # netmiko: secret padrão quando o perfil não informa
+    a.a10_enable()
+    assert a.mode == "#" and a.sent[-1].strip() == ""

@@ -15,6 +15,17 @@ _Nada ainda._
 
 ---
 
+## [0.18.1] - 2026-12-08
+
+### Adicionado
+- **Senha de enable por perfil de credencial**: `enable_password_env: NOME_DA_VARIAVEL` (no `.env`) ou `enable_password: login` (a mesma do login). **Não informada — sem a chave, ou variável ausente/vazia — o enable vai em branco** (padrão do A10). Ex.: usuário local `veronoc` do A10.
+- `check-config` mostra a situação da senha de enable de cada perfil.
+
+### Melhorado
+- Enable recusado no A10 com motivo claro: autorização TACACS ou senha do enable recusada (indicando quando foi enviada em branco).
+
+---
+
 ## [0.18.0] - 2026-12-08
 
 ### Adicionado

@@ -33,6 +33,8 @@ class Credential:
     key_file: str | None = None
     key_passphrase: str | None = field(default=None, repr=False)
     source: str = ""
+    # senha do modo privilegiado (enable). None = driver decide (A10: em branco; FiberHome: a do login)
+    enable_password: str | None = field(default=None, repr=False)
 
 
 class SecretRedactor(logging.Filter):
@@ -95,7 +97,8 @@ def _check_env_names(profile: str, cfg: dict[str, Any]) -> None:
 
     Erro comum: colocar o próprio usuário ou a senha nesses campos. O valor nunca é exibido."""
     for key, example in (("username_env", "NOC_SSH_USER"), ("password_env", "NOC_SSH_PASSWORD"),
-                         ("key_passphrase_env", "NOC_SSH_KEY_PASSPHRASE")):
+                         ("key_passphrase_env", "NOC_SSH_KEY_PASSPHRASE"),
+                         ("enable_password_env", "NOC_A10_ENABLE_PASSWORD")):
         name = cfg.get(key)
         if name and not _ENV_NAME.match(str(name)):
             hint = ("use 'username: seu_usuario' no perfil ou defina a variável no .env"
@@ -151,7 +154,19 @@ def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool
     if key_file and not password:
         source = "chave SSH"
 
+    # senha de enable: variável do perfil (enable_password_env) ou a mesma do login (enable_password: login).
+    # Não informada (sem a chave, ou variável ausente/vazia) → None: o enable vai com a senha EM BRANCO (A10).
+    enable_pw = None
+    if cfg.get("enable_password_env"):
+        enable_pw = os.environ.get(str(cfg["enable_password_env"])) or None
+        if enable_pw is None:
+            log.warning("Perfil '%s': variável %s (enable_password_env) não definida ou vazia no .env — "
+                        "o enable será enviado com a senha em branco", profile, cfg["enable_password_env"])
+    elif str(cfg.get("enable_password", "")).lower() == "login":
+        enable_pw = password
+
     SecretRedactor.register(password)
     SecretRedactor.register(key_pass)
+    SecretRedactor.register(enable_pw)
     return Credential(profile=profile, username=username, password=password,
-                      key_file=key_file, key_passphrase=key_pass, source=source)
+                      key_file=key_file, key_passphrase=key_pass, source=source, enable_password=enable_pw)
