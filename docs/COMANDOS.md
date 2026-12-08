@@ -1247,6 +1247,8 @@ modules:
 |---|---|
 | IPv4, IPv6 ND/RA ou IPv6 PD do domínio esgotado, ≥ `pool_critical`/`ipv6_pool_critical` (90%) ou ≥ `pool_warning`/`ipv6_pool_warning` (80%) | CRÍTICO / ALERTA |
 
+| Pool, grupo, prefixo IPv6 ou domínio que casa com `captive_pools` (padrão `suspens`, `debito`, `bloque`) | sem alarme de capacidade (INFO acima de `pool_warning`); marcado "(cativo)". Os assinantes nesses domínios (ou endereços em uso nesses pools) aparecem como **suspensos/débito** |
+| Servidor RADIUS down num template que nenhum domínio usa (`radius-server` no AAA) | INFO |
 | Assinante online em domínio de `unexpected_domains` (padrão `default0`, `default1`) | ALERTA — usuário fora do domínio certo (delimitador, login no CPE, AAA) |
 | `ip-pool-group` usado por domínio que não existe ou está vazio | ALERTA — assinantes do domínio ficam sem IPv4 |
 
@@ -1301,6 +1303,7 @@ modules:
     ipv6_min_share: 0              # % mínima de assinantes com IPv6 (0 = não verifica)
     ipv6_only_max: 0               # assinantes só com IPv6 acima disso = ALERTA (-1 desliga)
     domain_users: true             # Huawei: online por domínio (display access-user)
+    captive_pools: [suspens, debito, bloque]   # regex: pools/domínios de suspensão (sem alarme)
     unexpected_domains: [default0, default1]   # assinante online aqui = ALERTA
     ipv6_pool_warning: 80
     ipv6_pool_critical: 90

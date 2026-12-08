@@ -12,9 +12,23 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 ## [Não publicado]
 
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
-- [ ] Pools de suspensão/débito (`*-suspenso-*`, `debito-*`) como **cativos**: sem alarme de capacidade; mostrar quantos assinantes estão suspensos.
+- [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [ ] Vínculo **pool → prefixo** IPv6 (`display ipv6 pool NOME`) na tabela de pools IPv6 e nos domínios (`ipv6-pool`).
 - [ ] Uso do **PD no executivo**, com previsão de dias até esgotar (como a licença de assinantes).
+
+---
+
+## [0.19.4] - 2026-12-08
+
+Parte 2/5 das melhorias de 08/12.
+
+### Adicionado
+- `bng`: **pools e domínios cativos** (`captive_pools`, regex; padrão `suspens`, `debito`, `bloque`): pools IPv4, grupos, prefixos IPv6 e domínios de suspensão/débito não alarmam capacidade (INFO acima de `pool_warning`) e aparecem marcados "(cativo)".
+- `bng`: **assinantes suspensos/em débito** — online nos domínios cativos (ou, sem online por domínio, endereços em uso nos pools cativos); card na seção de assinantes e métrica `subscribers_captive`.
+- `bng` Huawei: RADIUS down num **template que nenhum domínio usa** (`radius-server` nos domínios AAA) vira INFO.
+
+### Corrigido
+- `bng`: leitor de RADIUS tomava um horário/duração (ex.: `00:56:49`) como endereço IPv6 do servidor, e a porta "engolia" o IP seguinte.
 
 ---
 

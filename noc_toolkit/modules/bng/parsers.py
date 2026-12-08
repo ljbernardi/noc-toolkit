@@ -37,6 +37,7 @@ class Subscribers(_Flag):
     by_stack: dict[str, int] = field(default_factory=dict)   # IPv4 / IPv6 / Dual-stack (Huawei)
     v6_bound: int | None = None       # Juniper: vínculos DHCPv6 (show dhcpv6 server binding summary)
     by_domain: dict[str, int] = field(default_factory=dict)  # Huawei: online por domínio AAA
+    captive: int | None = None        # assinantes em pools/domínios de suspensão/débito (captive_pools)
     previous: int | None = None
     previous_ts: str = ""
     previous_v6: int | None = None
@@ -232,6 +233,7 @@ class Pool(_Flag):
     ports_pct: float | None = None    # uso de portas (NAT)
     disabled: int = 0                 # endereços desabilitados (Huawei "Disable") — fora da capacidade real
     group: str = ""                   # grupo/domínio a que o pool pertence (preenchido na avaliação)
+    captive: bool = False             # pool de suspensão/débito (captive_pools): sem alarme de capacidade
     v6_type: str = ""                 # IPv6: LOCAL (ND/RA, /64 por assinante) | DELEGATION (PD)
     prefix: str = ""                  # IPv6: endereço/tamanho do prefixo (ex.: 2001:db8::/40)
     deleg_len: int | None = None      # IPv6 PD: tamanho do prefixo entregue a cada assinante
@@ -501,6 +503,7 @@ class PoolGroup(_Flag):
     name: str
     pools: list = field(default_factory=list)
     source: str = "auto"              # auto | config
+    captive: bool = False
     ordered: bool = False             # Huawei ip-pool-group: pools usados em sequência (encher o 1º é normal)
     severity: Severity = Severity.OK
     issues: list = field(default_factory=list)
@@ -527,6 +530,27 @@ class PoolGroup(_Flag):
 
 
 _SUFFIX = re.compile(r"[-_.]?\d+$")
+
+
+def parse_domains_radius(text: str) -> dict[str, list[str]]:
+    """Domínio AAA → templates RADIUS (`radius-server NOME` dentro de `domain X`, Huawei)."""
+    out: dict[str, list[str]] = {}
+    cur, indent = None, -1
+    for line in text.splitlines():
+        ind = len(line) - len(line.lstrip())
+        m = re.match(r"^\s*domain\s+(\S+)\s*$", line)
+        if m:
+            cur, indent = m[1], ind
+            continue
+        if cur is None or not line.strip():
+            continue
+        if ind <= indent:
+            cur = None
+            continue
+        m = re.match(r"^\s*radius-server\s+(?:group\s+)?(\S+)\s*$", line)
+        if m:
+            out.setdefault(cur, []).append(m[1])
+    return out
 
 
 def parse_domains_v6(text: str) -> dict[str, list[str]]:
@@ -751,7 +775,9 @@ def parse_radius(text: str) -> list[RadiusServer]:
         if g and not re.search(_IP, line):
             group = g[1]
             continue
-        ip = re.search(r"(?<![\d.])(" + _IP + r")(?:\s*:\s*|\s+)?(\d{2,5})?", line)
+        # o 1º endereço da linha que não seja um horário/duração (ex.: "00:56:49" parece IPv6)
+        ip = next((m for m in re.finditer(r"(?<![\d.:])(" + _IP + r")(?:\s*:\s*|\s+)?(\d{2,5}(?![\d.:]))?", line)
+                   if not re.fullmatch(r"\d{1,3}(?::\d{2}){1,2}", m[1]) and m[1].count(":") != 1), None)
         if not ip or not re.match(r"\d", ip[1]) and ":" not in ip[1]:
             continue
         low = line.lower()
@@ -862,5 +888,5 @@ def command_error(output: str) -> bool:
                           r"Unrecognized command|% ?Command authori[sz]ation failed)", head, re.I | re.M))
 
 
-__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_dhcpv6_bindings", "parse_ipv6_prefixes", "parse_ipv6_pool_list", "parse_domains", "parse_domain_users", "parse_ip_pool_usage", "parse_ipv6_pool_usage", "merge_domain_usage", "DomainUsage", "parse_domains_v6", "parse_ip_pool_groups", "resolve_pool_groups", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
+__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_dhcpv6_bindings", "parse_ipv6_prefixes", "parse_ipv6_pool_list", "parse_domains", "parse_domain_users", "parse_ip_pool_usage", "parse_ipv6_pool_usage", "merge_domain_usage", "DomainUsage", "parse_domains_v6", "parse_domains_radius", "parse_ip_pool_groups", "resolve_pool_groups", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
                       "parse_pools", "parse_radius", "parse_license", "parse_sessions", "parse_cards", "command_error"]
