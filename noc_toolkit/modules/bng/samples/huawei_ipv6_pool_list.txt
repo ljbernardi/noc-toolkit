@@ -1,0 +1,18 @@
+ -------------------------------------------------------------------------
+ Index Name                             Type                 Preference
+    Constant-index
+ -------------------------------------------------------------------------
+ 0     pool_ipv6_ndra                   BAS LOCAL             255
+    -
+ 1     pool_ipv6_pd                     BAS DELEGATION        255
+    -
+ 2     pool-debito-v6                   BAS DELEGATION        255
+    -
+ 3     wan-debito-v6                    BAS LOCAL             255
+    -
+ 4     dhcpv6-pd-suspenso-ipv6          BAS DELEGATION        255
+    -
+ 5     ndra-suspenso-ipv6               BAS LOCAL             255
+    -
+ -------------------------------------------------------------------------
+ Total create pool(s): 6

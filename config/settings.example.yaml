@@ -170,6 +170,8 @@ modules:
     ipv6_min_share: 0               # % mínima com IPv6 (0 = não verifica)
     ipv6_pool_warning: 80           # pools/prefixos IPv6 (%)
     ipv6_pool_critical: 90
+    ipv6_prefix_detail: true        # Huawei: `display ipv6 prefix NOME` para cada prefixo listado
+    ipv6_max_prefixes: 32
     pool_warning: 80                # pools de IP (%)
     pool_critical: 90
     license_warning: 80

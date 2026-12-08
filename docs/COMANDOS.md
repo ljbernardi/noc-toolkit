@@ -1200,7 +1200,7 @@ O módulo só atende equipamentos `huawei`/`huawei_ne` e `juniper`/`juniper_mx` 
 | RADIUS | `display radius-server configuration` | `show network-access aaa radius-servers` |
 | Licenças | `display license resource usage` | `show system license usage` |
 | IPv6 — assinantes | pilha IPv4 / IPv6 / Dual-stack na saída de `display access-user online-total-number` ⚠ | `show dhcpv6 server binding summary` (vínculos DHCPv6 *bound*) ⚠ |
-| IPv6 — pools (NA / PD) | `display ipv6 pool` e `display ipv6 prefix` ⚠ | linhas `inet6` de `show network-access address-assignment address-pools` ⚠ |
+| IPv6 — pools (NA / PD) | `display ipv6 pool` e `display ipv6 prefix` (listas, formato do NE40 validado) + `display ipv6 prefix NOME` por prefixo, numa 2ª rodada, para o uso ⚠ | linhas `inet6` de `show network-access address-assignment address-pools` ⚠ |
 | CGNAT — pools NAT | `display nat address-group usage` ⚠ | SPC3: `show services nat source pool all` · MS-MPC: `show services nat pool detail` |
 | CGNAT — sessões | `display nat session table size` ⚠ | `show services sessions count` |
 | CGNAT — placas | `display nat instance` ⚠ | `show services service-sets summary` (CPU e memória por `vms-`/`ms-`) |
@@ -1249,7 +1249,7 @@ modules:
 | Parcela com IPv6 abaixo de `ipv6_min_share` (padrão 0 = não verifica) | ALERTA |
 | Pool/prefixo IPv6 (NA ou PD) esgotado, ≥ `ipv6_pool_critical` (90%) / `ipv6_pool_warning` (80%) | CRÍTICO / ALERTA — novos clientes ficam sem prefixo IPv6 |
 
-Huawei: "com IPv6" = IPv6 + Dual-stack. Juniper: o `show subscribers summary` não separa pilha, então conta os vínculos DHCPv6 (IPoE dual-stack e PD via PPPoE).
+Huawei: as listas `display ipv6 pool`/`display ipv6 prefix` não trazem uso; o toolkit consulta `display ipv6 prefix NOME` para cada prefixo listado (até `ipv6_max_prefixes`, 32; `ipv6_prefix_detail: false` desliga; `ignore_pools` vale aqui). A capacidade é o total informado, ou livres + em uso + conflito, ou — só em PD — 2^(delegação − prefixo) (um /40 entregando /56 = 65.536). Huawei: "com IPv6" = IPv6 + Dual-stack. Juniper: o `show subscribers summary` não separa pilha, então conta os vínculos DHCPv6 (IPoE dual-stack e PD via PPPoE).
 
 **CGNAT**
 
@@ -1286,6 +1286,8 @@ modules:
     ipv6_min_share: 0              # % mínima de assinantes com IPv6 (0 = não verifica)
     ipv6_pool_warning: 80
     ipv6_pool_critical: 90
+    ipv6_prefix_detail: true       # Huawei: consulta o uso de cada prefixo (display ipv6 prefix NOME)
+    ipv6_max_prefixes: 32
     pool_warning: 80
     pool_critical: 90
     license_warning: 80

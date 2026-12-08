@@ -151,12 +151,15 @@
     {% endif %}
     {% if r.data.get('pools_v6') %}
     <div class="sect">Pools IPv6 (NA / PD)</div>
-    <table><thead><tr><th>Status</th><th>Pool / prefixo</th><th class="n">Total</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
+    <table><thead><tr><th>Status</th><th>Pool / prefixo</th><th>Tipo</th><th>Prefixo</th><th class="n">Total</th><th class="n">Em uso</th><th class="n">Livres</th><th style="min-width:200px">Uso</th><th>Observações</th></tr></thead><tbody>
     {% for p in r.data.pools_v6 %}
-      <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono">{{ p.name }}</td><td class="n">{{ n(p.total) }}</td><td class="n">{{ n(p.used) }}</td><td class="n">{{ n(p.free) }}</td>
+      <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono">{{ p.name }}</td>
+        <td class="small">{{ {'DELEGATION': 'PD', 'LOCAL': 'ND/RA · NA'}.get(p.v6_type, p.v6_type) or '—' }}</td>
+        <td class="mono small">{{ p.prefix or '—' }}{% if p.deleg_len %} <span class="muted">→ /{{ p.deleg_len }}</span>{% endif %}</td><td class="n">{{ n(p.total) }}</td><td class="n">{{ n(p.used) }}</td><td class="n">{{ n(p.free) }}</td>
         <td>{{ meter(p.usage, p.severity) }}</td><td>{% for sv, m in p.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
     {% endfor %}
     </tbody></table>
+    {% if r.data.get('v6_pool_list') %}<div class="muted small">Pools IPv6 configurados: {% for nm, tp in r.data.v6_pool_list %}<span class="mono">{{ nm }}</span> ({{ tp }}){% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
     {% endif %}
     {% if r.data.get('radius') %}
     <div class="sect">Servidores RADIUS</div>

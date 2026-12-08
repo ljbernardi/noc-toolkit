@@ -1,0 +1,14 @@
+ -------------------------------------------------------------------------------
+ Index Name                             Address/Length                Type
+    Constant-index
+ -------------------------------------------------------------------------------
+ 0     prefix_ipv6_ndra                 2001:DB8:D0::/44              LOCAL
+    -
+ 1     prefix_ipv6_pd                   2001:DB8:200::/40             DELEGATION
+    -
+ 2     debito-v6                        FD00:DB8::/48                 DELEGATION
+    -
+ 3     debito-wan                       FD00:DB8:1::/64               LOCAL
+    -
+ -------------------------------------------------------------------------------
+ Total created prefix pool(s): 4
