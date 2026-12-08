@@ -179,6 +179,9 @@ def test_panel_and_pdf_without_extensions(tmp_path):
     err = php(f'putenv("NOC_PDF_BROWSER={broken}");' + post + '$_POST["name"]="x"; include "web/index.php";', rep,
               bare=True)
     assert "O navegador não gerou o PDF: Fontconfig error" in err
+    assert not list(Path("/tmp").glob("noc-pdf-*"))                         # falha também limpa o temporário
+    # o lock foi liberado: um novo pedido funciona logo em seguida
+    assert php(env + post + '$_POST["name"]="y"; include "web/index.php";', rep, bare=True).startswith("%PDF")
 
 
 def test_no_mbstring_dependency():

@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.26.2] - 2026-12-08
+
+### Adicionado
+- **`scripts/check_panel.sh`**: confere o que o painel precisa no servidor, sem alterar nada — `proc_open` em `disable_functions` (sem "Gerar PDF"), `open_basedir`, Chromium ausente/snap ou que não gera PDF como `www-data` (teste real, rodando como root), pasta de relatórios sem leitura/setgid ou com grupo errado, `web/config.php` e o `fastcgi_pass` do nginx apontando para socket inexistente. O `update.sh` roda ele no fim quando há nginx/PHP-FPM; vai no `arquivos.tar.gz`.
+- **CI no Debian 12 e 13** (job `panel-debian`, contêineres `debian:bookworm` e `debian:trixie`): painel e scripts testados com o `php-cli`/bash do Debian, sem extensões extras — o "CI ok" passa a exigir esse job.
+
+### Corrigido
+- Painel — "Gerar PDF": numa falha (nome inválido, Chromium com erro…) o `exit` pulava a limpeza, deixando o diretório temporário em `/tmp` e o lock preso até o fim do processo do PHP-FPM; agora a falha é tratada por exceção e o temporário e o lock são sempre liberados.
+
+---
+
 ## [0.26.1] - 2026-12-08
 
 ### Corrigido

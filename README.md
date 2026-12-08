@@ -480,7 +480,10 @@ sudo cp /opt/noc-toolkit/web/nginx.conf.example /etc/nginx/sites-available/noc-t
 sudo ln -s ../sites-available/noc-toolkit /etc/nginx/sites-enabled/noc-toolkit
 # edite server_name e o socket do PHP-FPM no fastcgi_pass (ls /run/php/: php8.4 no Debian 13, php8.2 no Debian 12)
 sudo nginx -t && sudo systemctl reload nginx
+sudo /opt/noc-toolkit/scripts/check_panel.sh      # confere PHP-FPM, Chromium, permissões e nginx (só lê)
 ```
+
+O `scripts/check_panel.sh` aponta, uma linha por item (OK / AVISO / ERRO), o que falta para o painel: `proc_open` bloqueado em `disable_functions` (sem "Gerar PDF"), `open_basedir`, Chromium ausente ou que não abre como `www-data`, pasta de relatórios sem leitura/setgid para o PHP-FPM, `web/config.php` e o `fastcgi_pass` do nginx apontando para um socket que não existe. Rode como root para os testes como `www-data`; o `update.sh` roda ele sozinho no fim. Em instalação por `git clone`, rode depois do `git pull`.
 
 O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>.html`. Qualquer outro caminho (inclusive `/index.php` e `/config.php`) responde 404.
 

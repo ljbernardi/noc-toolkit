@@ -18,7 +18,8 @@
 #   3. confere o SHA256SUMS — se não bater, para sem mudar nada;
 #   4. instala o .whl no ambiente Python e atualiza painel web, exemplos e documentação
 #      (arquivo diferente do novo ganha cópia .bak-<versão anterior>);
-#   5. confere a versão instalada e roda `noc-toolkit check-config` (se houver config/settings.yaml).
+#   5. confere a versão instalada e roda `noc-toolkit check-config` (se houver config/settings.yaml);
+#   6. com nginx/PHP-FPM no servidor, roda scripts/check_panel.sh (PHP, Chromium, permissões, nginx).
 # Nunca toca em config/settings.yaml, inventory/devices.yaml, .env, web/config.php, state/ nem reports/.
 # Os downloads ficam em DIR/.releases/<versão>/ (últimas 3), o que permite voltar de versão sem internet.
 set -euo pipefail
@@ -175,6 +176,12 @@ if [ -f "$DIR/config/settings.yaml" ]; then
   (cd "$DIR" && "$VENV/bin/noc-toolkit" check-config) || msg "ATENÇÃO: check-config apontou problemas — compare com config/settings.example.yaml"
 else
   msg "Sem config/settings.yaml: copie config/settings.example.yaml e ajuste antes do primeiro uso."
+fi
+
+# painel web: só se houver nginx/PHP-FPM no servidor (não altera nada; só aponta o que falta)
+if [ -x "$DIR/scripts/check_panel.sh" ] && { [ -d /etc/nginx ] || ls -d /etc/php/*/fpm >/dev/null 2>&1; }; then
+  msg "Conferindo o painel web (check_panel.sh)..."
+  "$DIR/scripts/check_panel.sh" --dir "$DIR" || msg "ATENÇÃO: o painel web tem pendências — veja acima"
 fi
 
 # cache: mantém as últimas $KEEP versões
