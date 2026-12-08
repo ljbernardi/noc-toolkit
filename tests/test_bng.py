@@ -792,3 +792,14 @@ def test_part5_timings_and_credential_history(tmp_path):
     finally:
         sys.stderr = old
     assert "mais lento: 'display x' 31.0s" in buf.getvalue()
+
+
+def test_report_theme_toggle():
+    from noc_toolkit.core.report import render_html
+    m = BngHealthModule()
+    from noc_toolkit.core.models import RunResult
+    run = RunResult("bng", "BNG", started_at=datetime(2026, 12, 8, 10, 0))
+    html = render_html(m, run, load_settings(None))
+    assert 'id="theme-btn"' in html and "localStorage.getItem('noc-theme')" in html
+    assert ":root[data-theme=dark]{color-scheme:dark; --bg:#0f141b" in html
+    assert "@media (prefers-color-scheme: dark){ :root:not([data-theme=light]){ --bg:#0f141b" in html

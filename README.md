@@ -454,6 +454,8 @@ O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`,
 - **Relatórios por dia** (gráfico dos últimos 14 dias; clique numa barra para filtrar o dia).
 - **Lista completa** agrupada por dia, com hora de geração, módulo, resumo, tamanho e links para o HTML e o JSON; filtros por texto, módulo, status, período (24h / 7 / 30 dias) e opção de ocultar demonstrações.
 
+**Tema claro / escuro:** o botão no canto do cabeçalho alterna entre **Automático** (segue o sistema), **Claro** e **Escuro**. A escolha fica no navegador e vale para o painel e para todos os relatórios abertos por ele (inclusive em outras abas); os relatórios abertos direto do arquivo também têm o botão. Na impressão, sempre sai no tema claro.
+
 É somente leitura: os relatórios são entregues pelo próprio `index.php` (`?view=arquivo.html`), com validação do nome do arquivo, então a pasta `reports/` não fica exposta no nginx.
 
 **Instalação (Debian/Ubuntu)** — com o toolkit em `/opt/noc-toolkit`:

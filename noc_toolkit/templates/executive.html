@@ -385,7 +385,8 @@
 {% block scripts %}
 <style>
 :root{ --series-1:#257de0; --series-2:#f47230; --series-3:#00b894; --series-4:#f2a600; --series-5:#ee7fac; }
-@media (prefers-color-scheme: dark){ :root{ --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; --series-4:#d28e05; --series-5:#e24d8b; } }
+@media (prefers-color-scheme: dark){ :root:not([data-theme=light]){ --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; --series-4:#d28e05; --series-5:#e24d8b; } }
+:root[data-theme=dark]{ --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; --series-4:#d28e05; --series-5:#e24d8b; }
 .lead{color:var(--muted);margin:0 0 16px}
 .card.hero .v{font-size:40px}
 .delta{font-size:12.5px;margin-top:4px;color:var(--muted)} .delta.up{color:var(--critical)} .delta.down{color:var(--ok)}

@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.22.0] - 2026-12-08
+
+### Adicionado
+- **Tema claro / escuro** no painel (`web/index.php`) e em todos os relatórios (módulos e executivo): botão no cabeçalho alterna **Automático** (segue o sistema, como antes) → **Claro** → **Escuro**. A escolha fica no navegador (`localStorage`) e é a mesma no painel e nos relatórios abertos por ele, sincronizada entre abas; aplicada antes de desenhar a página (sem piscar).
+- Impressão sempre no tema claro (antes, com o sistema em modo escuro, saía texto claro sobre fundo branco).
+
+---
+
 ## [0.21.1] - 2026-12-08
 
 Parte 5/5 das melhorias de 08/12.
