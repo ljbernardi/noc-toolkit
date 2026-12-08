@@ -1,0 +1,16 @@
+ domain-name-delimiter >
+ domain default0
+ domain default1
+ domain default_admin
+ domain bras-empire
+  ip-pool-group poolpub
+  ipv6-pool pool_ipv6_pd
+  ipv6-pool pool_ipv6_ndra
+ domain debito
+  ip-pool-group debito-group
+  ipv6-pool pool-debito-v6
+  ipv6-pool wan-debito-v6
+ domain vero-nacional
+  ip-pool-group poolpub
+  ipv6-pool pool_ipv6_pd
+  ipv6-pool pool_ipv6_ndra

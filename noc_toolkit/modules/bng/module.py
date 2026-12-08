@@ -13,6 +13,7 @@ from ..base import BaseModule
 from ...core.utils import unparsed_excerpt
 from .parsers import (License, Pool, PoolGroup, RadiusServer, ServiceCard, Subscribers, command_error,
                       parse_dhcpv6_bindings, parse_ipv6_prefixes, parse_ipv6_pool_list,
+                      parse_domains_v6, parse_ip_pool_groups, resolve_pool_groups,
                       group_pools, parse_cards, parse_domains, parse_license, parse_pool_links, parse_pools,
                       parse_radius, parse_sessions, parse_subscribers, subscriber_license)
 
@@ -25,13 +26,15 @@ LINK_CMD = "show configuration access address-assignment | display set | match l
 
 # Perfis de comando: huawei (ME60 / NE40E / NE8000 com BRAS), juniper (MX com subscriber management)
 # CGNAT: huawei_cgnat (placa CGN/VSU), juniper_cgnat_spc3 (MX-SPC3 / vms-), juniper_cgnat_msmpc (MS-MPC / ms-)
+POOL_GROUP_CMD = "display current-configuration | include ip.pool"   # Huawei: `ip pool-group X` → ` ip-pool Y`
 V6_PREFIX_LIST = "display ipv6 prefix"
 V6_PREFIX_DETAIL = "display ipv6 prefix {name}"      # Huawei: uso de um prefixo (livres / em uso)
 
 PROFILES: dict[str, dict[str, list[str]]] = {
     "huawei": {"subscribers": ["display access-user online-total-number"], "pools": ["display ip pool"],
                # domínio → pools (para agrupar); `exclude cipher` tira senhas de local-user da saída
-               "domains": ["display current-configuration configuration aaa | exclude cipher"],  # AAA_CMD
+               "domains": ["display current-configuration configuration aaa | exclude cipher",  # AAA_CMD
+                           POOL_GROUP_CMD],      # domínios com `ip-pool-group`: membros de cada grupo
                "radius": ["display radius-server configuration"], "license": ["display license resource usage"],
                # IPv6: assinantes por pilha vêm no online-total-number; pools/prefixos IPv6 (ND/RA, PD).
                # As listas não trazem uso: cada prefixo é consultado numa 2ª rodada (V6_PREFIX_DETAIL)
@@ -174,7 +177,7 @@ class BngHealthModule(BaseModule):
                 for c in cmds:
                     kind_of.setdefault(c, k)
         data: dict[str, Any] = {"subscribers": None, "pools": [], "pools_v6": [], "v6_bound": None,
-                                "v6_pool_list": [],
+                                "v6_pool_list": [], "domains_v6": {}, "ip_pool_groups": {},
                                 "domains": {}, "chains": {}, "radius": [],
                                 "license": [],
                                 "nat_pools": [],
@@ -220,8 +223,12 @@ class BngHealthModule(BaseModule):
                 if "address-assignment" in cmd:
                     data["chains"].update(parse_pool_links(out))   # Junos: sem link = sem cadeia, não é erro
                     continue
+                if cmd == POOL_GROUP_CMD:
+                    data["ip_pool_groups"].update(parse_ip_pool_groups(out))
+                    continue
                 got = parse_domains(out)
                 data["domains"].update(got)
+                data["domains_v6"].update(parse_domains_v6(out))
                 if not got and out.strip():
                     data["notes"].append((Severity.INFO, cmd, "nenhum domínio com ip-pool encontrado; "
                                                               "agrupando pools pelo nome"))
@@ -248,6 +255,14 @@ class BngHealthModule(BaseModule):
                 data["notes"].append((Severity.WARNING, cmd, "saída não reconhecida — nada foi interpretado; "
                                                              "a saída bruta está anexada abaixo"))
                 data.setdefault("unparsed", {})[cmd] = unparsed_excerpt(out)
+        refs = sorted({n[1:] for names in data["domains"].values() for n in names if n.startswith("@")})
+        if refs:
+            missing = [g for g in refs if g not in data["ip_pool_groups"]]
+            if missing:
+                data["notes"].append((Severity.INFO, "Grupos de pools", "membros de ip-pool-group não encontrados ("
+                                      + ", ".join(missing) + f"); confira a saída de '{POOL_GROUP_CMD}'"))
+            data["domains"] = {d: v for d, v in resolve_pool_groups(data["domains"], data["ip_pool_groups"]).items()
+                               if v}
         no_use = [p.name for p in data["pools_v6"] if p.total is None]
         if no_use:
             data["notes"].append((Severity.INFO, "Pools IPv6", f"uso não informado para {len(no_use)} prefixo(s) "
@@ -304,6 +319,11 @@ class BngHealthModule(BaseModule):
                                                      f"(mínimo esperado {cfg['ipv6_min_share']}%)")
         pools = [p for p in data["pools"] if not any(r.search(p.name) for r in ign)]
         data["pool_groups"] = groups_ip = group_pools(pools, cfg, data.get("domains"), data.get("chains"))
+        pg = {tuple(sorted(v)): k for k, v in (data.get("ip_pool_groups") or {}).items()}
+        for g in groups_ip:              # domínios com ip-pool-group: nomeia pelo grupo (ex.: "poolpub")
+            name = pg.get(tuple(sorted(p.name for p in g.pools))) if g.source == "domain" else None
+            if name:
+                g.name = f"{name} ({g.name})"
         warn, crit = float(cfg["pool_warning"]), float(cfg["pool_critical"])
         for g in groups_ip:
             u = g.usage
@@ -601,7 +621,8 @@ class BngHealthModule(BaseModule):
         ]
         hw = {"display access-user online-total-number": read("huawei_access_user_total.txt"),
               "display ip pool": read("huawei_ip_pool.txt"),
-              AAA_CMD: "#\naaa\n domain default0\n#\nreturn\n",
+              AAA_CMD: read("huawei_aaa_pool_group.txt"),        # domínios com ip-pool-group + ipv6-pool
+              POOL_GROUP_CMD: read("huawei_ip_pool_group.txt"),
               "display radius-server configuration": read("huawei_radius.txt"),
               "display license resource usage": read("huawei_license.txt"),
               "display ipv6 pool": read("huawei_ipv6_pool_list.txt"),
@@ -622,6 +643,7 @@ class BngHealthModule(BaseModule):
             "BNG-HW-02": {"display access-user online-total-number": read("huawei2_access_user_total.txt"),
                           "display ip pool": read("huawei_ip_pool_ne40.txt"),
                           AAA_CMD: read("huawei_aaa_domains.txt"),
+                          POOL_GROUP_CMD: "",
                           "display radius-server configuration": read("huawei2_radius.txt"),
                           "display license resource usage": read("huawei2_license.txt"),
                           "display ipv6 pool": "",

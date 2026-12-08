@@ -191,6 +191,7 @@ def test_commands_with_and_without_cgnat():
     plain = m.commands_for(Device("B", "1", "huawei", series="ne"), s)
     assert plain == ["display access-user online-total-number", "display ip pool",
                      "display current-configuration configuration aaa | exclude cipher",
+                     "display current-configuration | include ip.pool",
                      "display radius-server configuration", "display license resource usage",
                      "display ipv6 pool", "display ipv6 prefix"]
     s2 = load_settings(None)
@@ -403,7 +404,7 @@ def test_ipv6_huawei_lists_followup_and_rules():
     v6 = {p.name: p for p in data["pools_v6"]}
     assert v6["prefix_ipv6_pd"].total == 65536 and v6["prefix_ipv6_pd"].deleg_len == 56
     assert v6["prefix_ipv6_pd"].prefix == "2001:db8:200::/40" and v6["prefix_ipv6_pd"].v6_type == "DELEGATION"
-    assert v6["prefix_ipv6_ndra"].total == 1048576 and v6["prefix_ipv6_ndra"].usage == 1.1
+    assert v6["prefix_ipv6_ndra"].total == 262143 and v6["prefix_ipv6_ndra"].usage == 4.6
     f = {x.subject: x for x in m.evaluate(d, data, st)}
     assert f["Pool IPv6 prefix_ipv6_pd"].severity == Severity.CRITICAL
     assert "Pool IPv6 prefix_ipv6_ndra" not in f
@@ -456,3 +457,38 @@ def test_ipv6_commands_follow_checks():
     assert "show dhcpv6 server binding summary" in cmds and "show subscribers summary" in cmds
     s["modules"]["bng"] = {"ipv6": False}
     assert "show dhcpv6 server binding summary" not in m.commands_for(d, s)
+
+
+def test_huawei_ne40_prefix_detail_real_format():
+    """Saída real do NE40 (prefixos trocados por 2001:db8): contadores Bound/RADIUS não são o uso."""
+    from noc_toolkit.modules.bng.parsers import parse_ipv6_prefixes
+    pd = parse_ipv6_prefixes(sample("huawei_ipv6_prefix_detail_pd.txt"))[0]
+    assert (pd.v6_type, pd.prefix, pd.deleg_len) == ("DELEGATION", "2001:db8:200::/40", 56)
+    assert (pd.total, pd.used, pd.free) == (65536, 61815, 3721)          # livres + em uso = 2^(56-40)
+    nd = parse_ipv6_prefixes(sample("huawei_ipv6_prefix_detail_ndra.txt"))[0]
+    assert (nd.v6_type, nd.total, nd.used) == ("LOCAL", 262143, 12127)
+
+
+def test_huawei_domains_with_ip_pool_group():
+    from noc_toolkit.modules.bng.parsers import (parse_domains, parse_domains_v6, parse_ip_pool_groups,
+                                                 resolve_pool_groups)
+    aaa = sample("huawei_aaa_pool_group.txt")
+    assert parse_domains(aaa) == {"bras-empire": ["@poolpub"], "debito": ["@debito-group"],
+                                  "vero-nacional": ["@poolpub"]}
+    assert parse_domains_v6(aaa)["debito"] == ["pool-debito-v6", "wan-debito-v6"]
+    g = parse_ip_pool_groups(sample("huawei_ip_pool_group.txt"))
+    assert g == {"poolpub": ["pppoe-cgn-1", "pppoe-cgn-2", "pppoe-pub-1"], "debito-group": ["debito-1"]}
+    assert resolve_pool_groups(parse_domains(aaa), g)["vero-nacional"] == ["pppoe-cgn-1", "pppoe-cgn-2", "pppoe-pub-1"]
+    # no módulo: os dois domínios do mesmo grupo viram um grupo só, nomeado pelo ip-pool-group
+    m = BngHealthModule()
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    from noc_toolkit.modules.bng.module import AAA_CMD, POOL_GROUP_CMD
+    data = m.parse(d, {"display ip pool": sample("huawei_ip_pool.txt"), AAA_CMD: aaa,
+                       POOL_GROUP_CMD: sample("huawei_ip_pool_group.txt")})
+    m.evaluate(d, data, load_settings(None))
+    names = [x.name for x in data["pool_groups"]]
+    assert "poolpub (bras-empire, vero-nacional)" in names
+    # sem a saída dos grupos: INFO e nada de grupo por domínio
+    data = m.parse(d, {"display ip pool": sample("huawei_ip_pool.txt"), AAA_CMD: aaa})
+    f = m.evaluate(d, data, load_settings(None))
+    assert any("ip-pool-group não encontrados (debito-group, poolpub)" in x.message for x in f)
