@@ -24,7 +24,7 @@ Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/C
 
 ---
 
-> **Instalar sem clonar:** cada [release](https://github.com/ljbernardi/noc-toolkit/releases) traz o pacote `.whl` e o `noc-toolkit-X.Y.Z-arquivos.tar.gz`. Depois da primeira instalação, atualizar é um comando: `/opt/noc-toolkit/scripts/update.sh` (veja `docs/COMANDOS.md`, seção 22).
+> **Instalar sem clonar:** cada [release](https://github.com/ljbernardi/noc-toolkit/releases) traz o pacote `.whl` e o `noc-toolkit-X.Y.Z-arquivos.tar.gz`. Depois da primeira instalação, atualizar é um comando: `/opt/noc-toolkit/scripts/update.sh` (veja `docs/COMANDOS.md`, seção 23).
 
 ## 1. Requisitos
 
@@ -166,6 +166,8 @@ noc-toolkit bgp -d BORDA-HW-01 --include-raw # um equipamento, com saídas bruta
 noc-toolkit bgp --platform juniper --json    # também exporta JSON (histórico/relatório executivo)
 noc-toolkit bng -d BNG-HW-01 --pdf           # também gera o PDF (todos os módulos; precisa do chromium)
 noc-toolkit bgp --pdf-only-problems          # PDF só com os equipamentos em ALERTA/CRÍTICO (para chamados)
+noc-toolkit bgp --pdf-only-problems --pdf-title "Chamado 12345 - Operadora X"   # título no topo do PDF
+noc-toolkit cleanup --keep-days 90           # apaga HTML/PDF/JSON com mais de 90 dias da pasta de relatórios
 noc-toolkit bgp --dry-run                    # mostra alvos e comandos sem conectar
 noc-toolkit bgp -w 20                        # 20 conexões simultâneas
 noc-toolkit -v bgp                           # logs detalhados no console
@@ -458,6 +460,8 @@ O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`,
 - **Lista completa** agrupada por dia, com hora de geração, módulo, resumo, tamanho e links para o HTML, o PDF (quando gerado com `--pdf`) e o JSON; filtros por texto, módulo, status, período (24h / 7 / 30 dias) e opção de ocultar demonstrações.
 
 **Tema claro / escuro:** o botão no canto do cabeçalho alterna entre **Automático** (segue o sistema), **Claro** e **Escuro**. A escolha fica no navegador e vale para o painel e para todos os relatórios abertos por ele (inclusive em outras abas); os relatórios abertos direto do arquivo também têm o botão. Quem ainda não escolheu vê o **tema padrão**: `'theme' => 'dark'` no `web/config.php` (painel e relatórios abertos por ele) e `general.report_theme` no `settings.yaml` (relatórios abertos direto do arquivo). Na impressão, sempre sai no tema claro.
+
+**Gerar PDF pelo painel:** com o Chromium instalado no servidor (`sudo apt install chromium`), cada relatório da lista tem **Gerar PDF**: um pop-up pede o **nome do arquivo** (até 50 caracteres; caracteres inválidos no Windows/Linux — `< > : " / \ | ? *` — são bloqueados enquanto se digita, e nomes reservados como `CON` e `NUL` são recusados) e a opção "só equipamentos em ALERTA/CRÍTICO". O nome também vai como título no topo do PDF (ex.: "Chamado 12345 - Operadora X"). O PDF é gerado num diretório temporário, baixado e apagado — a pasta `reports/` não é alterada. Um PDF por vez; desligue com `'pdf_generate' => false` no `web/config.php`.
 
 **Modo TV / parede:** `http://painel/?tv=1` (ou o link "modo TV" no cabeçalho) mostra só o essencial para uma tela fixa no CGR — cards, última execução de cada módulo e os 10 últimos relatórios (sem demonstrações), em tema escuro, fonte maior, com relógio e **recarga automática** a cada `tv_refresh` segundos (padrão 120; `?refresh=60` muda na URL, mínimo 30). `?tv=1&theme=light` para telas claras.
 

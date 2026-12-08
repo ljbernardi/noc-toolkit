@@ -25,14 +25,15 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 12. [`cgnat` — CGNAT Health Check (A10, Juniper SRX, Hillstone, F5)](#12-cgnat--cgnat-health-check-a10-juniper-srx-hillstone-f5)
 13. [`executive-report` — relatório executivo de quedas](#13-executive-report--relatório-executivo-de-quedas)
 14. [`inventory-import` — gerar o inventário a partir de um TXT](#14-inventory-import--gerar-o-inventário-a-partir-de-um-txt)
-15. [`check-config` — validar configuração](#15-check-config--validar-configuração)
-16. [`keyring-set` — gravar senha no cofre](#16-keyring-set--gravar-senha-no-cofre)
-17. [`list-modules` — listar módulos](#17-list-modules--listar-módulos)
-18. [Variáveis de ambiente](#18-variáveis-de-ambiente)
-19. [Códigos de saída](#19-códigos-de-saída)
-20. [Arquivos gerados](#20-arquivos-gerados)
-21. [Receitas do dia a dia](#21-receitas-do-dia-a-dia)
-22. [Manutenção desta documentação](#22-manutenção-desta-documentação)
+15. [`cleanup` — apagar relatórios antigos](#15-cleanup--apagar-relatórios-antigos)
+16. [`check-config` — validar configuração](#16-check-config--validar-configuração)
+17. [`keyring-set` — gravar senha no cofre](#17-keyring-set--gravar-senha-no-cofre)
+18. [`list-modules` — listar módulos](#18-list-modules--listar-módulos)
+19. [Variáveis de ambiente](#19-variáveis-de-ambiente)
+20. [Códigos de saída](#20-códigos-de-saída)
+21. [Arquivos gerados](#21-arquivos-gerados)
+22. [Receitas do dia a dia](#22-receitas-do-dia-a-dia)
+23. [Manutenção desta documentação](#23-manutenção-desta-documentação)
 
 ---
 
@@ -154,6 +155,7 @@ noc-toolkit bgp [filtros] [-w N] [-o DIR] [--json] [--include-raw] [--open] [--d
 | `--json` | Também exporta JSON (base para histórico e relatório executivo) | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
 | `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
+| `--pdf-title` | Título no topo do PDF, ex.: `"Chamado 12345 - Operadora X"` — até 50 caracteres, sem `< > : " / \ \| ? *` (implica `--pdf`) | — |
 | `--include-raw` | Inclui no HTML (e no JSON) as saídas brutas de cada comando, em seções recolhíveis | desligado |
 | `--open` | Abre o relatório no navegador ao terminar | desligado |
 | `--dry-run` | Lista equipamentos, credencial e comandos que seriam usados, **sem conectar** | desligado |
@@ -372,6 +374,7 @@ noc-toolkit ospf-mpls [filtros] [-F FEATURE ...] [-w N] [-o DIR] [--json] [--inc
 | `--json` | Também exporta JSON | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
 | `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
+| `--pdf-title` | Título no topo do PDF, ex.: `"Chamado 12345 - Operadora X"` — até 50 caracteres, sem `< > : " / \ \| ? *` (implica `--pdf`) | — |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e comandos sem conectar | desligado |
@@ -726,6 +729,7 @@ noc-toolkit system [filtros] [-C CHECK ...] [--hours H] [-w N] [-o DIR] [--json]
 | `--json` | Também exporta JSON | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
 | `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
+| `--pdf-title` | Título no topo do PDF, ex.: `"Chamado 12345 - Operadora X"` — até 50 caracteres, sem `< > : " / \ \| ? *` (implica `--pdf`) | — |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e comandos sem conectar | desligado |
@@ -854,6 +858,7 @@ noc-toolkit environment [filtros] [-C CHECK ...] [-w N] [-o DIR] [--json] [--inc
 | `--json` | Também exporta JSON | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
 | `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
+| `--pdf-title` | Título no topo do PDF, ex.: `"Chamado 12345 - Operadora X"` — até 50 caracteres, sem `< > : " / \ \| ? *` (implica `--pdf`) | — |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e comandos sem conectar | desligado |
@@ -1006,6 +1011,7 @@ noc-toolkit gpon [filtros] [-C status|signal ...] [--port PON ...] [-w N] [-o DI
 | `--json` | Também exporta JSON | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
 | `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
+| `--pdf-title` | Título no topo do PDF, ex.: `"Chamado 12345 - Operadora X"` — até 50 caracteres, sem `< > : " / \ \| ? *` (implica `--pdf`) | — |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e os comandos da 1ª rodada, sem conectar | desligado |
@@ -1161,6 +1167,7 @@ noc-toolkit bng [filtros] [-C CHECK ...] [--cgnat] [-w N] [-o DIR] [--json] [--i
 | `--json` | Também exporta JSON | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
 | `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
+| `--pdf-title` | Título no topo do PDF, ex.: `"Chamado 12345 - Operadora X"` — até 50 caracteres, sem `< > : " / \ \| ? *` (implica `--pdf`) | — |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e comandos sem conectar | desligado |
@@ -1430,6 +1437,7 @@ noc-toolkit cgnat [filtros] [-C CHECK ...] [-w N] [-o DIR] [--json] [--include-r
 | `--json` | Também exporta JSON | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
 | `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
+| `--pdf-title` | Título no topo do PDF, ex.: `"Chamado 12345 - Operadora X"` — até 50 caracteres, sem `< > : " / \ \| ? *` (implica `--pdf`) | — |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e comandos sem conectar | desligado |
@@ -1547,7 +1555,7 @@ Consolida o log de eventos (`state/events.jsonl`, gravado pelo `bgp`, `ospf-mpls
 
 ```
 noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD] [-m MÓDULO ...]
-                             [-o DIR] [--json] [--pdf] [--open] [--demo]
+                             [-o DIR] [--json] [--pdf] [--pdf-title TEXTO] [--open] [--demo]
 ```
 
 | Opção | Descrição | Padrão |
@@ -1559,6 +1567,7 @@ noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD
 | `-o`, `--output-dir DIR` | Pasta do relatório | `general.output_dir` (`reports`) |
 | `--json` | Também exporta os dados agregados em JSON | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, pronto para anexar em e-mail) pelo Chromium/Chrome headless — `sudo apt install chromium`, ou indique o executável em `general.pdf_browser` | desligado |
+| `--pdf-title` | Título no topo do PDF, ex.: `"Chamado 12345 - Operadora X"` — até 50 caracteres, sem `< > : " / \ \| ? *` (implica `--pdf`) | — |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--demo` | Usa 14 dias de eventos fictícios | desligado |
 
@@ -1686,7 +1695,30 @@ noc-toolkit --inventory /opt/noc/inventory/devices.yaml inventory-import lista.t
 
 ---
 
-## 15. `check-config` — validar configuração
+## 15. `cleanup` — apagar relatórios antigos
+
+Apaga da pasta de relatórios os arquivos gerados pelo toolkit — HTML, PDF e JSON — com mais de N dias. A data vem do nome do arquivo (`<módulo>_health_AAAAMMDD_HHMMSS…`, `executivo_quedas_…`); qualquer outro arquivo da pasta é ignorado. Não acessa a rede nem o histórico (`state/`).
+
+```
+noc-toolkit cleanup [--keep-days N] [--demo-days N] [-o DIR] [--dry-run] [-q]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `--keep-days` | Mantém os relatórios dos últimos N dias (mínimo 1) | `general.keep_days` ou 90 |
+| `--demo-days` | Prazo para relatórios de demonstração (`_DEMO`) | `general.keep_demo_days` ou igual a `--keep-days` |
+| `-o`, `--output-dir` | Pasta dos relatórios | `general.output_dir` |
+| `--dry-run` | Só lista o que seria apagado | desligado |
+| `-q`, `--quiet` | Só a linha de resumo, sem a lista de arquivos | desligado |
+
+```bash
+noc-toolkit cleanup --dry-run                     # o que sairia com o padrão (90 dias)
+noc-toolkit cleanup --keep-days 60 --demo-days 3  # 60 dias; demonstrações só 3
+```
+
+Para rodar todo dia, no crontab do usuário do toolkit: `30 3 * * * /opt/noc-toolkit/.venv/bin/noc-toolkit cleanup -q`. Código de saída 3 se algum arquivo não puder ser apagado (permissão).
+
+## 16. `check-config` — validar configuração
 
 Valida tudo **sem conectar** nos equipamentos.
 
@@ -1708,7 +1740,7 @@ Verifica:
 
 ---
 
-## 16. `keyring-set` — gravar senha no cofre
+## 17. `keyring-set` — gravar senha no cofre
 
 ```
 noc-toolkit keyring-set profile
@@ -1732,7 +1764,7 @@ noc-toolkit keyring-set juniper      # perfil usado pelos Juniper
 
 ---
 
-## 17. `list-modules` — listar módulos
+## 18. `list-modules` — listar módulos
 
 ```bash
 noc-toolkit list-modules
@@ -1742,7 +1774,7 @@ Mostra nome, título e descrição de cada módulo disponível. Hoje: `bgp` e `o
 
 ---
 
-## 18. Variáveis de ambiente
+## 19. Variáveis de ambiente
 
 Podem ficar no arquivo `.env` na pasta do projeto (proteja com `chmod 600 .env`).
 
@@ -1758,7 +1790,7 @@ Ordem de busca da senha: **variável de ambiente → keyring → prompt interati
 
 ---
 
-## 19. Códigos de saída
+## 20. Códigos de saída
 
 | Código | `bgp`, `ospf-mpls`, `system`, `environment`, `gpon`, `bng` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report`, `inventory-import` / outros |
 |---|---|---|---|
@@ -1774,7 +1806,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 20. Arquivos gerados
+## 21. Arquivos gerados
 
 | Arquivo | Gerado por | Permissão |
 |---|---|---|
@@ -1796,7 +1828,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 21. Receitas do dia a dia
+## 22. Receitas do dia a dia
 
 ```bash
 # Primeira configuração
@@ -1856,7 +1888,7 @@ tail -50 logs/noc-toolkit.log
 
 ---
 
-## 22. Manutenção desta documentação
+## 23. Manutenção desta documentação
 
 O script `scripts/check_docs.py` lê a CLI real e confere se este arquivo menciona:
 

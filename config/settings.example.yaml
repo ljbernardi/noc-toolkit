@@ -4,6 +4,8 @@
 
 general:
   report_header: "CGR — Centro de Gerência de Rede"
+  keep_days: 90                      # noc-toolkit cleanup: mantém os relatórios dos últimos N dias
+  # keep_demo_days: 7                # prazo menor para relatórios de demonstração
   report_theme: auto                 # tema padrão dos relatórios: auto (sistema) | light | dark — o botão no navegador prevalece
   # pdf_browser: /usr/bin/chromium   # navegador do executive-report --pdf (padrão: o primeiro chromium/chrome do PATH)
   output_dir: reports          # onde os relatórios HTML/JSON são gravados (para o painel web, use caminho absoluto: /opt/noc-toolkit/reports)

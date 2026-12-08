@@ -8,4 +8,6 @@ return [
     'max_files'   => 3000,                           // relatórios listados (os mais recentes)
     'theme'       => 'auto',                         // tema padrão: auto (sistema) | light | dark — o botão prevalece
     'tv_refresh'  => 120,                            // modo TV (?tv=1): recarrega a cada N segundos
+    'pdf_generate' => true,                          // botão "Gerar PDF" (precisa do chromium no servidor)
+    // 'pdf_browser' => '/usr/bin/chromium',         // padrão: procura chromium/google-chrome
 ];
