@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.23.0] - 2026-12-08
+
+### Adicionado
+- **Tema padrão configurável**: `'theme' => 'auto'|'light'|'dark'` no `web/config.php` (ou `NOC_THEME`) para o painel e os relatórios abertos por ele; `general.report_theme` no `settings.yaml` para os relatórios abertos direto do arquivo. A escolha feita no botão continua prevalecendo.
+- **Modo TV / parede** no painel (`?tv=1` ou link "modo TV"): tema escuro (`&theme=light` para telas claras), fonte maior, relógio, só cards, última execução de cada módulo e os 10 últimos relatórios reais, com **recarga automática** a cada `tv_refresh` segundos (padrão 120; `&refresh=N`, mínimo 30).
+- **`executive-report --pdf`**: gera também o PDF (A4 paisagem, tema claro, sem as tabelas "Ver dados") pelo Chromium/Chrome headless, sem dependências Python novas. Navegador: o primeiro `chromium`/`google-chrome` do PATH ou `general.pdf_browser`. Sem navegador, o HTML é gerado e o comando explica como instalar (`sudo apt install chromium`).
+
+### Melhorado
+- Impressão: cores e barras preservadas (`print-color-adjust: exact`), títulos não ficam sozinhos no fim da página, e o executivo cabe na largura do A4 paisagem.
+
+---
+
 ## [0.22.0] - 2026-12-08
 
 ### Adicionado

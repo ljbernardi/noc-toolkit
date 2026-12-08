@@ -74,3 +74,19 @@ def test_theme_toggle(tmp_path):
     assert 'id="theme-btn"' in out and "localStorage.getItem('noc-theme')" in out
     assert ":root[data-theme=dark]{color-scheme:dark; --bg:#0f141b" in out
     assert ":root:not([data-theme=light])" in out and "<?" not in out
+
+
+def test_theme_default_and_tv_mode(tmp_path):
+    make_reports(tmp_path)
+    out = php('include "web/index.php";', tmp_path)
+    assert 'def="auto"' in out and "modo TV" in out
+    # padrão do painel (config 'theme') e repasse aos relatórios pelo localStorage
+    env_out = php('putenv("NOC_THEME=dark"); include "web/index.php";', tmp_path)
+    assert "def=\"dark\"" in env_out and "noc-theme-default" in env_out
+    # modo TV: escuro, sem filtros/lista completa, recarga automática
+    tv = php('$_GET["tv"] = "1"; $_GET["refresh"] = "5"; include "web/index.php";', tmp_path)
+    assert 'class="tv"' in tv and 'data-refresh="30"' in tv               # mínimo de 30 s
+    assert "setAttribute('data-theme', \"dark\")" in tv and 'id="theme-btn"' not in tv
+    assert "Últimos relatórios" in tv and 'id="list"' not in tv and "sair do modo TV" in tv
+    light = php('$_GET["tv"] = "1"; $_GET["theme"] = "light"; include "web/index.php";', tmp_path)
+    assert "setAttribute('data-theme', \"light\")" in light

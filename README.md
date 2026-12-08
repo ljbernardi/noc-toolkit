@@ -454,7 +454,9 @@ O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`,
 - **Relatórios por dia** (gráfico dos últimos 14 dias; clique numa barra para filtrar o dia).
 - **Lista completa** agrupada por dia, com hora de geração, módulo, resumo, tamanho e links para o HTML e o JSON; filtros por texto, módulo, status, período (24h / 7 / 30 dias) e opção de ocultar demonstrações.
 
-**Tema claro / escuro:** o botão no canto do cabeçalho alterna entre **Automático** (segue o sistema), **Claro** e **Escuro**. A escolha fica no navegador e vale para o painel e para todos os relatórios abertos por ele (inclusive em outras abas); os relatórios abertos direto do arquivo também têm o botão. Na impressão, sempre sai no tema claro.
+**Tema claro / escuro:** o botão no canto do cabeçalho alterna entre **Automático** (segue o sistema), **Claro** e **Escuro**. A escolha fica no navegador e vale para o painel e para todos os relatórios abertos por ele (inclusive em outras abas); os relatórios abertos direto do arquivo também têm o botão. Quem ainda não escolheu vê o **tema padrão**: `'theme' => 'dark'` no `web/config.php` (painel e relatórios abertos por ele) e `general.report_theme` no `settings.yaml` (relatórios abertos direto do arquivo). Na impressão, sempre sai no tema claro.
+
+**Modo TV / parede:** `http://painel/?tv=1` (ou o link "modo TV" no cabeçalho) mostra só o essencial para uma tela fixa no CGR — cards, última execução de cada módulo e os 10 últimos relatórios (sem demonstrações), em tema escuro, fonte maior, com relógio e **recarga automática** a cada `tv_refresh` segundos (padrão 120; `?refresh=60` muda na URL, mínimo 30). `?tv=1&theme=light` para telas claras.
 
 É somente leitura: os relatórios são entregues pelo próprio `index.php` (`?view=arquivo.html`), com validação do nome do arquivo, então a pasta `reports/` não fica exposta no nginx.
 

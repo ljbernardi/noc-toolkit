@@ -678,7 +678,7 @@ def render(ex: Executive, settings: dict[str, Any], events_path: Path, has_event
 
     from .. import __version__
     from .models import RunResult
-    from .report import _env
+    from .report import _env, report_theme
 
     env = _env()
     now = datetime.now()
@@ -688,6 +688,7 @@ def render(ex: Executive, settings: dict[str, Any], events_path: Path, has_event
     step, top = y_axis(max((v for _, _, v in ex.by_day), default=0))
     return env.get_template("executive.html").render(
         run=run, ex=ex, header=settings["general"].get("report_header", ""), version=__version__,
+        theme_default=report_theme(settings),
         type_label=TYPE_LABEL, events_path=str(events_path), has_events=has_events, demo=demo,
         y_step=step, y_top=top, rx=rx_chart(ex.rx_chart),
         poolc=rx_chart(ex.pool_chart, unit="%", decimals=1, y_range=(0, 100, 25)),

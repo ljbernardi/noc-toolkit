@@ -1533,7 +1533,7 @@ Consolida o log de eventos (`state/events.jsonl`, gravado pelo `bgp`, `ospf-mpls
 
 ```
 noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD] [-m MÓDULO ...]
-                             [-o DIR] [--json] [--open] [--demo]
+                             [-o DIR] [--json] [--pdf] [--open] [--demo]
 ```
 
 | Opção | Descrição | Padrão |
@@ -1544,6 +1544,7 @@ noc-toolkit executive-report [--days N | --since AAAA-MM-DD] [--until AAAA-MM-DD
 | `-m`, `--module MÓDULO` | Só eventos destes módulos (repetível): `bgp`, `ospf-mpls`, `system`, `environment`, `gpon`, `bng` | todos |
 | `-o`, `--output-dir DIR` | Pasta do relatório | `general.output_dir` (`reports`) |
 | `--json` | Também exporta os dados agregados em JSON | desligado |
+| `--pdf` | Também gera o PDF (A4 paisagem, tema claro, pronto para anexar em e-mail) pelo Chromium/Chrome headless — `sudo apt install chromium`, ou indique o executável em `general.pdf_browser` | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--demo` | Usa 14 dias de eventos fictícios | desligado |
 
@@ -1578,13 +1579,14 @@ O relatório só é tão completo quanto a frequência das verificações: rode 
 ```bash
 noc-toolkit executive-report --open                       # últimos 7 dias
 noc-toolkit executive-report --days 30 --json             # mês, com JSON
+noc-toolkit executive-report --days 7 --pdf               # semana, com PDF para e-mail
 noc-toolkit executive-report --since 2026-11-01 --until 2026-11-30
 noc-toolkit executive-report -m bgp --days 7              # só BGP
 noc-toolkit executive-report -m ospf-mpls -m bgp -o /srv/relatorios
 noc-toolkit executive-report --demo --open                # exemplo
 ```
 
-Arquivo gerado: `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` (e `.json` com `--json`).
+Arquivo gerado: `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` (e `.json` com `--json`, `.pdf` com `--pdf`). O PDF sai sempre no tema claro, em A4 paisagem, sem as tabelas "Ver dados" (os gráficos já mostram os valores); se nenhum Chromium/Chrome for encontrado, o HTML é gerado e o comando termina com erro explicando como instalar.
 
 ---
 

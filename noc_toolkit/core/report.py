@@ -29,6 +29,12 @@ def _env() -> Environment:
     return env
 
 
+def report_theme(settings: dict[str, Any]) -> str:
+    """Tema padrão dos relatórios (general.report_theme: auto | light | dark); a escolha no navegador prevalece."""
+    t = str((settings.get("general") or {}).get("report_theme", "auto")).lower()
+    return t if t in ("auto", "light", "dark") else "auto"
+
+
 def render_html(module, run: RunResult, settings: dict[str, Any], include_raw: bool = False) -> str:
     template = _env().get_template(module.template)
     return template.render(
@@ -36,6 +42,7 @@ def render_html(module, run: RunResult, settings: dict[str, Any], include_raw: b
         summary=module.summarize(run),
         header=settings["general"].get("report_header", ""),
         version=__version__,
+        theme_default=report_theme(settings),
         include_raw=include_raw,
         **module.report_context(settings),
     )

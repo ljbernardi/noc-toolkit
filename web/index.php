@@ -11,6 +11,8 @@
  *   NOC_TITLE        texto acima do título            (padrão: "NOC Automation Toolkit")
  *   NOC_TIMEZONE     fuso horário                     (padrão: America/Sao_Paulo)
  *   NOC_MAX_FILES    máximo de relatórios listados    (padrão: 3000, os mais recentes)
+ *   NOC_THEME        tema padrão: auto | light | dark  (padrão: auto — segue o sistema)
+ *   NOC_TV_REFRESH   modo TV (?tv=1): recarrega a cada N segundos (padrão: 120)
  *
  * Somente leitura: não grava, não apaga e não executa nada.
  */
@@ -21,6 +23,8 @@ $config = [
     'title'       => getenv('NOC_TITLE') ?: 'NOC Automation Toolkit',
     'timezone'    => getenv('NOC_TIMEZONE') ?: 'America/Sao_Paulo',
     'max_files'   => (int)(getenv('NOC_MAX_FILES') ?: 3000),
+    'theme'       => getenv('NOC_THEME') ?: 'auto',
+    'tv_refresh'  => (int)(getenv('NOC_TV_REFRESH') ?: 120),
 ];
 if (is_file(__DIR__ . '/config.php')) {
     $local = require __DIR__ . '/config.php';
@@ -29,8 +33,9 @@ if (is_file(__DIR__ . '/config.php')) {
     }
 }
 date_default_timezone_set($config['timezone']);
+$theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.22.0';
+const VERSION = '0.23.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -212,8 +217,12 @@ header('Cache-Control: no-store');
 $now = time();
 $rows = list_reports($dir, $config['max_files']);
 $real = array_values(array_filter($rows, fn($r) => !$r['demo']));
+// modo TV/parede (?tv=1): escuro, fonte maior, só o essencial e recarga automática
+$tv = isset($_GET['tv']) && $_GET['tv'] !== '0';
+$tvRefresh = max(30, min(3600, (int)($_GET['refresh'] ?? $config['tv_refresh'])));
+$tvTheme = ($_GET['theme'] ?? '') === 'light' ? 'light' : 'dark';
 $last = [];
-foreach ($rows as $r) {                                   // mais recente por módulo (preferindo não-demo)
+foreach (($tv && $real ? $real : $rows) as $r) {                                   // mais recente por módulo (preferindo não-demo)
     $k = $r['module'];
     if (!isset($last[$k]) || ($last[$k]['demo'] && !$r['demo'])) {
         $last[$k] = $r;
@@ -249,7 +258,17 @@ $modulesPresent = array_values(array_unique(array_column($rows, 'module')));
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>try{var t=localStorage.getItem('noc-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<?php if ($tv): ?>
+<script>document.documentElement.setAttribute('data-theme', <?= json_encode($tvTheme) ?>);</script>
+<?php else: ?>
+<script>
+/* tema: escolha do navegador (noc-theme) > padrão do painel (config 'theme'); o padrão fica disponível
+   para os relatórios abertos por aqui (noc-theme-default, mesma origem) */
+(function(){try{var d=document.documentElement,def=<?= json_encode($theme) ?>;
+  if(def==='auto')localStorage.removeItem('noc-theme-default');else localStorage.setItem('noc-theme-default',def);
+  var t=localStorage.getItem('noc-theme')||def;if(t==='light'||t==='dark')d.setAttribute('data-theme',t)}catch(e){}})();
+</script>
+<?php endif; ?>
 <title>Relatórios — <?= h($config['title']) ?></title>
 <style>
 :root{
@@ -325,17 +344,32 @@ details.data table{max-width:360px;margin-top:6px}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 .theme-btn{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font:inherit;font-size:12px;cursor:pointer;margin-bottom:4px}
 .theme-btn:hover,.theme-btn:focus-visible{border-color:var(--accent);color:var(--accent)}
+.tv-link{font-size:12px;margin-left:6px}
+body.tv{font-size:17px}
+body.tv main{max-width:none;padding:22px 34px}
+body.tv header.top h1{font-size:30px}
+body.tv .card .v{font-size:40px} body.tv .card .l{font-size:15px}
+body.tv .mod .t{font-size:19px} body.tv .mod .when{font-size:16px} body.tv .mod .sum{font-size:15px}
+body.tv h2{font-size:20px}
+body.tv th{font-size:13px} body.tv .pill{font-size:13px}
+body.tv .clock{font-size:34px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.1}
+body.tv footer{display:none}
 @media print{ :root{ --bg:#f4f6f9 !important; --panel:#fff !important; --text:#1b2230 !important; --muted:#5e6a7b !important; --border:#dfe4eb !important; --head:#f8f9fb !important; --ok:#1d7f46 !important; --ok-bg:#e5f5ec !important; --info:#245fc0 !important; --info-bg:#e7effc !important; --warning:#9a5a00 !important; --warning-bg:#fff1d9 !important; --critical:#c02626 !important; --critical-bg:#fde8e8 !important; --accent:#1d4e89 !important; color-scheme:light !important; } .theme-btn{display:none} body{background:#fff} }
 </style>
 </head>
-<body>
+<body<?= $tv ? ' class="tv"' : '' ?>>
 <header class="top">
   <div>
     <div class="org"><?= h($config['title']) ?></div>
     <h1>Relatórios</h1>
   </div>
   <div class="meta">
-    <button type="button" class="theme-btn" id="theme-btn">◐ Automático</button><br>
+<?php if ($tv): ?>
+    <div class="clock" id="clock"><?= h(date('H:i', $now)) ?></div>
+    <span id="tv-next" data-refresh="<?= $tvRefresh ?>">atualiza a cada <?= $tvRefresh ?> s</span> · <a href="?">sair do modo TV</a><br>
+<?php else: ?>
+    <button type="button" class="theme-btn" id="theme-btn">◐ Automático</button> <a class="tv-link" href="?tv=1" title="Painel para tela de parede: escuro, fonte maior, recarrega sozinho">modo TV</a><br>
+<?php endif; ?>
     Atualizado em <?= h(date('d/m/Y H:i:s', $now)) ?> · <?= count($rows) ?> relatório(s)<br>
     <?= $newest ? 'Mais recente: ' . h(date('d/m/Y H:i', $newest)) . ' (' . h(ago($newest, $now)) . ')' : 'Nenhum relatório ainda' ?>
   </div>
@@ -369,6 +403,24 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 </div>
 <?php endif; ?>
 
+<?php if ($tv): ?>
+<h2>Últimos relatórios</h2>
+<div class="panel">
+<table>
+  <thead><tr><th>Status</th><th>Gerado em</th><th>Módulo</th><th>Resumo</th></tr></thead>
+  <tbody>
+<?php foreach (array_slice($real ?: $rows, 0, 10) as $r): ?>
+    <tr class="<?= in_array($r['status'], ['critical', 'warning'], true) ? 'sev-' . h($r['status']) : '' ?>">
+      <td><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(STATUS[$r['status']][0]) ?></span></td>
+      <td class="nw"><b><?= h(date('H:i', $r['ts'])) ?></b> <span class="muted"><?= h(date('d/m', $r['ts'])) ?> · <?= h(ago($r['ts'], $now)) ?></span></td>
+      <td class="nw"><?= h(module_label($r['module'])) ?></td>
+      <td><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?></td>
+    </tr>
+<?php endforeach; ?>
+  </tbody>
+</table>
+</div>
+<?php else: ?>
 <h2>Relatórios por dia (últimos 14 dias)</h2>
 <div class="panel chart">
 <?php
@@ -440,6 +492,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
   </tbody>
 </table>
 </div>
+<?php endif; ?>
 <div id="tip" class="tip" hidden></div>
 </main>
 <footer>NOC Automation Toolkit v<?= VERSION ?> · painel somente leitura · <?= h($dir ?? '') ?></footer>
@@ -491,22 +544,42 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
   apply();
 })();
 </script>
+<?php if ($tv): ?>
 <script>
-/* tema: automático (segue o sistema) → claro → escuro; guardado no navegador e igual em todas as abas */
+/* modo TV: relógio e recarga automática */
+(function(){
+  var c = document.getElementById('clock'), n = document.getElementById('tv-next');
+  var left = parseInt(n.getAttribute('data-refresh'), 10);
+  function pad(x){ return (x < 10 ? '0' : '') + x; }
+  setInterval(function(){
+    var d = new Date(); c.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    left--; n.textContent = 'atualiza em ' + Math.max(left, 0) + ' s';
+    if (left <= 0) location.reload();
+  }, 1000);
+})();
+</script>
+<?php else: ?>
+<script>
+/* tema: automático (segue o sistema) → claro → escuro; a escolha fica no navegador (noc-theme) e vale para o
+   painel e os relatórios abertos por ele, sincronizada entre abas. Sem escolha, vale o padrão configurado. */
 (function(){
   var b = document.getElementById('theme-btn'), root = document.documentElement;
   if (!b) return;
   var label = {auto: '◐ Automático', light: '☀ Claro', dark: '☾ Escuro'}, next = {auto: 'light', light: 'dark', dark: 'auto'};
+  function def(){ try { return localStorage.getItem('noc-theme-default') || root.getAttribute('data-theme-default') || 'auto'; } catch (e) { return 'auto'; } }
   function cur(){ return root.getAttribute('data-theme') || 'auto'; }
   function set(t){ if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t); else root.removeAttribute('data-theme'); show(); }
   function show(){ var t = cur(); b.textContent = label[t]; b.title = 'Tema: ' + label[t].slice(2) + ' — clique para trocar'; }
   b.addEventListener('click', function(){
     var t = next[cur()]; set(t);
-    try { if (t === 'auto') localStorage.removeItem('noc-theme'); else localStorage.setItem('noc-theme', t); } catch (e) {}
+    try { localStorage.setItem('noc-theme', t); } catch (e) {}
   });
-  window.addEventListener('storage', function(e){ if (e.key === 'noc-theme') set(e.newValue || 'auto'); });
+  window.addEventListener('storage', function(e){
+    if (e.key === 'noc-theme' || e.key === 'noc-theme-default') { var v = null; try { v = localStorage.getItem('noc-theme'); } catch (x) {} set(v || def()); }
+  });
   show();
 })();
 </script>
+<?php endif; ?>
 </body>
 </html>

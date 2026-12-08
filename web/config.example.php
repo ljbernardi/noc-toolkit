@@ -6,4 +6,6 @@ return [
     'title'       => 'Vero Internet — CGR',          // texto acima do título
     'timezone'    => 'America/Sao_Paulo',
     'max_files'   => 3000,                           // relatórios listados (os mais recentes)
+    'theme'       => 'auto',                         // tema padrão: auto (sistema) | light | dark — o botão prevalece
+    'tv_refresh'  => 120,                            // modo TV (?tv=1): recarrega a cada N segundos
 ];
