@@ -162,6 +162,8 @@ def build_parser() -> argparse.ArgumentParser:
     ex.add_argument("-m", "--module", action="append", choices=list(REGISTRY), help="só eventos destes módulos")
     ex.add_argument("-o", "--output-dir", help="diretório do relatório")
     ex.add_argument("--json", action="store_true", help="também exporta os dados agregados em JSON")
+    ex.add_argument("--pdf", action="store_true",
+                    help="também gera o PDF (tema claro, A4 paisagem) pelo Chromium/Chrome headless")
     ex.add_argument("--open", action="store_true", help="abre o relatório no navegador")
     ex.add_argument("--demo", action="store_true", help="usa eventos fictícios de exemplo")
 
@@ -545,6 +547,14 @@ def cmd_executive_report(args) -> int:
         payload = dataclasses.asdict(ex)
         _secure_write(output_dir / f"{name}.json", json.dumps(payload, default=str, ensure_ascii=False, indent=2))
         print(f"JSON:      {(output_dir / f'{name}.json').resolve()}")
+    if args.pdf:
+        from .core.pdf import PdfError, html_to_pdf
+        try:
+            pdf = html_to_pdf(html, output_dir / f"{name}.pdf", settings)
+            print(f"PDF:       {pdf.resolve()}")
+        except PdfError as exc:
+            print(f"ERRO no PDF: {exc}", file=sys.stderr)
+            return EXIT_ERROR
     prev = "" if ex.previous_total is None else f" (período anterior: {ex.previous_total})"
     print(f"Resumo: {ex.total_quedas} quedas{prev} · {ex.objetos_afetados} objetos · "
           f"{ex.equipamentos_afetados} equipamentos · {len(ex.recurrent)} reincidentes · {ex.execucoes} verificações")
