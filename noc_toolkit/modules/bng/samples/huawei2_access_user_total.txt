@@ -1,3 +1,6 @@
   The used number of access user              : 6402
   PPPoE users                                 : 6402
   IPoE users                                  : 0
+  IPv4 users                                  : 1510
+  IPv6 users                                  : 2
+  Dual-Stack users                            : 4890

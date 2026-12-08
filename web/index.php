@@ -30,7 +30,7 @@ if (is_file(__DIR__ . '/config.php')) {
 }
 date_default_timezone_set($config['timezone']);
 
-const VERSION = '0.17.5';
+const VERSION = '0.18.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',

@@ -158,6 +158,13 @@ modules:
     drop_min_subscribers: 200       # abaixo disso a queda percentual não alarma
     min_subscribers: 0              # mínimo esperado (0 = não verifica; útil por equipamento)
     stuck_pct_warning: 5            # Junos: % de sessões fora de ACTIVE
+    ipv6: true                      # assinantes com IPv6 e pools NA/PD (rodam junto com subscribers/pools)
+    ipv6_drop_pct_warning: 20       # queda só dos assinantes com IPv6 (%)
+    ipv6_drop_pct_critical: 50
+    ipv6_drop_min: 100
+    ipv6_min_share: 0               # % mínima com IPv6 (0 = não verifica)
+    ipv6_pool_warning: 80           # pools/prefixos IPv6 (%)
+    ipv6_pool_critical: 90
     pool_warning: 80                # pools de IP (%)
     pool_critical: 90
     license_warning: 80

@@ -1199,13 +1199,15 @@ O módulo só atende equipamentos `huawei`/`huawei_ne` e `juniper`/`juniper_mx` 
 | Domínio / cadeia de pools | `display current-configuration configuration aaa \| exclude cipher` ⚠ | `show configuration access address-assignment \| display set \| match link` (validado em MX204) |
 | RADIUS | `display radius-server configuration` | `show network-access aaa radius-servers` |
 | Licenças | `display license resource usage` | `show system license usage` |
+| IPv6 — assinantes | pilha IPv4 / IPv6 / Dual-stack na saída de `display access-user online-total-number` ⚠ | `show dhcpv6 server binding summary` (vínculos DHCPv6 *bound*) ⚠ |
+| IPv6 — pools (NA / PD) | `display ipv6 pool` e `display ipv6 prefix` ⚠ | linhas `inet6` de `show network-access address-assignment address-pools` ⚠ |
 | CGNAT — pools NAT | `display nat address-group usage` ⚠ | SPC3: `show services nat source pool all` · MS-MPC: `show services nat pool detail` |
 | CGNAT — sessões | `display nat session table size` ⚠ | `show services sessions count` |
 | CGNAT — placas | `display nat instance` ⚠ | `show services service-sets summary` (CPU e memória por `vms-`/`ms-`) |
 
 ⚠ = comando/formato **ainda não validado em equipamento real**; os parsers procuram rótulos estáveis (Total, Used, Usage, "x/y", percentuais, IP + estado) em vez de posições fixas. Rode com `--include-raw` no primeiro uso. Um comando que não existir na versão vira INFO; saída com dados que nada reconheceu vira ALERTA "saída não reconhecida".
 
-**Trocar comandos** (tipos: `subscribers`, `pools`, `radius`, `license`, `nat_pools`, `sessions`, `cards`; perfis: `huawei`, `juniper`, `huawei_cgnat`, `juniper_cgnat_spc3`, `juniper_cgnat_msmpc`):
+**Trocar comandos** (tipos: `subscribers`, `pools`, `radius`, `license`, `ipv6`, `nat_pools`, `sessions`, `cards`; perfis: `huawei`, `juniper`, `huawei_cgnat`, `juniper_cgnat_spc3`, `juniper_cgnat_msmpc`):
 
 ```yaml
 modules:
@@ -1237,6 +1239,18 @@ modules:
 | Parte dos servidores RADIUS down | ALERTA — grupo sem redundância |
 | Licença (usuários BAS, `scale-subscriber`, sessões CGN...) ≥ `license_critical` (90%) / `license_warning` (80%) | CRÍTICO / ALERTA |
 
+**IPv6** (rodam junto com `subscribers`/`pools`; `ipv6: false` desliga)
+
+| Situação | Severidade |
+|---|---|
+| Queda dos assinantes com IPv6 ≥ `ipv6_drop_pct_critical` (50%) / `ipv6_drop_pct_warning` (20%), com pelo menos `ipv6_drop_min` (100) antes | CRÍTICO / ALERTA — "só o IPv6 caiu" quando o total ficou estável (DHCPv6/PD, RA ou rota IPv6; os clientes seguem em IPv4) |
+| IPv6 zerou com assinantes online | CRÍTICO |
+| IPv6 caiu junto com a queda geral | INFO — o alarme de **Assinantes** já cobre |
+| Parcela com IPv6 abaixo de `ipv6_min_share` (padrão 0 = não verifica) | ALERTA |
+| Pool/prefixo IPv6 (NA ou PD) esgotado, ≥ `ipv6_pool_critical` (90%) / `ipv6_pool_warning` (80%) | CRÍTICO / ALERTA — novos clientes ficam sem prefixo IPv6 |
+
+Huawei: "com IPv6" = IPv6 + Dual-stack. Juniper: o `show subscribers summary` não separa pilha, então conta os vínculos DHCPv6 (IPoE dual-stack e PD via PPPoE).
+
 **CGNAT**
 
 | Situação | Severidade |
@@ -1265,6 +1279,13 @@ modules:
     drop_min_subscribers: 200
     min_subscribers: 0
     stuck_pct_warning: 5
+    ipv6: true                     # comandos e regras de IPv6
+    ipv6_drop_pct_warning: 20
+    ipv6_drop_pct_critical: 50
+    ipv6_drop_min: 100
+    ipv6_min_share: 0              # % mínima de assinantes com IPv6 (0 = não verifica)
+    ipv6_pool_warning: 80
+    ipv6_pool_critical: 90
     pool_warning: 80
     pool_critical: 90
     license_warning: 80
@@ -1327,9 +1348,9 @@ Todas as chaves também podem ir no equipamento (`bng:` no inventário), por exe
 
 ### Relatório HTML
 
-- **Cards:** equipamentos OK, inalcançáveis, assinantes online (com a variação desde a execução anterior), assinantes por tipo (PPPoE, IPoE, DHCP, L2TP), pools com problema, servidores RADIUS down, sessões NAT e pools NAT com problema.
-- **Visão por equipamento:** função (BNG, CGNAT ou os dois), assinantes e variação, pior pool de IP, RADIUS up/total, maior uso de licença, sessões NAT e pior pool NAT.
-- **Por equipamento:** assinantes por tipo e estado, grupos de pools (mesmo domínio), pools de IP (grupo, total, desabilitados, em uso, livres), servidores RADIUS por grupo, licenças, pools NAT (endereços e portas), placas de serviço (sessões, CPU, memória).
+- **Cards:** equipamentos OK, inalcançáveis, assinantes online (com a variação desde a execução anterior), assinantes com IPv6 (% do total), pools IPv6 com problema, assinantes por tipo (PPPoE, IPoE, DHCP, L2TP), pools com problema, servidores RADIUS down, sessões NAT e pools NAT com problema.
+- **Visão por equipamento:** função (BNG, CGNAT ou os dois), assinantes e variação, assinantes com IPv6, pior pool de IP, RADIUS up/total, maior uso de licença, sessões NAT e pior pool NAT.
+- **Por equipamento:** assinantes por tipo, estado e pilha (IPv4 / IPv6 / Dual-stack), pools IPv6 (NA / PD), grupos de pools (mesmo domínio), pools de IP (grupo, total, desabilitados, em uso, livres), servidores RADIUS por grupo, licenças, pools NAT (endereços e portas), placas de serviço (sessões, CPU, memória).
 
 ### Variações
 
@@ -1338,6 +1359,7 @@ noc-toolkit bng -r bng                          # todos os BNGs
 noc-toolkit bng -r bng -r cgnat --open          # BNGs e CGNATs dedicados
 noc-toolkit bng -d BNG-MX-01 -C subscribers     # só assinantes (rápido)
 noc-toolkit bng -r bng -C radius                # só RADIUS
+noc-toolkit bng -r bng -C ipv6                  # só IPv6 (assinantes e pools)
 noc-toolkit bng -r bng --cgnat -C cgnat         # só CGNAT, inclusive onde o inventário não habilita
 noc-toolkit bng -p huawei_ne --include-raw      # Huawei com saídas brutas (validação)
 noc-toolkit bng --demo --open                   # exemplo

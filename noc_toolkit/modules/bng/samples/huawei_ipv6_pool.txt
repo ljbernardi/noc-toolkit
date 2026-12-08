@@ -1,0 +1,13 @@
+  -----------------------------------------------------------------------------
+  Pool name      : pool-v6-na-ipoe
+  Pool No        : 1
+  Type           : Local
+  Prefix name    : pfx-na-ipoe
+  Status         : Unlocked
+
+  IPv6 address Statistic
+    Total        : 65536
+    Used         : 1634
+    Free         : 63902
+    Usage        : 2%
+  -----------------------------------------------------------------------------

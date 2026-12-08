@@ -168,7 +168,11 @@ def test_demo_rules():
     hw2 = f[("BNG-HW-02", "Pool pool-cgnat-pppoe-dynamic-01")]
     assert hw2.severity == Severity.WARNING and "grupo pppoe-vero, pppoe-empresas" in hw2.message
     assert not any(x.device == "BNG-HW-02" and x.severity >= Severity.WARNING and x is not hw2 for x in run.findings)
-    assert not any(x.device == "BNG-JN-02" and x.severity >= Severity.WARNING for x in run.findings)
+    # BNG-JN-02: total estável e IPv6 caiu 43% → alerta específico de IPv6 (DHCPv6/PD, RA)
+    jn2 = [x for x in run.findings if x.device == "BNG-JN-02" and x.severity >= Severity.WARNING]
+    assert [x.subject for x in jn2] == ["Assinantes IPv6"] and "só o IPv6 caiu" in jn2[0].message
+    # BNG-HW-01: IPv6 caiu junto com a queda geral → só informação (o alarme de Assinantes já cobre)
+    assert f[("BNG-HW-01", "Assinantes IPv6")].severity == Severity.INFO
     s = m.summarize(run)
     assert s["subscribers"] == 11846 + 6402 + 5536 + 3210 and s["cgnat_devices"] == 3 and "VLAN" not in s["by_type"]
 
@@ -187,7 +191,8 @@ def test_commands_with_and_without_cgnat():
     plain = m.commands_for(Device("B", "1", "huawei", series="ne"), s)
     assert plain == ["display access-user online-total-number", "display ip pool",
                      "display current-configuration configuration aaa | exclude cipher",
-                     "display radius-server configuration", "display license resource usage"]
+                     "display radius-server configuration", "display license resource usage",
+                     "display ipv6 pool", "display ipv6 prefix"]
     s2 = load_settings(None)
     s2.setdefault("modules", {})["bng"] = {"pool_group_domain": False}
     assert not any("aaa" in c for c in m.commands_for(Device("B", "1", "huawei", series="ne"), s2))
@@ -342,3 +347,79 @@ def test_no_name_grouping_when_device_has_links():
     gs = group_pools([Pool(n, total=254, used=10) for n in names], {}, None, ch)
     assert [g.name for g in gs] == ["pool-1"]                  # sem grupo "pool" com os que estão fora da cadeia
     assert len(group_pools([Pool(n, total=254, used=10) for n in ("pool-43", "pool-98")], {})) == 1   # sem link: pelo nome
+
+
+
+# --------------------------------------------------------------------------- IPv6
+def test_ipv6_subscriber_stack_huawei():
+    s = parse_subscribers(sample("huawei_access_user_total.txt"))
+    assert s.by_stack == {"IPv4": 2950, "IPv6": 8, "Dual-stack": 8888}
+    assert s.v6 == 8896 and s.v6_share == 75.1
+    assert "IPv6" not in s.by_type and "Dual-stack" not in s.by_type        # pilha ≠ tipo de acesso
+    assert s.by_type["PPPoE"] == 10212 and s.by_type["IPoE"] == 1634
+
+
+def test_ipv6_juniper_bindings_and_inet6_pools():
+    from noc_toolkit.modules.bng.parsers import parse_dhcpv6_bindings
+    assert parse_dhcpv6_bindings(sample("juniper_dhcpv6_binding_summary.txt")) == 4290
+    assert parse_dhcpv6_bindings("1820 clients, (0 init)") == 1820
+    assert parse_dhcpv6_bindings("nada") is None
+    m = BngHealthModule()
+    d = Device("J", "1", "juniper", series="mx", role="bng")
+    data = m.parse(d, {"show subscribers summary": sample("juniper_subscribers_summary.txt"),
+                       "show network-access address-assignment address-pools": sample("juniper_address_pools.txt"),
+                       "show dhcpv6 server binding summary": sample("juniper_dhcpv6_binding_summary.txt")})
+    assert [p.name for p in data["pools_v6"]] == ["pool-v6-pd"]
+    assert "pool-v6-pd" not in [p.name for p in data["pools"]]               # fora dos grupos IPv4
+    assert data["subscribers"].v6 == 4290
+
+
+def test_ipv6_pools_huawei_and_rules():
+    m = BngHealthModule()
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    data = m.parse(d, {"display ipv6 pool": sample("huawei_ipv6_pool.txt"),
+                       "display ipv6 prefix": sample("huawei_ipv6_prefix.txt")})
+    v6 = {p.name: p for p in data["pools_v6"]}
+    assert v6["pool-v6-na-ipoe"].total == 65536 and v6["pool-v6-na-ipoe"].used == 1634
+    assert v6["pfx-pd-pppoe"].usage == 92.5 and all(p.family == "ipv6" for p in v6.values())
+    f = {x.subject: x for x in m.evaluate(d, data, load_settings(None))}
+    assert f["Pool IPv6 pfx-pd-pppoe"].severity == Severity.CRITICAL
+    assert "Pool IPv6 pfx-pd-corp" not in f
+
+
+def test_ipv6_min_share_and_zero():
+    m = BngHealthModule()
+    s = load_settings(None)
+    s.setdefault("modules", {})["bng"] = {"ipv6_min_share": 80}
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    data = m.parse(d, {"display access-user online-total-number": sample("huawei_access_user_total.txt")})
+    f = {x.subject: x for x in m.evaluate(d, data, s)}
+    assert "só 75%" in f["Assinantes IPv6"].message
+    # IPv6 zerou com o total estável → crítico
+    from noc_toolkit.core.models import DeviceResult, RunResult
+    txt = sample("huawei_access_user_total.txt").replace(": 8888", ": 0").replace("IPv6 users                                  : 8",
+                                                                                "IPv6 users                                  : 0")
+    run = RunResult("bng", "x", started_at=datetime(2026, 12, 8, 13, 0))
+    dr = DeviceResult(d, reachable=True)
+    dr.data = m.parse(d, {"display access-user online-total-number": txt})
+    dr.findings = []
+    run.results.append(dr)
+    m.post_run(run, load_settings(None), {"counts": {"H": {"ts": "2026-12-08T12:00:00", "subscribers": 11846,
+                                                           "subscribers_v6": 8896}}})
+    msg = next(x for x in dr.findings if x.subject == "Assinantes IPv6")
+    assert msg.severity == Severity.CRITICAL and "IPv6 zerou" in msg.message and "só o IPv6 caiu" in msg.message
+
+
+def test_ipv6_commands_follow_checks():
+    m = BngHealthModule()
+    d = Device("J", "1", "juniper", series="mx")
+    s = load_settings(None)
+    s.setdefault("modules", {})["bng"] = {"checks": ["subscribers", "pools", "radius", "license", "cgnat"]}
+    assert "show dhcpv6 server binding summary" in m.commands_for(d, s)       # settings antigos: IPv6 vai junto
+    s["modules"]["bng"] = {"checks": ["radius"]}
+    assert "show dhcpv6 server binding summary" not in m.commands_for(d, s)
+    s["modules"]["bng"] = {"checks": ["ipv6"]}                                # -C ipv6 sozinho
+    cmds = m.commands_for(d, s)
+    assert "show dhcpv6 server binding summary" in cmds and "show subscribers summary" in cmds
+    s["modules"]["bng"] = {"ipv6": False}
+    assert "show dhcpv6 server binding summary" not in m.commands_for(d, s)

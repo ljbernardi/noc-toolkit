@@ -10,10 +10,11 @@ from ...core.settings import deep_merge, module_settings
 from ..base import BaseModule
 from ...core.utils import unparsed_excerpt
 from .parsers import (License, Pool, PoolGroup, RadiusServer, ServiceCard, Subscribers, command_error,
+                      parse_dhcpv6_bindings,
                       group_pools, parse_cards, parse_domains, parse_license, parse_pool_links, parse_pools,
                       parse_radius, parse_sessions, parse_subscribers, subscriber_license)
 
-CHECKS = ("subscribers", "pools", "radius", "license", "cgnat")
+CHECKS = ("subscribers", "pools", "radius", "license", "cgnat", "ipv6")
 BNG_KINDS = ("subscribers", "pools", "radius", "license")
 CGNAT_KINDS = ("nat_pools", "sessions", "cards")
 
@@ -26,13 +27,17 @@ PROFILES: dict[str, dict[str, list[str]]] = {
     "huawei": {"subscribers": ["display access-user online-total-number"], "pools": ["display ip pool"],
                # domínio → pools (para agrupar); `exclude cipher` tira senhas de local-user da saída
                "domains": ["display current-configuration configuration aaa | exclude cipher"],  # AAA_CMD
-               "radius": ["display radius-server configuration"], "license": ["display license resource usage"]},
+               "radius": ["display radius-server configuration"], "license": ["display license resource usage"],
+               # IPv6: assinantes por pilha vêm no online-total-number; pools/prefixos IPv6 (NA, PD)
+               "ipv6": ["display ipv6 pool", "display ipv6 prefix"]},
     "huawei_cgnat": {"nat_pools": ["display nat address-group usage"], "sessions": ["display nat session table size"],
                      "cards": ["display nat instance"]},
     "juniper": {"subscribers": ["show subscribers summary"],
                 "pools": ["show network-access address-assignment address-pools"],
                 "domains": [LINK_CMD],      # pools encadeados (link) → grupo
-                "radius": ["show network-access aaa radius-servers"], "license": ["show system license usage"]},
+                "radius": ["show network-access aaa radius-servers"], "license": ["show system license usage"],
+                # IPv6: pools inet6 já vêm em address-pools; assinantes com IPv6 = vínculos DHCPv6 (IA_NA/IA_PD)
+                "ipv6": ["show dhcpv6 server binding summary"]},
     "juniper_cgnat_spc3": {"nat_pools": ["show services nat source pool all"],
                            "sessions": ["show services sessions count"],
                            "cards": ["show services service-sets summary"]},
@@ -56,6 +61,13 @@ class BngHealthModule(BaseModule):
         "drop_pct_warning": 15,         # queda de assinantes desde a execução anterior (%)
         "drop_pct_critical": 30,
         "drop_min_subscribers": 200,    # abaixo disso a queda percentual não alarma
+        # IPv6: vai junto com os checks subscribers/pools (ou -C ipv6); ipv6: false desliga
+        "ipv6": True,
+        "ipv6_drop_pct_warning": 20,    # queda de assinantes com IPv6 desde a execução anterior (%)
+        "ipv6_drop_pct_critical": 50,
+        "ipv6_drop_min": 100,           # abaixo disso a queda de IPv6 não alarma
+        "ipv6_min_share": 0,            # % mínimo de assinantes com IPv6 (0 = não verifica)
+        "ipv6_pool_warning": 80, "ipv6_pool_critical": 90,   # uso de pools/prefixos IPv6 (%)
         "min_subscribers": 0,           # mínimo esperado (0 = não verifica)
         "stuck_pct_warning": 5,         # Junos: % de sessões fora de ACTIVE (INIT, TERMINATING...)
         "pool_warning": 80, "pool_critical": 90,          # uso de pools de IP (%)
@@ -113,8 +125,14 @@ class BngHealthModule(BaseModule):
         if cfg.get("subscribers", True):
             base = dict(PROFILES[device.platform])
             base.update(user.get(device.platform) or {})
+            v6 = cfg.get("ipv6", True) and bool(checks & {"ipv6", "subscribers", "pools"})
             table.update({k: v for k, v in base.items()
-                          if k in checks or (k == "domains" and "pools" in checks and cfg.get("pool_group_domain", True))})
+                          if (k in checks and k != "ipv6") or (k == "ipv6" and v6)
+                          or (k == "domains" and "pools" in checks and cfg.get("pool_group_domain", True))})
+            if "ipv6" in checks and not checks & {"subscribers", "pools"}:
+                # -C ipv6 sozinho: precisa do total de assinantes (pilha IP) e dos pools (inet6 no Junos)
+                for k in ("subscribers", "pools"):
+                    table.setdefault(k, base.get(k, []))
         if cfg.get("cgnat") and "cgnat" in checks:
             prof = ("huawei_cgnat" if device.platform == "huawei" else
                     "juniper_cgnat_msmpc" if str(cfg.get("cgnat_card")).lower() in ("msmpc", "ms-mpc") else
@@ -135,7 +153,8 @@ class BngHealthModule(BaseModule):
             for k, cmds in prof.items():
                 for c in cmds:
                     kind_of.setdefault(c, k)
-        data: dict[str, Any] = {"subscribers": None, "pools": [], "domains": {}, "chains": {}, "radius": [],
+        data: dict[str, Any] = {"subscribers": None, "pools": [], "pools_v6": [], "v6_bound": None,
+                                "domains": {}, "chains": {}, "radius": [],
                                 "license": [],
                                 "nat_pools": [],
                                 "nat_sessions": None, "nat_sessions_per": {}, "cards": [], "notes": [],
@@ -152,7 +171,16 @@ class BngHealthModule(BaseModule):
                 got = data["subscribers"] = parse_subscribers(out)
             elif kind == "pools":
                 got = parse_pools(out, "ip")
-                data["pools"] += got
+                data["pools"] += [p for p in got if p.family != "ipv6"]
+                data["pools_v6"] += [p for p in got if p.family == "ipv6"]   # Junos: família inet6
+            elif kind == "ipv6":
+                if "dhcpv6" in cmd.lower():
+                    got = parse_dhcpv6_bindings(out)
+                    data["v6_bound"] = got
+                else:
+                    got = parse_pools(out, "ip", family="ipv6")
+                    known = {p.name for p in data["pools_v6"]}
+                    data["pools_v6"] += [p for p in got if p.name not in known]
             elif kind == "domains":
                 if "address-assignment" in cmd:
                     data["chains"].update(parse_pool_links(out))   # Junos: sem link = sem cadeia, não é erro
@@ -185,6 +213,8 @@ class BngHealthModule(BaseModule):
                 data["notes"].append((Severity.WARNING, cmd, "saída não reconhecida — nada foi interpretado; "
                                                              "a saída bruta está anexada abaixo"))
                 data.setdefault("unparsed", {})[cmd] = unparsed_excerpt(out)
+        if data["subscribers"] is not None and data["v6_bound"] is not None and not data["subscribers"].by_stack:
+            data["subscribers"].v6_bound = data["v6_bound"]
         data["kinds"] = sorted(data["kinds"])
         return data
 
@@ -214,6 +244,24 @@ class BngHealthModule(BaseModule):
             add(Severity.WARNING, "Assinantes", "total de assinantes não encontrado na saída")
 
         ign = [re.compile(p) for p in cfg.get("ignore_pools") or []]
+        v6w, v6c = float(cfg["ipv6_pool_warning"]), float(cfg["ipv6_pool_critical"])
+        data["pools_v6"] = [p for p in data.get("pools_v6", []) if not any(r.search(p.name) for r in ign)]
+        for p in data["pools_v6"]:
+            u = p.usage
+            if u is None:
+                continue
+            if u >= 100 or p.free == 0:
+                p.flag(Severity.CRITICAL, f"esgotado ({u:.0f}%): novos assinantes ficam sem IPv6 (prefixo/endereço)")
+            elif u >= v6c:
+                p.flag(Severity.CRITICAL, f"{u:.0f}% em uso (≥ {cfg['ipv6_pool_critical']}%)")
+            elif u >= v6w:
+                p.flag(Severity.WARNING, f"{u:.0f}% em uso (≥ {cfg['ipv6_pool_warning']}%)")
+            for sv, m in p.issues:
+                add(sv, f"Pool IPv6 {p.name}", m)
+        if s is not None and s.v6_share is not None and float(cfg.get("ipv6_min_share") or 0) > 0 \
+                and s.total >= int(cfg["drop_min_subscribers"]) and s.v6_share < float(cfg["ipv6_min_share"]):
+            add(Severity.WARNING, "Assinantes IPv6", f"só {s.v6_share:.0f}% dos assinantes com IPv6 "
+                                                     f"(mínimo esperado {cfg['ipv6_min_share']}%)")
         pools = [p for p in data["pools"] if not any(r.search(p.name) for r in ign)]
         data["pool_groups"] = groups_ip = group_pools(pools, cfg, data.get("domains"), data.get("chains"))
         warn, crit = float(cfg["pool_warning"]), float(cfg["pool_critical"])
@@ -357,6 +405,31 @@ class BngHealthModule(BaseModule):
                                f"ou o próprio BNG)")
                         s.flag(sev, msg)
                         dr.findings.append(Finding(sev, dr.device.name, "Assinantes", msg))
+            v6 = s.v6 if s is not None else None
+            if v6 is not None and prev.get("subscribers_v6"):
+                p6 = int(prev["subscribers_v6"])
+                s.previous_v6 = p6
+                if p6 >= int(cfg["ipv6_drop_min"]) and v6 < p6:
+                    d6 = 100.0 * (p6 - v6) / p6
+                    sev = (Severity.CRITICAL if d6 >= float(cfg["ipv6_drop_pct_critical"]) or v6 == 0 else
+                           Severity.WARNING if d6 >= float(cfg["ipv6_drop_pct_warning"]) else None)
+                    if sev:
+                        p_all = s.previous or 0
+                        d_all = 100.0 * (p_all - s.total) / p_all if p_all and s.total < p_all else 0.0
+                        when = f" em {since}" if since else ""
+                        if v6 == 0:
+                            msg = f"IPv6 zerou: {p6} → 0 assinantes com IPv6{when}"
+                        else:
+                            msg = f"queda de {d6:.0f}% nos assinantes com IPv6: {p6} → {v6}{when}"
+                        if d_all < d6 / 2:
+                            msg += (f" — só o IPv6 caiu (queda no total: {d_all:.0f}%): DHCPv6/PD, RA ou rota "
+                                    f"IPv6; os assinantes continuam navegando em IPv4")
+                        elif v6 > 0:
+                            # a queda geral explica a do IPv6: o alarme de "Assinantes" já cobre
+                            sev = Severity.INFO
+                            msg += f" — acompanha a queda geral de {d_all:.0f}%"
+                        s.flag(sev, msg)
+                        dr.findings.append(Finding(sev, dr.device.name, "Assinantes IPv6", msg))
             n = dr.data.get("nat_sessions")
             if n is not None and prev.get("nat_sessions"):
                 p = int(prev["nat_sessions"])
@@ -367,14 +440,18 @@ class BngHealthModule(BaseModule):
                                                f"{f' em {since}' if since else ''}"))
             if store is not None:
                 store[dr.device.name] = {"ts": run.started_at.isoformat(timespec="seconds"),
-                                         "subscribers": s.total if s is not None else None, "nat_sessions": n}
+                                         "subscribers": s.total if s is not None else None, "nat_sessions": n,
+                                         "subscribers_v6": v6}
 
     def demo_state(self, now: datetime) -> dict[str, Any]:
         ts = (now - timedelta(hours=1)).isoformat(timespec="seconds")
-        return {"counts": {"BNG-HW-01": {"ts": ts, "subscribers": 18240, "nat_sessions": 1790000},
-                           "BNG-HW-02": {"ts": ts, "subscribers": 6390},
-                           "BNG-JN-01": {"ts": ts, "subscribers": 5610, "nat_sessions": 805000},
-                           "BNG-JN-02": {"ts": ts, "subscribers": 3200},
+        return {"counts": {"BNG-HW-01": {"ts": ts, "subscribers": 18240, "nat_sessions": 1790000,
+                                         "subscribers_v6": 13700},
+                           "BNG-HW-02": {"ts": ts, "subscribers": 6390, "subscribers_v6": 4880},
+                           "BNG-JN-01": {"ts": ts, "subscribers": 5610, "nat_sessions": 805000,
+                                         "subscribers_v6": 4310},
+                           # JN-02: total estável, IPv6 caiu (DHCPv6/PD) — mostra a regra "só o IPv6 caiu"
+                           "BNG-JN-02": {"ts": ts, "subscribers": 3200, "subscribers_v6": 3150},
                            "CGNAT-JN-01": {"ts": ts, "nat_sessions": 760000}}}
 
     # ------------------------------------------------------------------ histórico, métricas, resumo
@@ -391,6 +468,8 @@ class BngHealthModule(BaseModule):
         s = result.data.get("subscribers")
         if s is not None:
             out["subscribers"] = s.total
+            if s.v6 is not None:
+                out["subscribers_v6"] = s.v6
             lic = subscriber_license(result.data.get("license") or [])
             if lic is not None:
                 out["sub_license"] = lic.installed      # limite da licença de assinantes (executivo)
@@ -413,6 +492,8 @@ class BngHealthModule(BaseModule):
     def summarize(self, run: RunResult) -> dict[str, Any]:
         subs = [r.data.get("subscribers") for r in run.results if r.data.get("subscribers") is not None]
         pools = [p for r in run.results for p in r.data.get("pools", [])]
+        pools_v6 = [p for r in run.results for p in r.data.get("pools_v6", [])]
+        v6 = [s.v6 for s in subs if s.v6 is not None]
         nat = [p for r in run.results for p in r.data.get("nat_pools", [])]
         radius = [x for r in run.results for x in r.data.get("radius", [])]
         by_type: dict[str, int] = {}
@@ -429,6 +510,11 @@ class BngHealthModule(BaseModule):
             "subscribers_prev": sum(s.previous for s in subs if s.previous is not None) if any(
                 s.previous is not None for s in subs) else None,
             "by_type": by_type,
+            "subscribers_v6": sum(v6) if v6 else None,
+            "v6_share": round(100.0 * sum(v6) / sum(s.total for s in subs if s.v6 is not None), 1)
+            if v6 and sum(s.total for s in subs if s.v6 is not None) else None,
+            "pools_v6_bad": sum(1 for p in pools_v6 if p.severity >= Severity.WARNING),
+            "pools_v6_total": len(pools_v6),
             "pools_bad": sum(1 for p in pools if p.severity >= Severity.WARNING),
             "pools_total": len(pools),
             "pool_max": max(((p.usage, p.name) for p in pools if p.usage is not None), default=None),
@@ -444,10 +530,13 @@ class BngHealthModule(BaseModule):
 
     def summary_line(self, s: dict[str, Any]) -> str:
         return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
-                f"{s['subscribers']} assinantes · pools {s['pools_bad']}/{s['pools_total']} com problema · "
-                f"RADIUS {s['radius_down']}/{s['radius_total']} down · CGNAT em {s['cgnat_devices']} "
+                f"{s['subscribers']} assinantes"
+                + (f" ({s['subscribers_v6']} com IPv6)" if s.get('subscribers_v6') is not None else "")
+                + f" · pools {s['pools_bad']}/{s['pools_total']} com problema · "
+                + (f"pools IPv6 {s['pools_v6_bad']}/{s['pools_v6_total']} com problema · " if s.get('pools_v6_total') else "")
+                + f"RADIUS {s['radius_down']}/{s['radius_total']} down · CGNAT em {s['cgnat_devices']} "
                 f"({s['nat_sessions']} sessões, pools NAT {s['nat_pools_bad']}/{s['nat_pools_total']} com problema) · "
-                f"{s['critical']} críticos · {s['warning']} alertas")
+                + f"{s['critical']} críticos · {s['warning']} alertas")
 
     def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:
         return {"cfg": module_settings(settings, self.name, self.default_settings)}
@@ -475,6 +564,8 @@ class BngHealthModule(BaseModule):
               AAA_CMD: "#\naaa\n domain default0\n#\nreturn\n",
               "display radius-server configuration": read("huawei_radius.txt"),
               "display license resource usage": read("huawei_license.txt"),
+              "display ipv6 pool": read("huawei_ipv6_pool.txt"),
+              "display ipv6 prefix": read("huawei_ipv6_prefix.txt"),
               "display nat address-group usage": read("huawei_nat_address_group.txt"),
               "display nat session table size": read("huawei_nat_session.txt"),
               "display nat instance": read("huawei_nat_instance.txt")}
@@ -484,12 +575,15 @@ class BngHealthModule(BaseModule):
                           "display ip pool": read("huawei_ip_pool_ne40.txt"),
                           AAA_CMD: read("huawei_aaa_domains.txt"),
                           "display radius-server configuration": read("huawei2_radius.txt"),
-                          "display license resource usage": read("huawei2_license.txt")},
+                          "display license resource usage": read("huawei2_license.txt"),
+                          "display ipv6 pool": "",
+                          "display ipv6 prefix": "                    ^\nError: Unrecognized command found at '^' position.\n"},
             "BNG-JN-01": {"show subscribers summary": read("juniper_subscribers_summary.txt"),
                           "show network-access address-assignment address-pools": read("juniper_address_pools.txt"),
                           LINK_CMD: read("juniper_pool_links.txt"),
                           "show network-access aaa radius-servers": read("juniper_radius.txt"),
                           "show system license usage": read("juniper_license.txt"),
+                          "show dhcpv6 server binding summary": read("juniper_dhcpv6_binding_summary.txt"),
                           "show services nat source pool all": read("juniper_nat_pool_spc3.txt"),
                           "show services sessions count": read("juniper_sessions_count.txt"),
                           "show services service-sets summary": read("juniper_service_sets.txt")},
@@ -497,7 +591,8 @@ class BngHealthModule(BaseModule):
                           "show network-access address-assignment address-pools": read("juniper2_address_pools.txt"),
                           LINK_CMD: "",
                           "show network-access aaa radius-servers": read("juniper2_radius.txt"),
-                          "show system license usage": read("juniper2_license.txt")},
+                          "show system license usage": read("juniper2_license.txt"),
+                          "show dhcpv6 server binding summary": read("juniper2_dhcpv6_binding_summary.txt")},
             "CGNAT-JN-01": {"show services nat pool detail": read("cgnat_nat_pool_detail.txt"),
                             "show services sessions count": read("cgnat_sessions_count.txt"),
                             "show services service-sets summary": read("cgnat_service_sets.txt")},
@@ -507,6 +602,8 @@ class BngHealthModule(BaseModule):
 
 def _guess_kind(cmd: str) -> str:
     c = cmd.lower()
+    if "ipv6" in c or "dhcpv6" in c:
+        return "ipv6"
     if "domain" in c or "configuration aaa" in c or ("address-assignment" in c and "link" in c):
         return "domains"
     if "nat" in c and ("pool" in c or "address-group" in c):
