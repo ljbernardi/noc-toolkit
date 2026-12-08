@@ -1200,6 +1200,7 @@ O módulo só atende equipamentos `huawei`/`huawei_ne` e `juniper`/`juniper_mx` 
 | RADIUS | `display radius-server configuration` | `show network-access aaa radius-servers` |
 | Licenças | `display license resource usage` | `show system license usage` |
 | Uso por domínio AAA | `display ip-pool pool-usage` e `display ipv6-pool pool-usage` (validados em NE40) | — |
+| Online por domínio | `display access-user` (resumo validado em NE40; `domain_users: false` desliga) | — |
 | IPv6 — assinantes | pilha IPv4 / IPv6 / Dual-stack na saída de `display access-user online-total-number` ⚠ | `show dhcpv6 server binding summary` (vínculos DHCPv6 *bound*) ⚠ |
 | IPv6 — pools (NA / PD) | `display ipv6 pool` e `display ipv6 prefix` (listas, formato do NE40 validado) + `display ipv6 prefix NOME` por prefixo, numa 2ª rodada, para o uso ⚠ | linhas `inet6` de `show network-access address-assignment address-pools` ⚠ |
 | CGNAT — pools NAT | `display nat address-group usage` ⚠ | SPC3: `show services nat source pool all` · MS-MPC: `show services nat pool detail` |
@@ -1246,13 +1247,16 @@ modules:
 |---|---|
 | IPv4, IPv6 ND/RA ou IPv6 PD do domínio esgotado, ≥ `pool_critical`/`ipv6_pool_critical` (90%) ou ≥ `pool_warning`/`ipv6_pool_warning` (80%) | CRÍTICO / ALERTA |
 
-Pools de um `ip-pool-group` são usados em sequência (o BNG esgota um antes de passar ao próximo): pool cheio com folga no grupo é INFO; quem alarma é o grupo. Domínios com os mesmos pools (mesmos números) aparecem numa linha só. Para não alarmar duas vezes, o domínio só alarma o que o grupo de pools (IPv4) ou o prefixo IPv6 ainda não cobre. O relatório mostra também os assinantes online por domínio (`display access-user`).
+| Assinante online em domínio de `unexpected_domains` (padrão `default0`, `default1`) | ALERTA — usuário fora do domínio certo (delimitador, login no CPE, AAA) |
+| `ip-pool-group` usado por domínio que não existe ou está vazio | ALERTA — assinantes do domínio ficam sem IPv4 |
+
+Se uma versão do VRP listar usuário a usuário no `display access-user` (mais de 400 linhas sem o bloco por domínio), a saída é ignorada com INFO: desligue `domain_users`. Pools de um `ip-pool-group` são usados em sequência (o BNG esgota um antes de passar ao próximo): pool cheio com folga no grupo é INFO; quem alarma é o grupo. Domínios com os mesmos pools (mesmos números) aparecem numa linha só. Para não alarmar duas vezes, o domínio só alarma o que o grupo de pools (IPv4) ou o prefixo IPv6 ainda não cobre. O relatório mostra também os assinantes online por domínio (`display access-user`).
 
 **IPv6** (rodam junto com `subscribers`/`pools`; `ipv6: false` desliga)
 
 | Situação | Severidade |
 |---|---|
-| Queda dos assinantes com IPv6 ≥ `ipv6_drop_pct_critical` (50%) / `ipv6_drop_pct_warning` (20%), com pelo menos `ipv6_drop_min` (100) antes | CRÍTICO / ALERTA — "só o IPv6 caiu" quando o total ficou estável (DHCPv6/PD, RA ou rota IPv6; os clientes seguem em IPv4) |
+| Queda dos assinantes com IPv6 ≥ `ipv6_drop_pct_critical` (50%) / `ipv6_drop_pct_warning` (20%), com pelo menos `ipv6_drop_min` (100) antes | CRÍTICO / ALERTA — "só o IPv6 caiu" quando o total ficou estável (DHCPv6/PD, RA ou rota IPv6; os clientes seguem em IPv4). Se os só-IPv4 subiram junto, a mensagem diz que os dual-stack estão reconectando sem IPv6 |
 | IPv6 zerou com assinantes online | CRÍTICO |
 | IPv6 caiu junto com a queda geral | INFO — o alarme de **Assinantes** já cobre |
 | Assinantes **só com IPv6** (Huawei "IPv6 users", sem IPv4) acima de `ipv6_only_max` (0; -1 desliga) | ALERTA — falha na entrega do IPv4 (pool IPv4/CGNAT, RADIUS ou perfil do domínio) |
@@ -1296,6 +1300,8 @@ modules:
     ipv6_drop_min: 100
     ipv6_min_share: 0              # % mínima de assinantes com IPv6 (0 = não verifica)
     ipv6_only_max: 0               # assinantes só com IPv6 acima disso = ALERTA (-1 desliga)
+    domain_users: true             # Huawei: online por domínio (display access-user)
+    unexpected_domains: [default0, default1]   # assinante online aqui = ALERTA
     ipv6_pool_warning: 80
     ipv6_pool_critical: 90
     ipv6_prefix_detail: true       # Huawei: consulta o uso de cada prefixo (display ipv6 prefix NOME)

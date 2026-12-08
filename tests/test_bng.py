@@ -190,7 +190,8 @@ def test_commands_with_and_without_cgnat():
     m = BngHealthModule()
     s = load_settings(None)
     plain = m.commands_for(Device("B", "1", "huawei", series="ne"), s)
-    assert plain == ["display access-user online-total-number", "display ip pool", "display ip-pool pool-usage",
+    assert plain == ["display access-user online-total-number", "display access-user", "display ip pool",
+                     "display ip-pool pool-usage",
                      "display current-configuration configuration aaa | exclude cipher",
                      "display current-configuration | include ip.pool",
                      "display radius-server configuration", "display license resource usage",
@@ -580,3 +581,55 @@ def test_ip_pool_group_first_pool_full_is_info():
     p1 = data["pools"][0]
     assert p1.severity == Severity.INFO and "normal no ip-pool-group" in p1.issues[0][1]
     assert data["pool_groups"][0].name == "poolpub (bras-empire, vero-nacional)" and data["pool_groups"][0].ordered
+
+
+def test_part1_domain_rules():
+    from noc_toolkit.modules.bng.module import AAA_CMD, DOMAIN_USERS_CMD, POOL_GROUP_CMD
+    m = BngHealthModule()
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    st = load_settings(None)
+    tot = "display access-user online-total-number"
+    # online por domínio vem do `display access-user`; os totais continuam do online-total-number
+    au = sample("huawei_access_user_ne40.txt").replace("default1                           : 0",
+                                                       "default1                           : 4")
+    data = m.parse(d, {tot: sample("huawei_access_user_total_ne40.txt"), DOMAIN_USERS_CMD: au})
+    assert data["subscribers"].total == 8699 and data["subscribers"].by_domain["default1"] == 4
+    f = {x.subject: x for x in m.evaluate(d, data, st)}
+    assert f["Domínio default1"].severity == Severity.WARNING and "4 assinante(s)" in f["Domínio default1"].message
+    # versão que lista usuário a usuário: ignora com INFO
+    big = "\n".join(f"{i}  user{i}@vero  10.0.{i // 250}.{i % 250}  aaaa-bbbb-{i:04x}" for i in range(600))
+    data = m.parse(d, {tot: sample("huawei_access_user_total_ne40.txt"), DOMAIN_USERS_CMD: big})
+    assert data["domain_users"] == {} and any("usuário a usuário" in n[2] for n in data["notes"])
+    st2 = load_settings(None)
+    st2.setdefault("modules", {})["bng"] = {"domain_users": False}
+    assert DOMAIN_USERS_CMD not in m.commands_for(d, st2)
+    # ip-pool-group inexistente (configuração lida) e vazio → ALERTA
+    groups = sample("huawei_ip_pool_group_ne40.txt").replace(" ip-pool debito\n", "")
+    aaa = (" domain bras-empire\n  ip-pool-group poolX\n  ipv6-pool pool_ipv6_pd\n"
+           " domain debito\n  ip-pool-group debito-group\n domain vero-nacional\n  ip-pool-group poolpub\n")
+    data = m.parse(d, {AAA_CMD: aaa, POOL_GROUP_CMD: groups})
+    f = {x.subject: x for x in m.evaluate(d, data, st)}
+    assert "não existe" in f["Grupo de pools poolX"].message and "bras-empire" in f["Grupo de pools poolX"].message
+    assert "está vazio" in f["Grupo de pools debito-group"].message
+    assert f["Grupo de pools debito-group"].severity == Severity.WARNING
+
+
+def test_part1_dual_to_v4_only_and_state():
+    from noc_toolkit.core.models import DeviceResult, RunResult
+    m = BngHealthModule()
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    cmd = "display access-user online-total-number"
+    # antes: 528 só-IPv4 / 8171 dual; agora 4000 dual viraram só-IPv4 (total estável)
+    txt = sample("huawei_access_user_total_ne40.txt").replace(": 528", ": 4528").replace(": 8171", ": 4171")
+    run = RunResult("bng", "x", started_at=datetime(2026, 12, 8, 13, 0))
+    dr = DeviceResult(d, reachable=True)
+    dr.data = m.parse(d, {cmd: txt})
+    dr.findings = []
+    run.results.append(dr)
+    state = {"counts": {"H": {"ts": "2026-12-08T12:00:00", "subscribers": 8699, "subscribers_v6": 8171,
+                              "subscribers_v4_only": 528}}}
+    m.post_run(run, load_settings(None), state)
+    x = next(f for f in dr.findings if f.subject == "Assinantes IPv6")
+    assert "Os só-IPv4 subiram 4000 (528 → 4528)" in x.message and "reconectando sem IPv6" in x.message
+    assert state["counts"]["H"]["subscribers_v4_only"] == 4528 and state["counts"]["H"]["subscribers_v6_only"] == 0
+    assert m.metrics(dr)["subscribers_v6_only"] == 0
