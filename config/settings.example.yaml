@@ -168,6 +168,7 @@ modules:
     ipv6_drop_pct_critical: 50
     ipv6_drop_min: 100
     ipv6_min_share: 0               # % mínima com IPv6 (0 = não verifica)
+    ipv6_only_max: 0                # assinantes só com IPv6 (sem IPv4) acima disso = ALERTA (-1 desliga)
     ipv6_pool_warning: 80           # pools/prefixos IPv6 (%)
     ipv6_pool_critical: 90
     ipv6_prefix_detail: true        # Huawei: `display ipv6 prefix NOME` para cada prefixo listado

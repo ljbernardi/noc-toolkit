@@ -538,3 +538,27 @@ def test_ne40_domain_usage_real_output():
     f = {x.subject: x for x in m.evaluate(d, data, load_settings(None))}
     assert f["Domínio bras-empire, vero-nacional"].severity == Severity.CRITICAL
     assert "IPv4: 92% em uso no domínio" in f["Domínio bras-empire, vero-nacional"].message
+
+
+def test_ne40_online_total_number_dual_users():
+    """NE40 escreve "Dual users" no online-total-number; "IPv6 users" = só IPv6 (esperado 0)."""
+    s = parse_subscribers(sample("huawei_access_user_total_ne40.txt"))
+    assert s.total == 8699 and s.by_stack == {"IPv4": 528, "IPv6": 0, "Dual-stack": 8171}
+    assert s.v6 == 8171 and s.v6_only == 0 and s.stack_gap == 0
+    m = BngHealthModule()
+    d = Device("H", "1", "huawei", series="ne", role="bng")
+    cmd = "display access-user online-total-number"
+    f = m.evaluate(d, m.parse(d, {cmd: sample("huawei_access_user_total_ne40.txt")}), load_settings(None))
+    assert not [x for x in f if x.subject == "Assinantes IPv6"]
+    # assinantes só com IPv6 → alerta (ipv6_only_max: 0); -1 desliga
+    txt = sample("huawei_access_user_total_ne40.txt").replace("IPv6 users   : 0", "IPv6 users   : 12") \
+        .replace("Dual users   : 8171", "Dual users   : 8159")
+    data = m.parse(d, {cmd: txt})
+    f = {x.subject: x for x in m.evaluate(d, data, load_settings(None))}
+    assert f["Assinantes IPv6"].severity == Severity.WARNING and "12 assinante(s) só com IPv6" in f["Assinantes IPv6"].message
+    st = load_settings(None)
+    st.setdefault("modules", {})["bng"] = {"ipv6_only_max": -1}
+    assert not [x for x in m.evaluate(d, m.parse(d, {cmd: txt}), st) if x.subject == "Assinantes IPv6"]
+    # rótulo desconhecido → INFO de contagem incompleta
+    data = m.parse(d, {cmd: sample("huawei_access_user_total_ne40.txt").replace("Dual users", "Xyz users")})
+    assert any("contagem por pilha incompleta" in x.message for x in m.evaluate(d, data, load_settings(None)))

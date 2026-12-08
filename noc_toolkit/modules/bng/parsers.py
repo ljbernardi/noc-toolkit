@@ -51,6 +51,18 @@ class Subscribers(_Flag):
         return self.v6_bound
 
     @property
+    def v6_only(self) -> int | None:
+        """Assinantes só com IPv6 (Huawei "IPv6 users"); dual-stack não entra."""
+        return self.by_stack.get("IPv6") if self.by_stack else None
+
+    @property
+    def stack_gap(self) -> int | None:
+        """Total − (IPv4 + IPv6 + Dual-stack): ≠ 0 indica rótulo de pilha não reconhecido."""
+        if not self.by_stack or self.total is None:
+            return None
+        return self.total - sum(self.by_stack.values())
+
+    @property
     def v6_share(self) -> float | None:
         v6 = self.v6
         if v6 is None or not self.total:
@@ -65,7 +77,8 @@ class Subscribers(_Flag):
 _TYPES = {"pppoe": "PPPoE", "ppp": "PPPoE", "ipoe": "IPoE", "dhcp": "DHCP", "l2tp": "L2TP", "lns": "L2TP",
           "lac": "L2TP", "vlan": "VLAN", "static": "Estático", "web": "Web", "802.1x": "802.1X", "dot1x": "802.1X"}
 # pilha IP (dimensão diferente do tipo de acesso): Huawei "IPv4 users", "IPv6 users", "Dual-Stack users"
-_STACK = ((re.compile(r"^dual[-_ ]?stack\b", re.I), "Dual-stack"), (re.compile(r"^ipv6\b", re.I), "IPv6"),
+# NE40: "Dual users" (online-total-number) ou "Dual-Stack users" (display access-user)
+_STACK = ((re.compile(r"^dual(?:[-_ ]?stack)?\b", re.I), "Dual-stack"), (re.compile(r"^ipv6\b", re.I), "IPv6"),
           (re.compile(r"^ipv4\b", re.I), "IPv4"))
 
 
