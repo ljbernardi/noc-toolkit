@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.25.0] - 2026-12-08
+
+### Adicionado
+- **`--pdf` em todos os módulos** (agora também `ospf-mpls`, `gpon` e `cgnat`).
+- **`--pdf-only-problems`** (todos os módulos; implica `--pdf`): no PDF, o detalhe só traz os equipamentos em ALERTA/CRÍTICO — resumo, cards e ocorrências continuam completos, e um aviso informa quantos equipamentos sem problema foram omitidos. Para anexar a chamados sem dezenas de páginas de equipamentos OK.
+- **Painel**: link **PDF** ao lado de "Abrir" e "JSON" quando o relatório tem PDF; entregue por `?pdf=arquivo.pdf` com a mesma validação de nome (a pasta continua sem exposição no nginx).
+
+---
+
 ## [0.24.0] - 2026-12-08
 
 ### Adicionado

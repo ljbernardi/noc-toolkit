@@ -98,9 +98,6 @@ def _global_options(in_subcommand: bool) -> argparse.ArgumentParser:
     return p
 
 
-PDF_MODULES = ("bgp", "bng", "environment", "system")      # módulos com --pdf (além do executive-report)
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="noc-toolkit", description="NOC Automation Toolkit",
                                      parents=[_global_options(False)])
@@ -116,9 +113,10 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("-o", "--output-dir", help="diretório dos relatórios")
         p.add_argument("--json", action="store_true", help="também exporta JSON (base p/ histórico)")
         p.add_argument("--include-raw", action="store_true", help="inclui saídas brutas no relatório")
-        if name in PDF_MODULES:
-            p.add_argument("--pdf", action="store_true",
-                           help="também gera o PDF (A4 paisagem, tema claro) pelo Chromium/Chrome headless")
+        p.add_argument("--pdf", action="store_true",
+                       help="também gera o PDF (A4 paisagem, tema claro) pelo Chromium/Chrome headless")
+        p.add_argument("--pdf-only-problems", action="store_true",
+                       help="PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (implica --pdf)")
         p.add_argument("--open", action="store_true", help="abre o relatório no navegador")
         p.add_argument("--dry-run", action="store_true", help="lista os alvos sem conectar")
         p.add_argument("--demo", action="store_true", help="gera relatório com dados de exemplo (sem SSH)")
@@ -338,10 +336,11 @@ def cmd_run_module(args) -> int:
         json_path = write_json(run, report_path(output_dir, run, "json"), include_raw=args.include_raw)
         print(f"JSON:      {json_path.resolve()}")
     pdf_failed = False
-    if getattr(args, "pdf", False):
+    if getattr(args, "pdf", False) or getattr(args, "pdf_only_problems", False):
         from .core.pdf import PdfError, html_to_pdf
         try:
-            pdf = html_to_pdf(html, html_path.with_suffix(".pdf"), settings)
+            pdf = html_to_pdf(html, html_path.with_suffix(".pdf"), settings,
+                              only_problems=bool(getattr(args, "pdf_only_problems", False)))
             print(f"PDF:       {pdf.resolve()}")
         except PdfError as exc:
             print(f"ERRO no PDF: {exc}", file=sys.stderr)

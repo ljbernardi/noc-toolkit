@@ -153,6 +153,7 @@ noc-toolkit bgp [filtros] [-w N] [-o DIR] [--json] [--include-raw] [--open] [--d
 | `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
 | `--json` | Também exporta JSON (base para histórico e relatório executivo) | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
+| `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
 | `--include-raw` | Inclui no HTML (e no JSON) as saídas brutas de cada comando, em seções recolhíveis | desligado |
 | `--open` | Abre o relatório no navegador ao terminar | desligado |
 | `--dry-run` | Lista equipamentos, credencial e comandos que seriam usados, **sem conectar** | desligado |
@@ -369,6 +370,8 @@ noc-toolkit ospf-mpls [filtros] [-F FEATURE ...] [-w N] [-o DIR] [--json] [--inc
 | `-w`, `--workers N` | Conexões SSH simultâneas | `general.workers` (10) |
 | `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
 | `--json` | Também exporta JSON | desligado |
+| `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
+| `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e comandos sem conectar | desligado |
@@ -722,6 +725,7 @@ noc-toolkit system [filtros] [-C CHECK ...] [--hours H] [-w N] [-o DIR] [--json]
 | `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
 | `--json` | Também exporta JSON | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
+| `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e comandos sem conectar | desligado |
@@ -849,6 +853,7 @@ noc-toolkit environment [filtros] [-C CHECK ...] [-w N] [-o DIR] [--json] [--inc
 | `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
 | `--json` | Também exporta JSON | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
+| `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e comandos sem conectar | desligado |
@@ -999,6 +1004,8 @@ noc-toolkit gpon [filtros] [-C status|signal ...] [--port PON ...] [-w N] [-o DI
 | `-w`, `--workers N` | Conexões SSH simultâneas | `general.workers` (10) |
 | `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
 | `--json` | Também exporta JSON | desligado |
+| `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
+| `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e os comandos da 1ª rodada, sem conectar | desligado |
@@ -1153,6 +1160,7 @@ noc-toolkit bng [filtros] [-C CHECK ...] [--cgnat] [-w N] [-o DIR] [--json] [--i
 | `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
 | `--json` | Também exporta JSON | desligado |
 | `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
+| `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e comandos sem conectar | desligado |
@@ -1420,6 +1428,8 @@ noc-toolkit cgnat [filtros] [-C CHECK ...] [-w N] [-o DIR] [--json] [--include-r
 | `-w`, `--workers N` | Conexões SSH simultâneas | `general.workers` (10) |
 | `-o`, `--output-dir DIR` | Pasta dos relatórios | `general.output_dir` (`reports`) |
 | `--json` | Também exporta JSON | desligado |
+| `--pdf` | Também gera o PDF (A4 paisagem, tema claro, equipamentos expandidos) pelo Chromium/Chrome headless — veja o [`executive-report`](#13-executive-report--relatório-executivo-de-quedas) | desligado |
+| `--pdf-only-problems` | PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (resumo e ocorrências completos; implica `--pdf`) — para anexar a chamados | desligado |
 | `--include-raw` | Inclui as saídas brutas no relatório | desligado |
 | `--open` | Abre o relatório no navegador | desligado |
 | `--dry-run` | Lista alvos e comandos sem conectar | desligado |

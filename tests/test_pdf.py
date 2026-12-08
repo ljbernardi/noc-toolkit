@@ -48,12 +48,12 @@ def test_browser_failure(monkeypatch, tmp_path):
 def test_module_pdf_option(monkeypatch, tmp_path):
     from noc_toolkit import cli
     p = cli.build_parser()
-    for m in ("bgp", "bng", "environment", "system"):
+    for m in ("bgp", "bng", "environment", "system", "ospf-mpls", "gpon", "cgnat"):
         assert p.parse_args([m, "--pdf"]).pdf is True
-    assert not hasattr(p.parse_args(["gpon"]), "pdf")                       # só nos 4 módulos pedidos
+        assert p.parse_args([m, "--pdf-only-problems"]).pdf_only_problems is True
     made = []
 
-    def fake(html, path, settings, timeout=120):
+    def fake(html, path, settings, timeout=120, only_problems=False):
         made.append(path)
         path.write_bytes(b"%PDF")
         return path
@@ -64,3 +64,32 @@ def test_module_pdf_option(monkeypatch, tmp_path):
     # falha no PDF: o relatório HTML continua; código de erro só se não houver problema mais grave
     monkeypatch.setattr(pdf, "html_to_pdf", lambda *a, **k: (_ for _ in ()).throw(pdf.PdfError("sem chromium")))
     assert cli.main(["system", "--demo", "--pdf", "-q", "-o", str(tmp_path)]) == cli.EXIT_CRITICAL
+
+    made.clear()
+    seen = {}
+
+    def fake2(html, path, settings, timeout=120, only_problems=False):
+        seen["only"] = only_problems
+        path.write_bytes(b"%PDF")
+        return path
+
+    monkeypatch.setattr(pdf, "html_to_pdf", fake2)
+    cli.main(["gpon", "--demo", "--pdf-only-problems", "-q", "-o", str(tmp_path)])
+    assert seen["only"] is True
+
+
+def test_only_problems_script(monkeypatch, tmp_path):
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["html"] = Path(cmd[-1].replace("file://", "")).read_text(encoding="utf-8")
+        out = next(c.split("=", 1)[1] for c in cmd if c.startswith("--print-to-pdf="))
+        Path(out).write_bytes(b"%PDF")
+        return type("R", (), {"returncode": 0, "stderr": "", "stdout": ""})()
+
+    monkeypatch.setattr(pdf, "find_browser", lambda s: "/usr/bin/chromium")
+    monkeypatch.setattr(pdf.subprocess, "run", fake_run)
+    pdf.html_to_pdf("<html><body></body></html>", tmp_path / "a.pdf", {})
+    assert "data-sev" not in seen["html"]
+    pdf.html_to_pdf("<html><body></body></html>", tmp_path / "b.pdf", {}, only_problems=True)
+    assert "s!=='warning'&&s!=='critical'" in seen["html"] and "omitido(s)" in seen["html"]
