@@ -101,3 +101,58 @@ def test_pdf_link_and_delivery(tmp_path):
     assert got.startswith("%PDF")
     bad = php('$_GET["pdf"] = "../web/index.pdf"; include "web/index.php";', tmp_path)
     assert "não encontrado" in bad
+
+
+def _fake_chrome(d: Path) -> Path:
+    exe = d / "fake-chrome"
+    exe.write_text('#!/bin/sh\nfor a in "$@"; do case "$a" in --print-to-pdf=*) f="${a#--print-to-pdf=}";; '
+                   'file://*) s="${a#file://}";; esac; done\n'
+                   'grep -q "pdf-title" "$s" && grep -q "details.device" "$s" && printf "%%PDF-1.4 ok" > "$f"\n')
+    exe.chmod(0o755)
+    return exe
+
+
+def test_pdf_generate_popup_and_endpoint(tmp_path):
+    rep = tmp_path / "r"
+    rep.mkdir()
+    make_reports(rep)
+    exe = _fake_chrome(tmp_path)
+    env = f'putenv("NOC_PDF_BROWSER={exe}");'
+    out = php(env + 'include "web/index.php";', rep)
+    assert 'data-pdfgen="bgp_health_20261206_083000.html"' in out and 'id="pdfdlg"' in out
+    assert 'maxlength="50"' in out and "connect-src 'self'" not in out       # CSP vai no header, não no corpo
+    # sem navegador: sem botão
+    none = php('putenv("NOC_PDF_BROWSER=/nao/existe"); include "web/index.php";', rep)
+    assert "data-pdfgen" not in none and 'id="pdfdlg"' not in none
+    post = ('$_SERVER["REQUEST_METHOD"]="POST"; $_SERVER["HTTP_X_NOC_PDF"]="1"; '
+            '$_GET["pdfgen"]="bgp_health_20261206_083000.html"; ')
+    ok = php(env + post + '$_POST["name"]="Chamado 12345: Operadora/X"; include "web/index.php";', rep)
+    assert ok.startswith("%PDF")
+    assert not list(Path("/tmp").glob("noc-pdf-*"))                         # temporários apagados
+    assert sorted(p.name for p in rep.iterdir()) == sorted(p.name for p in rep.iterdir() if not p.suffix == ".pdf")
+    bad = php(env + post + '$_POST["name"]="CON"; include "web/index.php";', rep)
+    assert "Nome inválido" in bad
+    get = php(env + '$_GET["pdfgen"]="bgp_health_20261206_083000.html"; include "web/index.php";', rep)
+    assert "Use o botão" in get
+    trav = php(env + post.replace("bgp_health_20261206_083000.html", "../x.html") + '$_POST["name"]="a"; '
+               'include "web/index.php";', rep)
+    assert "não encontrado" in trav
+
+
+def test_pdf_name_rule_same_in_php_and_python(tmp_path):
+    from noc_toolkit.core.pdf import PdfError, safe_pdf_name
+    cases = ["Chamado 12345 - Operadora X", 'a<b>c:d"e/f\\g|h?i*j', "  x.. ", "CON", "con.txt", "LPT9", "é" * 60,
+             "ok\ttab", "..", "Relatório ção"]
+    code = "ob_start(); include 'web/index.php'; ob_end_clean(); foreach (json_decode($argv[1] ?? getenv('C'), true) " \
+           "as $c) { echo json_encode(safe_pdf_name($c), JSON_UNESCAPED_UNICODE), \"\\n\"; }"
+    import json
+    env = dict(os.environ, NOC_REPORTS_DIR=str(tmp_path), C=json.dumps(cases))
+    r = subprocess.run(["php", "-r", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+    got = [json.loads(x) for x in r.stdout.splitlines()]
+    want = []
+    for c in cases:
+        try:
+            want.append(safe_pdf_name(c))
+        except PdfError:
+            want.append(None)
+    assert got == want

@@ -5,7 +5,9 @@ recolhíveis abertas. Navegador: general.pdf_browser no settings.yaml ou o prime
 """
 from __future__ import annotations
 
+import html as _html
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -22,6 +24,24 @@ _PRINT_PREP = ("<script>document.querySelectorAll('details:not(.data)').forEach(
 
 class PdfError(RuntimeError):
     pass
+
+
+# Nome/título do PDF: no máximo 50 caracteres, sem os caracteres proibidos no Windows (< > : " / \ | ? *) e no
+# Linux (/ e NUL), sem controle, sem ponto/espaço no fim e sem nomes reservados do Windows (CON, NUL, COM1...).
+# A mesma regra está no painel (web/index.php: pop-up e servidor).
+PDF_NAME_MAX = 50
+_INVALID = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
+_RESERVED = re.compile(r"^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(\..*)?$", re.I)
+
+
+def safe_pdf_name(text: str) -> str:
+    """Limpa um nome de arquivo/título; levanta PdfError se nada aproveitável sobrar."""
+    s = _INVALID.sub("", text or "")
+    s = re.sub(r"\s+", " ", s).strip()[:PDF_NAME_MAX].rstrip(". ")
+    if not s or s in (".", "..") or _RESERVED.match(s):
+        raise PdfError(f"nome inválido para arquivo: {text!r} (até {PDF_NAME_MAX} caracteres, sem < > : \" / \\ | ? * "
+                       f"e sem nomes reservados como CON, NUL, COM1)")
+    return s
 
 
 def find_browser(settings: dict[str, Any]) -> str | None:
@@ -50,8 +70,16 @@ _ONLY_PROBLEMS = ("<script>(function(){var n=0;document.querySelectorAll('detail
                   "(h?h.parentNode.insertBefore(p,h):m.appendChild(p))}})();</script>")
 
 
+def title_banner(title: str) -> str:
+    """Faixa com o título no topo do PDF (ex.: "Chamado 12345 - Operadora X")."""
+    t = _html.escape(title)
+    return ("<script>(function(){var m=document.querySelector('main');if(!m)return;var d=document.createElement('div');"
+            f"d.className='banner info pdf-title';d.style.fontSize='16px';d.innerHTML='{t}';"
+            f"m.insertBefore(d,m.firstChild);document.title='{t}'}})();</script>")
+
+
 def html_to_pdf(html: str, pdf_path: Path, settings: dict[str, Any], timeout: int = 120,
-                only_problems: bool = False) -> Path:
+                only_problems: bool = False, title: str | None = None) -> Path:
     browser = find_browser(settings)
     if not browser:
         raise PdfError("nenhum Chromium/Chrome encontrado para gerar o PDF — instale (Debian: sudo apt install "
@@ -59,7 +87,7 @@ def html_to_pdf(html: str, pdf_path: Path, settings: dict[str, Any], timeout: in
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="noc-pdf-") as tmp:
         src = Path(tmp) / "relatorio.html"
-        prep = (_ONLY_PROBLEMS if only_problems else "") + _PRINT_PREP
+        prep = (_ONLY_PROBLEMS if only_problems else "") + (title_banner(title) if title else "") + _PRINT_PREP
         src.write_text(html.replace("</body>", prep + "</body>", 1), encoding="utf-8")
         out = Path(tmp) / "relatorio.pdf"
         try:

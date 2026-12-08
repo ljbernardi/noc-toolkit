@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.26.0] - 2026-12-08
+
+### Adicionado
+- **`noc-toolkit cleanup`**: apaga da pasta de relatórios os HTML, PDF e JSON do toolkit com mais de N dias (`--keep-days`, padrão `general.keep_days` ou 90; `--demo-days` para demonstrações; `--dry-run`; `-q`). Outros arquivos da pasta não são tocados.
+- **Painel — "Gerar PDF"** em cada relatório (com o Chromium no servidor): **pop-up para o nome do arquivo**, limitado a 50 caracteres, bloqueando enquanto se digita os caracteres inválidos no Windows/Linux (`< > : " / \ | ? *` e de controle), sem ponto/espaço no fim e recusando nomes reservados do Windows (`CON`, `NUL`, `COM1`…); a mesma regra é validada no servidor. Opção "só equipamentos em ALERTA/CRÍTICO". O PDF é gerado em diretório temporário, entregue como download com o nome escolhido e apagado — a pasta de relatórios não é alterada. Um PDF por vez; só via POST do próprio painel. `'pdf_generate' => false` desliga.
+- **`--pdf-title "TEXTO"`** (módulos e `executive-report`): título no topo do PDF (ex.: "Chamado 12345 - Operadora X"), com a mesma regra de 50 caracteres; implica `--pdf`. No painel, o nome do arquivo escolhido no pop-up vira o título.
+
+### Alterado
+- `docs/COMANDOS.md`: nova seção 15 (`cleanup`); as seções seguintes foram renumeradas (16–23).
+
+---
+
 ## [0.25.0] - 2026-12-08
 
 ### Adicionado

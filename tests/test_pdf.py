@@ -53,7 +53,7 @@ def test_module_pdf_option(monkeypatch, tmp_path):
         assert p.parse_args([m, "--pdf-only-problems"]).pdf_only_problems is True
     made = []
 
-    def fake(html, path, settings, timeout=120, only_problems=False):
+    def fake(html, path, settings, timeout=120, only_problems=False, title=None):
         made.append(path)
         path.write_bytes(b"%PDF")
         return path
@@ -68,7 +68,7 @@ def test_module_pdf_option(monkeypatch, tmp_path):
     made.clear()
     seen = {}
 
-    def fake2(html, path, settings, timeout=120, only_problems=False):
+    def fake2(html, path, settings, timeout=120, only_problems=False, title=None):
         seen["only"] = only_problems
         path.write_bytes(b"%PDF")
         return path
@@ -93,3 +93,24 @@ def test_only_problems_script(monkeypatch, tmp_path):
     assert "data-sev" not in seen["html"]
     pdf.html_to_pdf("<html><body></body></html>", tmp_path / "b.pdf", {}, only_problems=True)
     assert "s!=='warning'&&s!=='critical'" in seen["html"] and "omitido(s)" in seen["html"]
+
+
+def test_safe_pdf_name_and_title(monkeypatch, tmp_path):
+    assert pdf.safe_pdf_name('Chamado 12345: Operadora/X?') == "Chamado 12345 OperadoraX"
+    assert len(pdf.safe_pdf_name("x" * 80)) == 50
+    for bad in ("CON", "nul.txt", "COM1", "...", "<>"):
+        with pytest.raises(pdf.PdfError):
+            pdf.safe_pdf_name(bad)
+    assert "Chamado &amp; X" in pdf.title_banner("Chamado & X")
+    from noc_toolkit import cli
+    seen = {}
+
+    def fake(html, path, settings, timeout=120, only_problems=False, title=None):
+        seen["title"] = title
+        path.write_bytes(b"%PDF")
+        return path
+
+    monkeypatch.setattr(pdf, "html_to_pdf", fake)
+    cli.main(["bgp", "--demo", "-q", "--pdf-title", "Chamado 9: Op/X", "-o", str(tmp_path)])
+    assert seen["title"] == "Chamado 9 OpX"
+    assert cli.main(["executive-report", "--demo", "--pdf-title", "CON", "-o", str(tmp_path)]) == cli.EXIT_ERROR

@@ -117,6 +117,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="também gera o PDF (A4 paisagem, tema claro) pelo Chromium/Chrome headless")
         p.add_argument("--pdf-only-problems", action="store_true",
                        help="PDF só com os equipamentos em ALERTA/CRÍTICO no detalhe (implica --pdf)")
+        p.add_argument("--pdf-title", metavar="TEXTO",
+                       help="título no topo do PDF, ex.: \"Chamado 12345 - Operadora X\" (até 50 caracteres; implica --pdf)")
         p.add_argument("--open", action="store_true", help="abre o relatório no navegador")
         p.add_argument("--dry-run", action="store_true", help="lista os alvos sem conectar")
         p.add_argument("--demo", action="store_true", help="gera relatório com dados de exemplo (sem SSH)")
@@ -168,8 +170,19 @@ def build_parser() -> argparse.ArgumentParser:
     ex.add_argument("--json", action="store_true", help="também exporta os dados agregados em JSON")
     ex.add_argument("--pdf", action="store_true",
                     help="também gera o PDF (tema claro, A4 paisagem) pelo Chromium/Chrome headless")
+    ex.add_argument("--pdf-title", metavar="TEXTO", help="título no topo do PDF (até 50 caracteres; implica --pdf)")
     ex.add_argument("--open", action="store_true", help="abre o relatório no navegador")
     ex.add_argument("--demo", action="store_true", help="usa eventos fictícios de exemplo")
+
+    cl = sub.add_parser("cleanup", parents=common,
+                        help="apaga relatórios (HTML, PDF, JSON) antigos da pasta de relatórios",
+                        description="Apaga da pasta de relatórios os arquivos gerados pelo toolkit (HTML, PDF e JSON) "
+                                    "com mais de N dias. Outros arquivos da pasta não são tocados.")
+    cl.add_argument("--keep-days", type=int, help="mantém os últimos N dias (padrão: general.keep_days ou 90)")
+    cl.add_argument("--demo-days", type=int, help="prazo para relatórios de demonstração (padrão: igual a --keep-days)")
+    cl.add_argument("-o", "--output-dir", help="pasta dos relatórios (padrão: general.output_dir)")
+    cl.add_argument("--dry-run", action="store_true", help="só lista o que seria apagado")
+    cl.add_argument("-q", "--quiet", action="store_true", help="só o resumo (sem a lista de arquivos)")
 
     ii = sub.add_parser("inventory-import", parents=common,
                         help="gera/atualiza o devices.yaml a partir de um TXT (nome, ip, plataforma, grupo, site, porta)",
@@ -336,10 +349,11 @@ def cmd_run_module(args) -> int:
         json_path = write_json(run, report_path(output_dir, run, "json"), include_raw=args.include_raw)
         print(f"JSON:      {json_path.resolve()}")
     pdf_failed = False
-    if getattr(args, "pdf", False) or getattr(args, "pdf_only_problems", False):
-        from .core.pdf import PdfError, html_to_pdf
+    if getattr(args, "pdf", False) or getattr(args, "pdf_only_problems", False) or getattr(args, "pdf_title", None):
+        from .core.pdf import PdfError, html_to_pdf, safe_pdf_name
         try:
-            pdf = html_to_pdf(html, html_path.with_suffix(".pdf"), settings,
+            title = safe_pdf_name(args.pdf_title) if getattr(args, "pdf_title", None) else None
+            pdf = html_to_pdf(html, html_path.with_suffix(".pdf"), settings, title=title,
                               only_problems=bool(getattr(args, "pdf_only_problems", False)))
             print(f"PDF:       {pdf.resolve()}")
         except PdfError as exc:
@@ -563,10 +577,11 @@ def cmd_executive_report(args) -> int:
         payload = dataclasses.asdict(ex)
         _secure_write(output_dir / f"{name}.json", json.dumps(payload, default=str, ensure_ascii=False, indent=2))
         print(f"JSON:      {(output_dir / f'{name}.json').resolve()}")
-    if args.pdf:
-        from .core.pdf import PdfError, html_to_pdf
+    if args.pdf or args.pdf_title:
+        from .core.pdf import PdfError, html_to_pdf, safe_pdf_name
         try:
-            pdf = html_to_pdf(html, output_dir / f"{name}.pdf", settings)
+            title = safe_pdf_name(args.pdf_title) if args.pdf_title else None
+            pdf = html_to_pdf(html, output_dir / f"{name}.pdf", settings, title=title)
             print(f"PDF:       {pdf.resolve()}")
         except PdfError as exc:
             print(f"ERRO no PDF: {exc}", file=sys.stderr)
@@ -580,6 +595,28 @@ def cmd_executive_report(args) -> int:
     if args.open:
         webbrowser.open(html_path.resolve().as_uri())
     return EXIT_OK
+
+
+def cmd_cleanup(args) -> int:
+    from .core.cleanup import cleanup, size_label
+
+    settings_path, _ = _paths(args)
+    general = load_settings(settings_path)["general"]
+    keep = args.keep_days if args.keep_days is not None else int(general.get("keep_days") or 90)
+    demo = args.demo_days if args.demo_days is not None else general.get("keep_demo_days")
+    if keep < 1 or (demo is not None and int(demo) < 0):
+        print("ERRO: --keep-days deve ser ≥ 1 e --demo-days ≥ 0", file=sys.stderr)
+        return EXIT_ERROR
+    folder = Path(args.output_dir or general.get("output_dir", "reports")).expanduser()
+    res = cleanup(folder, keep, None if demo is None else int(demo), dry_run=args.dry_run)
+    verb = "seriam apagados" if args.dry_run else "apagados"
+    for p in [] if args.quiet else res.removed:
+        print(f"  {'(simulação) ' if args.dry_run else ''}{p.name}")
+    print(f"{folder}: {len(res.removed)} arquivo(s) {verb} ({size_label(res.freed)}), {res.kept} mantido(s) "
+          f"— últimos {keep} dia(s){'' if demo is None else f', demonstrações {demo} dia(s)'}")
+    for e in res.errors:
+        print(f"  ERRO: {e}", file=sys.stderr)
+    return EXIT_ERROR if res.errors else EXIT_OK
 
 
 def cmd_inventory_import(args) -> int:
@@ -677,6 +714,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_ospf_mpls_discover(args)
         if args.command == "executive-report":
             return cmd_executive_report(args)
+        if args.command == "cleanup":
+            return cmd_cleanup(args)
         if args.command == "inventory-import":
             return cmd_inventory_import(args)
         return cmd_run_module(args)

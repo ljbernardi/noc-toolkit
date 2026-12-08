@@ -14,7 +14,11 @@
  *   NOC_THEME        tema padrão: auto | light | dark  (padrão: auto — segue o sistema)
  *   NOC_TV_REFRESH   modo TV (?tv=1): recarrega a cada N segundos (padrão: 120)
  *
- * Somente leitura: não grava, não apaga e não executa nada.
+ *   NOC_PDF_BROWSER  Chromium/Chrome para "Gerar PDF" (padrão: procura chromium/google-chrome)
+ *   NOC_PDF_GENERATE 0 desliga o botão "Gerar PDF" (padrão: ligado se houver navegador e proc_open)
+ *
+ * Não grava, não apaga e não altera nada na pasta de relatórios. A única execução é o "Gerar PDF": o
+ * Chromium headless converte um relatório existente num PDF temporário, entregue como download e apagado.
  */
 declare(strict_types=1);
 
@@ -25,6 +29,8 @@ $config = [
     'max_files'   => (int)(getenv('NOC_MAX_FILES') ?: 3000),
     'theme'       => getenv('NOC_THEME') ?: 'auto',
     'tv_refresh'  => (int)(getenv('NOC_TV_REFRESH') ?: 120),
+    'pdf_browser' => getenv('NOC_PDF_BROWSER') ?: '',
+    'pdf_generate' => getenv('NOC_PDF_GENERATE') !== '0',
 ];
 if (is_file(__DIR__ . '/config.php')) {
     $local = require __DIR__ . '/config.php';
@@ -35,7 +41,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.25.0';
+const VERSION = '0.26.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -177,6 +183,77 @@ function size_label(int $b): string
     return $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.') . ' MB' : number_format($b / 1024, 0, ',', '.') . ' KB';
 }
 
+// ----------------------------------------------------------------- "Gerar PDF" (Chromium headless, download)
+const PDF_NAME_MAX = 50;
+// mesma regra do toolkit (noc_toolkit/core/pdf.py: safe_pdf_name) e do pop-up
+function safe_pdf_name(string $s): ?string
+{
+    $s = preg_replace('/[<>:"\/\\\\|?*\x00-\x1f\x7f]/u', '', $s) ?? '';
+    $s = trim(preg_replace('/\s+/u', ' ', $s) ?? '');
+    $s = rtrim(mb_substr($s, 0, PDF_NAME_MAX, 'UTF-8'), '. ');
+    if ($s === '' || $s === '.' || $s === '..' || preg_match('/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(\..*)?$/iu', $s)) {
+        return null;
+    }
+    return $s;
+}
+
+function pdf_browser(array $config): ?string
+{
+    if (!$config['pdf_generate'] || !function_exists('proc_open')) {
+        return null;
+    }
+    $cands = $config['pdf_browser'] !== '' ? [$config['pdf_browser']]
+        : ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
+           '/snap/bin/chromium'];
+    foreach ($cands as $c) {
+        if (@is_file($c) && @is_executable($c)) {
+            return $c;
+        }
+    }
+    return null;
+}
+
+/** Prepara o HTML para o PDF: abre os equipamentos, esconde o que é de tela; título e "só problemas" opcionais. */
+function pdf_prepare(string $html, string $title, bool $onlyProblems): string
+{
+    $t = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
+    $js = '';
+    if ($onlyProblems) {
+        $js .= "<script>(function(){var n=0;document.querySelectorAll('details.device').forEach(function(d){"
+             . "var s=d.getAttribute('data-sev');if(s!=='warning'&&s!=='critical'){d.remove();n++}});"
+             . "var h=document.querySelector('details.device');var m=document.querySelector('main');"
+             . "if(n&&m){var p=document.createElement('div');p.className='banner info';"
+             . "p.textContent='PDF só com equipamentos em ALERTA ou CRÍTICO: '+n+' equipamento(s) sem problema "
+             . "omitido(s) do detalhe (veja o relatório HTML completo).';"
+             . "(h?h.parentNode.insertBefore(p,h):m.appendChild(p))}})();</script>";
+    }
+    $js .= "<script>(function(){var m=document.querySelector('main');if(!m)return;var d=document.createElement('div');"
+         . "d.className='banner info pdf-title';d.style.fontSize='16px';d.innerHTML='" . $t . "';"
+         . "m.insertBefore(d,m.firstChild);document.title='" . $t . "'})();</script>";
+    $js .= "<script>document.querySelectorAll('details:not(.data)').forEach(function(d){d.open=true});</script>"
+         . "<style>.theme-btn,.tip,.toolbar{display:none!important}"
+         . "@page{size:A4 landscape;margin:10mm} body{zoom:.78} .panel,details.device .body{overflow:visible!important}"
+         . "pre.raw,details.unparsed pre{max-height:none!important;white-space:pre-wrap}</style>";
+    $pos = strripos($html, '</body>');
+    return $pos === false ? $html . $js : substr($html, 0, $pos) . $js . substr($html, $pos);
+}
+
+function rmtree(string $d): void
+{
+    foreach (glob($d . '/{,.}[!.,!..]*', GLOB_BRACE) ?: [] as $f) {
+        is_dir($f) && !is_link($f) ? rmtree($f) : @unlink($f);
+    }
+    @rmdir($d);
+}
+
+function pdf_fail(int $code, string $msg): void
+{
+    http_response_code($code);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo $msg;
+    exit;
+}
+
 function module_label(string $m): string
 {
     return MODULES[$m] ?? $m;
@@ -216,8 +293,68 @@ if (isset($_GET['view']) || isset($_GET['json']) || isset($_GET['pdf'])) {
     exit;
 }
 
+// --------------------------------------------------------------------------- gerar PDF (POST, download)
+if (isset($_GET['pdfgen'])) {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_NOC_PDF'] ?? '') !== '1') {
+        pdf_fail(405, 'Use o botão "Gerar PDF" do painel.');
+    }
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if ($origin !== '' && parse_url($origin, PHP_URL_HOST) !== parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)) {
+        pdf_fail(403, 'Origem não permitida.');
+    }
+    $browser = pdf_browser($config);
+    if ($browser === null) {
+        pdf_fail(503, 'Geração de PDF indisponível: instale o chromium no servidor (sudo apt install chromium).');
+    }
+    $src = safe_path($dir, (string)$_GET['pdfgen'], 'html');
+    if ($src === null) {
+        pdf_fail(404, 'Relatório não encontrado.');
+    }
+    $name = safe_pdf_name((string)($_POST['name'] ?? ''));
+    if ($name === null) {
+        pdf_fail(400, 'Nome inválido: até ' . PDF_NAME_MAX . ' caracteres, sem < > : " / \\ | ? * e sem nomes reservados (CON, NUL, COM1...).');
+    }
+    $lock = fopen(sys_get_temp_dir() . '/noc-toolkit-pdf.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+        pdf_fail(429, 'Outro PDF está sendo gerado agora; tente de novo em alguns segundos.');
+    }
+    $tmp = sys_get_temp_dir() . '/noc-pdf-' . bin2hex(random_bytes(8));
+    mkdir($tmp, 0700);
+    try {
+        file_put_contents("$tmp/r.html", pdf_prepare((string)file_get_contents($src), $name, ($_POST['only'] ?? '') === '1'));
+        $cmd = [$browser, '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions',
+                "--user-data-dir=$tmp/perfil", '--no-pdf-header-footer', '--virtual-time-budget=3000',
+                "--print-to-pdf=$tmp/r.pdf", "file://$tmp/r.html"];
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            array_splice($cmd, 1, 0, ['--no-sandbox']);
+        }
+        if (is_executable('/usr/bin/timeout')) {
+            $cmd = array_merge(['/usr/bin/timeout', '90'], $cmd);
+        }
+        $env = ['HOME' => $tmp, 'XDG_CONFIG_HOME' => "$tmp/cfg", 'XDG_CACHE_HOME' => "$tmp/cache", 'PATH' => '/usr/bin:/bin'];
+        $p = proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', "$tmp/err.txt", 'w']], $pipes, $tmp, $env);
+        $rc = is_resource($p) ? proc_close($p) : -1;
+        if (!is_file("$tmp/r.pdf") || filesize("$tmp/r.pdf") === 0) {
+            $err = trim((string)@file_get_contents("$tmp/err.txt"));
+            $lines = preg_split('/\R/', $err) ?: [];
+            $last = $err === '' ? "código $rc" : (string)end($lines);
+            pdf_fail(500, 'O navegador não gerou o PDF: ' . mb_substr($last, 0, 300));
+        }
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="' . str_replace(['"', '\\'], '', $name) . '.pdf"; filename*=UTF-8\'\''
+            . rawurlencode($name . '.pdf'));
+        header('Cache-Control: no-store');
+        header('Content-Length: ' . filesize("$tmp/r.pdf"));
+        readfile("$tmp/r.pdf");
+    } finally {
+        rmtree($tmp);
+        flock($lock, LOCK_UN);
+    }
+    exit;
+}
+
 // --------------------------------------------------------------------------- painel
-header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:");
+header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'self'");
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
 
@@ -228,6 +365,7 @@ $real = array_values(array_filter($rows, fn($r) => !$r['demo']));
 $tv = isset($_GET['tv']) && $_GET['tv'] !== '0';
 $tvRefresh = max(30, min(3600, (int)($_GET['refresh'] ?? $config['tv_refresh'])));
 $tvTheme = ($_GET['theme'] ?? '') === 'light' ? 'light' : 'dark';
+$pdfGen = !$tv && pdf_browser($config) !== null;
 $last = [];
 foreach (($tv && $real ? $real : $rows) as $r) {                                   // mais recente por módulo (preferindo não-demo)
     $k = $r['module'];
@@ -352,6 +490,21 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 .theme-btn{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font:inherit;font-size:12px;cursor:pointer;margin-bottom:4px}
 .theme-btn:hover,.theme-btn:focus-visible{border-color:var(--accent);color:var(--accent)}
 .tv-link{font-size:12px;margin-left:6px}
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--accent);cursor:pointer}
+.linkbtn:hover{text-decoration:underline}
+dialog#pdfdlg{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:18px 20px;width:min(460px,92vw)}
+dialog#pdfdlg::backdrop{background:rgba(0,0,0,.45)}
+#pdfdlg h3{margin:0 0 4px;font-size:17px}
+#pdfdlg label{display:block;margin-top:12px;font-weight:600;font-size:13px}
+#pdfdlg .namebox{display:flex;align-items:center;gap:6px;margin-top:4px}
+#pdfdlg input[type=text]{flex:1;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+#pdfdlg .small{font-size:12px;color:var(--muted);margin-top:4px}
+#pdfdlg .warn{color:var(--warning);min-height:16px}
+#pdfdlg .chk{font-weight:400}
+#pdfdlg .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+#pdfdlg .btns button{padding:7px 14px;border-radius:8px;border:1px solid var(--border);background:var(--panel);color:var(--text);cursor:pointer;font:inherit}
+#pdfdlg .btns button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#pdfdlg .btns button:disabled{opacity:.6;cursor:wait}
 body.tv{font-size:17px}
 body.tv main{max-width:none;padding:22px 34px}
 body.tv header.top h1{font-size:30px}
@@ -490,7 +643,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
       <td><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?></td>
       <td class="mono"><?= h($r['name']) ?></td>
       <td class="n"><?= h(size_label($r['size'])) ?></td>
-      <td class="nw"><a href="?view=<?= rawurlencode($r['name']) ?>" target="_blank" rel="noopener">Abrir</a><?php if ($r['pdf']): ?> · <a href="?pdf=<?= rawurlencode($r['pdf']) ?>" target="_blank" rel="noopener">PDF</a><?php endif; ?><?php if ($r['json']): ?> · <a href="?json=<?= rawurlencode($r['json']) ?>" target="_blank" rel="noopener">JSON</a><?php endif; ?></td>
+      <td class="nw"><a href="?view=<?= rawurlencode($r['name']) ?>" target="_blank" rel="noopener">Abrir</a><?php if ($r['pdf']): ?> · <a href="?pdf=<?= rawurlencode($r['pdf']) ?>" target="_blank" rel="noopener">PDF</a><?php endif; ?><?php if ($pdfGen): ?> · <button type="button" class="linkbtn" data-pdfgen="<?= h($r['name']) ?>" data-mod="<?= h($r['module']) ?>" title="Gerar um PDF com nome escolhido (download)">Gerar PDF</button><?php endif; ?><?php if ($r['json']): ?> · <a href="?json=<?= rawurlencode($r['json']) ?>" target="_blank" rel="noopener">JSON</a><?php endif; ?></td>
     </tr>
 <?php endforeach; ?>
 <?php if (!$rows): ?>
@@ -501,8 +654,23 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
 </div>
 <?php endif; ?>
 <div id="tip" class="tip" hidden></div>
+<?php if ($pdfGen): ?>
+<dialog id="pdfdlg">
+  <form method="dialog" id="pdfform">
+    <h3>Gerar PDF</h3>
+    <div class="muted small mono" id="pdfsrc"></div>
+    <label for="pdfname">Nome do arquivo <span class="muted">(também vai como título no topo do PDF)</span></label>
+    <div class="namebox"><input type="text" id="pdfname" maxlength="<?= PDF_NAME_MAX ?>" autocomplete="off" required
+      placeholder="Ex.: Chamado 12345 - Operadora X"><span>.pdf</span></div>
+    <div class="small"><span id="pdfcount">0</span>/<?= PDF_NAME_MAX ?> · sem <span class="mono">&lt; &gt; : &quot; / \ | ? *</span></div>
+    <div class="small warn" id="pdfmsg" aria-live="polite"></div>
+    <label class="chk" id="pdfonlybox"><input type="checkbox" id="pdfonly"> Só equipamentos em ALERTA/CRÍTICO no detalhe</label>
+    <div class="btns"><button type="button" id="pdfcancel">Cancelar</button><button type="submit" id="pdfgo" class="primary">Gerar PDF</button></div>
+  </form>
+</dialog>
+<?php endif; ?>
 </main>
-<footer>NOC Automation Toolkit v<?= VERSION ?> · painel somente leitura · <?= h($dir ?? '') ?></footer>
+<footer>NOC Automation Toolkit v<?= VERSION ?> · painel de leitura (não altera os relatórios) · <?= h($dir ?? '') ?></footer>
 <script>
 (function(){
   const q = document.getElementById('q'), mod = document.getElementById('mod'), st = document.getElementById('st');
@@ -585,6 +753,63 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
     if (e.key === 'noc-theme' || e.key === 'noc-theme-default') { var v = null; try { v = localStorage.getItem('noc-theme'); } catch (x) {} set(v || def()); }
   });
   show();
+})();
+</script>
+<?php endif; ?>
+<?php if ($pdfGen): ?>
+<script>
+/* "Gerar PDF": pop-up com o nome do arquivo (até 50 caracteres, sem caracteres inválidos no Windows/Linux) */
+(function(){
+  var dlg = document.getElementById('pdfdlg'), name = document.getElementById('pdfname'), msg = document.getElementById('pdfmsg');
+  var count = document.getElementById('pdfcount'), only = document.getElementById('pdfonly'), go = document.getElementById('pdfgo');
+  var MAX = <?= PDF_NAME_MAX ?>, BAD = /[<>:"\/\\|?*\x00-\x1f\x7f]/g, RES = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(\..*)?$/i;
+  var src = '';
+  function clean(v){ return v.replace(BAD, '').replace(/\s+/g, ' '); }
+  function final(v){ return clean(v).trim().slice(0, MAX).replace(/[. ]+$/, ''); }
+  function check(){
+    var raw = name.value, c = clean(raw);
+    if (c !== raw) {
+      var bad = Array.from(new Set((raw.match(BAD) || []).map(function(x){ return x < ' ' ? 'controle' : x; })));
+      var pos = name.selectionStart - (raw.length - c.length);
+      name.value = c; name.setSelectionRange(Math.max(pos, 0), Math.max(pos, 0));
+      msg.textContent = 'Caractere não permitido em nome de arquivo: ' + bad.join(' ');
+    } else msg.textContent = '';
+    var f = final(name.value);
+    count.textContent = name.value.length;
+    if (f && RES.test(f)) msg.textContent = '"' + f + '" é um nome reservado do Windows.';
+    else if (!f && name.value) msg.textContent = 'O nome não pode ser só pontos ou espaços.';
+    go.disabled = !f || RES.test(f);
+  }
+  name.addEventListener('input', check);
+  document.getElementById('pdfcancel').addEventListener('click', function(){ dlg.close(); });
+  document.querySelectorAll('[data-pdfgen]').forEach(function(b){
+    b.addEventListener('click', function(){
+      src = b.getAttribute('data-pdfgen');
+      document.getElementById('pdfsrc').textContent = src;
+      name.value = src.replace(/\.html$/, '').slice(0, MAX);
+      document.getElementById('pdfonlybox').hidden = b.getAttribute('data-mod') === 'executivo';
+      only.checked = false; go.textContent = 'Gerar PDF'; check();
+      dlg.showModal(); name.select();
+    });
+  });
+  document.getElementById('pdfform').addEventListener('submit', function(ev){
+    ev.preventDefault();
+    var f = final(name.value);
+    if (!f || RES.test(f)) { check(); return; }
+    go.disabled = true; go.textContent = 'Gerando… (até 1 min)'; msg.textContent = '';
+    var body = new URLSearchParams({name: f, only: only.checked && !document.getElementById('pdfonlybox').hidden ? '1' : '0'});
+    fetch('?pdfgen=' + encodeURIComponent(src), {method: 'POST', headers: {'X-NOC-PDF': '1'}, body: body,
+                                                  credentials: 'same-origin'})
+      .then(function(r){ return r.ok ? r.blob() : r.text().then(function(t){ throw new Error(t || ('HTTP ' + r.status)); }); })
+      .then(function(blob){
+        var a = document.createElement('a'), url = URL.createObjectURL(blob);
+        a.href = url; a.download = f + '.pdf'; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function(){ URL.revokeObjectURL(url); }, 10000);
+        dlg.close();
+      })
+      .catch(function(e){ msg.textContent = e.message; })
+      .finally(function(){ go.disabled = false; go.textContent = 'Gerar PDF'; });
+  });
 })();
 </script>
 <?php endif; ?>
