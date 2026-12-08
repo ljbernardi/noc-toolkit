@@ -133,6 +133,9 @@ class Pool(_Flag):
     ports_pct: float | None = None    # uso de portas (NAT)
     disabled: int = 0                 # endereços desabilitados (Huawei "Disable") — fora da capacidade real
     group: str = ""                   # grupo/domínio a que o pool pertence (preenchido na avaliação)
+    v6_type: str = ""                 # IPv6: LOCAL (ND/RA, /64 por assinante) | DELEGATION (PD)
+    prefix: str = ""                  # IPv6: endereço/tamanho do prefixo (ex.: 2001:db8::/40)
+    deleg_len: int | None = None      # IPv6 PD: tamanho do prefixo entregue a cada assinante
     detail: str = ""
     severity: Severity = Severity.OK
     issues: list = field(default_factory=list)
@@ -289,6 +292,102 @@ def parse_pools(text: str, kind: str = "ip", family: str | None = None) -> list[
         for p in pools:
             p.family = family
     return pools
+
+
+# --------------------------------------------------------------------------- IPv6 (Huawei)
+_V6_ROW = re.compile(r"^\s*\d+\s+(\S+)\s+([0-9A-Fa-f:]+::?[0-9A-Fa-f:]*/\d{1,3})\s+(\w[\w ]*?)\s*$")
+_V6_POOL_ROW = re.compile(r"^\s*\d+\s+(\S+)\s+((?:BAS\s+)?[A-Z][\w-]*)\s+\d+\s*$")
+
+
+def _v6_capacity(length: int | None, deleg: int | None, v6_type: str) -> int | None:
+    """Quantos prefixos cabem no PD: 2^(delegação − prefixo). LOCAL (ND/RA ou endereços NA) não é estimado:
+    depende de o equipamento entregar /64 por assinante ou endereços — só vale o que ele informar."""
+    if length is None or not deleg or "LOCAL" in v6_type.upper():
+        return None
+    sub = deleg
+    if sub < length or sub - length > 40:
+        return None
+    return 2 ** (sub - length)
+
+
+def parse_ipv6_pool_list(text: str) -> list[tuple[str, str]]:
+    """Huawei `display ipv6 pool` (lista): [(nome, tipo)] — p.ex. ("pool_ipv6_pd", "BAS DELEGATION")."""
+    return [(m[1], " ".join(m[2].split())) for m in map(_V6_POOL_ROW.match, text.splitlines()) if m]
+
+
+def parse_ipv6_prefixes(text: str) -> list[Pool]:
+    """Huawei `display ipv6 prefix` — lista (Index/Name/Address/Length/Type, sem uso) ou detalhe de um prefixo
+    (`display ipv6 prefix NOME`: rótulos "chave : valor" com contagem de prefixos livres/em uso).
+
+    A capacidade vem do total informado, ou livres + em uso + conflito, ou do tamanho do prefixo
+    (só PD: 2^(delegação − prefixo))."""
+    out: list[Pool] = []
+    for line in text.splitlines():
+        m = _V6_ROW.match(line)
+        if m:
+            addr, _, ln = m[2].partition("/")
+            p = Pool(m[1], "ip", family="ipv6", v6_type=m[3].strip().upper(), prefix=m[2].lower())
+            p.detail = ln
+            out.append(p)
+    if out:
+        for p in out:
+            p.detail = ""
+        return out
+    cur: Pool | None = None
+    vals: dict[str, int] = {}
+
+    def close() -> None:
+        if cur is None:
+            return
+        used, free = vals.get("used"), vals.get("free")
+        total = vals.get("total")
+        if total is None and used is not None and free is not None:
+            total = used + free + vals.get("conflict", 0)
+        if total is None:
+            total = _v6_capacity(vals.get("len"), cur.deleg_len, cur.v6_type)
+        if used is None and total is not None and free is not None:
+            used = max(total - free - vals.get("conflict", 0), 0)
+        cur.total, cur.used = total, used
+        cur.disabled = vals.get("conflict", 0) if total is not None and "total" in vals else 0
+
+    for line in text.splitlines():
+        kv = re.match(r"^\s*([A-Za-z][\w ()/-]*?)\s*:\s*(.*?)\s*$", line)
+        if not kv:
+            continue
+        k, v = kv[1].lower(), kv[2]
+        if re.fullmatch(r"(prefix[-_ ]?)?name", k):
+            close()
+            cur, vals = Pool(v.split()[0] if v else "?", "ip", family="ipv6"), {}
+            out.append(cur)
+            continue
+        if cur is None:
+            continue
+        num = _int(v.split()[0]) if v and re.match(r"^[\d,]+$", v.split()[0]) else None
+        if re.search(r"type", k):
+            cur.v6_type = v.strip().upper()
+        elif re.search(r"deleg", k) and "length" in k and num is not None:
+            cur.deleg_len = num
+        elif re.search(r"address", k) and ":" in v:
+            a = v.split()[0].lower()
+            cur.prefix = a if "/" in a else a + (f"/{vals['len']}" if "len" in vals else "")
+            if "/" in a:
+                vals["len"] = int(a.rsplit("/", 1)[1])
+        elif re.search(r"^(prefix )?length$|prefix[-_ ]?len", k) and num is not None:
+            vals["len"] = num
+            if cur.prefix and "/" not in cur.prefix:
+                cur.prefix += f"/{num}"
+        elif num is None:
+            continue
+        elif re.search(r"conflict|reserv|disable", k):
+            vals["conflict"] = vals.get("conflict", 0) + num
+        elif re.search(r"free|idle|available", k):
+            vals["free"] = num
+        elif re.search(r"used|in[- ]use|online|allocat", k):
+            vals["used"] = num
+        elif re.search(r"total", k):
+            vals["total"] = num
+    close()
+    return out
 
 
 @dataclass
@@ -601,5 +700,5 @@ def command_error(output: str) -> bool:
                           r"Unrecognized command|% ?Command authori[sz]ation failed)", head, re.I | re.M))
 
 
-__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_dhcpv6_bindings", "parse_domains", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
+__all__: list[Any] = ["Subscribers", "Pool", "PoolGroup", "subscriber_license", "parse_dhcpv6_bindings", "parse_ipv6_prefixes", "parse_ipv6_pool_list", "parse_domains", "parse_pool_links", "group_pools", "RadiusServer", "License", "ServiceCard", "parse_subscribers",
                       "parse_pools", "parse_radius", "parse_license", "parse_sessions", "parse_cards", "command_error"]

@@ -374,18 +374,51 @@ def test_ipv6_juniper_bindings_and_inet6_pools():
     assert data["subscribers"].v6 == 4290
 
 
-def test_ipv6_pools_huawei_and_rules():
+def test_ipv6_huawei_lists_followup_and_rules():
+    """NE40: `display ipv6 pool`/`prefix` são listas sem uso; o uso vem de `display ipv6 prefix NOME`."""
+    from noc_toolkit.modules.bng.parsers import parse_ipv6_pool_list, parse_ipv6_prefixes
+    assert parse_ipv6_pool_list(sample("huawei_ipv6_pool_list.txt"))[1] == ("pool_ipv6_pd", "BAS DELEGATION")
+    lst = parse_ipv6_prefixes(sample("huawei_ipv6_prefix_list.txt"))
+    assert [(p.name, p.v6_type, p.prefix) for p in lst][:2] == [
+        ("prefix_ipv6_ndra", "LOCAL", "2001:db8:d0::/44"), ("prefix_ipv6_pd", "DELEGATION", "2001:db8:200::/40")]
+    assert all(p.total is None for p in lst)
     m = BngHealthModule()
     d = Device("H", "1", "huawei", series="ne", role="bng")
-    data = m.parse(d, {"display ipv6 pool": sample("huawei_ipv6_pool.txt"),
-                       "display ipv6 prefix": sample("huawei_ipv6_prefix.txt")})
+    st = load_settings(None)
+    out = {"display ipv6 pool": sample("huawei_ipv6_pool_list.txt"),
+           "display ipv6 prefix": sample("huawei_ipv6_prefix_list.txt")}
+    fu = m.followup_commands(d, out, st)
+    assert fu == ["display ipv6 prefix prefix_ipv6_ndra", "display ipv6 prefix prefix_ipv6_pd",
+                  "display ipv6 prefix debito-v6", "display ipv6 prefix debito-wan"]
+    # sem a 2ª rodada: lista reconhecida (nada de "saída não reconhecida"), uso não informado = INFO
+    data = m.parse(d, out)
+    assert "unparsed" not in data and len(data["v6_pool_list"]) == 6 and len(data["pools_v6"]) == 4
+    f = m.evaluate(d, data, st)
+    assert all(x.severity <= Severity.INFO for x in f)
+    assert any("uso não informado para 4 prefixo(s)" in x.message for x in f)
+    # com o detalhe: PD /40 entregando /56 = 65536 prefixos; uso 94% → crítico
+    out["display ipv6 prefix prefix_ipv6_pd"] = sample("huawei_ipv6_prefix_detail_pd.txt")
+    out["display ipv6 prefix prefix_ipv6_ndra"] = sample("huawei_ipv6_prefix_detail_ndra.txt")
+    data = m.parse(d, out)
     v6 = {p.name: p for p in data["pools_v6"]}
-    assert v6["pool-v6-na-ipoe"].total == 65536 and v6["pool-v6-na-ipoe"].used == 1634
-    assert v6["pfx-pd-pppoe"].usage == 92.5 and all(p.family == "ipv6" for p in v6.values())
-    f = {x.subject: x for x in m.evaluate(d, data, load_settings(None))}
-    assert f["Pool IPv6 pfx-pd-pppoe"].severity == Severity.CRITICAL
-    assert "Pool IPv6 pfx-pd-corp" not in f
-
+    assert v6["prefix_ipv6_pd"].total == 65536 and v6["prefix_ipv6_pd"].deleg_len == 56
+    assert v6["prefix_ipv6_pd"].prefix == "2001:db8:200::/40" and v6["prefix_ipv6_pd"].v6_type == "DELEGATION"
+    assert v6["prefix_ipv6_ndra"].total == 1048576 and v6["prefix_ipv6_ndra"].usage == 1.1
+    f = {x.subject: x for x in m.evaluate(d, data, st)}
+    assert f["Pool IPv6 prefix_ipv6_pd"].severity == Severity.CRITICAL
+    assert "Pool IPv6 prefix_ipv6_ndra" not in f
+    # PD sem contagem total/livre: capacidade pelo tamanho; LOCAL sem contagem não é estimado
+    txt = "Prefix Name : x\nPrefix Type : DELEGATION\nPrefix Address : 2001:db8::/48\n" \
+          "Delegation Prefix Length : 56\nUsed Prefix Count : 128\n"
+    p = parse_ipv6_prefixes(txt)[0]
+    assert (p.total, p.used, p.usage) == (256, 128, 50.0)
+    assert parse_ipv6_prefixes(txt.replace("DELEGATION", "LOCAL"))[0].total is None
+    # ignore_pools e ipv6_prefix_detail
+    st.setdefault("modules", {})["bng"] = {"ignore_pools": ["debito"]}
+    assert len(m.followup_commands(d, out, st)) == 2
+    st["modules"]["bng"] = {"ipv6_prefix_detail": False}
+    assert m.followup_commands(d, out, st) == []
+    assert m.followup_commands(Device("J", "1", "juniper", series="mx"), out, st) == []
 
 def test_ipv6_min_share_and_zero():
     m = BngHealthModule()

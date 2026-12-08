@@ -15,6 +15,17 @@ _Nada ainda._
 
 ---
 
+## [0.18.2] - 2026-12-08
+
+### Corrigido
+- `bng` Huawei (NE40): `display ipv6 pool` e `display ipv6 prefix` vinham como "saída não reconhecida". No NE40 elas são **listas** (nome, tipo LOCAL/DELEGATION, prefixo/tamanho), sem uso — agora são lidas.
+
+### Adicionado
+- `bng` Huawei: **uso de cada prefixo IPv6** numa 2ª rodada (`display ipv6 prefix NOME`, até `ipv6_max_prefixes`; `ipv6_prefix_detail: false` desliga). Capacidade do PD calculada pelo tamanho quando o equipamento não informa o total (/40 entregando /56 = 65.536). ⚠ formato do detalhe a validar.
+- Relatório: tipo (PD ou ND/RA·NA) e prefixo de cada pool IPv6; lista dos pools IPv6 configurados. Prefixos sem uso informado viram INFO pedindo a saída do detalhe.
+
+---
+
 ## [0.18.1] - 2026-12-08
 
 ### Adicionado

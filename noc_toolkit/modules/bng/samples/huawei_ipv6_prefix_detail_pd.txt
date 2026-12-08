@@ -1,0 +1,15 @@
+ -------------------------------------------------------------------------------
+ Prefix Name                : prefix_ipv6_pd
+ Prefix Index               : 1
+ Prefix Constant Index      : -
+ Prefix Type                : DELEGATION
+ Prefix Address             : 2001:DB8:200::
+ Prefix Length              : 40
+ Delegation Prefix Length   : 56
+ Valid Life Time            : 3 Days 0 Hours 0 Minutes
+ Preferred Life Time        : 2 Days 0 Hours 0 Minutes
+ -------------------------------------------------------------------------------
+ Free Prefix Count          : 3721
+ Conflict Prefix Count      : 0
+ Used Prefix Count          : 61815
+ -------------------------------------------------------------------------------
