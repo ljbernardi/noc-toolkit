@@ -1,0 +1,2 @@
+cgnv6 fixed-nat inside 100.64.0.0 100.64.63.255 netmask /18 nat 200.150.30.0 200.150.30.63 netmask /26 ports-per-user 252 vrid 1
+cgnv6 fixed-nat inside 100.65.0.0 100.65.3.255 netmask /22 nat 200.150.31.0 200.150.31.31 netmask /27

@@ -23,18 +23,20 @@ from ...core.utils import unparsed_excerpt
 from ..base import BaseModule
 from ..bng.parsers import command_error
 from .parsers import (DYNAMIC, FIXED, HA_OK, CgnPool, Counter, HaGroup, Sessions, a10_counters, a10_fixed_in_use,
-                      a10_ha, a10_partitions, a10_pools, a10_sessions, f5_failure_causes, f5_ha, f5_pool_config, f5_pools,
+                      a10_fixed_nat_config, a10_ha, a10_partitions, a10_port_stats, a10_pools, fail_pct, a10_sessions, f5_failure_causes, f5_ha, f5_pool_config, f5_pools,
                       hillstone_ha, hillstone_pools, hillstone_sessions, srx_ha, srx_pools, srx_rule_failures,
                       srx_sessions)
 
-CHECKS = ("pools", "counters", "sessions", "ha")
+CHECKS = ("pools", "counters", "sessions", "ha", "config")
 
 # Comandos por plataforma e tipo de dado. ⚠ formatos ainda não validados em equipamento real.
 PROFILES: dict[str, dict[str, list[str]]] = {
     "a10": {"pools": ["show cgnv6 nat pool statistics"],
             "counters": ["show cgnv6 lsn statistics", "show cgnv6 fixed-nat statistics"],
             "sessions": ["show session brief"],
-            "ha": ["show vrrp-a"]},
+            "ha": ["show vrrp-a"],
+            # configuração do NAT fixo: faixas inside/NAT e portas por assinante ⚠
+            "config": ["show running-config | include fixed-nat"]},
     "juniper": {"pools": ["show security nat source pool all"],
                 "counters": ["show security nat source rule all"],
                 "sessions": ["show security flow session summary"],
@@ -168,6 +170,10 @@ class CgnatHealthModule(BaseModule):
             data["notes"] += [(sev, f"[partition {part}] {cmd}", msg) for sev, cmd, msg in sub["notes"]
                               if not failed or not msg.startswith("comando não aceito")]
             data["unparsed"].update({f"[partition {part}] {k}": v for k, v in sub["unparsed"].items()})
+            data["port_stats"].update({f"{part}/{k}": v for k, v in sub["port_stats"].items()})
+            for r in sub["fixed_rules"]:
+                r.inside = f"{part}: {r.inside}"
+            data["fixed_rules"] += sub["fixed_rules"]
             data["pools"] += sub["pools"]
             data["counters"] += sub["counters"]
             data["ha"] += sub["ha"]
@@ -178,11 +184,13 @@ class CgnatHealthModule(BaseModule):
             data["partitions"].append({"name": part, "pools": len(sub["pools"]), "error": bool(failed),
                                        "sessions": sub["sessions"], "pool_objs": sub["pools"], "ha_objs": sub["ha"]})
         data["kinds"] = sorted({p.nat for p in data["pools"]} | {c.nat for c in data["counters"]})
+        data["port_rows"] = port_rows(data["port_stats"])
         return data
 
     def _parse_one(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
         data: dict[str, Any] = {"pools": [], "counters": [], "sessions": None, "ha": [], "notes": [],
-                                "unparsed": {}, "fixed_in_use": None, "causes": {}}
+                                "unparsed": {}, "fixed_in_use": None, "causes": {}, "port_stats": {},
+                                "fixed_rules": []}
         plat = device.platform
         f5cfg: dict[str, dict[str, Any]] = {}
 
@@ -205,7 +213,11 @@ class CgnatHealthModule(BaseModule):
             if not out.strip():
                 continue
             if plat == "a10":
-                if "nat pool" in c:
+                if "running-config" in c:
+                    data["fixed_rules"] = a10_fixed_nat_config(out)
+                    if not data["fixed_rules"] and "fixed-nat" in out:
+                        unparsed(cmd, out, "nenhuma regra cgnv6 fixed-nat interpretada")
+                elif "nat pool" in c:
                     got = a10_pools(out)
                     data["pools"] += got
                     if not got and re.search(r"no nat pool configured", out, re.I):
@@ -216,9 +228,14 @@ class CgnatHealthModule(BaseModule):
                 elif "fixed-nat" in c:
                     data["counters"] += a10_counters(out, FIXED)
                     data["fixed_in_use"] = a10_fixed_in_use(out)
+                    if a10_port_stats(out):
+                        data["port_stats"][FIXED] = a10_port_stats(out)
                 elif "lsn" in c:
                     got = a10_counters(out, DYNAMIC)
                     data["counters"] += got
+                    ps = a10_port_stats(out)
+                    if ps and any(v["allocated"] or v["unavailable"] for v in ps.values()):
+                        data["port_stats"][DYNAMIC] = ps          # LSN zerado (só NAT fixo) fica de fora
                     if not got:
                         unparsed(cmd, out, "nenhum contador de falha encontrado")
                 elif "session" in c:
@@ -326,6 +343,10 @@ class CgnatHealthModule(BaseModule):
             elif s.pct >= float(cfg["sessions_warning"]):
                 add(Severity.WARNING, "Sessões", f"{s.pct:.0f}% da tabela de sessões em uso "
                                                  f"({s.active:,}/{s.maximum:,})".replace(",", "."))
+        ppi = int(cfg.get("ports_per_ip") or 64512)
+        for r in data.get("fixed_rules") or []:
+            if not r.configured_ppu and r.inside_ips and r.nat_ips:
+                r.ports_per_user = (ppi * r.nat_ips) // r.inside_ips
         for part, ps in (data.get("partition_sessions") or {}).items():
             if ps.pct is None:
                 continue
@@ -363,6 +384,14 @@ class CgnatHealthModule(BaseModule):
                 except ValueError:
                     since = ""
             dr.data["since"] = since
+            rows = dr.data.get("port_rows") or []
+            pp = prev.get("ports") or {}
+            for row in rows:
+                old = (pp.get(row["scope"]) or {}).get(row["proto"])
+                if old and row["allocated"] >= old[0] and row["unavailable"] >= old[1]:
+                    row["d_alloc"], row["d_unavail"] = row["allocated"] - old[0], row["unavailable"] - old[1]
+                    row["pct_interval"] = fail_pct(row["d_alloc"], row["d_unavail"])
+            by_scope = {(r["scope"], r["proto"]): r for r in rows}
             for ct in dr.data.get("counters", []):
                 if ct.gauge or ct.key not in pc:
                     continue
@@ -373,6 +402,14 @@ class CgnatHealthModule(BaseModule):
                 sev, msg = _counter_rule(ct, cfg, since, dr.data.get("causes", {}).get(ct.pool))
                 if sev is None:
                     continue
+                pm = re.match(r"(TCP|UDP|ICMP) NAT Port Unavailable", ct.label, re.I)
+                if pm:
+                    parts = ct.key.split("|")
+                    scope = f"{parts[0]}/{ct.nat}" if len(parts) > 2 else ct.nat
+                    row = by_scope.get((scope, pm[1].upper()))
+                    if row and row.get("pct_interval") is not None:
+                        msg += (f" — {row['pct_interval']:.1f}% dos pedidos de porta {pm[1].upper()} no período "
+                                f"(acumulado {row['pct_total']:.1f}%)")
                 ct.flag(sev, msg)
                 if sev >= Severity.WARNING:
                     dr.findings.append(Finding(sev, dr.device.name, _subject(ct), msg))
@@ -402,6 +439,8 @@ class CgnatHealthModule(BaseModule):
                     "ts": run.started_at.isoformat(timespec="seconds"),
                     "counters": {c.key: c.value for c in dr.data.get("counters", []) if not c.gauge},
                     "sessions_failed": s.failed if s is not None else None,
+                    "ports": {sc: {r["proto"]: [r["allocated"], r["unavailable"]] for r in rows if r["scope"] == sc}
+                              for sc in {r["scope"] for r in rows}},
                     "ha": {g.name: {"local": g.local, "failovers": g.failovers} for g in dr.data.get("ha", [])},
                 }
 
@@ -448,6 +487,10 @@ class CgnatHealthModule(BaseModule):
                 pools[p.name] = [p.ips_used, p.ips_total, "CGNAT IPs"]
         if pools:
             out["pools"] = pools
+        pf = {f"{r['scope']} {r['proto']}": r["pct_interval"] for r in result.data.get("port_rows") or []
+              if r.get("pct_interval") is not None and (r["d_alloc"] + r["d_unavail"]) >= 1000}
+        if pf:
+            out["port_fail"] = pf
         s = result.data.get("sessions")
         parts = [ps.active for ps in (result.data.get("partition_sessions") or {}).values() if ps.active is not None]
         if (s is not None and s.active is not None) or parts:
@@ -515,6 +558,7 @@ class CgnatHealthModule(BaseModule):
                            "show cgnv6 fixed-nat statistics": read("a10_fixed_nat_statistics.txt"),
                            "show session brief": read("a10_session_brief.txt"),
                            "show vrrp-a": read("a10_vrrp_a.txt"),
+                           "show running-config | include fixed-nat": read("a10_fixed_nat_config.txt"),
                            # partições L3V: cgn-res normal, cgn-corp com o pool quase cheio
                            A10_PARTITIONS_CMD: read("a10_show_partition.txt"),
                            **{f"[partition cgn-res] {c}": o for c, o in {
@@ -523,20 +567,23 @@ class CgnatHealthModule(BaseModule):
                                "show cgnv6 lsn statistics": read("a10_lsn_statistics.txt"),
                                "show cgnv6 fixed-nat statistics": a10_err,
                                "show session brief": read("a10_session_brief.txt"),
-                               "show vrrp-a": read("a10_vrrp_a.txt")}.items()},
+                               "show vrrp-a": read("a10_vrrp_a.txt"),
+                               "show running-config | include fixed-nat": ""}.items()},
                            **{f"[partition cgn-corp] {c}": o for c, o in {
                                "show cgnv6 nat pool statistics": read("a10_partition_corp_pool_statistics.txt"),
                                "show cgnv6 lsn statistics": read("a10_lsn_statistics.txt"),
                                "show cgnv6 fixed-nat statistics": a10_err,
                                "show session brief": read("a10_session_brief.txt"),
-                               "show vrrp-a": read("a10_vrrp_a.txt")}.items()}},
+                               "show vrrp-a": read("a10_vrrp_a.txt"),
+                               "show running-config | include fixed-nat": ""}.items()}},
             "CGN-A10-02": {"show cgnv6 nat pool statistics": read("a10_nat_pool_statistics.txt").replace(
                                "pool-cgn-01", "pool-cgn-norte").replace("pool-cgn-02", "pool-cgn-norte-b"),
                            "show cgnv6 lsn statistics": read("a10_lsn_statistics.txt"),
                            "show cgnv6 fixed-nat statistics": a10_err,
                            "show session brief": read("a10_session_brief.txt"),
                            "show vrrp-a": read("a10_2_vrrp_a.txt"),
-                           A10_PARTITIONS_CMD: "Total Number of partitions configured: 0\n"},
+                           A10_PARTITIONS_CMD: "Total Number of partitions configured: 0\n",
+                           "show running-config | include fixed-nat": ""},
             "CGN-SRX-01": {"show security nat source pool all": read("srx_nat_source_pool_all.txt"),
                            "show security nat source rule all": read("srx_nat_source_rule_all.txt"),
                            "show security flow session summary": read("srx_flow_session_summary.txt"),
@@ -550,6 +597,17 @@ class CgnatHealthModule(BaseModule):
                           "show sys failover": read("f5_sys_failover.txt")},
         }
         return devices, outputs, {"CGN-F5-02"}
+
+
+def port_rows(stats: dict[str, dict[str, dict[str, int]]]) -> list[dict[str, Any]]:
+    """Linhas da tabela "Alocação de portas": por escopo (fixo, dinâmico, PARTIÇÃO/fixo) e protocolo."""
+    rows = []
+    for scope in sorted(stats):
+        for proto, v in stats[scope].items():
+            rows.append({"scope": scope, "proto": proto, "allocated": v["allocated"], "unavailable": v["unavailable"],
+                         "pct_total": fail_pct(v["allocated"], v["unavailable"]), "d_alloc": None, "d_unavail": None,
+                         "pct_interval": None})
+    return rows
 
 
 def _subject(ct: Counter) -> str:

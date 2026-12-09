@@ -490,3 +490,82 @@ def a10_partitions(text: str) -> list[str]:
         if m and m[1].lower() != "shared":
             names.append(m[1])
     return list(dict.fromkeys(names))
+
+
+# --------------------------------------------------------------------------- A10: alocação de portas
+PROTOS = ("TCP", "UDP", "ICMP")
+
+
+def a10_port_stats(text: str) -> dict[str, dict[str, int]]:
+    """Totais acumulados por protocolo em `show cgnv6 fixed-nat|lsn statistics` (validado no TH3350):
+    {"TCP": {"allocated": N, "unavailable": M}} — "Total TCP Ports Allocated" e "TCP NAT Port Unavailable"."""
+    out: dict[str, dict[str, int]] = {}
+    for proto in PROTOS:
+        a = re.search(rf"^\s*Total\s+{proto}\s+Ports\s+Allocated\s*:?\s*([\d,]+)", text, re.I | re.M)
+        u = re.search(rf"^\s*{proto}\s+NAT\s+Port\s+Unavailable\s*:?\s*([\d,]+)", text, re.I | re.M)
+        if a and u:
+            out[proto] = {"allocated": _int(a[1]), "unavailable": _int(u[1])}
+    return out
+
+
+def fail_pct(allocated: int, unavailable: int) -> float | None:
+    """% dos pedidos de porta que falharam: indisponível ÷ (alocadas + indisponível)."""
+    tot = allocated + unavailable
+    return round(100.0 * unavailable / tot, 2) if tot > 0 else None
+
+
+# --------------------------------------------------------------------------- A10: configuração do NAT fixo
+@dataclass
+class FixedNatRule:
+    """Uma linha `cgnv6 fixed-nat inside ... nat ...` da configuração."""
+    inside: str
+    nat: str
+    inside_ips: int | None = None
+    nat_ips: int | None = None
+    ports_per_user: int | None = None     # configurado (`ports-per-user`) ou calculado pelo ACOS
+    configured_ppu: bool = False
+    extra: str = ""
+
+    @property
+    def users_per_nat_ip(self) -> float | None:
+        if self.inside_ips and self.nat_ips:
+            return round(self.inside_ips / self.nat_ips, 1)
+        return None
+
+
+def _ip_count(a: str, b: str) -> int | None:
+    import ipaddress
+    try:
+        n = int(ipaddress.ip_address(b)) - int(ipaddress.ip_address(a)) + 1
+    except ValueError:
+        return None
+    return n if n > 0 else None
+
+
+def a10_fixed_nat_config(text: str, ports_per_ip: int = 64512) -> list[FixedNatRule]:
+    """`show running-config | include fixed-nat`: regras
+    `cgnv6 fixed-nat inside A B netmask /M nat C D netmask /N [ports-per-user P] ...` (também listas
+    `inside-ip-list X nat-ip-list Y`). Sem `ports-per-user`, o ACOS divide as portas dos IPs NAT entre os
+    assinantes: ⌊portas por IP × IPs NAT ÷ IPs inside⌋. ⚠ formato a validar."""
+    out: list[FixedNatRule] = []
+    ip = r"(\d{1,3}(?:\.\d{1,3}){3})"
+    for line in text.splitlines():
+        if not re.match(r"^\s*cgnv6\s+fixed-nat\s+inside", line, re.I):
+            continue
+        m = re.search(rf"inside\s+{ip}\s+{ip}\b.*?\bnat\s+{ip}\s+{ip}\b", line, re.I)
+        ml = re.search(r"inside-ip-list\s+(\S+).*?\bnat-ip-list\s+(\S+)", line, re.I)
+        if m:
+            r = FixedNatRule(f"{m[1]}–{m[2]}", f"{m[3]}–{m[4]}", _ip_count(m[1], m[2]), _ip_count(m[3], m[4]))
+        elif ml:
+            r = FixedNatRule(f"lista {ml[1]}", f"lista {ml[2]}")
+        else:
+            continue
+        p = re.search(r"ports-per-user\s+(\d+)", line, re.I)
+        if p:
+            r.ports_per_user, r.configured_ppu = int(p[1]), True
+        elif r.inside_ips and r.nat_ips:
+            r.ports_per_user = (ports_per_ip * r.nat_ips) // r.inside_ips
+        r.extra = " ".join(x for x in re.findall(r"\b(vrid\s+\d+|dest-rule-list\s+\S+|respond-to-user-mac|"
+                                                   r"session-quota\s+\d+|usable-nat-ports\s+\d+(?:\s+\d+)?)", line, re.I))
+        out.append(r)
+    return out
