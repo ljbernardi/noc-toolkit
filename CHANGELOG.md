@@ -18,6 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.27.0] - 2026-12-09
+
+### Adicionado
+- **`cgnat` A10: partições L3V.** Depois das verificações no `shared`, lista as partições (`show partition`) e, na mesma sessão SSH, entra em cada uma (`active-partition NOME`) e repete pools, contadores, sessões e HA. Os itens aparecem com o prefixo da partição (`cgn-corp/pool-corp`), há a tabela **Partições (L3V)** por equipamento (pior pool, sessões, HA), os contadores entram no histórico por partição e as sessões das partições somam no resumo e nas métricas. Partição sem acesso vira ALERTA e a coleta segue nas outras. Configuração: `partitions` (padrão ligado), `partition_include`, `partition_exclude`, `max_partitions`. ⚠ formato de `show partition` e prompt dentro da partição a validar.
+
+### Segurança
+- `active-partition NOME` é o único comando fora de `show/display/dir` aceito pelo toolkit: só em A10, com nome de partição validado (letras, números, `_ . -`), e o comando dentro da partição continua passando pela lista de comandos permitidos. A sessão volta ao `shared` antes de qualquer comando sem partição.
+
+---
+
 ## [0.26.2] - 2026-12-08
 
 ### Adicionado

@@ -109,8 +109,26 @@
     </tbody></table>
     {% endif %}
 
+    {% if r.data.get('partitions') %}
+    <div class="sect">Partições (L3V) <span class="muted small">— as mesmas verificações dentro de cada partição; pools, contadores e HA aparecem nas tabelas com o prefixo da partição</span></div>
+    <table><thead><tr><th>Status</th><th>Partição</th><th class="n">Pools</th><th style="min-width:180px">Pior pool</th><th style="min-width:200px">Sessões</th><th>HA</th></tr></thead><tbody>
+    {% for pt in r.data.partitions %}
+      {% set worst = pt.pool_objs | rejectattr('port_pct', 'none') | sort(attribute='port_pct', reverse=true) | first %}
+      {% set hs = pt.ha_objs %}
+      {% set sev = ([worst.severity if worst else none] + (hs | map(attribute='severity') | list)) | reject('none') | max if (worst or hs) else none %}
+      <tr class="{{ 'sev-' ~ sev.css if sev else '' }}" data-item>
+        <td>{% if pt.error %}<span class="pill warning">sem acesso</span>{% elif sev %}{{ statuspill(sev) }}{% else %}<span class="pill ok">OK</span>{% endif %}</td>
+        <td class="mono">{{ pt.name }}</td><td class="n">{{ pt.pools }}</td>
+        <td>{% if worst %}<span class="mono small">{{ worst.name.split('/', 1)[1] }}</span> {{ '%.0f'|format(worst.port_pct) }}%{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>{% if pt.sessions and pt.sessions.pct is not none %}{{ smeter(pt.sessions) }}{% elif pt.sessions %}{{ n(pt.sessions.active) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="small">{% for g in hs %}{{ g.local or '—' }}{% if g.peer %} / par {{ g.peer }}{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
+
     {% if s is not none %}
-    <div class="sect">Sessões</div>
+    <div class="sect">Sessões{% if r.data.get('partitions') %} <span class="muted small">(shared)</span>{% endif %}</div>
     <div class="kv">
       <div><span class="muted">Em uso</span><b>{{ n(s.active) }}</b></div>
       <div><span class="muted">Máximo</span><b>{{ n(s.maximum) }}</b></div>

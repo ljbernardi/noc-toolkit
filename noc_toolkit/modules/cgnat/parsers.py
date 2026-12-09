@@ -467,3 +467,21 @@ def f5_pool_config(text: str) -> dict[str, dict[str, Any]]:
 def f5_ha(text: str) -> list[HaGroup]:
     m = re.search(r"Failover\s+(forced offline|\S+)", text, re.I)
     return [HaGroup("failover", _ha_state(m[1]))] if m else []
+
+
+# --------------------------------------------------------------------------- A10: partições L3V
+def a10_partitions(text: str) -> list[str]:
+    """`show partition` (ACOS 4/5): tabela "Partition Name  Id  App Type ..." → nomes das partições L3V.
+    O "shared" não entra (é o contexto padrão, já verificado). ⚠ formato ainda não validado."""
+    names: list[str] = []
+    table = False
+    for line in text.splitlines():
+        if re.match(r"^\s*Partition\s+Name\b", line, re.I):
+            table = True
+            continue
+        if not table or re.match(r"^\s*-{3,}", line) or not line.strip():
+            continue
+        m = re.match(r"^\s*([A-Za-z0-9][A-Za-z0-9_.\-]{0,62})\s+(\d+)\b", line)
+        if m and m[1].lower() != "shared":
+            names.append(m[1])
+    return list(dict.fromkeys(names))

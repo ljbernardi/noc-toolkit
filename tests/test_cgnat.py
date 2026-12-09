@@ -2,6 +2,8 @@
 from datetime import datetime
 from importlib import resources
 
+import pytest
+
 from noc_toolkit.core.connection import assert_read_only
 from noc_toolkit.core.models import Device, DeviceResult, RunResult, Severity
 from noc_toolkit.core.settings import load_settings
@@ -29,6 +31,9 @@ def _run(state=None, settings=None):
         if d.name in outputs:
             cmds = m.commands_for(d, s)
             assert all(c in outputs[d.name] for c in cmds), d.name
+            fu = m.followup_commands(d, {c: outputs[d.name][c] for c in cmds}, s)   # 2ª rodada (partições A10)
+            assert all(c in outputs[d.name] for c in fu), (d.name, [c for c in fu if c not in outputs[d.name]])
+            cmds = cmds + fu
             dr = DeviceResult(d, reachable=True)
             dr.data = m.parse(d, {c: outputs[d.name][c] for c in cmds})
             dr.findings = m.evaluate(d, dr.data, s)
@@ -239,3 +244,78 @@ def test_counter_rule_messages():
     assert _counter_rule(c, cfg, "1h", None)[0] == Severity.CRITICAL
     c = Counter("k", "x", 50, "limite", DYNAMIC, delta=20)
     assert _counter_rule(c, cfg, "1h", None)[0] == Severity.INFO           # abaixo de limit_warning (100)
+
+
+# --------------------------------------------------------------------------- A10: partições L3V
+def test_a10_partitions_parser_and_followups():
+    from noc_toolkit.modules.cgnat.module import A10_PARTITIONS_CMD
+    from noc_toolkit.modules.cgnat.parsers import a10_partitions
+    txt = ("Total Number of partitions configured: 3\nPartition Name   Id   Application Type   Admin Count\n"
+           "-----------------------------------------------\ncgn-res   1   CGNV6   0\ncgn-corp  2   CGNV6   0\n"
+           "lab.x     3   ADC     0\n")
+    assert a10_partitions(txt) == ["cgn-res", "cgn-corp", "lab.x"]
+    assert a10_partitions("Total Number of partitions configured: 0\n") == []
+    m = CgnatHealthModule()
+    d = Device("A", "1", "a10", role="cgnat")
+    s = load_settings(None)
+    assert A10_PARTITIONS_CMD in m.commands_for(d, s)
+    fu = m.followup_commands(d, {A10_PARTITIONS_CMD: txt}, s)
+    assert fu[0] == "[partition cgn-res] show cgnv6 nat pool statistics" and len(fu) == 15
+    s.setdefault("modules", {})["cgnat"] = {"partition_exclude": ["^lab"], "checks": ["pools"]}
+    assert m.followup_commands(d, {A10_PARTITIONS_CMD: txt}, s) == [
+        "[partition cgn-res] show cgnv6 nat pool statistics", "[partition cgn-corp] show cgnv6 nat pool statistics"]
+    s["modules"]["cgnat"] = {"partitions": False}
+    assert A10_PARTITIONS_CMD not in m.commands_for(d, s) and m.followup_commands(d, {A10_PARTITIONS_CMD: txt}, s) == []
+    assert m.followup_commands(Device("F", "1", "f5"), {A10_PARTITIONS_CMD: txt}, load_settings(None)) == []
+
+
+def test_a10_partitions_demo_and_state():
+    m, run = _run()
+    a1 = next(r for r in run.results if r.device.name == "CGN-A10-01")
+    assert [p["name"] for p in a1.data["partitions"]] == ["cgn-res", "cgn-corp"]
+    f = {(x.subject): x for x in a1.findings}
+    assert f["Pool cgn-corp/pool-corp"].severity == Severity.CRITICAL
+    assert f["Pool cgn-res/pool-res-a"].severity == Severity.WARNING
+    assert any(c.key.startswith("cgn-corp|") for c in a1.data["counters"])      # contadores por partição
+    assert "cgn-res/vrid 0" in [g.name for g in a1.data["ha"]]
+    assert m.metrics(a1)["nat_sessions"] == 3 * 3871204                        # shared + 2 partições
+    a2 = next(r for r in run.results if r.device.name == "CGN-A10-02")
+    assert a2.data["partitions"] == []
+    # estado: contadores das partições entram no histórico com a chave da partição
+    st = {}
+    _run(state=st)
+    assert any(k.startswith("cgn-corp|") for k in st["devices"]["CGN-A10-01"]["counters"])
+
+
+def test_a10_partition_session_switch():
+    """`[partition P] cmd` → active-partition P (uma vez por partição) e o show; erro vira nota, não exceção."""
+    from noc_toolkit.core.connection import SSHSession, UnsafeCommandError, split_partition
+    sent = []
+
+    class Conn:
+        def set_base_prompt(self):
+            sent.append("<prompt>")
+
+        def send_command(self, cmd, read_timeout=90):
+            sent.append(cmd)
+            return "% Partition xx does not exist\n" if cmd == "active-partition xx" else f"ok {cmd}"
+
+    sess = SSHSession(Device("A", "1", "a10"), None, {})
+    sess.conn = Conn()
+    assert sess.run("[partition p1] show vrrp-a") == "ok show vrrp-a"
+    assert sess.run("[partition p1] show session brief") == "ok show session brief"
+    assert sess.run("show vrrp-a") == "ok show vrrp-a"
+    assert sent == ["active-partition p1", "<prompt>", "show vrrp-a", "show session brief",
+                    "active-partition shared", "<prompt>", "show vrrp-a"]
+    assert "não foi possível entrar na partição xx" in sess.run("[partition xx] show vrrp-a")
+    with pytest.raises(UnsafeCommandError):
+        sess.run("[partition p1] clear session all")                    # só show dentro da partição
+    with pytest.raises(UnsafeCommandError):
+        SSHSession(Device("B", "1", "huawei"), None, {}).run("[partition p1] display version")
+    assert split_partition("[partition a;b] show x") == (None, "[partition a;b] show x")   # nome inválido
+    m = CgnatHealthModule()
+    d = Device("A", "1", "a10", role="cgnat")
+    data = m.parse(d, {"show partition": "Partition Name  Id\n---\np1  1\n",
+                       "[partition p1] show cgnv6 nat pool statistics": "% não foi possível entrar na partição p1: x"})
+    assert data["partitions"][0]["error"] is True
+    assert any(n[1] == "Partição p1" and n[0] == Severity.WARNING for n in data["notes"])

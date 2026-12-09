@@ -16,13 +16,14 @@ from datetime import datetime, timedelta
 from importlib import resources
 from typing import Any
 
+from ...core.connection import split_partition
 from ...core.models import Device, Finding, RunResult, Severity
 from ...core.settings import deep_merge, module_settings
 from ...core.utils import unparsed_excerpt
 from ..base import BaseModule
 from ..bng.parsers import command_error
 from .parsers import (DYNAMIC, FIXED, HA_OK, CgnPool, Counter, HaGroup, Sessions, a10_counters, a10_fixed_in_use,
-                      a10_ha, a10_pools, a10_sessions, f5_failure_causes, f5_ha, f5_pool_config, f5_pools,
+                      a10_ha, a10_partitions, a10_pools, a10_sessions, f5_failure_causes, f5_ha, f5_pool_config, f5_pools,
                       hillstone_ha, hillstone_pools, hillstone_sessions, srx_ha, srx_pools, srx_rule_failures,
                       srx_sessions)
 
@@ -45,6 +46,8 @@ PROFILES: dict[str, dict[str, list[str]]] = {
            "counters": ["show ltm lsn-pool failure-cause"],
            "ha": ["show sys failover"]},
 }
+# A10: partições L3V — lista no shared e, numa 2ª rodada, as mesmas verificações dentro de cada partição
+A10_PARTITIONS_CMD = "show partition"
 # plataformas que mostram o estado do par de HA (sem par = sem redundância)
 HA_WITH_PEER = {"a10", "juniper", "hillstone"}
 
@@ -67,6 +70,11 @@ class CgnatHealthModule(BaseModule):
         "ports_per_ip": 64512,                                 # A10: portas por IP público (1024-65535)
         "ignore_pools": [],                                    # regex de pools ignorados
         "commands": {},                                        # comandos por plataforma: {a10: {pools: [...]}}
+        # A10: verifica também dentro das partições L3V (`show partition` + `active-partition NOME`)
+        "partitions": True,
+        "partition_include": [],                               # regex: só estas partições (vazio = todas)
+        "partition_exclude": [],                               # regex: partições ignoradas
+        "max_partitions": 32,
     }
 
     def supports(self, device: Device) -> bool:
@@ -98,10 +106,81 @@ class CgnatHealthModule(BaseModule):
 
     def commands_for(self, device: Device, settings: dict[str, Any]) -> list[str]:
         cfg = self.config_for(device, settings)
-        return list(dict.fromkeys(c for cmds in self._table(device, cfg).values() for c in cmds or []))
+        cmds = list(dict.fromkeys(c for cmds in self._table(device, cfg).values() for c in cmds or []))
+        if device.platform == "a10" and cfg.get("partitions", True) and cmds:
+            cmds.append(A10_PARTITIONS_CMD)
+        return cmds
+
+    def followup_commands(self, device: Device, outputs: dict[str, str], settings: dict[str, Any]) -> list[str]:
+        """A10: repete as verificações dentro de cada partição listada (comando "[partition P] show ...")."""
+        if device.platform != "a10" or A10_PARTITIONS_CMD not in outputs:
+            return []
+        cfg = self.config_for(device, settings)
+        if not cfg.get("partitions", True):
+            return []
+        names = self._partitions(outputs[A10_PARTITIONS_CMD], cfg)
+        base = [c for cmds in self._table(device, cfg).values() for c in cmds or []]
+        return [f"[partition {p}] {c}" for p in names for c in dict.fromkeys(base)]
+
+    @staticmethod
+    def _partitions(text: str, cfg: dict[str, Any]) -> list[str]:
+        inc = [re.compile(x) for x in cfg.get("partition_include") or []]
+        exc = [re.compile(x) for x in cfg.get("partition_exclude") or []]
+        names = [n for n in a10_partitions(text) if (not inc or any(r.search(n) for r in inc))
+                 and not any(r.search(n) for r in exc)]
+        return names[:int(cfg.get("max_partitions") or 32)]
 
     # ------------------------------------------------------------------ parsing
     def parse(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
+        """Shared + partições (A10): cada partição é interpretada à parte e entra com o nome prefixado
+        ("PART/pool", "HA PART/grupo"); sessões ficam por partição."""
+        groups: dict[str, dict[str, str]] = {}
+        plist = outputs.get(A10_PARTITIONS_CMD)
+        for cmd, out in outputs.items():
+            if cmd == A10_PARTITIONS_CMD:
+                continue
+            part, inner = split_partition(cmd)
+            groups.setdefault(part or "", {})[inner] = out
+        data = self._parse_one(device, groups.pop("", {}))
+        data["partitions"] = []
+        data["partition_sessions"] = {}
+        if plist is not None and device.platform == "a10":
+            listed = a10_partitions(plist)
+            if command_error(plist):
+                data["notes"].append((Severity.INFO, A10_PARTITIONS_CMD, "lista de partições não disponível "
+                                                                         "(sem partições L3V ou sem permissão)"))
+            elif not listed and plist.strip() and not re.search(r"\b0\b|no partition", plist, re.I):
+                data["notes"].append((Severity.WARNING, A10_PARTITIONS_CMD, "saída não reconhecida — nenhuma "
+                                      "partição interpretada; a saída bruta está anexada abaixo"))
+                data["unparsed"][A10_PARTITIONS_CMD] = unparsed_excerpt(plist)
+        for part, outs in groups.items():
+            sub = self._parse_one(device, outs)
+            for p in sub["pools"]:
+                p.name = f"{part}/{p.name}"
+            for ct in sub["counters"]:
+                ct.key = f"{part}|{ct.key}"
+                ct.pool = f"{part}/{ct.pool}" if ct.pool else f"{part}"
+            for g in sub["ha"]:
+                g.name = f"{part}/{g.name}"
+            failed = next((o for o in outs.values() if o.startswith("% não foi possível entrar")), None)
+            if failed:
+                data["notes"].append((Severity.WARNING, f"Partição {part}", failed[2:]))
+            data["notes"] += [(sev, f"[partition {part}] {cmd}", msg) for sev, cmd, msg in sub["notes"]
+                              if not failed or not msg.startswith("comando não aceito")]
+            data["unparsed"].update({f"[partition {part}] {k}": v for k, v in sub["unparsed"].items()})
+            data["pools"] += sub["pools"]
+            data["counters"] += sub["counters"]
+            data["ha"] += sub["ha"]
+            data["fixed_in_use"] = (data["fixed_in_use"] or 0) + sub["fixed_in_use"] \
+                if sub["fixed_in_use"] is not None else data["fixed_in_use"]
+            if sub["sessions"] is not None:
+                data["partition_sessions"][part] = sub["sessions"]
+            data["partitions"].append({"name": part, "pools": len(sub["pools"]), "error": bool(failed),
+                                       "sessions": sub["sessions"], "pool_objs": sub["pools"], "ha_objs": sub["ha"]})
+        data["kinds"] = sorted({p.nat for p in data["pools"]} | {c.nat for c in data["counters"]})
+        return data
+
+    def _parse_one(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
         data: dict[str, Any] = {"pools": [], "counters": [], "sessions": None, "ha": [], "notes": [],
                                 "unparsed": {}, "fixed_in_use": None, "causes": {}}
         plat = device.platform
@@ -242,6 +321,14 @@ class CgnatHealthModule(BaseModule):
             elif s.pct >= float(cfg["sessions_warning"]):
                 add(Severity.WARNING, "Sessões", f"{s.pct:.0f}% da tabela de sessões em uso "
                                                  f"({s.active:,}/{s.maximum:,})".replace(",", "."))
+        for part, ps in (data.get("partition_sessions") or {}).items():
+            if ps.pct is None:
+                continue
+            lim = ("sessions_critical", Severity.CRITICAL) if ps.pct >= float(cfg["sessions_critical"]) else \
+                  ("sessions_warning", Severity.WARNING) if ps.pct >= float(cfg["sessions_warning"]) else (None, None)
+            if lim[0]:
+                add(lim[1], f"Sessões {part}", f"{ps.pct:.0f}% da tabela de sessões da partição em uso "
+                                               f"({ps.active:,}/{ps.maximum:,})".replace(",", "."))
         for g in data["ha"]:
             if g.local and g.local not in HA_OK:
                 g.flag(Severity.CRITICAL, f"estado {g.local} — este equipamento não está ativo nem em standby")
@@ -357,8 +444,9 @@ class CgnatHealthModule(BaseModule):
         if pools:
             out["pools"] = pools
         s = result.data.get("sessions")
-        if s is not None and s.active is not None:
-            out["nat_sessions"] = s.active
+        parts = [ps.active for ps in (result.data.get("partition_sessions") or {}).values() if ps.active is not None]
+        if (s is not None and s.active is not None) or parts:
+            out["nat_sessions"] = (s.active or 0 if s is not None else 0) + sum(parts)   # shared + partições L3V
         return out
 
     def summarize(self, run: RunResult) -> dict[str, Any]:
@@ -366,6 +454,7 @@ class CgnatHealthModule(BaseModule):
         counters = [c for r in run.results for c in r.data.get("counters", [])]
         ha = [g for r in run.results for g in r.data.get("ha", [])]
         sess = [r.data.get("sessions") for r in run.results if r.data.get("sessions") is not None]
+        sess += [ps for r in run.results for ps in (r.data.get("partition_sessions") or {}).values()]   # A10 L3V
         findings = run.findings
         dyn = [p for p in pools if p.nat == DYNAMIC]
         fix = [p for p in pools if p.nat == FIXED]
@@ -420,13 +509,29 @@ class CgnatHealthModule(BaseModule):
                            "show cgnv6 lsn statistics": read("a10_lsn_statistics.txt"),
                            "show cgnv6 fixed-nat statistics": read("a10_fixed_nat_statistics.txt"),
                            "show session brief": read("a10_session_brief.txt"),
-                           "show vrrp-a": read("a10_vrrp_a.txt")},
+                           "show vrrp-a": read("a10_vrrp_a.txt"),
+                           # partições L3V: cgn-res normal, cgn-corp com o pool quase cheio
+                           A10_PARTITIONS_CMD: read("a10_show_partition.txt"),
+                           **{f"[partition cgn-res] {c}": o for c, o in {
+                               "show cgnv6 nat pool statistics": read("a10_nat_pool_statistics.txt")
+                               .replace("pool-cgn-01", "pool-res-a").replace("pool-cgn-02", "pool-res-b"),
+                               "show cgnv6 lsn statistics": read("a10_lsn_statistics.txt"),
+                               "show cgnv6 fixed-nat statistics": a10_err,
+                               "show session brief": read("a10_session_brief.txt"),
+                               "show vrrp-a": read("a10_vrrp_a.txt")}.items()},
+                           **{f"[partition cgn-corp] {c}": o for c, o in {
+                               "show cgnv6 nat pool statistics": read("a10_partition_corp_pool_statistics.txt"),
+                               "show cgnv6 lsn statistics": read("a10_lsn_statistics.txt"),
+                               "show cgnv6 fixed-nat statistics": a10_err,
+                               "show session brief": read("a10_session_brief.txt"),
+                               "show vrrp-a": read("a10_vrrp_a.txt")}.items()}},
             "CGN-A10-02": {"show cgnv6 nat pool statistics": read("a10_nat_pool_statistics.txt").replace(
                                "pool-cgn-01", "pool-cgn-norte").replace("pool-cgn-02", "pool-cgn-norte-b"),
                            "show cgnv6 lsn statistics": read("a10_lsn_statistics.txt"),
                            "show cgnv6 fixed-nat statistics": a10_err,
                            "show session brief": read("a10_session_brief.txt"),
-                           "show vrrp-a": read("a10_2_vrrp_a.txt")},
+                           "show vrrp-a": read("a10_2_vrrp_a.txt"),
+                           A10_PARTITIONS_CMD: "Total Number of partitions configured: 0\n"},
             "CGN-SRX-01": {"show security nat source pool all": read("srx_nat_source_pool_all.txt"),
                            "show security nat source rule all": read("srx_nat_source_rule_all.txt"),
                            "show security flow session summary": read("srx_flow_session_summary.txt"),

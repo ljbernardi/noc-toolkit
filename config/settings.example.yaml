@@ -217,6 +217,10 @@ modules:
     limit_critical: 5000
     reserve_warning: 1              # traduções no pool reserva (NAT fixo: F5 backup members)
     ports_per_ip: 64512             # A10: portas por IP público (1024-65535)
+    partitions: true                # A10: repete as verificações dentro de cada partição L3V (active-partition)
+    partition_include: []           # regex: só estas partições (vazio = todas)
+    partition_exclude: []           # regex: partições ignoradas
+    max_partitions: 32
     ignore_pools: []                # regex
     # commands:                     # por plataforma: a10, juniper (SRX), hillstone, f5
     #   a10:
