@@ -1,0 +1,72 @@
+Fixed NAT Statistics:
+---------------------
+Total NAT Addresses in-use                                   512
+Total TCP Ports Allocated                                    48641395643
+Total TCP Ports Freed                                        48641050114
+Total UDP Ports Allocated                                    87422340376
+Total UDP Ports Freed                                        87421678903
+Total ICMP Ports Allocated                                   4288422254
+Total ICMP Ports Freed                                       4288421832
+Active Subscribers Added                                     31240872
+Active Subscribers Removed                                   31232854
+NAT44 Data Sessions Created                                  202518605906
+NAT44 Data Sessions Freed                                    202517949839
+NAT64 Data Sessions Created                                  0
+NAT64 Data Sessions Freed                                    0
+DS-Lite Data Sessions Created                                0
+DS-Lite Data Sessions Freed                                  0
+TCP NAT Port Unavailable                                     10803781880
+UDP NAT Port Unavailable                                     2195963638
+ICMP NAT Port Unavailable                                    39342195
+Sessions User Quota Exceeded                                 33664379908
+NAT44 TCP Full-Cone Created                                  48633059169
+NAT44 TCP Full-Cone Freed                                    48632713640
+NAT44 UDP Full-Cone Created                                  87409489061
+NAT44 UDP Full-Cone Freed                                    87408827591
+NAT44 UDP ALG Full-Cone Created                              343
+NAT44 UDP ALG Full-Cone Freed                                343
+NAT64 TCP Full-Cone Created                                  0
+NAT64 TCP Full-Cone Freed                                    0
+NAT64 UDP Full-Cone Created                                  0
+NAT64 UDP Full-Cone Freed                                    0
+NAT64 UDP ALG Full-Cone Created                              0
+NAT64 UDP ALG Full-Cone Freed                                0
+DS-Lite TCP Full-Cone Created                                0
+DS-Lite TCP Full-Cone Freed                                  0
+DS-Lite UDP Full-Cone Created                                0
+DS-Lite UDP Full-Cone Freed                                  0
+DS-Lite UDP ALG Full-Cone Created                            0
+DS-Lite UDP ALG Full-Cone Freed                              0
+Full-Cone Session Creation Failed                            0
+NAT44 Endpoint-Independent-Mapping Matched                   50209296882
+NAT64 Endpoint-Independent-Mapping Matched                   0
+DS-Lite Endpoint-Independent-Mapping Matched                 0
+NAT44 Endpoint-Independent-Filtering Matched                 12031699655
+NAT64 Endpoint-Independent-Filtering Matched                 0
+DS-Lite Endpoint-Independent-Filtering Matched               0
+NAT44 Endpoint-Dependent Filtering Drop                      0
+NAT64 Endpoint-Dependent Filtering Drop                      0
+DS-Lite Endpoint-Dependent Filtering Drop                    0
+NAT44 Endpoint-Independent-Filtering Limit Exceeded          0
+NAT64 Endpoint-Independent-Filtering Limit Exceeded          0
+DS-Lite Endpoint-Independent-Filtering Limit Exceeded        0
+NAT44 Hairpin Session Created                                67070541
+NAT64 Hairpin Session Created                                0
+DS-Lite Hairpin Session Created                              0
+Fixed NAT LID Standby Drop                                   0
+Self-Hairpinning Drop                                        157
+Fixed NAT IPv6 in IPv4 Packet Drop                           0
+Fixed NAT Dest Rule List Drop                                0
+Fixed NAT Dest Rule List Pass-Through                        473094
+Fixed NAT Dest Rules List Source NAT Drop                    0
+Fixed NAT Config not Found                                   0
+Total TCP ports acquired for port overloading                0
+Total TCP ports released from port overloading               0
+Total TCP ports allocated via overload                       0
+Total TCP ports freed via overload                           0
+Total UDP ports acquired for port overloading                0
+Total UDP ports released from port overloading               0
+Total UDP ports allocated via overload                       0
+Total UDP ports freed via overload                           0
+Port overload failed                                         0
+HA Sessions User Quota Exceeded                              0

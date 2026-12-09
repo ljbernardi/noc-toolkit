@@ -208,7 +208,10 @@ class CgnatHealthModule(BaseModule):
                 if "nat pool" in c:
                     got = a10_pools(out)
                     data["pools"] += got
-                    if not got:
+                    if not got and re.search(r"no nat pool configured", out, re.I):
+                        # só NAT fixo (Fixed-NAT): sem pool de NAT dinâmico — normal
+                        data["notes"].append((Severity.INFO, cmd, "nenhum pool de NAT dinâmico (LSN) configurado"))
+                    elif not got:
                         unparsed(cmd, out, "nenhum pool interpretado")
                 elif "fixed-nat" in c:
                     data["counters"] += a10_counters(out, FIXED)
@@ -222,6 +225,8 @@ class CgnatHealthModule(BaseModule):
                     data["sessions"] = a10_sessions(out) or data["sessions"]
                 elif "vrrp" in c:
                     data["ha"] += a10_ha(out)
+                    if re.search(r"vrrp-a not enabled", out, re.I):
+                        data["notes"].append((Severity.INFO, cmd, "VRRP-A não habilitado — equipamento sem par de HA"))
             elif plat == "juniper":
                 if "source pool" in c:
                     got = srx_pools(out)

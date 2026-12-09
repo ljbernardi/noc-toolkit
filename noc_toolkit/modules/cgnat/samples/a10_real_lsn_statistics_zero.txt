@@ -1,0 +1,52 @@
+Traffic statistics for LSN:
+---------------------------
+Total TCP Ports Allocated                                    0
+Total TCP Ports Freed                                        0
+Total UDP Ports Allocated                                    0
+Total UDP Ports Freed                                        0
+Total ICMP Ports Allocated                                   0
+Total ICMP Ports Freed                                       0
+Data Session Created                                         0
+Data Session Freed                                           0
+User-Quota Created                                           0
+User-Quota Freed                                             0
+User-Quota Creation Failed                                   0
+TCP NAT Port Unavailable                                     0
+UDP NAT Port Unavailable                                     0
+ICMP NAT Port Unavailable                                    0
+New User NAT Resource Unavailable                            0
+TCP User-Quota Exceeded                                      0
+UDP User-Quota Exceeded                                      0
+ICMP User-Quota Exceeded                                     0
+Extended User-Quota Matched                                  0
+Extended User-Quota Exceeded                                 0
+Data Session User-Quota Exceeded                             0
+Conn Rate User-Quota Exceeded                                0
+TCP Full-cone Session Created                                0
+TCP Full-cone Session Freed                                  0
+UDP Full-cone Session Created                                0
+UDP Full-cone Session Freed                                  0
+Full-cone Session Creation Failed                            0
+Hairpin Session Created                                      0
+Self-Hairpinning Drop                                        0
+Endpoint-Independent Mapping Matched                         0
+Endpoint-Independent Filtering Matched                       0
+Endpoint-Dependent Filtering Drop                            0
+Endpoint-Independent Filtering Inbound Limit Exceeded        0
+TCP Port Overloaded                                          0
+UDP Port Overloaded                                          0
+TCP Port Overloading Session Created                         0
+UDP Port Overloading Session Created                         0
+TCP Port Overloading Session Freed                           0
+UDP Port Overloading Session Freed                           0
+NAT Pool Unusable                                            0
+HA NAT Pool Unusable                                         0
+HA NAT Pool Batch Type Mismatch                              0
+No RADIUS Profile Match                                      0
+NAT IP TCP Max Ports Allocated                               0
+NAT IP UDP Max Ports Allocated                               0
+No Class-List Match                                          0
+LSN LID Drop                                                 0
+LSN LID Pass-through                                         0
+User-Quota Unusable Drop                                     0
+User-Quota Marked Unusable                                   0

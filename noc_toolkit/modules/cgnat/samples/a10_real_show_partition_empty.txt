@@ -1,0 +1,3 @@
+Total Number of active partitions: 0
+Partition Name   Id     L3V/SP     Parent L3V           App Type   Admin Count
+------------------------------------------------------------------------------
