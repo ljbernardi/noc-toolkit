@@ -152,3 +152,30 @@ def test_reference_formats_and_noref(env):
     ref.write_text(f"10.0.0.3 ssh-ed25519 {blob}\n")                # chave pública; IP vale para qualquer porta
     r = _run(env, "-f", str(lst), "-k", str(kh), "-T", "1", "-r", str(ref))
     assert r.returncode == 0 and "[10.0.0.3]:2222" in r.stdout and "adicionado e conferido" in r.stdout
+
+
+def test_from_inventory(env):
+    """-i: gera a lista pelo check-config (noc-toolkit real) e adiciona só os que faltam."""
+    import sys
+    tmp, e = env
+    noc = shutil.which("noc-toolkit", path=os.path.dirname(sys.executable)) or shutil.which("noc-toolkit")
+    if not noc:
+        pytest.skip("noc-toolkit não instalado no PATH")
+    kh = tmp / "kh"
+    kh.write_text((tmp / "ed.pub").read_text().replace("ssh-", "10.0.0.1 ssh-", 1) + "\n")   # 10.0.0.1 já conhecido
+    (tmp / "s.yaml").write_text(f"ssh:\n  known_hosts_file: {kh}\ncredentials:\n  default:\n    username: u\n")
+    (tmp / "i.yaml").write_text("devices:\n"
+                                "  - {name: A, host: 10.0.0.1, platform: huawei}\n"
+                                "  - {name: B, host: 10.0.0.2, platform: huawei}\n"
+                                "  - {name: C, host: 10.0.0.3, platform: huawei, port: 2222}\n")
+    e = dict(e, PATH=f"{e['PATH']}:{os.path.dirname(noc)}", NOC_TOOLKIT_SETTINGS=str(tmp / "s.yaml"),
+             NOC_TOOLKIT_INVENTORY=str(tmp / "i.yaml"))
+    lst = tmp / "to_ssh.txt"
+    r = subprocess.run(["bash", str(SCRIPT), "-i", "-f", str(lst), "-k", str(kh), "-T", "1"], env=e,
+                       capture_output=True, text=True, cwd=tmp)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Lista gerada do inventário: 2 equipamentos" in r.stdout and "(2 equipamentos," in r.stdout
+    assert "1 adicionados, 1 só com SHA-1, 0 já conhecidos, 0 falhas" in r.stdout
+    r = subprocess.run(["bash", str(SCRIPT), "-i", "-f", str(lst), "-k", str(kh)], env=e,
+                       capture_output=True, text=True, cwd=tmp)
+    assert r.returncode == 0 and "Nada a fazer" in r.stdout

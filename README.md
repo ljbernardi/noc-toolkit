@@ -149,7 +149,8 @@ A verificação de host key vem ligada. Antes do primeiro uso, adicione as chave
 O jeito mais simples é o script, que trata também os equipamentos antigos (só SHA-1):
 
 ```bash
-# inventory/to_ssh.txt (fica fora do git): um equipamento por linha — "10.255.0.1", "10.255.0.11:2222",
+scripts/add_known_hosts.sh -i              # pega do inventory/devices.yaml só os que faltam no known_hosts e adiciona
+# ou mantenha a lista à mão em inventory/to_ssh.txt (fica fora do git): um equipamento por linha — "10.255.0.1", "10.255.0.11:2222",
 # "10.255.0.11 2222" ou o mesmo formato do inventory-import (nome ip plataforma grupo site porta)
 scripts/add_known_hosts.sh                 # → ~/.ssh/known_hosts; -n simula, -k outro arquivo, -T timeout (5 s)
 scripts/add_known_hosts.sh -j 30 -T 3      # 30 equipamentos em paralelo (padrão 10)

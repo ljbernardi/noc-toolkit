@@ -214,8 +214,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="separador das colunas (padrão: detecta)")
 
     sub.add_parser("list-modules", help="lista módulos disponíveis", parents=common)
-    sub.add_parser("check-config", help="valida settings, inventário e credenciais sem conectar",
-                   parents=common)
+    cc = sub.add_parser("check-config", help="valida settings, inventário e credenciais sem conectar",
+                        parents=common)
+    cc.add_argument("--write-missing", nargs="?", const="inventory/to_ssh.txt", metavar="ARQ",
+                    help="grava os equipamentos sem host key no known_hosts em ARQ (padrão: inventory/to_ssh.txt), "
+                         "no formato do scripts/add_known_hosts.sh")
     kr = sub.add_parser("keyring-set", help="grava a senha de um perfil no keyring do sistema", parents=common)
     kr.add_argument("profile", help="nome do perfil em credentials (ex.: default)")
     return parser
@@ -304,6 +307,13 @@ def cmd_check_config(args) -> int:
         print(f"[{'OK ' if kh.exists() else 'AVISO'}] verificação de host key ativa — known_hosts: {kh}"
               f"{'' if kh.exists() else ' (não existe)'}")
         _check_known_hosts(devices, ssh)
+    if getattr(args, "write_missing", None):
+        from .core.sshinfo import missing_host_keys, write_missing_list
+
+        missing, _ = missing_host_keys(devices, ssh)
+        path = write_missing_list(missing, Path(args.write_missing), inventory_path)
+        print(f"[OK]  {len(missing)} equipamentos sem host key gravados em {path}"
+              + (" — rode scripts/add_known_hosts.sh" if missing else ""))
     else:
         print("[AVISO] strict_host_key_checking desativado: vulnerável a MITM")
     return EXIT_OK if ok else EXIT_ERROR
