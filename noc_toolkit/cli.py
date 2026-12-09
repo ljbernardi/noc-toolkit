@@ -255,13 +255,9 @@ def _check_known_hosts(devices, ssh: dict) -> None:
         print(f"        {d.name:<24} {host_lookup_key(d)}")
     if len(missing) > KNOWN_HOSTS_LIST_MAX:
         print(f"        ... e mais {len(missing) - KNOWN_HOSTS_LIST_MAX}")
-    port_opt = ""
-    ports = {int(d.port or 22) for d in missing}
-    if ports != {22}:
-        port_opt = " -p <porta>"
-    print(f"        Adicione (confira as fingerprints): ssh-keyscan -T 5{port_opt} <ip> >> ~/.ssh/known_hosts")
-    print("        Equipamento que só oferece algoritmos SHA-1 não responde ao ssh-keyscan novo: use o comando "
-          "'ssh -o KexAlgorithms=+...' do README (seção 3).")
+    print("        Adicione (confira as fingerprints): liste os IPs em inventory/to_ssh.txt e rode "
+          "scripts/add_known_hosts.sh")
+    print("        (usa ssh-keyscan e, nos equipamentos que só aceitam SHA-1, o ssh com esses algoritmos)")
 
 
 def cmd_check_config(args) -> int:

@@ -30,7 +30,7 @@ EXTRA="noc-toolkit-$VERSION"
 git archive --format=tar.gz --prefix="$EXTRA/" -o "dist/$EXTRA-arquivos.tar.gz" HEAD \
   .env.example README.md CHANGELOG.md "${LOCK[@]}" config/settings.example.yaml \
   inventory/devices.example.yaml inventory/devices.example.txt \
-  web/index.php web/config.example.php web/nginx.conf.example docs scripts/update.sh scripts/check_panel.sh
+  web/index.php web/config.example.php web/nginx.conf.example docs scripts/update.sh scripts/check_panel.sh scripts/add_known_hosts.sh
 
 # teste do pacote: ambiente limpo, fora do repositório
 VENV=$(mktemp -d)

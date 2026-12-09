@@ -145,7 +145,20 @@ Se `username_env`/`password_env` tiverem algo que não seja um nome de variável
 
 ### Host keys (proteção contra MITM)
 
-A verificação de host key vem ligada. Antes do primeiro uso, adicione as chaves dos equipamentos ao `known_hosts`:
+A verificação de host key vem ligada. Antes do primeiro uso, adicione as chaves dos equipamentos ao `known_hosts`.
+O jeito mais simples é o script, que trata também os equipamentos antigos (só SHA-1):
+
+```bash
+# inventory/to_ssh.txt (fica fora do git): um equipamento por linha — "10.255.0.1", "10.255.0.11:2222",
+# "10.255.0.11 2222" ou o mesmo formato do inventory-import (nome ip plataforma grupo site porta)
+scripts/add_known_hosts.sh                 # → ~/.ssh/known_hosts; -n simula, -k outro arquivo, -T timeout (5 s)
+```
+
+Para cada linha ele pula o que já está no `known_hosts`, tenta o `ssh-keyscan` e, se o equipamento não responder,
+conecta pelo `ssh` com os algoritmos SHA-1 habilitados só para essa conexão. Nesse caso grava a host key e para na
+autenticação: não tenta senha nem chave, mas o equipamento pode registrar uma tentativa de login sem sucesso do
+usuário `noc-keyscan` (troque com `NOC_KEYSCAN_USER`). No fim mostra a fingerprint de cada chave para conferir, os
+equipamentos que só aceitam SHA-1 e os que falharam. Também pode ser feito à mão:
 
 ```bash
 ssh noc-ro@10.255.0.1          # aceite após conferir a fingerprint com a fornecida pelo equipamento
