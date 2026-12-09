@@ -76,6 +76,23 @@ def host_lookup_key(device: Device) -> str:
     return device.host if int(device.port or 22) == 22 else f"[{device.host}]:{device.port}"
 
 
+def write_missing_list(devices: Iterable[Device], path: Path, inventory: Path | str = "") -> Path:
+    """Lista para o ``scripts/add_known_hosts.sh``: ``ip`` ou ``[ip]:porta`` por linha, com o nome em comentário."""
+    import os
+    from datetime import datetime
+
+    lines = [f"# Equipamentos de {inventory or 'inventário'} sem host key no known_hosts — gerado por "
+             f"'noc-toolkit check-config --write-missing' em {datetime.now():%Y-%m-%d %H:%M}.",
+             "# Uso: scripts/add_known_hosts.sh -f " + str(path)]
+    for d in devices:
+        lines.append(f"{host_lookup_key(d):<40} # {d.name}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return path
+
+
 def missing_host_keys(devices: Iterable[Device], ssh_cfg: dict[str, Any]) -> tuple[list[Device], list[Path]]:
     """Equipamentos sem host key conhecida e os arquivos lidos. Entende entradas com hash (``HashKnownHosts``)."""
     import paramiko

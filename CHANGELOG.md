@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.34.0] - 2026-12-09
+
+### Adicionado
+- `noc-toolkit check-config --write-missing [ARQ]`: grava em `ARQ` (padrão `inventory/to_ssh.txt`) os equipamentos do inventário sem host key no `known_hosts`, no formato do `scripts/add_known_hosts.sh` (`ip` ou `[ip]:porta`, nome em comentário).
+- `scripts/add_known_hosts.sh -i`: gera a lista a partir do `inventory/devices.yaml` antes de rodar — não precisa mais manter o `to_ssh.txt` à mão. Sem nada faltando, termina com "Nada a fazer". Usa o `noc-toolkit` do `.venv` da instalação (ou do PATH) e respeita `NOC_TOOLKIT_SETTINGS`/`NOC_TOOLKIT_INVENTORY`.
+
+---
+
 ## [0.33.0] - 2026-12-09
 
 ### Adicionado

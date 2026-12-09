@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Adiciona ao known_hosts do SSH as host keys dos equipamentos listados num arquivo (padrão: inventory/to_ssh.txt).
 #
+#   scripts/add_known_hosts.sh -i                      # gera a lista do inventory/devices.yaml (só os que faltam)
 #   scripts/add_known_hosts.sh                         # inventory/to_ssh.txt → ~/.ssh/known_hosts
 #   scripts/add_known_hosts.sh -r inventory/fingerprints.txt   # só grava chaves que batem com a referência
 #   scripts/add_known_hosts.sh -j 30 -T 3              # 30 equipamentos em paralelo, 3 s de timeout
 #   scripts/add_known_hosts.sh -n                      # só mostra o que faria
 #
-# Opções: -f lista  -k known_hosts  -j paralelos (10)  -T timeout em s (5)  -r referência  -a  -n  -L  -h
+# Opções: -f lista  -k known_hosts  -j paralelos (10)  -T timeout em s (5)  -r referência  -i  -a  -n  -L  -h
+#   -i  antes de tudo, grava em -f (padrão inventory/to_ssh.txt) os equipamentos do inventário sem host key
+#       (noc-toolkit check-config --write-missing; respeita NOC_TOOLKIT_SETTINGS/NOC_TOOLKIT_INVENTORY)
 #   -r  arquivo de fingerprints de referência (exportadas dos equipamentos); só grava a chave que bate.
 #       Diferente da referência = NÃO grava e avisa (possível troca de equipamento ou ataque).
 #   -a  com -r: grava também os equipamentos sem referência (para conferir a olho, como sem o -r)
@@ -36,9 +39,11 @@ ACCEPT_NOREF=false
 DRY=false
 LEGACY=true
 SSH_USER="${NOC_KEYSCAN_USER:-noc-keyscan}"
+FROM_INV=false
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
-usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
-while getopts "f:k:T:j:r:anLh" o; do
+usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+while getopts "f:k:T:j:r:ianLh" o; do
   case "$o" in
     f) FILE=$OPTARG ;;
     k) KH=$OPTARG ;;
@@ -46,6 +51,7 @@ while getopts "f:k:T:j:r:anLh" o; do
     j) JOBS=$OPTARG ;;
     r) REF=$OPTARG ;;
     a) ACCEPT_NOREF=true ;;
+    i) FROM_INV=true ;;
     n) DRY=true ;;
     L) LEGACY=false ;;
     h) usage 0 ;;
@@ -54,7 +60,20 @@ while getopts "f:k:T:j:r:anLh" o; do
 done
 
 die() { echo "ERRO: $*" >&2; exit 2; }
-[ -f "$FILE" ] || die "arquivo não encontrado: $FILE"
+
+if $FROM_INV; then
+  # o noc-toolkit da instalação (venv ao lado do script) ou o do PATH
+  NOC="$ROOT/.venv/bin/noc-toolkit"
+  [ -x "$NOC" ] || NOC=$(command -v noc-toolkit) || die "-i precisa do noc-toolkit (ative o venv ou instale)"
+  out=$("$NOC" check-config --write-missing "$FILE" 2>&1)
+  grep -q "sem host key gravados em" <<<"$out" || die "check-config não gerou a lista: $(tail -3 <<<"$out")"
+  echo "Lista gerada do inventário: $(grep -o '[0-9]* equipamentos sem host key gravados em.*' <<<"$out" | sed 's/ — rode.*//')"
+  if ! grep -qv '^#' "$FILE"; then
+    echo "Nada a fazer: todos os equipamentos do inventário já têm host key."
+    exit 0
+  fi
+fi
+[ -f "$FILE" ] || die "arquivo não encontrado: $FILE (gere do inventário com -i)"
 command -v ssh-keyscan >/dev/null || die "ssh-keyscan não encontrado (pacote openssh-client)"
 command -v ssh-keygen >/dev/null || die "ssh-keygen não encontrado (pacote openssh-client)"
 [[ "$TIMEOUT" =~ ^[0-9]+$ ]] || die "-T precisa ser um número de segundos"

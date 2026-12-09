@@ -142,3 +142,24 @@ def test_report_section_highlights_sha1(tmp_path):
     html = next(tmp_path.glob("bgp_health_*.html")).read_text(encoding="utf-8")
     assert "Algoritmos SSH negociados" in html and 'class="pill warning">SHA-1' in html
     assert "diffie-hellman-group14-sha1" in html and "curve25519-sha256" in html
+
+
+def test_check_config_write_missing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    kh = tmp_path / "kh"
+    kh.write_text(f"192.0.2.1 ssh-ed25519 {KEY}\n")
+    settings = tmp_path / "s.yaml"
+    settings.write_text(f"ssh:\n  known_hosts_file: {kh}\ncredentials:\n  default:\n    username: u\n")
+    inv = tmp_path / "i.yaml"
+    inv.write_text("devices:\n"
+                   "  - {name: OK-01, host: 192.0.2.1, platform: huawei}\n"
+                   "  - {name: FALTA-01, host: 192.0.2.9, platform: huawei}\n"
+                   "  - {name: FALTA-V6, host: '2001:db8::9', platform: huawei, port: 2222}\n")
+    out_file = tmp_path / "sub" / "to_ssh.txt"
+    args = build_parser().parse_args(["check-config", "--settings", str(settings), "--inventory", str(inv),
+                                      "--write-missing", str(out_file)])
+    cmd_check_config(args)
+    assert f"2 equipamentos sem host key gravados em {out_file}" in capsys.readouterr().out
+    body = [ln.split("#")[0].strip() for ln in out_file.read_text().splitlines() if not ln.startswith("#")]
+    assert body == ["192.0.2.9", "[2001:db8::9]:2222"] and "# FALTA-01" in out_file.read_text()
+    assert build_parser().parse_args(["check-config", "--write-missing"]).write_missing == "inventory/to_ssh.txt"

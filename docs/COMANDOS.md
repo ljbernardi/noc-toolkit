@@ -1741,7 +1741,12 @@ Valida tudo **sem conectar** nos equipamentos.
 noc-toolkit check-config
 noc-toolkit check-config --inventory inventory/lab.yaml
 noc-toolkit check-config --settings config/outro.yaml --inventory inventory/outro.yaml
+noc-toolkit check-config --write-missing                  # grava inventory/to_ssh.txt com os que faltam no known_hosts
 ```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `--write-missing [ARQ]` | Grava em `ARQ` os equipamentos do inventário sem host key no `known_hosts` (`ip` ou `[ip]:porta` por linha, nome em comentário), pronto para o `scripts/add_known_hosts.sh` — que faz isso sozinho com `-i` | `inventory/to_ssh.txt` |
 
 Verifica:
 
