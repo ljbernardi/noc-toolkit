@@ -142,7 +142,7 @@
     <table><thead><tr><th>NAT</th><th>Recurso</th><th class="n">Alocadas (acum.)</th><th class="n">Indisponível (acum.)</th><th class="n">% acumulado</th><th class="n">Alocadas no período</th><th class="n">Falhas no período</th><th class="n">% no período</th></tr></thead><tbody>
     {% for x in r.data.port_rows %}
       {% set pc = x.pct_interval if x.pct_interval is not none else x.pct_total %}
-      <tr class="{{ 'sev-warning' if pc is not none and pc >= 5 else '' }}" data-item>
+      <tr class="{{ 'sev-critical' if x.alarm else ('sev-warning' if pc is not none and pc >= 5 else '') }}" data-item>
         <td>{{ x.scope }}</td><td>{{ x.proto }}</td><td class="n">{{ n(x.allocated) }}</td><td class="n">{{ n(x.unavailable) }}</td>
         <td class="n">{{ ('%.1f%%' if x.pct_total >= 1 else '%.2f%%')|format(x.pct_total) if x.pct_total is not none else '—' }}</td>
         <td class="n">{{ n(x.d_alloc) }}</td><td class="n">{{ n(x.d_unavail) }}</td>

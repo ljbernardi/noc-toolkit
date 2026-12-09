@@ -217,6 +217,8 @@ modules:
     limit_critical: 5000
     reserve_warning: 1              # traduções no pool reserva (NAT fixo: F5 backup members)
     ports_per_ip: 64512             # A10: portas por IP público (1024-65535)
+    port_fail_pct_critical: 15      # A10: % dos pedidos de porta que falharam acima disso = CRÍTICO (TCP e UDP)
+    port_fail_protocols: [TCP, UDP]
     partitions: true                # A10: repete as verificações dentro de cada partição L3V (active-partition)
     partition_include: []           # regex: só estas partições (vazio = todas)
     partition_exclude: []           # regex: partições ignoradas
