@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.36.0] - 2026-12-09
+
+### Adicionado
+- **Relatório de configuração não salva** a cada execução do `system`: HTML só com os Huawei em que a running ≠ startup (`config-nao-salva_health_AAAAMMDD_HHMMSS[_DEMO].html`), com nome, IP, plataforma, site, grupo e a diferença, filtro de busca e o nome do relatório completo. **Só é gerado quando há equipamentos com a configuração não salva.** Aparece no painel como "Configuração não salva (Huawei)" e entra no `cleanup`.
+
+---
+
 ## [0.35.1] - 2026-12-09
 
 ### Corrigido

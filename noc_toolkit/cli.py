@@ -404,6 +404,11 @@ def cmd_run_module(args) -> int:
     html = render_html(module, run, settings, include_raw=args.include_raw)
     html_path = write_html(html, report_path(output_dir, run, "html"))
     print(f"\nRelatório: {html_path.resolve()}")
+    from .core import savedconfig
+    if module.name in savedconfig.REPORT_MODULES:
+        unsaved = savedconfig.write_unsaved_report(run, settings, output_dir, source=html_path.name)
+        if unsaved:
+            print(f"Config não salva: {unsaved.resolve()}")
     if args.json:
         json_path = write_json(run, report_path(output_dir, run, "json"), include_raw=args.include_raw)
         print(f"JSON:      {json_path.resolve()}")

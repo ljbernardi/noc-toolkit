@@ -142,3 +142,51 @@ def test_demo_no_false_unparsed_and_no_config_lines(tmp_path, module):
     assert '<b class="mono">compare configuration</b>' not in html
     assert "<td class=\"mono\">compare configuration</td>" not in html
     assert "UPLINK-NOVO" not in html and "next startup configuration file" not in html
+
+
+def _run_with(results):
+    from datetime import datetime
+    from noc_toolkit.core.models import DeviceResult, RunResult
+    run = RunResult(module="system", title="System Health Check", started_at=datetime(2026, 12, 9, 15, 0, 0))
+    for name, status in results:
+        dr = DeviceResult(device=Device(name=name, host="192.0.2.1", platform="huawei", series="s"))
+        dr.saved_config = {"status": status, "diffs": 1, "detail": "1 trecho(s) diferente(s)"} if status else {}
+        run.results.append(dr)
+    return run
+
+
+SETTINGS = {"general": {"report_header": "CGR"}}
+
+
+def test_unsaved_report_only_when_there_are_unsaved(tmp_path):
+    assert savedconfig.write_unsaved_report(_run_with([("A", "saved"), ("B", "unknown"), ("C", "")]),
+                                            SETTINGS, tmp_path) is None
+    assert list(tmp_path.iterdir()) == []
+    p = savedconfig.write_unsaved_report(_run_with([("SW-B", "unsaved"), ("SW-A", "unsaved"), ("SW-OK", "saved"),
+                                                    ("SW-U", "unknown")]), SETTINGS, tmp_path, source="x.html")
+    assert p.name == "config-nao-salva_health_20261209_150000.html"
+    html = p.read_text(encoding="utf-8")
+    assert '<div class="banner critical">' in html and "2 equipamento(s) Huawei" in html
+    assert html.index("SW-A") < html.index("SW-B") and "SW-OK" not in html            # só os não salvos, por nome
+    assert "Algoritmos SSH negociados" not in html and "Configuração salva (Huawei" not in html
+    assert "Não verificados" in html and "x.html" in html
+
+
+def test_system_run_writes_unsaved_report_and_switch_off(tmp_path):
+    from noc_toolkit.cli import main
+    main(["system", "--demo", "-q", "-o", str(tmp_path / "a")])
+    assert len(list((tmp_path / "a").glob("config-nao-salva_health_*_DEMO.html"))) == 1
+    main(["bgp", "--demo", "-q", "-o", str(tmp_path / "b")])                        # só o system gera
+    assert not list((tmp_path / "b").glob("config-nao-salva_*"))
+    s = tmp_path / "s.yaml"
+    s.write_text("general:\n  check_saved_config: false\n")
+    main(["system", "--demo", "-q", "-o", str(tmp_path / "c"), "--settings", str(s)])
+    assert not list((tmp_path / "c").glob("config-nao-salva_*"))
+
+
+def test_unsaved_report_name_known_to_panel_and_cleanup():
+    from pathlib import Path
+    from noc_toolkit.core import cleanup
+    assert cleanup._NAME.match("config-nao-salva_health_20261209_150000_DEMO.html")
+    php = (Path(__file__).resolve().parent.parent / "web" / "index.php").read_text(encoding="utf-8")
+    assert "'config-nao-salva' => 'Configuração não salva (Huawei)'" in php

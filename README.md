@@ -247,7 +247,9 @@ Os comandos podem ser trocados em `settings.yaml` (`modules.bgp.commands`) ou po
 
 Em **todos os módulos**, os Huawei VRP (NE, linha S, CloudEngine — não as OLTs) também rodam `compare configuration`
 (só leitura): configuração em execução diferente da salva vira ocorrência **CRÍTICA** "Configuração não salva", e a
-seção "Configuração salva" do relatório lista esses equipamentos. Desligue com `general.check_saved_config: false`.
+seção "Configuração salva" do relatório lista esses equipamentos. A cada execução do `system`, se houver algum,
+também sai um HTML só com eles (`config-nao-salva_health_<data>.html`, no painel como "Configuração não salva
+(Huawei)"); sem nenhum, o arquivo não é gerado. Desligue com `general.check_saved_config: false`.
 
 ### Regras de avaliação
 

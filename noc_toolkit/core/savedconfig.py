@@ -64,6 +64,31 @@ def finding(device: Device, info: dict[str, Any]) -> Finding | None:
     return None
 
 
+REPORT_MODULES = ("system",)          # módulos que geram o relatório separado de configuração não salva
+REPORT_NAME = "config-nao-salva"     # arquivo: config-nao-salva_health_AAAAMMDD_HHMMSS[_DEMO].html
+
+
+def write_unsaved_report(run, settings: dict[str, Any], output_dir, source: str = ""):
+    """HTML só com os Huawei de configuração não salva — None (nada gravado) quando não há nenhum."""
+    import dataclasses
+
+    from .. import __version__
+    from .report import _env, report_path, report_theme, write_html
+
+    bad = [r for r in run.results if (r.saved_config or {}).get("status") == "unsaved"]
+    if not bad:
+        return None
+    checked = [r for r in run.results if r.saved_config]
+    sub = dataclasses.replace(run, module=REPORT_NAME, title="Configuração não salva — Huawei", results=bad)
+    html = _env().get_template("config_nao_salva.html").render(
+        run=sub, header=settings["general"].get("report_header", ""), version=__version__,
+        theme_default=report_theme(settings), include_raw=False, skip_common_sections=True,
+        checked=len(checked), unknown=sum(1 for r in checked if r.saved_config.get("status") == "unknown"),
+        source=source,
+    )
+    return write_html(html, report_path(output_dir, sub, "html"))
+
+
 def demo_output(device: Device) -> str:
     """Saída simulada na demo: ~1 em 3 Huawei com configuração não salva (estável entre execuções)."""
     import zlib
