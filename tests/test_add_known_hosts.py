@@ -24,6 +24,7 @@ def env(tmp_path):
     bin_.mkdir()
     (bin_ / "ssh-keyscan").write_text(f"""#!/bin/bash
 port=22; while getopts "T:p:t:" o; do [ "$o" = p ] && port=$OPTARG; done; shift $((OPTIND-1))
+case "$1" in 10.0.0.5*) sleep 1; exit 0 ;; esac
 case "$1:$port" in
   10.0.0.1:22) echo "10.0.0.1 {ed}" ;;
   10.0.0.3:2222) echo "[10.0.0.3]:2222 {ed}" ;;
@@ -37,12 +38,15 @@ if [ "$1" = -Q ]; then
 fi
 echo "$@" >> "{tmp_path}/ssh.log"
 for a in "$@"; do case "$a" in UserKnownHostsFile=*) kh=${{a#*=}} ;; *@*) host=${{a#*@}} ;; esac; done
+case "$host" in 10.0.0.5*) exit 255 ;; esac
 if [ "$host" = 10.0.0.2 ]; then echo "10.0.0.2 {rsa}" >> "$kh"; fi
 echo "Permission denied (publickey)." >&2; exit 255
 """)
     for f in bin_.iterdir():
         f.chmod(0o755)
     e = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", HOME=str(tmp_path))
+    tmp_path.joinpath("ed.pub").write_text(ed)
+    tmp_path.joinpath("rsa.pub").write_text(rsa)
     return tmp_path, e
 
 
@@ -59,9 +63,9 @@ def test_adds_modern_legacy_and_reports_failures(env):
     kh = tmp / "kh"
     r = _run(env, "-f", str(lst), "-k", str(kh), "-T", "1")
     assert r.returncode == 1, r.stderr
-    assert "(4 equipamentos)" in r.stdout                       # linha repetida conta uma vez
+    assert "(4 equipamentos," in r.stdout                       # linha repetida conta uma vez
     assert "3/4] [10.0.0.3]:2222" in r.stdout
-    assert "Resumo: 2 adicionados, 1 só com SHA-1, 0 já conhecidos, 1 falhas" in r.stdout
+    assert "2 adicionados, 1 só com SHA-1, 0 já conhecidos, 1 falhas" in r.stdout
     assert "Só SHA-1 (atualizar o SSH): 10.0.0.2" in r.stdout and "Falhas" in r.stdout and "10.0.0.9" in r.stdout
     assert r.stdout.count("SHA256:") == 3                       # fingerprint de cada chave gravada
     lines = kh.read_text().splitlines()
@@ -88,3 +92,63 @@ def test_dry_run_changes_nothing(env):
 def test_missing_file_is_error(env):
     r = _run(env, "-f", "/nao/existe.txt")
     assert r.returncode == 2 and "arquivo não encontrado" in r.stderr
+
+
+def _fp(tmp, name, alg):
+    out = subprocess.run(["ssh-keygen", "-lf", str(tmp / name), "-E", alg], capture_output=True, text=True).stdout
+    return out.split()[1]
+
+
+def test_parallel_does_not_wait_one_by_one(env):
+    tmp, _ = env
+    lst = tmp / "to_ssh.txt"
+    lst.write_text("".join(f"10.0.0.5{n}\n" for n in range(8)))
+    import time
+    t = time.monotonic()
+    r = _run(env, "-f", str(lst), "-k", str(tmp / "kh"), "-T", "1", "-j", "8")
+    assert time.monotonic() - t < 4, "8 equipamentos de 1 s com -j 8 deveriam levar ~1 s"
+    assert r.returncode == 1 and "8 falhas" in r.stdout and "8 em paralelo" in r.stdout
+    assert [ln.split("]")[1].split()[0] for ln in r.stdout.splitlines() if "FALHOU" in ln] == \
+        [f"10.0.0.5{n}" for n in range(8)]                     # relatório na ordem do arquivo
+
+
+def test_reference_verifies_and_blocks_mismatch(env):
+    tmp, _ = env
+    lst = tmp / "to_ssh.txt"
+    lst.write_text("10.0.0.1\n10.0.0.2\n10.0.0.3:2222\n")
+    md5 = _fp(tmp, "rsa.pub", "md5")[4:].replace(":", "")      # 10.0.0.2: MD5 em hex sem ":"
+    ref = tmp / "ref.txt"
+    ref.write_text(f"# exportado dos equipamentos\n"
+                   f"10.0.0.1 {_fp(tmp, 'ed.pub', 'sha256')}\n"
+                   f"10.0.0.2;{md5}\n"
+                   f"[10.0.0.3]:2222 SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"
+                   f"lixo sem ip\n")
+    kh = tmp / "kh"
+    r = _run(env, "-f", str(lst), "-k", str(kh), "-T", "1", "-r", str(ref))
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert "10.0.0.1                     adicionado e conferido" in r.stdout
+    assert "10.0.0.2                     adicionado e conferido (só aceita SSH com SHA-1" in r.stdout
+    assert "FINGERPRINT DIFERENTE DA REFERÊNCIA" in r.stdout and "[10.0.0.3]:2222" in r.stdout
+    assert "1 item(ns) da referência" in r.stderr
+    names = [ln.split()[0] for ln in kh.read_text().splitlines()]
+    assert names == ["10.0.0.1", "10.0.0.2"]                     # a divergente não foi gravada
+
+
+def test_reference_formats_and_noref(env):
+    tmp, _ = env
+    lst = tmp / "to_ssh.txt"
+    lst.write_text("10.0.0.1\n10.0.0.3:2222\n")
+    import base64
+    import hashlib
+    blob = (tmp / "ed.pub").read_text().split()[1]
+    sha_hex = hashlib.sha256(base64.b64decode(blob)).hexdigest()
+    ref = tmp / "ref.txt"
+    ref.write_text(f"10.0.0.1 {':'.join(sha_hex[i:i + 2] for i in range(0, 64, 2))}\n")   # SHA-256 em hex com ":"
+    kh = tmp / "kh"
+    r = _run(env, "-f", str(lst), "-k", str(kh), "-T", "1", "-r", str(ref))
+    assert r.returncode == 1 and "adicionado e conferido" in r.stdout
+    assert "[10.0.0.3]:2222" in r.stdout and "SEM REFERÊNCIA — não gravado" in r.stdout
+    assert len(kh.read_text().splitlines()) == 1
+    ref.write_text(f"10.0.0.3 ssh-ed25519 {blob}\n")                # chave pública; IP vale para qualquer porta
+    r = _run(env, "-f", str(lst), "-k", str(kh), "-T", "1", "-r", str(ref))
+    assert r.returncode == 0 and "[10.0.0.3]:2222" in r.stdout and "adicionado e conferido" in r.stdout

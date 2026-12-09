@@ -152,9 +152,27 @@ O jeito mais simples é o script, que trata também os equipamentos antigos (só
 # inventory/to_ssh.txt (fica fora do git): um equipamento por linha — "10.255.0.1", "10.255.0.11:2222",
 # "10.255.0.11 2222" ou o mesmo formato do inventory-import (nome ip plataforma grupo site porta)
 scripts/add_known_hosts.sh                 # → ~/.ssh/known_hosts; -n simula, -k outro arquivo, -T timeout (5 s)
+scripts/add_known_hosts.sh -j 30 -T 3      # 30 equipamentos em paralelo (padrão 10)
+scripts/add_known_hosts.sh -r inventory/fingerprints.txt   # só grava as chaves que batem com a referência
 ```
 
-Para cada linha ele pula o que já está no `known_hosts`, tenta o `ssh-keyscan` e, se o equipamento não responder,
+Com `-r`, a conferência das fingerprints é automática. A referência (fica fora do git se for `.txt` em `inventory/`)
+tem o IP — ou `[ip]:porta` — e a fingerprint exportada do equipamento, em qualquer um destes formatos:
+
+```text
+10.255.0.1   SHA256:+ipQ7jeP2JjFvcQY9XZH6i61Pzzs+FrDF4H3g2WpVi0
+10.255.0.11  MD5:3f:a2:...:9c          # ou os 16 pares hex, com ou sem ":"
+10.255.0.31  e4:1b:...:07              # 32 pares hex = SHA-256
+10.30.0.1    ssh-rsa AAAAB3NzaC1yc2E...  # chave pública no formato OpenSSH
+```
+
+Só a chave que confere é gravada. Fingerprint **diferente** da referência não é gravada e aparece como
+"ATENÇÃO" (troca de equipamento/chave ou ataque) — código de saída 3. Equipamento sem referência também não é gravado,
+a não ser com `-a` (aí vale conferir a olho, como sem o `-r`).
+
+Os equipamentos são consultados em paralelo (`-j`, padrão 10): uma lista grande com muitos inacessíveis leva ~um
+timeout por lote, não um por equipamento. O relatório sai na ordem do arquivo. Para cada linha ele pula o que já está
+no `known_hosts`, tenta o `ssh-keyscan` e, se o equipamento não responder,
 conecta pelo `ssh` com os algoritmos SHA-1 habilitados só para essa conexão. Nesse caso grava a host key e para na
 autenticação: não tenta senha nem chave, mas o equipamento pode registrar uma tentativa de login sem sucesso do
 usuário `noc-keyscan` (troque com `NOC_KEYSCAN_USER`). No fim mostra a fingerprint de cada chave para conferir, os
