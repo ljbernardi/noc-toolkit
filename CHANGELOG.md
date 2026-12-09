@@ -18,6 +18,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.37.0] - 2026-12-09
+
+### Adicionado
+- **Marcações (tags) no `inventory-import`**: colunas 7 e 8 do formato posicional — `nome ip plataforma grupo site porta tags credencial` (também `tags`/`marcacao` e `credencial` no cabeçalho). Várias tags na mesma coluna com `+`, `,` ou espaço.
+- **Marcar quem já está cadastrado** (à mão ou por importação anterior): linha só com o nome e as tags/credencial (IP e plataforma vazios, ou cabeçalho `nome;tags;credencial`). Só esses campos mudam; comentários e campos manuais ficam. Nome fora do inventário é listado como "não cadastrado".
+- Nos já cadastrados, as tags do arquivo são **somadas** às existentes; `--replace-tags` substitui.
+- **Filtro `-c/--credential PERFIL`** em todos os comandos que acessam equipamentos: roda só nos que usam aquela senha. Combina com `-t` (ex.: `-t regiao-sul -c legado`).
+
+### Alterado
+- As tags de `defaults`, do grupo e do equipamento agora se **somam** (antes as do equipamento substituíam as do grupo): marcar um equipamento não tira dele o `-t <grupo>`.
+
+---
+
 ## [0.36.0] - 2026-12-09
 
 ### Adicionado

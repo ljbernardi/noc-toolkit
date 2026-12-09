@@ -107,3 +107,106 @@ def test_example_txt_is_valid():
     r = parse_txt((ROOT / "inventory" / "devices.example.txt").read_text())
     assert not r.errors and len(r.entries) == 7 and r.entries[1].port == 2222
     assert [e.platform for e in r.entries[-2:]] == ["a10", "juniper_srx"]        # CGNAT dedicado
+
+
+# ---- marcações (tags) e credencial ---------------------------------------------------------------------------
+
+MANUAL = """# cadastrado à mão
+defaults:
+  credential: default
+groups:
+  borda: {role: borda, tags: [borda]}
+devices:
+  - name: BORDA-HW-01   # comentário manual
+    host: 10.255.0.1
+    platform: huawei_ne
+    group: borda
+    bgp: {expected_peers: [192.0.2.1]}
+  - name: SW-01
+    host: 10.40.0.7
+    platform: huawei_s
+    tags: [manual]
+"""
+
+
+def test_parse_tags_and_credential_positional():
+    r = parse_txt('A 10.0.0.1 huawei_s g s 22 "senha-legada+regiao-sul" legado\n'
+                  "B 10.0.0.2 huawei_s - - - regiao-norte,x\n"
+                  "C - - - - - regiao-sul\n")
+    assert not r.errors, r.errors
+    a, b, c = r.entries
+    assert (a.tags, a.credential) == (["senha-legada", "regiao-sul"], "legado")
+    assert b.tags == ["regiao-norte", "x"] and b.port == 22
+    assert c.partial and c.tags == ["regiao-sul"] and c.port is None and c.as_yaml() == {"name": "C",
+                                                                                         "tags": ["regiao-sul"]}
+
+
+@pytest.mark.parametrize("line,msg", [
+    ("A 10.0.0.1 - - - - x", "obrigatórios"),               # IP sem plataforma
+    ("A - - - - -", "sem nada para atualizar"),
+    ("A 10.0.0.1 huawei_s - - - tag/ruim", "tag inválida"),
+    ("A 10.0.0.1 huawei_s - - - ok perfil/ruim", "credencial"),
+])
+def test_parse_tag_errors(line, msg):
+    r = parse_txt(line + "\n")
+    assert r.errors and msg in r.errors[0], r.errors
+
+
+def test_header_only_name_and_tags():
+    r = parse_txt("nome;tags;credencial\nBORDA-HW-01;senha-legada;legado\nSW-01;regiao-sul;\n")
+    assert not r.errors and [e.partial for e in r.entries] == [True, True]
+
+
+def _inv(tmp_path):
+    inv = tmp_path / "devices.yaml"
+    inv.write_text(MANUAL, encoding="utf-8")
+    return inv
+
+
+def test_mark_existing_keeps_manual_fields_and_sums_tags(tmp_path, capsys):
+    inv = _inv(tmp_path)
+    src = tmp_path / "marcar.txt"
+    src.write_text("nome;tags;credencial\nBORDA-HW-01;senha-legada+regiao-sul;legado\nsw-01;regiao-sul;\n"
+                   "NAO-EXISTE;regiao-sul;\n", encoding="utf-8")
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--no-backup"]) == 0
+    out = capsys.readouterr()
+    assert "1 não cadastrado(s)" in out.out and "NAO-EXISTE" in out.err
+    text = inv.read_text(encoding="utf-8")
+    assert "# comentário manual" in text and "expected_peers" in text and "NAO-EXISTE" not in text
+    devs = {d.name: d for d in load_inventory(inv)}
+    assert devs["BORDA-HW-01"].tags == ["borda", "senha-legada", "regiao-sul"]       # grupo + marcação
+    assert devs["BORDA-HW-01"].credential == "legado" and devs["BORDA-HW-01"].host == "10.255.0.1"
+    assert devs["SW-01"].tags == ["manual", "regiao-sul"]                              # somou
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--no-backup"]) == 0  # idempotente
+    assert "0 atualizado(s), 2 sem alteração" in capsys.readouterr().out
+
+    src.write_text("SW-01 - - - - - so-esta\n", encoding="utf-8")
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--no-backup", "--replace-tags"]) == 0
+    assert {d.name: d for d in load_inventory(inv)}["SW-01"].tags == ["so-esta"]
+
+
+def test_only_new_still_marks_existing(tmp_path):
+    inv = _inv(tmp_path)
+    src = tmp_path / "x.txt"
+    src.write_text("SW-01 10.9.9.9 huawei_s - - - nova\nSW-01X - - - - - y\nNOVO 10.1.1.1 huawei_s - - - z\n"
+                   .replace("SW-01X", "BORDA-HW-01"), encoding="utf-8")
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--no-backup", "--only-new"]) == 0
+    devs = {d.name: d for d in load_inventory(inv)}
+    assert devs["SW-01"].host == "10.40.0.7" and "nova" not in devs["SW-01"].tags    # cadastro completo: mantido
+    assert "y" in devs["BORDA-HW-01"].tags and devs["NOVO"].tags == ["z"]
+
+
+def test_filters_tag_and_credential(tmp_path, capsys):
+    inv = _inv(tmp_path)
+    src = tmp_path / "m.txt"
+    src.write_text("nome;tags;credencial\nBORDA-HW-01;regiao-sul;legado\nSW-01;regiao-sul;\n", encoding="utf-8")
+    main(["inventory-import", str(src), "--inventory", str(inv), "--no-backup"])
+    capsys.readouterr()
+
+    def targets(*flt):
+        main(["system", "--dry-run", "--inventory", str(inv), *flt])
+        return sorted(ln.split()[0] for ln in capsys.readouterr().out.splitlines()[1:] if ln.startswith("  "))
+    assert targets("-t", "REGIAO-SUL") == ["BORDA-HW-01", "SW-01"]
+    assert targets("-c", "legado") == ["BORDA-HW-01"]
+    assert targets("-t", "regiao-sul", "-c", "default") == ["SW-01"]
+    assert targets("-t", "borda") == ["BORDA-HW-01"]                    # tag do grupo continua valendo
