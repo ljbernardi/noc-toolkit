@@ -46,3 +46,30 @@ def test_verbose_shows_netmiko_dialog(tmp_path):
     assert logging.getLogger("netmiko").level == logging.DEBUG
     setup_logging(tmp_path, "INFO", verbose=False)
     assert logging.getLogger("netmiko").level == logging.WARNING
+
+
+def test_incompatible_kex_message_and_quiet_log(monkeypatch, tmp_path):
+    """paramiko 5 removeu os algoritmos SHA-1: erro claro em vez do traceback do paramiko."""
+    import logging
+
+    import paramiko
+
+    from noc_toolkit.core.connection import classify_error
+    from noc_toolkit.core.logging_setup import setup_logging
+    exc = paramiko.ssh_exception.IncompatiblePeer("Incompatible ssh peer (no acceptable kex algorithm)")
+    monkeypatch.setattr(paramiko, "__version__", "5.1.0")
+    msg = classify_error(exc)
+    assert "algoritmos antigos (SHA-1" in msg and "paramiko 5.1.0" in msg and "pip install -e ." in msg
+    monkeypatch.setattr(paramiko, "__version__", "4.0.0")
+    assert "atualize o SSH do equipamento" in classify_error(exc)
+    setup_logging(tmp_path, verbose=False)
+    assert logging.getLogger("paramiko.transport").level == logging.CRITICAL
+    setup_logging(tmp_path, verbose=True)
+    assert logging.getLogger("paramiko.transport").level == logging.INFO
+
+
+def test_paramiko_pinned_below_5():
+    import re
+    from pathlib import Path
+    txt = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    assert re.search(r'"paramiko>=3\.4,<5"', txt)

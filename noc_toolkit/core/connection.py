@@ -181,6 +181,13 @@ def classify_error(exc: BaseException, stage: str = "") -> str:
     first = text.strip().splitlines()[0] if text.strip() else ""
     if isinstance(exc, UnsafeCommandError):
         return str(exc)
+    if "no acceptable kex" in low or "incompatible ssh peer" in low or "no matching key exchange" in low:
+        import paramiko
+        old = int(paramiko.__version__.split(".")[0]) >= 5
+        return ("Algoritmos SSH incompatíveis: o equipamento só aceita algoritmos antigos (SHA-1, ex.: "
+                "diffie-hellman-group14-sha1)" + (f" e o paramiko {paramiko.__version__} não os suporta mais — "
+                                                  "rode 'pip install -e .' para voltar ao paramiko 4.x" if old else
+                                                  " — atualize o SSH do equipamento ou habilite algoritmos SHA-2"))
     if "known_hosts" in text or "not found in known_hosts" in text:
         return ("Host key desconhecida. Valide a fingerprint e adicione ao known_hosts "
                 "(veja README: 'Host keys').")

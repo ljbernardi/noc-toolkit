@@ -228,6 +228,12 @@ def cmd_check_config(args) -> int:
     ok = True
     settings = load_settings(settings_path)
     print(f"[OK]  settings: {settings['_source']}")
+    import paramiko
+    if int(paramiko.__version__.split(".")[0]) >= 5:
+        print(f"[AVISO] paramiko {paramiko.__version__}: sem os algoritmos SSH com SHA-1 que equipamentos antigos "
+              f"exigem (erro 'no acceptable kex algorithm') — rode 'pip install -e .' para voltar ao 4.x")
+    else:
+        print(f"[OK]  paramiko {paramiko.__version__} (aceita algoritmos SSH antigos com SHA-1)")
     devices = load_inventory(inventory_path)
     by_platform: dict[str, int] = {}
     for d in devices:

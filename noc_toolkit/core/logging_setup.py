@@ -31,3 +31,6 @@ def setup_logging(log_dir: Path, level: str = "INFO", verbose: bool = False) -> 
     # do SSH (paramiko em INFO: métodos de autenticação aceitos). Senhas são mascaradas pelo SecretRedactor.
     logging.getLogger("netmiko").setLevel(logging.DEBUG if verbose else logging.WARNING)
     logging.getLogger("paramiko").setLevel(logging.INFO if verbose else logging.WARNING)
+    # sem -v, o paramiko registraria o traceback inteiro de cada falha de negociação (ERROR); a falha já sai,
+    # resumida, no relatório e na linha de progresso (classify_error)
+    logging.getLogger("paramiko.transport").setLevel(logging.INFO if verbose else logging.CRITICAL)
