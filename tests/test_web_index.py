@@ -187,3 +187,24 @@ def test_panel_and_pdf_without_extensions(tmp_path):
 def test_no_mbstring_dependency():
     import re
     assert not re.search(r"\bmb_[a-z_]+\(", INDEX.read_text(encoding="utf-8"))
+
+
+def test_tag_filter_from_report_meta(tmp_path):
+    """Relatórios rodados com -t/-c: etiquetas no resumo e o seletor "marcação" no painel."""
+    from noc_toolkit.cli import main
+    main(["bgp", "--demo", "-q", "-o", str(tmp_path), "-t", "transito", "-t", "Borda"])
+    html = next(tmp_path.glob("bgp_health_*.html")).read_text(encoding="utf-8")
+    assert '<meta name="noc-filters" content="tag=transito,Borda">' in html
+    make_reports(tmp_path)
+    out = php('include "web/index.php";', tmp_path)
+    assert '<select id="tag"' in out and '<option value="borda">#Borda</option>' in out
+    assert '<option value="transito">#transito</option>' in out and '<option value="-">Sem filtro de marcação</option>' in out
+    assert 'data-tags="transito,borda"' in out and 'data-tags=""' in out
+    assert '<span class="fchip" title="filtro da execução: tag">#transito</span>' in out
+    assert "r.dataset.tags.split(',')" in out
+
+
+def test_no_tag_select_without_tagged_reports(tmp_path):
+    make_reports(tmp_path)
+    out = php('include "web/index.php";', tmp_path)
+    assert '<select id="tag"' not in out and "document.getElementById('tag') ||" in out

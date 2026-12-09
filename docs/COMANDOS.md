@@ -32,7 +32,7 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 19. [Variáveis de ambiente](#19-variáveis-de-ambiente)
 20. [Códigos de saída](#20-códigos-de-saída)
 21. [Arquivos gerados](#21-arquivos-gerados)
-22. [Receitas do dia a dia](#22-receitas-do-dia-a-dia)
+22. [Receitas do dia a dia](#22-receitas-do-dia-a-dia) (inclui `schedule` — agendamento por marcação)
 23. [Manutenção desta documentação](#23-manutenção-desta-documentação)
 
 ---
@@ -60,6 +60,8 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `list-modules` | Lista os módulos de verificação disponíveis | Não | Não |
 | `list-devices` | Lista os equipamentos do inventário com tags e credencial (aceita os filtros) | Não | Não |
 | `tag-rename` | Troca uma tag por outra em todo o inventário (corrige grafias parecidas) | Não | **Sim**: `devices.yaml` (com backup) |
+| `tag-remove` | Tira uma tag de todo o inventário | Não | **Sim**: `devices.yaml` (com backup) |
+| `schedule` | Agendamento por marcação (`config/schedule.yaml`): `list`, `run`, `crontab` | `run`: sim (só leitura) | Relatórios, como os módulos |
 
 As opções globais podem vir **antes ou depois** do comando. As três formas abaixo são equivalentes:
 
@@ -1780,6 +1782,27 @@ noc-toolkit tag-rename Regiao_Sul regiao-sul              # unifica as grafias
 noc-toolkit tag-rename regiao-sul sul                     # renomeia a marcação
 ```
 
+### `tag-remove` — tirar uma tag de todo o inventário
+
+```
+noc-toolkit tag-remove TAG [--exact] [--dry-run] [--no-backup]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `TAG` (`tag`) | Tag a remover — com todas as grafias parecidas | — |
+| `--exact` | Só a grafia exata | desligado |
+| `--dry-run` | Mostra o antes → depois, sem gravar | desligado |
+| `--no-backup` | Não cria `devices.yaml.bak-<data>` | backup ligado |
+
+Remove de `defaults`, `groups` e equipamentos; a lista que fica vazia sai do arquivo. Comentários mantidos. Se a tag
+não existir, não grava e sai com código 3.
+
+```bash
+noc-toolkit tag-remove senha-legada --dry-run    # prévia
+noc-toolkit tag-remove senha-legada              # depois da troca de senha, desmarca todos
+```
+
 ---
 
 ## 15. `cleanup` — apagar relatórios antigos
@@ -2008,6 +2031,56 @@ noc-toolkit bgp -d PE-CSC-01 --open
 noc-toolkit bgp -d BORDA-HW-01 -v
 tail -50 logs/noc-toolkit.log
 ```
+
+---
+
+### `schedule` — agendar execuções por marcação
+
+```
+noc-toolkit schedule {list|run|crontab} [TAREFA...] [--file ARQ] [--all] [--dry-run] [--log ARQ]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `list` (`action`) | Tarefas do arquivo, com módulos, filtros, horários (em cron) e quantos equipamentos cada uma pega | — |
+| `run TAREFA...` (`jobs`) | Roda agora as tarefas informadas: cada módulo da tarefa, em sequência, com os filtros dela | — |
+| `crontab` | Gera as linhas do cron (uma por horário), com `flock` para a mesma tarefa não rodar em dobro | — |
+| `--file ARQ` | Arquivo de agendamento | `$NOC_TOOLKIT_SCHEDULE` ou `config/schedule.yaml` |
+| `--all` | `run`: todas as tarefas ativas | desligado |
+| `--dry-run` | `run`: mostra os comandos e os alvos de cada módulo, sem conectar | desligado |
+| `--log ARQ` | `crontab`: arquivo onde o cron grava a saída | `logs/schedule.log` |
+
+O `config/schedule.yaml` (modelo em `config/schedule.example.yaml`, fica fora do git) tem uma lista `jobs`:
+
+```yaml
+jobs:
+  - name: sul-manha
+    modules: [system, environment]      # rodados em sequência
+    tags: [regiao-sul]                   # filtros: tags, credential, site, role, platform, device
+    at: ["06:00", "18:00"]               # horários HH:MM...
+    days: [seg-sex]                      # ...nos dias (seg ter qua qui sex sab dom; padrão: todos)
+  - name: senha-legada
+    modules: [system]
+    credential: [legado]
+    cron: "40 7 * * 1"                   # ou uma expressão cron (para intervalos: "*/30 * * * *")
+    pdf_only_problems: true              # opções: json, pdf, pdf_only_problems, include_raw, workers
+```
+
+Filtros com a mesma regra dos módulos (mesmo campo repetido = OU, campos diferentes = E; nenhum = inventário inteiro).
+`enabled: false` desativa sem apagar. Valores são validados (sem espaços nem caracteres de shell) e campos
+desconhecidos são recusados. O código de saída do `run` é o pior entre os módulos rodados.
+
+```bash
+cp config/schedule.example.yaml config/schedule.yaml      # ajuste
+noc-toolkit schedule list                                  # confere
+noc-toolkit schedule run sul-manha --dry-run               # alvos e comandos, sem conectar
+noc-toolkit schedule run sul-manha                         # roda agora
+noc-toolkit schedule crontab                               # linhas para o cron
+noc-toolkit schedule crontab | crontab -                   # instala (SUBSTITUI o crontab do usuário)
+```
+
+No `executaTudo.sh`, cada bloco de região pode virar `noc-toolkit schedule run <tarefa>` (ou `--all`). Os horários
+seguem o fuso do servidor; rode o `crontab` de dentro da pasta do toolkit e com o usuário que tem acesso ao `.env`.
 
 ---
 

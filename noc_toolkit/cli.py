@@ -232,6 +232,30 @@ def build_parser() -> argparse.ArgumentParser:
                     help="só a grafia exata de ANTIGA (sem diferenciar maiúsculas), não as parecidas")
     tr.add_argument("--dry-run", action="store_true", help="mostra o que mudaria, sem gravar")
     tr.add_argument("--no-backup", action="store_true", help="não cria devices.yaml.bak-<data>")
+
+    sc = sub.add_parser("schedule", parents=common,
+                        help="agendamento por marcação (config/schedule.yaml): list, run, crontab",
+                        description="Tarefas agendadas por marcação: cada tarefa do schedule.yaml define filtros "
+                                    "(tags, credential, site...), módulos e horário. 'list' mostra as tarefas, "
+                                    "'run TAREFA...' roda agora, 'crontab' gera as linhas do cron.")
+    sc.add_argument("action", choices=["list", "run", "crontab"], help="list, run ou crontab")
+    sc.add_argument("jobs", nargs="*", metavar="TAREFA", help="tarefas para o run (ou use --all)")
+    sc.add_argument("--file", metavar="ARQ",
+                    help="arquivo de agendamento (padrão: $NOC_TOOLKIT_SCHEDULE ou config/schedule.yaml)")
+    sc.add_argument("--all", action="store_true", help="run: todas as tarefas ativas")
+    sc.add_argument("--dry-run", action="store_true",
+                    help="run: mostra os comandos de cada tarefa e os equipamentos, sem conectar")
+    sc.add_argument("--log", default="logs/schedule.log", metavar="ARQ",
+                    help="crontab: arquivo de log das execuções (padrão: logs/schedule.log)")
+
+    tm = sub.add_parser("tag-remove", parents=common,
+                        help="tira uma tag de todo o inventário",
+                        description="Remove a TAG de defaults, groups e devices do devices.yaml, mantendo comentários "
+                                    "e o resto do arquivo (com backup). Por padrão pega todas as grafias parecidas.")
+    tm.add_argument("tag", metavar="TAG", help="tag a remover")
+    tm.add_argument("--exact", action="store_true", help="só a grafia exata de TAG, não as parecidas")
+    tm.add_argument("--dry-run", action="store_true", help="mostra o que mudaria, sem gravar")
+    tm.add_argument("--no-backup", action="store_true", help="não cria devices.yaml.bak-<data>")
     ii.add_argument("--skip-invalid", action="store_true",
                     help="importa as linhas válidas mesmo havendo linhas com erro")
     ii.add_argument("--default-port", type=int, default=22, help="porta SSH quando a coluna estiver vazia (padrão 22)")
@@ -312,34 +336,89 @@ def _check_tags(devices) -> None:
 
 
 def cmd_tag_rename(args) -> int:
+    """tag-rename ANTIGA NOVA e tag-remove TAG (NOVA = None)."""
     import re
 
     from .core.inventory_import import rename_tag
     from .core.yamledit import edit_inventory
 
     _, inventory_path = _paths(args)
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}", args.new):
-        print(f"ERRO: tag nova '{args.new}' inválida (letras, números, '-', '_', '.', ':')", file=sys.stderr)
+    old, new = (args.tag, None) if args.command == "tag-remove" else (args.old, args.new)
+    if new is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}", new):
+        print(f"ERRO: tag nova '{new}' inválida (letras, números, '-', '_', '.', ':')", file=sys.stderr)
         return EXIT_ERROR
-    changes, _, _ = edit_inventory(inventory_path, lambda d: rename_tag(d, args.old, args.new, args.exact),
-                                   dry_run=True)
+    changes, _, _ = edit_inventory(inventory_path, lambda d: rename_tag(d, old, new, args.exact), dry_run=True)
     if not changes:
-        print(f"Nenhuma tag '{args.old}'{'' if args.exact else ' (nem grafia parecida)'} em {inventory_path} — "
+        print(f"Nenhuma tag '{old}'{'' if args.exact else ' (nem grafia parecida)'} em {inventory_path} — "
               f"nada alterado.")
         return EXIT_ERROR
     for c in changes:
-        print(f"  ~ {c.where:<28} {', '.join(c.before)}  →  {', '.join(c.after)}")
+        print(f"  ~ {c.where:<28} {', '.join(c.before)}  →  {', '.join(c.after) or '(sem tags)'}")
     total = f"{len(changes)} ponto(s) do inventário"
     if args.dry_run:
         print(f"Prévia: {total} mudariam (nada foi gravado).")
         return EXIT_OK
-    _, backup, _ = edit_inventory(inventory_path, lambda d: rename_tag(d, args.old, args.new, args.exact),
+    _, backup, _ = edit_inventory(inventory_path, lambda d: rename_tag(d, old, new, args.exact),
                                   backup=not args.no_backup)
     load_inventory(inventory_path)       # valida o resultado
-    print(f"Atualizado: {inventory_path} — {total} com '{args.new}'.")
+    print(f"Atualizado: {inventory_path} — {total} " + (f"com '{new}'." if new else f"sem '{old}'."))
     if backup:
         print(f"Backup:     {backup}")
     return EXIT_OK
+
+
+def cmd_schedule(args) -> int:
+    import shutil
+    from datetime import datetime
+
+    from .core.schedule import ScheduleError, crontab, load_schedule
+
+    settings_path, inventory_path = _paths(args)
+    sched_path = resolve_path(args.file, "NOC_TOOLKIT_SCHEDULE", "config/schedule.yaml")
+    try:
+        jobs = load_schedule(sched_path, REGISTRY)
+    except ScheduleError as exc:
+        print(f"ERRO: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if args.action == "list":
+        devices = load_inventory(inventory_path)
+        for j in jobs:
+            n = len(filter_devices(devices, j.filters.get("device"), j.filters.get("site"), j.filters.get("role"),
+                                   j.filters.get("tags"), j.filters.get("platform"), j.filters.get("credential")))
+            print(f"{j.name:<22} {'ativa ' if j.enabled else 'DESATIVADA'}  {', '.join(j.modules):<28} "
+                  f"{j.filter_text} ({n} equipamento(s))")
+            for expr in j.cron:
+                print(f"{'':<22}   quando: {expr}")
+        print(f"\n{len(jobs)} tarefa(s) — {sched_path}")
+        return EXIT_OK
+    globals_ = ["--settings", str(settings_path), "--inventory", str(inventory_path)]
+    if args.action == "crontab":
+        exe = shutil.which("noc-toolkit") or str(Path(sys.executable).with_name("noc-toolkit"))
+        sys.stdout.write(crontab(jobs, Path.cwd(), exe, sched_path.resolve(), args.log,
+                                 ["--settings", str(settings_path.resolve()),
+                                  "--inventory", str(inventory_path.resolve())]))
+        return EXIT_OK
+    # run
+    by_name = {j.name.lower(): j for j in jobs}
+    if args.all:
+        selected = [j for j in jobs if j.enabled]
+    else:
+        missing = [n for n in args.jobs if n.lower() not in by_name]
+        if not args.jobs or missing:
+            print("ERRO: informe as tarefas (ou --all)" + (f"; não existem: {', '.join(missing)}" if missing else "")
+                  + f". Tarefas: {', '.join(j.name for j in jobs)}", file=sys.stderr)
+            return EXIT_ERROR
+        selected = [by_name[n.lower()] for n in args.jobs]
+    worst = EXIT_OK
+    for j in selected:
+        for mod in j.modules:
+            argv = globals_ + j.argv(mod) + (["--dry-run"] if args.dry_run else [])
+            print(f"\n=== {j.name} · {mod} · {j.filter_text} — {datetime.now():%d/%m/%Y %H:%M:%S}", flush=True)
+            print("    noc-toolkit " + " ".join(argv), flush=True)
+            rc = main(argv)
+            worst = max(worst, rc)
+    print(f"\nAgendamento: {len(selected)} tarefa(s) concluída(s), pior código de saída {worst}")
+    return worst
 
 
 def cmd_list_devices(args) -> int:
@@ -926,7 +1005,9 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_check_config(args)
         if args.command == "list-devices":
             return cmd_list_devices(args)
-        if args.command == "tag-rename":
+        if args.command == "schedule":
+            return cmd_schedule(args)
+        if args.command in ("tag-rename", "tag-remove"):
             return cmd_tag_rename(args)
         if args.command == "keyring-set":
             return cmd_keyring_set(args)

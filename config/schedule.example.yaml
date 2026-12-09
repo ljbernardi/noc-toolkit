@@ -1,0 +1,43 @@
+# Agendamento por marcação do NOC Automation Toolkit.
+# Copie para config/schedule.yaml (fica fora do git), ajuste e gere o cron:
+#   noc-toolkit schedule list                      # confere tarefas e quantos equipamentos cada uma pega
+#   noc-toolkit schedule run sul-manha --dry-run   # mostra os comandos e alvos, sem conectar
+#   noc-toolkit schedule crontab                   # linhas para o crontab do usuário que roda o toolkit
+#
+# Cada tarefa:
+#   name       nome (letras, números, - _ .)
+#   modules    módulos, rodados em sequência: bgp, ospf-mpls, system, environment, gpon, bng, cgnat
+#   filtros    os mesmos dos módulos (repetidos = OU; campos diferentes = E):
+#              tags, credential, site, role, platform, device — sem nenhum = inventário inteiro
+#   quando     at: ["HH:MM", ...] + days: [seg-sex] (seg ter qua qui sex sab dom; padrão: todos os dias)
+#              ou cron: "min hora dia mês dia-da-semana"
+#   opções     json, pdf, pdf_only_problems, include_raw (true/false), workers (número)
+#   enabled    false desativa sem apagar
+jobs:
+  - name: sul-manha
+    description: Região sul, recursos e ambiente
+    modules: [system, environment]
+    tags: [regiao-sul]
+    at: ["06:00", "18:00"]
+    days: [seg-sex]
+
+  - name: norte-madrugada
+    modules: [system, bgp]
+    tags: [regiao-norte]
+    at: ["03:10"]
+    json: true
+
+  - name: senha-legada
+    description: Equipamentos com a senha antiga — semanal
+    modules: [system]
+    credential: [legado]
+    cron: "40 7 * * 1"
+    pdf_only_problems: true
+
+  - name: bordas-sul
+    description: BGP das bordas da região sul a cada 30 min (intervalo = cron)
+    modules: [bgp]
+    tags: [regiao-sul]
+    role: [borda]
+    cron: "*/30 * * * *"
+    enabled: false

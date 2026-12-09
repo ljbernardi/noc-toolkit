@@ -1,0 +1,189 @@
+"""Agendamento por marcação: config/schedule.yaml (tags/credencial/site → módulos → horário).
+
+Cada tarefa diz QUAIS equipamentos (os mesmos filtros dos módulos: tags, credential, site, role, platform,
+device), QUAIS módulos e QUANDO (``at`` + ``days``, ou ``cron``). O ``noc-toolkit schedule crontab`` gera as
+linhas do cron; cada linha chama ``noc-toolkit schedule run <tarefa>``, que roda os módulos em sequência com os
+filtros da tarefa. Só leitura nos equipamentos, como os módulos.
+
+    jobs:
+      - name: sul-manha
+        modules: [system, environment]
+        tags: [regiao-sul]
+        at: ["06:00", "18:00"]
+        days: [seg-sex]
+      - name: senha-legada-noite
+        modules: [bgp]
+        credential: [legado]
+        cron: "30 2 * * *"
+        json: true
+"""
+from __future__ import annotations
+
+import re
+import shlex
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Iterable
+
+import yaml
+
+FILTER_FIELDS = {          # campo do schedule.yaml → opção da CLI
+    "device": "-d", "site": "-s", "role": "-r", "tags": "-t", "platform": "-p", "credential": "-c",
+}
+OPTION_FIELDS = {"json": "--json", "pdf": "--pdf", "pdf_only_problems": "--pdf-only-problems",
+                 "include_raw": "--include-raw"}
+KNOWN = {"name", "modules", "at", "days", "cron", "workers", "enabled", "description",
+         *FILTER_FIELDS, *OPTION_FIELDS}
+DAYS = {"dom": 0, "seg": 1, "ter": 2, "qua": 3, "qui": 4, "sex": 5, "sab": 6, "sáb": 6,
+        "sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
+_VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}$")
+_HHMM = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+_CRON = re.compile(r"^[\d*/,\-]+(\s+[\d*/,\-]+){4}$")
+
+
+class ScheduleError(Exception):
+    pass
+
+
+@dataclass
+class Job:
+    name: str
+    modules: list[str]
+    filters: dict[str, list[str]] = field(default_factory=dict)
+    options: list[str] = field(default_factory=list)
+    cron: list[str] = field(default_factory=list)     # expressões de 5 campos
+    enabled: bool = True
+    description: str = ""
+
+    def argv(self, module: str) -> list[str]:
+        out = [module]
+        for key, flag in FILTER_FIELDS.items():
+            for v in self.filters.get(key, []):
+                out += [flag, v]
+        return out + self.options
+
+    @property
+    def filter_text(self) -> str:
+        return " ".join(f"{FILTER_FIELDS[k]} {v}" for k, vals in self.filters.items() for v in vals) or "(todos)"
+
+
+def _list(v: Any) -> list[str]:
+    if v is None:
+        return []
+    return [str(x).strip() for x in (v if isinstance(v, (list, tuple)) else [v]) if str(x).strip()]
+
+
+def _days(items: list[str], where: str) -> str:
+    if not items or any(i.lower() in ("todos", "all", "*") for i in items):
+        return "*"
+    nums: list[int] = []
+    for item in items:
+        parts = item.lower().split("-")
+        if len(parts) == 2 and parts[0] in DAYS and parts[1] in DAYS:
+            a, b = DAYS[parts[0]], DAYS[parts[1]]
+            if a > b:
+                raise ScheduleError(f"{where}: intervalo de dias '{item}' invertido (use seg-sex, não sex-seg)")
+            nums += range(a, b + 1)
+        elif item.lower() in DAYS:
+            nums.append(DAYS[item.lower()])
+        else:
+            raise ScheduleError(f"{where}: dia '{item}' inválido (seg, ter, qua, qui, sex, sab, dom ou seg-sex)")
+    return ",".join(str(n) for n in sorted(set(nums)))
+
+
+def parse_jobs(data: Any, modules: Iterable[str]) -> list[Job]:
+    modules = list(modules)
+    raw_jobs = (data or {}).get("jobs") if isinstance(data, dict) else None
+    if not isinstance(raw_jobs, list) or not raw_jobs:
+        raise ScheduleError("nenhuma tarefa em 'jobs:'")
+    jobs: list[Job] = []
+    seen: set[str] = set()
+    for i, raw in enumerate(raw_jobs):
+        where = f"jobs[{i}]"
+        if not isinstance(raw, dict):
+            raise ScheduleError(f"{where}: entrada inválida")
+        name = str(raw.get("name", "")).strip()
+        if not _NAME.match(name):
+            raise ScheduleError(f"{where}: 'name' obrigatório (letras, números, '-', '_', '.')")
+        where = f"tarefa '{name}'"
+        if name.lower() in seen:
+            raise ScheduleError(f"{where}: nome repetido")
+        seen.add(name.lower())
+        unknown = set(raw) - KNOWN
+        if unknown:
+            raise ScheduleError(f"{where}: campo(s) desconhecido(s): {', '.join(sorted(unknown))}")
+        mods = _list(raw.get("modules"))
+        bad = [m for m in mods if m not in modules]
+        if not mods or bad:
+            raise ScheduleError(f"{where}: 'modules' obrigatório; válidos: {', '.join(modules)}"
+                                + (f" (inválido: {', '.join(bad)})" if bad else ""))
+        filters = {}
+        for key in FILTER_FIELDS:
+            vals = _list(raw.get(key))
+            badv = [v for v in vals if not _VALUE.match(v)]
+            if badv:
+                raise ScheduleError(f"{where}: valor inválido em '{key}': {', '.join(badv)}")
+            if vals:
+                filters[key] = vals
+        options = [flag for key, flag in OPTION_FIELDS.items() if raw.get(key) is True]
+        if raw.get("workers") is not None:
+            w = raw["workers"]
+            if not isinstance(w, int) or not 1 <= w <= 200:
+                raise ScheduleError(f"{where}: 'workers' deve ser um número de 1 a 200")
+            options += ["-w", str(w)]
+        cron = []
+        if raw.get("cron"):
+            for expr in _list(raw.get("cron")):
+                if not _CRON.match(expr):
+                    raise ScheduleError(f"{where}: cron '{expr}' inválido (5 campos: minuto hora dia mês dia-da-semana)")
+                cron.append(" ".join(expr.split()))
+        times = _list(raw.get("at"))
+        if times:
+            dow = _days(_list(raw.get("days")), where)
+            for t in times:
+                m = _HHMM.match(t)
+                if not m:
+                    raise ScheduleError(f"{where}: horário '{t}' inválido (HH:MM)")
+                cron.append(f"{int(m[2])} {int(m[1])} * * {dow}")
+        elif raw.get("days"):
+            raise ScheduleError(f"{where}: 'days' precisa de 'at'")
+        if not cron:
+            raise ScheduleError(f"{where}: informe 'at' (HH:MM) ou 'cron'")
+        jobs.append(Job(name, mods, filters, options, cron, raw.get("enabled", True) is not False,
+                        str(raw.get("description", ""))))
+    return jobs
+
+
+def load_schedule(path: Path, modules: Iterable[str]) -> list[Job]:
+    if not path.is_file():
+        raise ScheduleError(f"arquivo de agendamento não encontrado: {path} "
+                            f"(copie config/schedule.example.yaml)")
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ScheduleError(f"{path}: YAML inválido: {exc}") from exc
+    try:
+        return parse_jobs(data, modules)
+    except ScheduleError as exc:
+        raise ScheduleError(f"{path}: {exc}") from exc
+
+
+def crontab(jobs: list[Job], root: Path, exe: str, schedule_file: Path, log: str = "logs/schedule.log",
+            global_args: list[str] | None = None) -> str:
+    """Linhas do cron, uma por horário. ``flock -n`` impede a mesma tarefa de rodar em dobro."""
+    g = " ".join(shlex.quote(a) for a in (global_args or []))
+    lines = [f"# NOC Automation Toolkit — gerado por 'noc-toolkit schedule crontab' a partir de {schedule_file}",
+             "# Regere depois de mudar o schedule.yaml. Horários no fuso do servidor."]
+    for j in jobs:
+        if not j.enabled:
+            lines.append(f"# (desativada) {j.name}")
+            continue
+        lines.append(f"# {j.name}: {', '.join(j.modules)} — {j.filter_text}"
+                     + (f" — {j.description}" if j.description else ""))
+        cmd = (f"cd {shlex.quote(str(root))} && flock -n /tmp/noc-toolkit-{j.name}.lock "
+               f"{shlex.quote(exe)}{' ' + g if g else ''} schedule run --file {shlex.quote(str(schedule_file))} "
+               f"{j.name} >> {log} 2>&1")
+        for expr in j.cron:
+            lines.append(f"{expr} {cmd}")
+    return "\n".join(lines) + "\n"

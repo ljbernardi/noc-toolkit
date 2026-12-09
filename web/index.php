@@ -41,7 +41,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.39.0';
+const VERSION = '0.40.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -53,6 +53,8 @@ const MODULES = [
     'config-nao-salva' => 'Configuração não salva (Huawei)',
     'executivo'   => 'Relatório Executivo',
 ];
+const FILTER_LABELS = ['tag' => '#', 'credential' => 'senha ', 'site' => 'site ', 'role' => 'função ',
+                       'platform' => '', 'device' => ''];
 const STATUS = [
     'critical' => ['CRÍTICO', 3],
     'warning'  => ['ALERTA', 2],
@@ -125,6 +127,16 @@ function read_meta(string $path): array
     if (preg_match('/<h1>(.*?)<\/h1>/s', $head, $m)) {
         $meta['title'] = trim(html_entity_decode(strip_tags($m[1]), ENT_QUOTES, 'UTF-8'));
     }
+    // filtros da execução (noc-toolkit ... -t TAG -c PERFIL): <meta name="noc-filters" content="tag=a,b;credential=x">
+    $meta['filters'] = [];
+    if (preg_match('/<meta name="noc-filters" content="([^"]*)">/', $head, $m)) {
+        foreach (explode(';', html_entity_decode($m[1], ENT_QUOTES, 'UTF-8')) as $part) {
+            $kv = explode('=', $part, 2);
+            if (count($kv) === 2 && preg_match('/^[a-z]+$/', $kv[0])) {
+                $meta['filters'][$kv[0]] = array_values(array_filter(array_map('trim', explode(',', $kv[1])), 'strlen'));
+            }
+        }
+    }
     if (preg_match('/<div class="v">(\d+)<\/div>\s*<div class="l">Quedas no período/s', $head, $m)) {
         $meta['summary'] = $m[1] . ' quedas no período';
     }
@@ -156,6 +168,19 @@ function list_reports(?string $dir, int $max): array
         $r['pdf'] = is_file($dir . DIRECTORY_SEPARATOR . $pdf) ? $pdf : null;
     }
     return $rows;
+}
+
+/** Filtros da execução como etiquetas: "#regiao-sul", "senha legado". */
+function filter_chips(array $filters): string
+{
+    $out = '';
+    foreach ($filters as $k => $vals) {
+        foreach ($vals as $v) {
+            $out .= ' <span class="fchip" title="filtro da execução: ' . h($k) . '">'
+                . h((FILTER_LABELS[$k] ?? ($k . ' ')) . $v) . '</span>';
+        }
+    }
+    return $out;
 }
 
 function ago(int $ts, int $now): string
@@ -441,6 +466,14 @@ $maxDay = max(1, max(array_column($days, 'n')));
 $step = $maxDay <= 4 ? 1 : ($maxDay <= 10 ? 2 : ($maxDay <= 25 ? 5 : ($maxDay <= 50 ? 10 : 25)));
 $top = (int)(ceil($maxDay / $step) * $step);
 $modulesPresent = array_values(array_unique(array_column($rows, 'module')));
+$tagsPresent = [];
+foreach ($rows as $r) {
+    foreach ($r['filters']['tag'] ?? [] as $t) {
+        $tagsPresent[strtolower($t)] = $t;
+    }
+}
+ksort($tagsPresent);
+
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -508,6 +541,7 @@ tr.day td{background:var(--head);font-weight:600;font-size:12.5px;color:var(--mu
 tr.sev-critical td{background:color-mix(in srgb,var(--critical-bg) 55%,transparent)}
 tr.sev-warning td{background:color-mix(in srgb,var(--warning-bg) 55%,transparent)}
 .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;border:1px solid}
+.fchip{display:inline-block;padding:0 6px;margin-left:2px;border-radius:4px;font-size:11px;white-space:nowrap;background:var(--info-bg);color:var(--info);border:1px solid var(--info)}
 .pill.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok)}
 .pill.info{color:var(--info);background:var(--info-bg);border-color:var(--info)}
 .pill.warning{color:var(--warning);background:var(--warning-bg);border-color:var(--warning)}
@@ -601,7 +635,7 @@ body.tv footer{display:none}
   <a class="mod <?= h($r['status']) ?><?= $stale ? ' stale' : '' ?>" href="?view=<?= rawurlencode($r['name']) ?>" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">
     <div class="t"><span><?= h(module_label($mod)) ?></span><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(STATUS[$r['status']][0]) ?></span></div>
     <div class="when"><b><?= h(date('d/m/Y H:i', $r['ts'])) ?></b> · <?= h(ago($r['ts'], $now)) ?><?= $r['demo'] ? ' · <span class="pill demo">DEMO</span>' : '' ?><?= $stale ? ' · sem execução nas últimas 24h' : '' ?></div>
-    <div class="sum"><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?></div>
+    <div class="sum"><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?><?= filter_chips($r['filters']) ?></div>
   </a>
 <?php endforeach; ?>
 </div>
@@ -618,7 +652,7 @@ body.tv footer{display:none}
       <td><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(STATUS[$r['status']][0]) ?></span></td>
       <td class="nw"><b><?= h(date('H:i', $r['ts'])) ?></b> <span class="muted"><?= h(date('d/m', $r['ts'])) ?> · <?= h(ago($r['ts'], $now)) ?></span></td>
       <td class="nw"><?= h(module_label($r['module'])) ?></td>
-      <td><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?></td>
+      <td><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?><?= filter_chips($r['filters']) ?></td>
     </tr>
 <?php endforeach; ?>
   </tbody>
@@ -665,6 +699,13 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
     <option value="<?= h($m) ?>"><?= h(module_label($m)) ?></option>
 <?php endforeach; ?>
   </select>
+<?php if ($tagsPresent): ?>
+  <select id="tag" title="Relatórios rodados com -t (marcação)"><option value="">Todas as marcações</option><option value="-">Sem filtro de marcação</option>
+<?php foreach ($tagsPresent as $t): ?>
+    <option value="<?= h(strtolower($t)) ?>">#<?= h($t) ?></option>
+<?php endforeach; ?>
+  </select>
+<?php endif; ?>
   <select id="st"><option value="">Todos os status</option><option value="critical">CRÍTICO</option><option value="warning">ALERTA</option><option value="ok">OK</option></select>
   <span class="seg" id="range"><button type="button" data-h="24">24h</button><button type="button" data-h="168">7 dias</button><button type="button" data-h="720">30 dias</button><button type="button" data-h="0" class="on">Tudo</button></span>
   <label><input type="checkbox" id="nodemo"> Ocultar demonstração</label>
@@ -679,12 +720,12 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
     if ($day !== $prevDay): $prevDay = $day; ?>
     <tr class="day" data-dayrow="<?= h($day) ?>"><td colspan="8"><?= h(day_label($r['ts'])) ?></td></tr>
 <?php endif; ?>
-    <tr data-row data-mod="<?= h($r['module']) ?>" data-st="<?= h($r['status']) ?>" data-ts="<?= (int)$r['ts'] ?>" data-demo="<?= $r['demo'] ? 1 : 0 ?>" data-day="<?= h($day) ?>" class="<?= in_array($r['status'], ['critical', 'warning'], true) ? 'sev-' . h($r['status']) : '' ?>">
+    <tr data-row data-mod="<?= h($r['module']) ?>" data-tags="<?= h(strtolower(implode(',', $r['filters']['tag'] ?? []))) ?>" data-st="<?= h($r['status']) ?>" data-ts="<?= (int)$r['ts'] ?>" data-demo="<?= $r['demo'] ? 1 : 0 ?>" data-day="<?= h($day) ?>" class="<?= in_array($r['status'], ['critical', 'warning'], true) ? 'sev-' . h($r['status']) : '' ?>">
       <td><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(STATUS[$r['status']][0]) ?></span></td>
       <td class="nw"><b><?= h(date('H:i:s', $r['ts'])) ?></b> <span class="muted"><?= h(date('d/m/Y', $r['ts'])) ?></span></td>
       <td class="nw muted"><?= h(ago($r['ts'], $now)) ?></td>
       <td class="nw"><?= h(module_label($r['module'])) ?><?= $r['demo'] ? ' <span class="pill demo">DEMO</span>' : '' ?></td>
-      <td><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?></td>
+      <td><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?><?= filter_chips($r['filters']) ?></td>
       <td class="mono"><?= h($r['name']) ?></td>
       <td class="n"><?= h(size_label($r['size'])) ?></td>
       <td class="nw"><a href="?view=<?= rawurlencode($r['name']) ?>" target="_blank" rel="noopener">Abrir</a><?php if ($r['pdf']): ?> · <a href="?pdf=<?= rawurlencode($r['pdf']) ?>" target="_blank" rel="noopener">PDF</a><?php endif; ?><?php if ($pdfGen): ?> · <button type="button" class="linkbtn" data-pdfgen="<?= h($r['name']) ?>" data-mod="<?= h($r['module']) ?>" title="Gerar um PDF com nome escolhido (download)">Gerar PDF</button><?php endif; ?><?php if ($r['json']): ?> · <a href="?json=<?= rawurlencode($r['json']) ?>" target="_blank" rel="noopener">JSON</a><?php endif; ?></td>
@@ -718,6 +759,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
 <script>
 (function(){
   const q = document.getElementById('q'), mod = document.getElementById('mod'), st = document.getElementById('st');
+  const tag = document.getElementById('tag') || {value: '', addEventListener: function(){}};
   const nodemo = document.getElementById('nodemo'), count = document.getElementById('count');
   const rows = Array.from(document.querySelectorAll('#list tr[data-row]'));
   const days = Array.from(document.querySelectorAll('#list tr[data-dayrow]'));
@@ -729,17 +771,19 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
     rows.forEach(function(r){
       const ok = (!t || r.textContent.toLowerCase().includes(t)) && (!mod.value || r.dataset.mod === mod.value)
         && (!st.value || r.dataset.st === st.value) && (!nodemo.checked || r.dataset.demo === '0')
+        && (!tag.value || (tag.value === '-' ? !r.dataset.tags : r.dataset.tags.split(',').indexOf(tag.value) >= 0))
         && (!hours || now - Number(r.dataset.ts) <= hours * 3600) && (!day || r.dataset.day === day);
       r.hidden = !ok;
       if (ok){ n++; seen.add(r.dataset.day); }
     });
     days.forEach(function(d){ d.hidden = !seen.has(d.dataset.dayrow); });
     count.textContent = n + ' de ' + rows.length + ' relatório(s)' + (day ? ' · dia ' + day.split('-').reverse().join('/') + ' (clique de novo no gráfico para limpar)' : '');
-    try { localStorage.setItem('noc-index', JSON.stringify({mod: mod.value, st: st.value, nodemo: nodemo.checked, hours: hours})); } catch(e) {}
+    try { localStorage.setItem('noc-index', JSON.stringify({mod: mod.value, st: st.value, tag: tag.value, nodemo: nodemo.checked, hours: hours})); } catch(e) {}
   }
   try {
     const s = JSON.parse(localStorage.getItem('noc-index') || '{}');
     if (s.mod) mod.value = s.mod; if (s.st) st.value = s.st; nodemo.checked = !!s.nodemo; hours = s.hours || 0;
+    if (s.tag && Array.from(tag.options || []).some(function(o){ return o.value === s.tag; })) tag.value = s.tag;
   } catch(e) {}
   document.querySelectorAll('#range button').forEach(function(b){
     b.classList.toggle('on', Number(b.dataset.h) === hours);
@@ -749,7 +793,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
       apply();
     });
   });
-  [q, mod, st, nodemo].forEach(function(el){ el.addEventListener('input', apply); el.addEventListener('change', apply); });
+  [q, mod, st, tag, nodemo].forEach(function(el){ el.addEventListener('input', apply); el.addEventListener('change', apply); });
   const tip = document.getElementById('tip');
   document.querySelectorAll('[data-tip]').forEach(function(el){
     el.addEventListener('mousemove', function(ev){
