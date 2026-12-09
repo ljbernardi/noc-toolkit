@@ -23,7 +23,7 @@ from ...core.utils import unparsed_excerpt
 from ..base import BaseModule
 from ..bng.parsers import command_error
 from .parsers import (DYNAMIC, FIXED, HA_OK, CgnPool, Counter, HaGroup, Sessions, a10_counters, a10_fixed_in_use,
-                      a10_fixed_nat_config, a10_ha, a10_partitions, a10_port_stats, a10_pools, fail_pct, a10_sessions, f5_failure_causes, f5_ha, f5_pool_config, f5_pools,
+                      SESSIONS, a10_active_users, a10_fixed_nat_config, a10_ha, a10_partitions, a10_port_stats, a10_pools, fail_pct, a10_sessions, f5_failure_causes, f5_ha, f5_pool_config, f5_pools,
                       hillstone_ha, hillstone_pools, hillstone_sessions, srx_ha, srx_pools, srx_rule_failures,
                       srx_sessions)
 
@@ -174,6 +174,8 @@ class CgnatHealthModule(BaseModule):
             for r in sub["fixed_rules"]:
                 r.inside = f"{part}: {r.inside}"
             data["fixed_rules"] += sub["fixed_rules"]
+            if sub["fixed_active_users"] is not None:
+                data["fixed_active_users"] = (data["fixed_active_users"] or 0) + sub["fixed_active_users"]
             data["pools"] += sub["pools"]
             data["counters"] += sub["counters"]
             data["ha"] += sub["ha"]
@@ -190,7 +192,7 @@ class CgnatHealthModule(BaseModule):
     def _parse_one(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
         data: dict[str, Any] = {"pools": [], "counters": [], "sessions": None, "ha": [], "notes": [],
                                 "unparsed": {}, "fixed_in_use": None, "causes": {}, "port_stats": {},
-                                "fixed_rules": []}
+                                "fixed_rules": [], "fixed_active_users": None}
         plat = device.platform
         f5cfg: dict[str, dict[str, Any]] = {}
 
@@ -228,6 +230,7 @@ class CgnatHealthModule(BaseModule):
                 elif "fixed-nat" in c:
                     data["counters"] += a10_counters(out, FIXED)
                     data["fixed_in_use"] = a10_fixed_in_use(out)
+                    data["fixed_active_users"] = a10_active_users(out)
                     if a10_port_stats(out):
                         data["port_stats"][FIXED] = a10_port_stats(out)
                 elif "lsn" in c:
@@ -347,6 +350,7 @@ class CgnatHealthModule(BaseModule):
         for r in data.get("fixed_rules") or []:
             if not r.configured_ppu and r.inside_ips and r.nat_ips:
                 r.ports_per_user = (ppi * r.nat_ips) // r.inside_ips
+        data["ppu_whatif"] = ppu_whatif(data.get("fixed_rules") or [], data.get("fixed_active_users"), ppi)
         for part, ps in (data.get("partition_sessions") or {}).items():
             if ps.pct is None:
                 continue
@@ -403,12 +407,14 @@ class CgnatHealthModule(BaseModule):
                 if sev is None:
                     continue
                 pm = re.match(r"(TCP|UDP|ICMP) NAT Port Unavailable", ct.label, re.I)
-                if pm:
+                sq = re.match(r"(?:Data )?Sessions? User[- ]Quota Exceeded", ct.label, re.I)
+                if pm or sq:
                     parts = ct.key.split("|")
                     scope = f"{parts[0]}/{ct.nat}" if len(parts) > 2 else ct.nat
-                    row = by_scope.get((scope, pm[1].upper()))
+                    row = by_scope.get((scope, pm[1].upper() if pm else SESSIONS))
                     if row and row.get("pct_interval") is not None:
-                        msg += (f" — {row['pct_interval']:.1f}% dos pedidos de porta {pm[1].upper()} no período "
+                        what = f"dos pedidos de porta {pm[1].upper()}" if pm else "das sessões novas (cota do assinante)"
+                        msg += (f" — {row['pct_interval']:.1f}% {what} no período "
                                 f"(acumulado {row['pct_total']:.1f}%)")
                 ct.flag(sev, msg)
                 if sev >= Severity.WARNING:
@@ -597,6 +603,33 @@ class CgnatHealthModule(BaseModule):
                           "show sys failover": read("f5_sys_failover.txt")},
         }
         return devices, outputs, {"CGN-F5-02"}
+
+
+def ppu_whatif(rules: list, active: int | None, ports_per_ip: int) -> list[dict[str, Any]]:
+    """NAT fixo: quantos IPs NAT cada opção de portas por assinante exige (atual, ×2, ×4, ×8 em cada regra,
+    limitado a `ports_per_ip`) — para toda a faixa inside configurada e para os assinantes ativos agora (rateados
+    pelas regras na proporção da faixa inside). Não prevê a % de falhas (depende de quantas portas cada
+    assinante usa); depois de mudar, a tendência da % de falhas no executivo mostra o efeito."""
+    known = [r for r in rules if r.inside_ips and r.nat_ips and r.ports_per_user]
+    if not known:
+        return []
+    inside = sum(r.inside_ips for r in known)
+    nat = sum(r.nat_ips for r in known)
+    out = []
+    for k in (1, 2, 4, 8):
+        ppus = [min(r.ports_per_user * k, ports_per_ip) for r in known]
+        if k > 1 and ppus == out[-1]["ppus"]:
+            break                                       # já no máximo de portas por IP
+        need_all = sum(-(-r.inside_ips * p // ports_per_ip) for r, p in zip(known, ppus))
+        need_act = None
+        if active is not None:
+            need_act = sum(-(-round(active * r.inside_ips / inside) * p // ports_per_ip) for r, p in zip(known, ppus))
+        lo, hi = min(ppus), max(ppus)
+        out.append({"k": k, "ppus": ppus, "ppu": lo if lo == hi else None, "label": str(lo) if lo == hi else f"{lo}–{hi}",
+                    "current": k == 1, "need_all": need_all, "need_active": need_act, "nat_ips": nat,
+                    "inside_ips": inside, "active": active, "extra_all": max(need_all - nat, 0),
+                    "extra_active": max(need_act - nat, 0) if need_act is not None else None})
+    return out
 
 
 def port_rows(stats: dict[str, dict[str, dict[str, int]]]) -> list[dict[str, Any]]:

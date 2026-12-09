@@ -69,6 +69,7 @@ class Executive:
     pool_trends: list[dict[str, Any]] = field(default_factory=list)  # uso de grupos/pools de IP (bng)
     pool_chart: list[dict[str, Any]] = field(default_factory=list)   # até 5 que mais preocupam
     port_fail: list[dict[str, Any]] = field(default_factory=list)    # % de pedidos de porta que falharam (cgnat)
+    cgnat: list[dict[str, Any]] = field(default_factory=list)        # resumo por CGNAT: capacidade + falhas
 
 
 TREND_METRICS = (("cpu", "CPU"), ("disk", "Disco"))
@@ -140,6 +141,8 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
     ex.pool_chart = [x for x in ex.pool_trends if x["status"] != "estável"][:5]
     ex.port_fail = build_port_fail([e for e in period if e.get("type") == "metrica" and e.get("port_fail")],
                                    since, until)
+    ex.cgnat = build_cgnat_overview(ex.pool_trends, ex.port_fail,
+                                    [e for e in period if e.get("type") == "metrica" and e.get("module") == "cgnat"])
 
     span = (until - since).days + 1
     prev_since, prev_until = since - timedelta(days=span), since - timedelta(days=1)
@@ -448,6 +451,42 @@ def build_port_fail(metrics: list[dict[str, Any]], since: date, until: date) -> 
     return out
 
 
+_RANK = {"esgotado": 0, "crítico": 0, "atenção": 1, "crescendo": 2, "subindo": 2, "estável": 3}
+
+
+def build_cgnat_overview(pools: list[dict[str, Any]], port_fail: list[dict[str, Any]],
+                         metrics: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Uma linha por CGNAT juntando capacidade (pior pool de portas), falhas de porta (pior protocolo), recusas
+    pela cota de sessões e sessões ativas — o quadro de cada caixa num lugar só."""
+    devs: dict[str, dict[str, Any]] = {}
+
+    def row(dev: str) -> dict[str, Any]:
+        return devs.setdefault(dev, {"device": dev, "pool": None, "fail": None, "quota": None, "sessions": None})
+
+    for x in pools:
+        if x["kind"] == "CGNAT portas":
+            r = row(x["device"])
+            if r["pool"] is None or x["last"] > r["pool"]["last"]:
+                r["pool"] = x
+    for x in port_fail:
+        r = row(x["device"])
+        key = "quota" if x["link"].endswith("Sessões") else "fail"
+        if r[key] is None or x["last"] > r[key]["last"]:
+            r[key] = x
+    for e in sorted(metrics, key=lambda e: e["ts"]):
+        v = (e.get("values") or {}).get("nat_sessions")
+        if v is not None:
+            row(e["device"])["sessions"] = int(v)
+    out = []
+    for r in devs.values():
+        sts = [x["status"] for x in (r["pool"], r["fail"], r["quota"]) if x]
+        r["status"] = min(sts, key=lambda s: _RANK.get(s, 3)) if sts else "estável"
+        r["status"] = {"esgotado": "crítico", "crescendo": "subindo"}.get(r["status"], r["status"])
+        out.append(r)
+    out.sort(key=lambda r: (_RANK.get(r["status"], 3), r["device"]))
+    return out
+
+
 def _num(v: float, decimals: int) -> str:
     """Número no padrão brasileiro: milhar com ponto quando inteiro (5.610), ponto decimal nos demais."""
     return f"{v:,.0f}".replace(",", ".") if decimals == 0 else f"{v:.{decimals}f}"
@@ -649,6 +688,10 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
             events.append({"ts": ts, "module": "cgnat", "device": dev, "type": "metrica", "category": "Métrica",
                            "subject": "", "count": 1, "detail": "",
                            "port_fail": {name: round(max(0.0, base + slope * t + orx.uniform(-0.4, 0.4)), 2)}})
+        for dev, sess in (("CGN-A10-01", 655000), ("CGN-A10-02", 493000)):
+            events.append({"ts": ts, "module": "cgnat", "device": dev, "type": "metrica", "category": "Métrica",
+                           "subject": "", "count": 1, "detail": "",
+                           "values": {"nat_sessions": sess + orx.randint(-20000, 20000)}})
         if d in (3, 9):
             ts = datetime(day.year, day.month, day.day, 17, 30).isoformat(timespec="seconds")
             events.append({"ts": ts, "module": "ospf-mpls", "device": "AGG-DM-01", "type": "inacessivel",
@@ -695,6 +738,7 @@ DEMO_V6 = {"BNG-HW-01": (72.0, 0.2), "BNG-HW-02": (70.0, 0.1), "BNG-JN-01": (61.
 
 DEMO_PORT_FAIL = (   # equipamento, NAT e protocolo, % de falhas, pontos por dia
     ("CGN-A10-01", "fixo TCP", 18.0, -0.05), ("CGN-A10-01", "fixo UDP", 2.4, 0.0),
+    ("CGN-A10-01", "fixo Sessões", 14.2, 0.0), ("CGN-A10-02", "fixo Sessões", 3.0, -0.1),
     ("CGN-A10-02", "fixo TCP", 4.0, -0.35), ("CGN-A10-02", "fixo UDP", 1.2, 0.0),
 )
 

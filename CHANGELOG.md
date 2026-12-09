@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.29.0] - 2026-12-09
+
+### Adicionado
+- `cgnat` A10 — **cota de sessões**: "Sessions User Quota Exceeded" (fixo) e "Data Session User-Quota Exceeded" (dinâmico) como % das sessões novas recusadas (recusadas ÷ criadas + recusadas), acumulado e no período — mesma tabela, alarmes, histórico (`port_fail`, recurso "Sessões") e executivo das falhas de porta (validado no TH3350: 14,25% acumulado).
+- `cgnat` A10 — **simulação de portas por assinante** no NAT fixo: para as portas atuais, ×2, ×4 e ×8 (em cada regra), IPs NAT necessários para toda a faixa inside e para os assinantes ativos agora ("Active Subscribers Added − Removed", também mostrado no relatório).
+- `executive-report` — **"CGNAT — resumo por equipamento"**: uma linha por CGNAT com o pior pool de portas (e quando esgota), a maior % de falha de porta, a % de recusas pela cota de sessões e as sessões ativas, com a situação geral.
+
+---
+
 ## [0.28.0] - 2026-12-09
 
 ### Adicionado
