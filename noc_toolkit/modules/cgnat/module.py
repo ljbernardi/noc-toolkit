@@ -72,6 +72,10 @@ class CgnatHealthModule(BaseModule):
         "ports_per_ip": 64512,                                 # A10: portas por IP público (1024-65535)
         "ignore_pools": [],                                    # regex de pools ignorados
         "commands": {},                                        # comandos por plataforma: {a10: {pools: [...]}}
+        # A10: alarme de falha de porta pela % dos pedidos que falharam (no período; na 1ª execução, o acumulado).
+        # Acima do limite = CRÍTICO; nesses protocolos o aumento absoluto do contador deixa de alarmar.
+        "port_fail_pct_critical": 15,
+        "port_fail_protocols": ["TCP", "UDP"],
         # A10: verifica também dentro das partições L3V (`show partition` + `active-partition NOME`)
         "partitions": True,
         "partition_include": [],                               # regex: só estas partições (vazio = todas)
@@ -396,6 +400,28 @@ class CgnatHealthModule(BaseModule):
                     row["d_alloc"], row["d_unavail"] = row["allocated"] - old[0], row["unavailable"] - old[1]
                     row["pct_interval"] = fail_pct(row["d_alloc"], row["d_unavail"])
             by_scope = {(r["scope"], r["proto"]): r for r in rows}
+            thr = float(cfg.get("port_fail_pct_critical") or 15)
+            protos = {str(p).upper() for p in cfg.get("port_fail_protocols") or []}
+            pct_rule = set()                       # (escopo, protocolo) avaliados pela % — sem a regra absoluta
+            for row in rows:
+                if row["proto"].upper() not in protos:
+                    continue
+                pct = row["pct_interval"] if row["pct_interval"] is not None else row["pct_total"]
+                if pct is None:
+                    continue
+                pct_rule.add((row["scope"], row["proto"]))
+                row["alarm"] = pct > thr
+                if pct > thr:
+                    per = (f"no período{f' ({since})' if since else ''}" if row["pct_interval"] is not None
+                           else "no acumulado (1ª leitura; o período vem na próxima)")
+                    why = ("assinantes estourando o bloco fixo de portas — aumente as portas por assinante "
+                           "(ports-per-user)" if row["scope"].endswith(FIXED) else
+                           "pool sem porta livre — aumente os IPs do pool ou reduza a quota por assinante")
+                    qty = f", {row['d_unavail']:,} falhas".replace(",", ".") if row["d_unavail"] else ""
+                    msg = (f"{pct:.1f}% dos pedidos de porta {row['proto']} falharam {per} (limite {thr:g}%){qty}"
+                           f" — {why}")
+                    dr.findings.append(Finding(Severity.CRITICAL, dr.device.name,
+                                               f"Falha de porta {row['proto']} ({row['scope']})", msg))
             for ct in dr.data.get("counters", []):
                 if ct.gauge or ct.key not in pc:
                     continue
@@ -408,9 +434,12 @@ class CgnatHealthModule(BaseModule):
                     continue
                 pm = re.match(r"(TCP|UDP|ICMP) NAT Port Unavailable", ct.label, re.I)
                 sq = re.match(r"(?:Data )?Sessions? User[- ]Quota Exceeded", ct.label, re.I)
+                parts = ct.key.split("|")
+                scope = f"{parts[0]}/{ct.nat}" if len(parts) > 2 else ct.nat
+                if pm and (scope, pm[1].upper()) in pct_rule:
+                    ct.flag(Severity.INFO, msg)    # avaliado pela % (port_fail_pct_critical)
+                    continue
                 if pm or sq:
-                    parts = ct.key.split("|")
-                    scope = f"{parts[0]}/{ct.nat}" if len(parts) > 2 else ct.nat
                     row = by_scope.get((scope, pm[1].upper() if pm else SESSIONS))
                     if row and row.get("pct_interval") is not None:
                         what = f"dos pedidos de porta {pm[1].upper()}" if pm else "das sessões novas (cota do assinante)"

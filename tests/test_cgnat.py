@@ -176,11 +176,11 @@ def test_demo_rules():
     assert f[("CGN-SRX-01", "Pool cgnat-pba-01")].severity == Severity.WARNING
     crit = f[("CGN-SRX-01", "Falhas de tradução (regra r-pba) (pool cgnat-pba-01)")]
     assert crit.severity == Severity.CRITICAL and "+2210" in crit.message
-    # NAT fixo: mensagem de bloco estourado, não de pool esgotado
-    fixed = f[("CGN-A10-01", "TCP NAT Port Unavailable (NAT fixo)")]
-    assert "estourando o bloco fixo" in fixed.message and "+95" in fixed.message
-    dyn = f[("CGN-A10-01", "TCP NAT Port Unavailable (NAT dinâmico)")]
-    assert "sem porta livre" in dyn.message
+    # A10, TCP/UDP: falha de porta avaliada pela % (> port_fail_pct_critical), não pelo aumento absoluto —
+    # na demonstração a % é mínima: sem alarme
+    assert ("CGN-A10-01", "TCP NAT Port Unavailable (NAT fixo)") not in f
+    assert ("CGN-A10-01", "TCP NAT Port Unavailable (NAT dinâmico)") not in f
+    assert not [k for k in f if k[1].startswith("Falha de porta")]
     assert "quota" in f[("CGN-A10-01", "TCP User-Quota Exceeded (NAT dinâmico)")].message
     reserve = f[("CGN-F5-01", "Backup Member Translations (pool pool_cgnat_det)")]
     assert reserve.severity == Severity.WARNING and "pool reserva" in reserve.message
@@ -381,8 +381,8 @@ def test_port_failure_ratio_interval_and_metric():
     m.post_run(run, s, prev)
     tcp = next(r for r in dr.data["port_rows"] if r["proto"] == "TCP")
     assert tcp["pct_interval"] == 9.09 and tcp["d_unavail"] == 100000
-    f = next(x for x in dr.findings if "TCP NAT Port Unavailable" in x.subject)
-    assert "9.1% dos pedidos de porta TCP no período (acumulado 18.2%)" in f.message
+    # 9,09% no período < 15%: sem alarme (antes: CRÍTICO pelo aumento absoluto de 100.000)
+    assert not [x for x in dr.findings if "TCP" in x.subject and x.severity >= Severity.WARNING]
     assert m.metrics(dr)["port_fail"] == {f"{FIXED} TCP": 9.09}
     assert prev["devices"]["A"]["ports"][FIXED]["TCP"] == [48641395643, 10803781880]
 
@@ -453,3 +453,40 @@ def test_executive_cgnat_overview():
     assert [r["device"] for r in rows] == ["C1", "C2"]                      # B1 é BNG: fora
     assert rows[0]["status"] == "crítico" and rows[0]["pool"]["link"] == "p1" and rows[0]["quota"]["last"] == 14.0
     assert rows[1]["sessions"] == 500 and rows[1]["status"] == "estável"
+
+
+def test_port_fail_pct_alarm_above_15():
+    """Regra pedida: alarma sempre que a % de falha de porta TCP ou UDP passar de 15%."""
+    from noc_toolkit.core.models import DeviceResult, RunResult
+    smp = Path(__file__).resolve().parents[1] / "noc_toolkit" / "modules" / "cgnat" / "samples"
+    fx = (smp / "a10_real_fixed_nat_statistics.txt").read_text(encoding="utf-8")
+    m = CgnatHealthModule()
+    d = Device("A", "1", "a10", role="cgnat")
+    s = load_settings(None)
+
+    def run_once(state):
+        run = RunResult("cgnat", "x", started_at=datetime(2026, 12, 9, 13, 19))
+        dr = DeviceResult(d, reachable=True)
+        dr.data, dr.findings = m.parse(d, {"show cgnv6 fixed-nat statistics": fx}), []
+        dr.findings = m.evaluate(d, dr.data, s)
+        run.results.append(dr)
+        m.post_run(run, s, state)
+        return {x.subject: x for x in dr.findings}
+
+    # 1ª leitura: sem período, vale o acumulado — TCP 18,17% > 15% (crítico); UDP 2,45% e ICMP: não
+    f = run_once({})
+    assert f["Falha de porta TCP (fixo)"].severity == Severity.CRITICAL
+    assert "18.2% dos pedidos de porta TCP falharam no acumulado" in f["Falha de porta TCP (fixo)"].message
+    assert "Falha de porta UDP (fixo)" not in f and "Falha de porta ICMP (fixo)" not in f
+    # período com 20% de falha em UDP (> 15%) e 10% em TCP
+    prev = {"devices": {"A": {"ts": "2026-12-09T12:42:00", "counters": {
+        "a10-fixed|tcp nat port unavailable": 10803781880 - 1000, "a10-fixed|udp nat port unavailable": 2195963638 - 2000},
+        "ports": {FIXED: {"TCP": [48641395643 - 9000, 10803781880 - 1000], "UDP": [87422340376 - 8000, 2195963638 - 2000]}}}}}
+    f = run_once(prev)
+    assert "Falha de porta TCP (fixo)" not in f and "TCP NAT Port Unavailable (NAT fixo)" not in f
+    assert f["Falha de porta UDP (fixo)"].severity == Severity.CRITICAL
+    assert "20.0% dos pedidos de porta UDP falharam no período" in f["Falha de porta UDP (fixo)"].message
+    # limite e protocolos configuráveis
+    s.setdefault("modules", {})["cgnat"] = {"port_fail_pct_critical": 10, "port_fail_protocols": ["TCP"]}
+    f = run_once({})
+    assert "Falha de porta TCP (fixo)" in f

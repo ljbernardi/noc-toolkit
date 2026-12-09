@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.30.0] - 2026-12-09
+
+### Alterado
+- `cgnat` A10 — **alarme de falha de porta pela %**: TCP e UDP (`port_fail_protocols`) alarmam **CRÍTICO sempre que a % dos pedidos de porta que falharam passar de 15%** (`port_fail_pct_critical`), no NAT fixo e no dinâmico (também por partição). Vale a % do período desde a execução anterior; na 1ª leitura, a acumulada. Nesses protocolos, o aumento absoluto de "TCP/UDP NAT Port Unavailable" deixa de alarmar (antes: crítico a partir de 1.000 falhas, em toda execução). ICMP e a cota de sessões seguem a regra anterior.
+- Relatório: linhas acima do limite em destaque na tabela "Alocação de portas e sessões".
+
+---
+
 ## [0.29.0] - 2026-12-09
 
 ### Adicionado

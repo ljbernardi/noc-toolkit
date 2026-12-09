@@ -1496,7 +1496,8 @@ Como o módulo descobre o tipo de cada pool:
 | Pool de NAT dinâmico | uso de portas/blocos ≥ `pool_ports_warning` / `pool_ports_critical` (80/90%) | alerta / crítico |
 | Pool de NAT dinâmico sem dado de portas | uso de IPs ≥ `pool_ips_warning` / `pool_ips_critical` (90/100%) | alerta / crítico |
 | Pool de NAT fixo | sem alarme de uso — avaliado pelos contadores | info |
-| Falhas de tradução / porta indisponível (dinâmico) | aumento ≥ `failures_warning` (1) / `failures_critical` (1000) desde a execução anterior | alerta / crítico |
+| **A10 — falha de porta TCP ou UDP** (`port_fail_protocols`) | % dos pedidos de porta que falharam (indisponível ÷ alocadas + indisponível) no período desde a execução anterior — na 1ª leitura, o acumulado — **acima de** `port_fail_pct_critical` (15%), fixo ou dinâmico. Nesses protocolos, o aumento absoluto de "NAT Port Unavailable" deixa de alarmar | crítico |
+| Falhas de tradução / porta indisponível (dinâmico; no A10, só os protocolos fora de `port_fail_protocols`) | aumento ≥ `failures_warning` (1) / `failures_critical` (1000) desde a execução anterior | alerta / crítico |
 | Porta indisponível / quota excedida (NAT fixo) | mesmo limite de falhas — **assinante estourando o bloco fixo** | alerta / crítico |
 | Assinantes no limite de portas (quota, dinâmico) | aumento ≥ `limit_warning` / `limit_critical` (100/5000) | alerta / crítico |
 | Assinantes no limite agora (F5 "Active Clients Reached Limit") | valor atual ≥ `limit_warning` / `limit_critical` | alerta / crítico |
@@ -1528,6 +1529,8 @@ modules:
     ports_per_ip: 64512            # A10: portas por IP público (1024-65535)
     ignore_pools: []               # regex
     commands: {}                   # {a10: {pools: [...]}, juniper: {...}, hillstone: {...}, f5: {...}}
+    port_fail_pct_critical: 15     # A10: % de falha de porta acima disso = CRÍTICO
+    port_fail_protocols: [TCP, UDP]
     partitions: true               # A10: verifica também dentro das partições L3V
     partition_include: []          # regex: só estas partições (vazio = todas)
     partition_exclude: []          # regex: partições ignoradas
