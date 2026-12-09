@@ -237,6 +237,7 @@ noc-toolkit bgp -d BORDA-HW-01 -v                 # logs detalhados no console
 - Detalhe por equipamento: peer, descrição, AS, AF, VRF, estado, uptime, prefixos recebidos/aceitos, OutQ, flaps e observações
 - Busca livre (peer, AS, descrição, VRF, equipamento), opção "somente sessões com problema" e botões expandir/recolher
 - Tema claro/escuro automático e versão para impressão (Ctrl+P → PDF)
+- **Algoritmos SSH negociados** (todos os módulos): troca de chaves, host key, cifra, MAC e versão do SSH de cada equipamento. Os que ainda dependem de **SHA-1** (`*-sha1`, `ssh-rsa`, `ssh-dss`, `hmac-sha1`) aparecem primeiro, com o selo **SHA-1** — são os que param de conectar quando o cliente SSH for atualizado. Também vai no JSON (`ssh` e `ssh_legacy` de cada equipamento)
 
 ---
 
@@ -1749,7 +1750,8 @@ Verifica:
 | `settings.yaml` | Formato válido e sem senhas em texto plano |
 | Inventário | Campos obrigatórios, plataformas válidas, nomes únicos, grupos existentes, sem senhas |
 | Perfis de credencial | Existem e têm usuário e senha/chave definidos (sem mostrar valores) |
-| Host keys | Verificação ligada e `known_hosts` existente |
+| Host keys | Verificação ligada, `known_hosts` existente e **lista dos equipamentos do inventário sem host key** (no `~/.ssh/known_hosts` ou no `ssh.known_hosts_file`; entende entradas com hash e `[ip]:porta`) — esses falhariam com "Host key desconhecida" |
+| paramiko | Versão instalada; aviso se for 5 ou mais nova (sem os algoritmos SHA-1) |
 | `.env` | Aviso se estiver legível por outros usuários |
 
 ---

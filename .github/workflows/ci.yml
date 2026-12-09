@@ -61,11 +61,13 @@ jobs:
       - name: Instalar
         run: |
           python3 -m venv /tmp/venv
-          /tmp/venv/bin/pip install -q -e ".[dev]"
-      - name: Painel web (sintaxe e testes)
+          # versões exatas da release (requirements.lock): é o que o update.sh instala nos servidores
+          /tmp/venv/bin/pip install -q -c requirements.lock -e ".[dev]"
+          /tmp/venv/bin/pip check
+      - name: Testes (com as versões do lock)
         run: |
           php -l web/index.php
-          /tmp/venv/bin/pytest -q tests/test_web_index.py tests/test_check_panel.py
+          /tmp/venv/bin/pytest -q
       - name: Scripts de shell (sintaxe)
         run: for f in scripts/*.sh; do bash -n "$f"; done
 

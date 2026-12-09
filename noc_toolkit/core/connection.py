@@ -136,6 +136,14 @@ class SSHSession:
             except Exception:  # pragma: no cover
                 pass
 
+    def ssh_info(self) -> dict[str, str]:
+        """Algoritmos que a conexão negociou (troca de chaves, host key, cifra, MAC, versão do SSH remoto)."""
+        from .sshinfo import transport_info
+
+        client = getattr(self.conn, "remote_conn_pre", None)
+        get = getattr(client, "get_transport", None)
+        return transport_info(get() if callable(get) else None)
+
     _partition: str = "shared"
 
     def _enter_partition(self, name: str) -> None:

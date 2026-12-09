@@ -146,14 +146,20 @@ msg "Conferindo SHA256SUMS..."
 # ------------------------------------------------------------------ instalação
 PREV=${CURRENT:-nenhuma}
 [ -d "$VENV" ] || { msg "Criando o ambiente Python em $VENV"; python3 -m venv "$VENV"; }
-msg "Instalando o pacote..."
-"$VENV/bin/pip" install -q --upgrade --force-reinstall --no-deps "$CACHE/$WHL"
-"$VENV/bin/pip" install -q "$CACHE/$WHL"          # dependências novas, se houver
-
-# painel, exemplos e documentação: o tar só traz arquivos do projeto, nunca configuração do usuário
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 tar xzf "$CACHE/$TGZ" -C "$STAGE" --strip-components=1
+msg "Instalando o pacote..."
+"$VENV/bin/pip" install -q --upgrade --force-reinstall --no-deps "$CACHE/$WHL"
+if [ -f "$STAGE/requirements.lock" ]; then
+  # versões exatas testadas na release: uma biblioteca nova (ex.: paramiko 5) não entra de surpresa
+  msg "Dependências nas versões travadas da release (requirements.lock)"
+  "$VENV/bin/pip" install -q -c "$STAGE/requirements.lock" "$CACHE/$WHL"
+else
+  "$VENV/bin/pip" install -q "$CACHE/$WHL"        # releases antigas, sem lock: dependências novas, se houver
+fi
+
+# painel, exemplos e documentação: o tar só traz arquivos do projeto, nunca configuração do usuário
 changed=0
 while IFS= read -r -d '' f; do
   rel=${f#"$STAGE"/}

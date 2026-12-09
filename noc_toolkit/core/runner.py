@@ -34,6 +34,23 @@ def _progress(done: int, total: int, dr: DeviceResult, quiet: bool) -> None:
         print(f"  [{done:>3}/{total}] {mark} {dr.device.name:<24} {dr.elapsed:5.1f}s{extra}", file=sys.stderr)
 
 
+def _record_ssh(dr: DeviceResult, session: Any) -> None:
+    """Guarda os algoritmos SSH negociados; falha aqui nunca atrapalha a coleta."""
+    from .sshinfo import legacy_reasons
+
+    info = getattr(session, "ssh_info", None)
+    if not callable(info):
+        return
+    try:
+        dr.ssh = dict(info() or {})
+    except Exception as exc:  # noqa: BLE001
+        log.debug("%s: não consegui ler os algoritmos SSH: %s", dr.device.name, exc)
+        return
+    dr.ssh_legacy = legacy_reasons(dr.ssh)
+    if dr.ssh_legacy:
+        log.info("%s: SSH ainda depende de SHA-1 (%s)", dr.device.name, "; ".join(dr.ssh_legacy))
+
+
 def run_device(module, device: Device, credential: Credential, settings: dict[str, Any],
                session_factory: SessionFactory) -> DeviceResult:
     t0 = time.monotonic()
@@ -43,6 +60,7 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
         commands = module.commands_for(device, settings)
         with session_factory(device, credential, settings["ssh"]) as session:
             dr.reachable = True
+            _record_ssh(dr, session)
             def run_cmd(cmd: str) -> None:
                 t = time.monotonic()
                 dr.raw_outputs[cmd] = session.run(cmd)

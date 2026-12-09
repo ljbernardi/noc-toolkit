@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.31.0] - 2026-12-09
+
+### Adicionado
+- **`check-config` lista os equipamentos do inventário sem host key no `known_hosts`** (`~/.ssh/known_hosts` e `ssh.known_hosts_file`; entende entradas com hash e `[ip]:porta`), com o comando para adicioná-los — pega o "Host key desconhecida" antes de rodar.
+- **Algoritmos SSH negociados** em todos os relatórios (e no JSON: `ssh` e `ssh_legacy` por equipamento): troca de chaves, host key, cifra, MAC e versão do SSH do equipamento. Os que ainda dependem de **SHA-1** (`*-sha1`, `ssh-rsa`, `ssh-dss`, `hmac-sha1`) vêm primeiro e destacados, para planejar a atualização do SSH antes que um cliente novo pare de conectar. A demo simula alguns equipamentos legados.
+- **`requirements.lock`**: versões exatas de todas as dependências (todas as plataformas, Python ≥ 3.10), gerado por `scripts/lock_deps.sh`. Vai na release como anexo e dentro do `arquivos.tar.gz`; o `scripts/update.sh` instala com ele (releases antigas, sem lock, seguem como antes), o build da release testa o pacote com ele e o CI no Debian roda todos os testes com essas versões. Instalação pelo git: `pip install -c requirements.lock -e .`
+
+---
+
 ## [0.30.1] - 2026-12-09
 
 ### Corrigido

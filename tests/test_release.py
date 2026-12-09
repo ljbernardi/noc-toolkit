@@ -49,3 +49,21 @@ def test_update_script_never_touches_user_files():
     build = (ROOT / "scripts" / "build_release.sh").read_text(encoding="utf-8")
     for user_file in ("config/settings.yaml", "inventory/devices.yaml", "web/config.php", " .env "):
         assert user_file not in build, user_file
+
+
+def test_lock_pins_exact_versions_and_release_uses_it():
+    """requirements.lock: tudo com ==, paramiko travado antes do 5 (que removeu SHA-1) e usado em build/update/CI."""
+    lock = (ROOT / "requirements.lock").read_text(encoding="utf-8")
+    pins = [ln.split(";")[0].strip() for ln in lock.splitlines() if ln.strip() and not ln.startswith("#")]
+    assert pins and all("==" in p for p in pins), pins
+    names = {p.split("==")[0].lower().replace("_", "-") for p in pins}
+    assert {"netmiko", "paramiko", "jinja2", "pyyaml", "rich", "python-dotenv"} <= names
+    paramiko = [p for p in pins if p.lower().startswith("paramiko==")]
+    assert len(paramiko) == 1 and int(paramiko[0].split("==")[1].split(".")[0]) < 5
+    build = (ROOT / "scripts" / "build_release.sh").read_text(encoding="utf-8")
+    assert "requirements.lock" in build and "-c " in build
+    update = (ROOT / "scripts" / "update.sh").read_text(encoding="utf-8")
+    assert '-c "$STAGE/requirements.lock"' in update
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "-c requirements.lock" in ci
+    assert "requirements.lock" in rn.notes(next(iter(rn.versions().values())))

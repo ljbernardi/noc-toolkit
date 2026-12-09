@@ -57,6 +57,8 @@ class DeviceResult:
     raw_outputs: dict[str, str] = field(default_factory=dict)
     timings: dict[str, float] = field(default_factory=dict)    # segundos por comando
     credential: str = ""                                        # perfil de credencial usado
+    ssh: dict[str, str] = field(default_factory=dict)           # algoritmos SSH negociados (core/sshinfo.py)
+    ssh_legacy: list[str] = field(default_factory=list)         # o que ainda depende de SHA-1 (vazio = atual)
     data: dict[str, Any] = field(default_factory=dict)
     findings: list[Finding] = field(default_factory=list)
 
