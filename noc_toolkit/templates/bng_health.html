@@ -81,7 +81,7 @@
 
 <h2>Detalhe por equipamento</h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por equipamento, pool, servidor RADIUS...">
+  <input type="search" id="q" placeholder="Filtrar por equipamento, pool, servidor RADIUS, tag...">
   <button type="button" id="expand">Expandir tudo</button>
   <button type="button" id="collapse">Recolher tudo</button>
 </div>
@@ -92,6 +92,7 @@
   <summary>
     {{ statuspill(r.severity) }}
     <span class="name">{{ d.name }}</span>
+    {% for t in d.tags %}<span class="tag" title="marcação (filtre com -t {{ t }})">{{ t }}</span>{% endfor %}
     <span class="muted mono">{{ d.host }}</span>
     <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
     <span class="right">{% if r.error %}falha na coleta{% else %}{{ n(s.total) if s is not none else 'sem assinantes' }}{{ ' assinantes' if s is not none else '' }}{% if r.data.get('nat_sessions') is not none %} · {{ n(r.data.nat_sessions) }} sessões NAT{% endif %}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>

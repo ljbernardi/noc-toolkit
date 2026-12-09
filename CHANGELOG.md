@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.39.0] - 2026-12-09
+
+### Adicionado
+- **`noc-toolkit tag-rename ANTIGA NOVA`**: troca a tag em `defaults`, `groups` e `devices`, pegando todas as grafias parecidas (`--exact` só a informada), sem duplicar e mantendo comentários e estilo das listas; `--dry-run` e backup. O `check-config` sugere o comando ao achar tags parecidas.
+- **Tags nos relatórios HTML**: ao lado do nome de cada equipamento (todos os módulos e o de configuração não salva); a busca do relatório também filtra por tag.
+
+### Alterado
+- **`inventory-import` grava as tags na grafia padrão** (minúsculas; `_`, `.` e espaço viram `-`), com aviso do que mudou; uma tag já existente em outra grafia não é duplicada. `--no-normalize-tags` mantém como está no arquivo.
+
+---
+
 ## [0.38.0] - 2026-12-09
 
 ### Adicionado

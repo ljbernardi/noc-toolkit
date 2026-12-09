@@ -14,9 +14,9 @@ Confira as diferenças com <span class="mono">compare configuration</span> e, se
 <span class="mono">save</span>. Gerado pela execução do <span class="mono">system</span>{% if source %} — relatório completo: <span class="mono">{{ source }}</span>{% endif %}.</p>
 
 <h2>Equipamentos com a configuração não salva</h2>
-<div class="toolbar"><input type="search" id="q" placeholder="Filtrar por nome, IP, site, grupo..." aria-label="Filtrar"></div>
+<div class="toolbar"><input type="search" id="q" placeholder="Filtrar por nome, IP, site, grupo, tag..." aria-label="Filtrar"></div>
 <div class="panel"><table id="unsaved">
-<thead><tr><th>Equipamento</th><th>IP</th><th>Plataforma</th><th>Site</th><th>Grupo</th><th>Diferença</th></tr></thead>
+<thead><tr><th>Equipamento</th><th>IP</th><th>Plataforma</th><th>Site</th><th>Grupo</th><th>Tags</th><th>Diferença</th></tr></thead>
 <tbody>
 {% for r in run.results | sort(attribute="device.name") %}
 <tr class="sev-critical">
@@ -25,6 +25,7 @@ Confira as diferenças com <span class="mono">compare configuration</span> e, se
   <td class="nw">{{ r.device.platform_label }}</td>
   <td>{{ r.device.site or "—" }}</td>
   <td>{{ r.device.role or "—" }}</td>
+  <td>{% for t in r.device.tags %}<span class="tag">{{ t }}</span>{% else %}—{% endfor %}</td>
   <td>{{ r.saved_config.detail }}</td>
 </tr>
 {% endfor %}

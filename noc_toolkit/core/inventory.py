@@ -152,6 +152,14 @@ def load_inventory(path: Path) -> list[Device]:
     return devices
 
 
+def normalize_tag(tag: str) -> str:
+    """Grafia padrão de uma tag: minúsculas, espaço/'_'/'.' viram '-' (Regiao_Sul → regiao-sul).
+
+    Também é a chave usada para achar grafias parecidas (check-config) e no tag-rename."""
+    import re
+    return re.sub(r"[\s_.\-]+", "-", str(tag).strip().lower()).strip("-")
+
+
 def _match(value: str, wanted: Iterable[str] | None) -> bool:
     wanted = [w.lower() for w in (wanted or [])]
     return not wanted or value.lower() in wanted

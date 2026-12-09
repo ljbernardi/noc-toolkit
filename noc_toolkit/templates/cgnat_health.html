@@ -74,7 +74,7 @@
 
 <h2>Detalhe por equipamento</h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por equipamento, pool, contador...">
+  <input type="search" id="q" placeholder="Filtrar por equipamento, pool, contador, tag...">
   <button type="button" id="expand">Expandir tudo</button>
   <button type="button" id="collapse">Recolher tudo</button>
 </div>
@@ -85,6 +85,7 @@
   <summary>
     {{ statuspill(r.severity) }}
     <span class="name">{{ d.name }}</span>
+    {% for t in d.tags %}<span class="tag" title="marcação (filtre com -t {{ t }})">{{ t }}</span>{% endfor %}
     <span class="muted mono">{{ d.host }}</span>
     <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
     <span class="right">{% if r.error %}falha na coleta{% else %}{{ r.data.get('pools', []) | length }} pool(s){% if s is not none %} · {{ n(s.active) }} sessões{% endif %}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
