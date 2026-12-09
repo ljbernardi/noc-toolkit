@@ -367,7 +367,8 @@ def test_port_failure_ratio_interval_and_metric():
     zero = (smp / "a10_real_lsn_statistics_zero.txt").read_text(encoding="utf-8")
     data = m.parse(d, {"show cgnv6 fixed-nat statistics": fx, "show cgnv6 lsn statistics": zero})
     rows = {(r["scope"], r["proto"]): r for r in data["port_rows"]}
-    assert set(rows) == {(FIXED, "TCP"), (FIXED, "UDP"), (FIXED, "ICMP")}       # LSN zerado fica de fora
+    assert set(rows) == {(FIXED, "TCP"), (FIXED, "UDP"), (FIXED, "ICMP"), (FIXED, "Sessões")}   # LSN zerado: fora
+    assert rows[(FIXED, "Sessões")]["pct_total"] == 14.25
     assert rows[(FIXED, "TCP")]["pct_total"] == 18.17 and rows[(FIXED, "TCP")]["pct_interval"] is None
     # execução anterior com 1.000.000 alocadas e 100.000 indisponíveis a menos → 9,09% no período
     prev = {"devices": {"A": {"ts": "2026-12-08T19:00:00", "counters": {
@@ -412,3 +413,43 @@ def test_executive_port_fail():
     rows = {r["link"]: r for r in build_port_fail(ev, date(2026, 12, 1), date(2026, 12, 7))}
     assert rows["fixo TCP"]["status"] == "crítico" and rows["fixo TCP"]["delta"] == 6.0
     assert rows["fixo UDP"]["status"] == "estável" and len(rows["fixo UDP"]["series"]) == 7
+
+
+def test_ppu_whatif_and_active_users():
+    from noc_toolkit.modules.cgnat.module import ppu_whatif
+    from noc_toolkit.modules.cgnat.parsers import FixedNatRule, a10_active_users
+    smp = Path(__file__).resolve().parents[1] / "noc_toolkit" / "modules" / "cgnat" / "samples"
+    assert a10_active_users((smp / "a10_real_fixed_nat_statistics.txt").read_text()) == 8018
+    rules = [FixedNatRule("i", "n", inside_ips=16384, nat_ips=256, ports_per_user=1008, configured_ppu=True)]
+    w = ppu_whatif(rules, 8018, 64512)
+    assert [x["ppu"] for x in w] == [1008, 2016, 4032, 8064] and [x["k"] for x in w] == [1, 2, 4, 8]
+    assert w[0]["current"] and w[0]["need_all"] == 256 and w[0]["extra_all"] == 0
+    assert w[1]["need_all"] == 512 and w[1]["extra_all"] == 256
+    assert w[1]["need_active"] == -(-8018 * 2016 // 64512) == 251 and w[1]["extra_active"] == 0
+    assert ppu_whatif([FixedNatRule("lista a", "lista b", ports_per_user=512)], None, 64512) == []
+    # regras com portas diferentes: cada uma escala a sua; a soma de IPs bate com a configuração atual
+    two = [FixedNatRule("a", "b", 16384, 64, 252, True), FixedNatRule("c", "d", 1024, 32, 2016, False)]
+    w2 = ppu_whatif(two, None, 64512)
+    assert w2[0]["label"] == "252–2016" and w2[0]["need_all"] == 64 + 32 and w2[0]["extra_all"] == 0
+    assert w2[1]["need_all"] == 128 + 64
+    # no módulo (configuração + estatística)
+    m = CgnatHealthModule()
+    d = Device("A", "1", "a10", role="cgnat")
+    data = m.parse(d, {"show running-config | include fixed-nat": (smp / "a10_fixed_nat_config.txt").read_text(),
+                       "show cgnv6 fixed-nat statistics": (smp / "a10_real_fixed_nat_statistics.txt").read_text()})
+    m.evaluate(d, data, load_settings(None))
+    assert data["fixed_active_users"] == 8018 and data["ppu_whatif"][0]["current"]
+
+
+def test_executive_cgnat_overview():
+    from noc_toolkit.core.executive import build_cgnat_overview
+    pools = [{"device": "C1", "link": "p1", "kind": "CGNAT portas", "last": 82.0, "status": "atenção", "eta_days": 20},
+             {"device": "B1", "link": "x", "kind": "grupo", "last": 99.0, "status": "crítico", "eta_days": None}]
+    pf = [{"device": "C1", "link": "fixo TCP", "last": 18.0, "delta": 0.2, "status": "crítico"},
+          {"device": "C1", "link": "fixo Sessões", "last": 14.0, "delta": 0.0, "status": "atenção"},
+          {"device": "C2", "link": "fixo TCP", "last": 1.0, "delta": -0.5, "status": "estável"}]
+    mets = [{"ts": "2026-12-09T08:00:00", "device": "C2", "module": "cgnat", "values": {"nat_sessions": 500}}]
+    rows = build_cgnat_overview(pools, pf, mets)
+    assert [r["device"] for r in rows] == ["C1", "C2"]                      # B1 é BNG: fora
+    assert rows[0]["status"] == "crítico" and rows[0]["pool"]["link"] == "p1" and rows[0]["quota"]["last"] == 14.0
+    assert rows[1]["sessions"] == 500 and rows[1]["status"] == "estável"

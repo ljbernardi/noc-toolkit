@@ -138,8 +138,8 @@
     {% endif %}
 
     {% if r.data.get('port_rows') %}
-    <div class="sect">Alocação de portas <span class="muted small">— pedidos de porta que falharam: indisponível ÷ (alocadas + indisponível){% if r.data.get('since') %}; período = {{ r.data.since }}{% endif %}</span></div>
-    <table><thead><tr><th>NAT</th><th>Protocolo</th><th class="n">Alocadas (acum.)</th><th class="n">Indisponível (acum.)</th><th class="n">% acumulado</th><th class="n">Alocadas no período</th><th class="n">Falhas no período</th><th class="n">% no período</th></tr></thead><tbody>
+    <div class="sect">Alocação de portas e sessões <span class="muted small">— pedidos que falharam: indisponível ÷ (alocadas + indisponível); em "Sessões", sessões recusadas pela cota do assinante ÷ (criadas + recusadas){% if r.data.get('since') %}; período = {{ r.data.since }}{% endif %}</span></div>
+    <table><thead><tr><th>NAT</th><th>Recurso</th><th class="n">Alocadas (acum.)</th><th class="n">Indisponível (acum.)</th><th class="n">% acumulado</th><th class="n">Alocadas no período</th><th class="n">Falhas no período</th><th class="n">% no período</th></tr></thead><tbody>
     {% for x in r.data.port_rows %}
       {% set pc = x.pct_interval if x.pct_interval is not none else x.pct_total %}
       <tr class="{{ 'sev-warning' if pc is not none and pc >= 5 else '' }}" data-item>
@@ -164,7 +164,19 @@
     {% endfor %}
     </tbody></table>
     {% set tot_nat = r.data.fixed_rules | map(attribute='nat_ips') | reject('none') | sum %}
-    {% if tot_nat %}<div class="muted small" style="padding:4px 14px">IPs NAT configurados: <b>{{ n(tot_nat) }}</b>{% if r.data.fixed_in_use is not none %} · em uso agora: <b>{{ n(r.data.fixed_in_use) }}</b>{% endif %}</div>{% endif %}
+    {% if tot_nat %}<div class="muted small" style="padding:4px 14px">IPs NAT configurados: <b>{{ n(tot_nat) }}</b>{% if r.data.fixed_in_use is not none %} · em uso agora: <b>{{ n(r.data.fixed_in_use) }}</b>{% endif %}{% if r.data.fixed_active_users is not none %} · assinantes ativos: <b>{{ n(r.data.fixed_active_users) }}</b>{% endif %}</div>{% endif %}
+    {% endif %}
+
+    {% if r.data.get('ppu_whatif') %}
+    {% set w0 = r.data.ppu_whatif[0] %}
+    <div class="sect">NAT fixo — simulação de portas por assinante <span class="muted small">— IPs NAT necessários para cada opção ({{ n(w0.nat_ips) }} configurados hoje). Não prevê a % de falhas: ela depende de quantas portas cada assinante usa; depois da mudança, acompanhe a tendência no executivo.</span></div>
+    <table><thead><tr><th class="n">Portas por assinante</th><th class="n">IPs NAT p/ toda a faixa inside ({{ n(w0.inside_ips) }})</th><th class="n">A mais</th>{% if w0.active is not none %}<th class="n">IPs NAT p/ os ativos agora ({{ n(w0.active) }})</th><th class="n">A mais</th>{% endif %}</tr></thead><tbody>
+    {% for w in r.data.ppu_whatif %}
+      <tr data-item class="{{ 'sev-info' if w.current else '' }}"><td class="n"><b>{{ n(w.ppu) if w.ppu is not none else w.label }}</b> <span class="muted small">{{ 'atual' if w.current else '×' ~ w.k }}</span></td>
+        <td class="n">{{ n(w.need_all) }}</td><td class="n">{{ ('+' ~ n(w.extra_all)) if w.extra_all else '—' }}</td>
+        {% if w0.active is not none %}<td class="n">{{ n(w.need_active) }}</td><td class="n">{{ ('+' ~ n(w.extra_active)) if w.extra_active else '—' }}</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody></table>
     {% endif %}
 
     {% if r.data.get('pools') %}

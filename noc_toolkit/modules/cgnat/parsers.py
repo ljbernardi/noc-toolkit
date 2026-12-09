@@ -494,6 +494,7 @@ def a10_partitions(text: str) -> list[str]:
 
 # --------------------------------------------------------------------------- A10: alocação de portas
 PROTOS = ("TCP", "UDP", "ICMP")
+SESSIONS = "Sessões"            # cota de sessões por assinante (Sessions User Quota Exceeded)
 
 
 def a10_port_stats(text: str) -> dict[str, dict[str, int]]:
@@ -505,7 +506,20 @@ def a10_port_stats(text: str) -> dict[str, dict[str, int]]:
         u = re.search(rf"^\s*{proto}\s+NAT\s+Port\s+Unavailable\s*:?\s*([\d,]+)", text, re.I | re.M)
         if a and u:
             out[proto] = {"allocated": _int(a[1]), "unavailable": _int(u[1])}
+    # sessões recusadas pela cota de sessões do assinante: fixo "NAT44 Data Sessions Created" ×
+    # "Sessions User Quota Exceeded"; dinâmico "Data Session Created" × "Data Session User-Quota Exceeded"
+    a = re.search(r"^\s*(?:NAT44\s+)?Data\s+Sessions?\s+Created\s*:?\s*([\d,]+)", text, re.I | re.M)
+    u = re.search(r"^\s*(?:Data\s+)?Sessions?\s+User[- ]Quota\s+Exceeded\s*:?\s*([\d,]+)", text, re.I | re.M)
+    if a and u:
+        out[SESSIONS] = {"allocated": _int(a[1]), "unavailable": _int(u[1])}
     return out
+
+
+def a10_active_users(text: str) -> int | None:
+    """Assinantes ativos no NAT fixo: "Active Subscribers Added" − "Active Subscribers Removed"."""
+    a = re.search(r"Active\s+Subscribers?\s+Added\s*:?\s*([\d,]+)", text, re.I)
+    r = re.search(r"Active\s+Subscribers?\s+Removed\s*:?\s*([\d,]+)", text, re.I)
+    return max(_int(a[1]) - _int(r[1]), 0) if a and r else None
 
 
 def fail_pct(allocated: int, unavailable: int) -> float | None:
