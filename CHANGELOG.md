@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.28.0] - 2026-12-09
+
+### Adicionado
+- `cgnat` A10 — **% de falhas de alocação de porta por protocolo** (TCP, UDP, ICMP; NAT fixo e dinâmico, também por partição): indisponível ÷ (alocadas + indisponível), acumulado e no período desde a execução anterior (formato validado no TH3350). Tabela "Alocação de portas" no relatório; a % do período entra na mensagem dos alarmes de "NAT Port Unavailable"; métrica `port_fail` no histórico.
+- `executive-report` — seção **"CGNAT — falhas de alocação de porta"**: por equipamento, NAT e protocolo, início, atual, média, máximo, variação e evolução diária (atenção ≥ 5%, crítico ≥ 15%, subindo ≥ 3 pontos).
+- `cgnat` A10 — **configuração do NAT fixo** (`show running-config | include fixed-nat`, novo check `config`) ⚠: faixas inside/NAT, IPs de cada lado, assinantes por IP NAT e **portas por assinante** (`ports-per-user` ou calculado com `ports_per_ip`), com IPs NAT configurados × em uso.
+
+---
+
 ## [0.27.1] - 2026-12-09
 
 ### Corrigido

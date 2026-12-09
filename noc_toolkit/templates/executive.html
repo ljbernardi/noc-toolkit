@@ -346,6 +346,27 @@
 </div>
 {% endif %}
 
+{% if ex.port_fail %}
+<h2>CGNAT — falhas de alocação de porta</h2>
+<p class="muted">Porcentagem dos pedidos de porta que falharam entre uma verificação e a seguinte (porta indisponível ÷ portas alocadas + indisponível), por equipamento, tipo de NAT e protocolo, no módulo <code>cgnat</code>. No NAT fixo, indica assinantes estourando o próprio bloco de portas (<code>ports-per-user</code>); no dinâmico, pool sem porta livre. <b>Atenção</b>: 5% ou mais. <b>Crítico</b>: 15% ou mais. <b>Subindo</b>: 3 pontos ou mais no período.</p>
+<div class="panel">
+<table>
+  <thead><tr><th>Situação</th><th>Equipamento</th><th>NAT / protocolo</th><th class="n">Início</th><th class="n">Atual</th><th class="n">Média</th><th class="n">Máximo</th><th class="n">Δ (pontos)</th><th>Evolução</th></tr></thead>
+  <tbody>
+  {% for x in ex.port_fail %}
+    {% set css = {'crítico': 'critical', 'atenção': 'warning', 'subindo': 'info', 'estável': 'ok'}[x.status] %}
+    <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
+      <td><span class="pill {{ css }}">{{ x.status }}</span></td><td>{{ x.device }}</td><td>{{ x.link }}</td>
+      <td class="n">{{ '%.1f%%'|format(x.first) }}</td><td class="n"><b>{{ '%.1f%%'|format(x.last) }}</b></td>
+      <td class="n">{{ '%.1f%%'|format(x.avg) }}</td><td class="n">{{ '%.1f%%'|format(x.max) }}</td>
+      <td class="n">{{ '%+.1f'|format(x.delta) }}</td><td>{{ rxspark(x.series) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+
 <h2>Situação na última verificação de cada módulo</h2>
 {% if ex.last_runs %}
 <div class="panel">

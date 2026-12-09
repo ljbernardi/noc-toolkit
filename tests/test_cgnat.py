@@ -262,7 +262,7 @@ def test_a10_partitions_parser_and_followups():
     s = load_settings(None)
     assert A10_PARTITIONS_CMD in m.commands_for(d, s)
     fu = m.followup_commands(d, {A10_PARTITIONS_CMD: txt}, s)
-    assert fu[0] == "[partition cgn-res] show cgnv6 nat pool statistics" and len(fu) == 15
+    assert fu[0] == "[partition cgn-res] show cgnv6 nat pool statistics" and len(fu) == 18
     s.setdefault("modules", {})["cgnat"] = {"partition_exclude": ["^lab"], "checks": ["pools"]}
     assert m.followup_commands(d, {A10_PARTITIONS_CMD: txt}, s) == [
         "[partition cgn-res] show cgnv6 nat pool statistics", "[partition cgn-corp] show cgnv6 nat pool statistics"]
@@ -350,3 +350,65 @@ def test_a10_real_th3350_fixed_nat_only():
     assert not [x for x in f if x.severity >= Severity.WARNING], [x.message for x in f]
     notes = " | ".join(n[2] for n in data["notes"])
     assert "nenhum pool de NAT dinâmico" in notes and "VRRP-A não habilitado" in notes
+
+
+def test_port_failure_ratio_interval_and_metric():
+    """% de pedidos de porta que falharam: acumulado já na 1ª execução; no período a partir da 2ª."""
+    from noc_toolkit.core.models import DeviceResult, RunResult
+    from noc_toolkit.modules.cgnat.parsers import a10_port_stats, fail_pct
+    smp = Path(__file__).resolve().parents[1] / "noc_toolkit" / "modules" / "cgnat" / "samples"
+    fx = (smp / "a10_real_fixed_nat_statistics.txt").read_text(encoding="utf-8")
+    st = a10_port_stats(fx)
+    assert st["TCP"] == {"allocated": 48641395643, "unavailable": 10803781880}
+    assert fail_pct(**st["TCP"]) == 18.17 and fail_pct(0, 0) is None
+    m = CgnatHealthModule()
+    d = Device("A", "1", "a10", role="cgnat")
+    s = load_settings(None)
+    zero = (smp / "a10_real_lsn_statistics_zero.txt").read_text(encoding="utf-8")
+    data = m.parse(d, {"show cgnv6 fixed-nat statistics": fx, "show cgnv6 lsn statistics": zero})
+    rows = {(r["scope"], r["proto"]): r for r in data["port_rows"]}
+    assert set(rows) == {(FIXED, "TCP"), (FIXED, "UDP"), (FIXED, "ICMP")}       # LSN zerado fica de fora
+    assert rows[(FIXED, "TCP")]["pct_total"] == 18.17 and rows[(FIXED, "TCP")]["pct_interval"] is None
+    # execução anterior com 1.000.000 alocadas e 100.000 indisponíveis a menos → 9,09% no período
+    prev = {"devices": {"A": {"ts": "2026-12-08T19:00:00", "counters": {
+        "a10-fixed|tcp nat port unavailable": 10803781880 - 100000},
+        "ports": {FIXED: {"TCP": [48641395643 - 1000000, 10803781880 - 100000]}}}}}
+    run = RunResult("cgnat", "x", started_at=datetime(2026, 12, 9, 12, 42))
+    dr = DeviceResult(d, reachable=True)
+    dr.data, dr.findings = data, []
+    run.results.append(dr)
+    m.post_run(run, s, prev)
+    tcp = next(r for r in dr.data["port_rows"] if r["proto"] == "TCP")
+    assert tcp["pct_interval"] == 9.09 and tcp["d_unavail"] == 100000
+    f = next(x for x in dr.findings if "TCP NAT Port Unavailable" in x.subject)
+    assert "9.1% dos pedidos de porta TCP no período (acumulado 18.2%)" in f.message
+    assert m.metrics(dr)["port_fail"] == {f"{FIXED} TCP": 9.09}
+    assert prev["devices"]["A"]["ports"][FIXED]["TCP"] == [48641395643, 10803781880]
+
+
+def test_fixed_nat_config():
+    from noc_toolkit.modules.cgnat.parsers import a10_fixed_nat_config
+    smp = Path(__file__).resolve().parents[1] / "noc_toolkit" / "modules" / "cgnat" / "samples"
+    rules = a10_fixed_nat_config((smp / "a10_fixed_nat_config.txt").read_text(encoding="utf-8"))
+    assert [(r.inside_ips, r.nat_ips, r.ports_per_user, r.configured_ppu) for r in rules] == [
+        (16384, 64, 252, True), (1024, 32, 2016, False)]
+    assert rules[0].users_per_nat_ip == 256.0 and rules[0].extra == "vrid 1"
+    assert a10_fixed_nat_config("cgnv6 fixed-nat inside-ip-list A nat-ip-list B ports-per-user 512\n")[0].ports_per_user == 512
+    m = CgnatHealthModule()
+    d = Device("A", "1", "a10", role="cgnat")
+    s = load_settings(None)
+    assert "show running-config | include fixed-nat" in m.commands_for(d, s)
+    s.setdefault("modules", {})["cgnat"] = {"ports_per_ip": 32256}
+    data = m.parse(d, {"show running-config | include fixed-nat": (smp / "a10_fixed_nat_config.txt").read_text()})
+    m.evaluate(d, data, s)
+    assert data["fixed_rules"][1].ports_per_user == 1008                        # recalculado com ports_per_ip
+
+
+def test_executive_port_fail():
+    from datetime import date
+    from noc_toolkit.core.executive import build_port_fail
+    ev = [{"ts": f"2026-12-0{i}T08:45:00", "device": "CGN", "type": "metrica",
+           "port_fail": {"fixo TCP": 10.0 + i, "fixo UDP": 2.0}} for i in range(1, 8)]
+    rows = {r["link"]: r for r in build_port_fail(ev, date(2026, 12, 1), date(2026, 12, 7))}
+    assert rows["fixo TCP"]["status"] == "crítico" and rows["fixo TCP"]["delta"] == 6.0
+    assert rows["fixo UDP"]["status"] == "estável" and len(rows["fixo UDP"]["series"]) == 7

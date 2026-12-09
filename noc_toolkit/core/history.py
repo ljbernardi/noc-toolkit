@@ -73,6 +73,7 @@ class HistoryStore:
             m = dict(module.metrics(dr) or {})
             optics = m.pop("optics", None) or {}
             pools = m.pop("pools", None) or {}
+            port_fail = m.pop("port_fail", None) or {}
             values = {k: round(float(v), 1) for k, v in m.items() if isinstance(v, (int, float))}
             extra: dict[str, Any] = {}
             if values:
@@ -83,6 +84,8 @@ class HistoryStore:
             if pools:
                 extra["pools"] = {k: [int(v[0]), int(v[1]), str(v[2]) if len(v) > 2 else "pool"]
                                   for k, v in pools.items() if v and v[0] is not None and v[1]}
+            if port_fail:
+                extra["port_fail"] = {k: round(float(v), 2) for k, v in port_fail.items() if v is not None}
             if extra:
                 self._event(run, module.name, dr.device.name, "metrica", "Métrica", **extra)
 
