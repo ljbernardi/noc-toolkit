@@ -1482,7 +1482,7 @@ Como o módulo descobre o tipo de cada pool:
 | Contadores | `show cgnv6 lsn statistics`, `show cgnv6 fixed-nat statistics` ⚠ | `show security nat source rule all` ⚠ | — | `show ltm lsn-pool failure-cause` ⚠ |
 | Sessões | `show session brief` ⚠ | `show security flow session summary` ⚠ | `show session generic` ⚠ | — (traduções ativas por pool) |
 | Alta disponibilidade | `show vrrp-a` ⚠ | `show chassis cluster status` ⚠ | `show ha group 0` ⚠ | `show sys failover` ⚠ |
-| Partições L3V | `show partition` + `active-partition NOME` e os comandos acima em cada partição ⚠ | — | — | — |
+| Partições L3V | `show partition` (validado: TH3350 sem partições) + `active-partition NOME` e os comandos acima em cada partição ⚠ | — | — | — |
 
 **Partições do A10 (L3V):** depois dos comandos no `shared`, o toolkit lista as partições (`show partition`) e, na mesma sessão SSH, entra em cada uma com `active-partition NOME` e repete as verificações (pools, contadores, sessões e HA). O `active-partition` só troca o contexto da CLI — não altera configuração; é o único comando fora de `show` aceito, e só para A10 e com nome de partição válido. No relatório, os itens das partições aparecem com o prefixo `PARTIÇÃO/` (ex.: `cgn-corp/pool-corp`, `HA cgn-res/vrid 0`), há a tabela **Partições (L3V)** por equipamento, e os contadores entram no histórico por partição. Partição sem acesso (inexistente ou sem permissão para o usuário) vira ALERTA "Partição NOME" e a coleta segue nas outras. O usuário do toolkit precisa de permissão para `active-partition` (no TACACS, libere o comando; com usuário local, perfil com acesso às partições).
 

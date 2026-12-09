@@ -1,0 +1,35 @@
+Traffic Type                       Total
+---------------------------------------------
+Total Sessions                     655949
+TCP Established                    133389
+TCP Half Open                      1160
+Server TCP Established             0
+Server TCP Half Open               0
+SCTP Established                   0
+SCTP Half Open                     0
+UDP                                520974
+Non TCP/UDP IP sessions            413
+Other                              13
+Reverse NAT TCP                    134545
+Reverse NAT UDP                    520974
+Curr Free Conn                     60724490
+Conn Count                         809445333210
+Conn Freed                         809444152166
+TCP SYN Half Open                  1160
+Blacklist sessions                 0
+Blacklist sessions Created         0
+Blacklist sessions Freed           0
+Conn SMP Alloc                     413815180095
+Conn SMP Free                      413812116272
+Conn SMP Aged                      136074915899
+Conn Type 0 Available              101350743
+Conn Type 1 Available              52032963
+Conn Type 2 Available              27092950
+Conn Type 3 Available              12909651
+Conn Type 4 Available              6213622
+Conn SMP Type 0 Available          101350832
+Conn SMP Type 1 Available          52033040
+Conn SMP Type 2 Available          27093037
+Conn SMP Type 3 Available          12917837
+Conn SMP Type 4 Available          6213622
+Total Local Sessions               0

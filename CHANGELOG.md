@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.27.1] - 2026-12-09
+
+### Corrigido
+- `cgnat` A10 (validado num TH3350 só com NAT fixo, sem VRRP-A e sem partições):
+  - `show cgnv6 nat pool statistics` com "No NAT Pool configured." gerava ALERTA de "saída não reconhecida"; agora é INFO "nenhum pool de NAT dinâmico (LSN) configurado".
+  - `show vrrp-a` com "vrrp-a not enabled" vira INFO "VRRP-A não habilitado — equipamento sem par de HA".
+  - Sessões: o ACOS não mostra "Max Sessions"; a capacidade passa a ser em uso + "Curr Free Conn", e o uso da tabela de sessões é avaliado.
+  - `show partition` sem partições ("Total Number of active partitions: 0") confirmado: nenhuma consulta extra.
+- Saídas reais anonimizadas viraram amostras de teste.
+
+---
+
 ## [0.27.0] - 2026-12-09
 
 ### Adicionado

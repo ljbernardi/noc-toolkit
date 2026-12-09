@@ -2,6 +2,8 @@
 from datetime import datetime
 from importlib import resources
 
+from pathlib import Path
+
 import pytest
 
 from noc_toolkit.core.connection import assert_read_only
@@ -319,3 +321,32 @@ def test_a10_partition_session_switch():
                        "[partition p1] show cgnv6 nat pool statistics": "% não foi possível entrar na partição p1: x"})
     assert data["partitions"][0]["error"] is True
     assert any(n[1] == "Partição p1" and n[0] == Severity.WARNING for n in data["notes"])
+
+
+def test_a10_real_th3350_fixed_nat_only():
+    """Saídas reais de um A10 TH3350 só com NAT fixo, sem VRRP-A e sem partições (09/12/2026)."""
+    from noc_toolkit.modules.cgnat.module import A10_PARTITIONS_CMD
+    from noc_toolkit.modules.cgnat.parsers import a10_partitions
+    smp = Path(__file__).resolve().parents[1] / "noc_toolkit" / "modules" / "cgnat" / "samples"
+    rd = lambda n: (smp / n).read_text(encoding="utf-8")                     # noqa: E731
+    out = {"show cgnv6 nat pool statistics": "No NAT Pool configured.\n",
+           "show cgnv6 lsn statistics": rd("a10_real_lsn_statistics_zero.txt"),
+           "show cgnv6 fixed-nat statistics": rd("a10_real_fixed_nat_statistics.txt"),
+           "show session brief": rd("a10_real_session_brief.txt"),
+           "show vrrp-a": "vrrp-a not enabled\n",
+           A10_PARTITIONS_CMD: rd("a10_real_show_partition_empty.txt")}
+    assert a10_partitions(out[A10_PARTITIONS_CMD]) == []
+    m = CgnatHealthModule()
+    d = Device("A", "1", "a10", role="cgnat")
+    s = load_settings(None)
+    assert m.followup_commands(d, out, s) == []                               # sem partições: nada a repetir
+    data = m.parse(d, out)
+    assert data["partitions"] == [] and data["unparsed"] == {}
+    assert data["sessions"].active == 655949 and data["sessions"].maximum == 655949 + 60724490
+    assert data["fixed_in_use"] == 512
+    fx = {c.key: c.value for c in data["counters"] if c.nat == FIXED}
+    assert fx["a10-fixed|tcp nat port unavailable"] == 10803781880
+    f = m.evaluate(d, data, s)
+    assert not [x for x in f if x.severity >= Severity.WARNING], [x.message for x in f]
+    notes = " | ".join(n[2] for n in data["notes"])
+    assert "nenhum pool de NAT dinâmico" in notes and "VRRP-A não habilitado" in notes

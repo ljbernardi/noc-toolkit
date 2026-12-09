@@ -233,7 +233,12 @@ def a10_sessions(text: str) -> Sessions | None:
     mx = re.search(r"max(?:imum)?\s+sessions?\s*:?\s*([\d,]+)", text, re.I)
     if not act:
         return None
-    return Sessions(_int(act[1]), _int(mx[1]) if mx else None)
+    maximum = _int(mx[1]) if mx else None
+    free = re.search(r"^\s*Curr(?:ent)?\s+Free\s+Conn\s*:?\s*([\d,]+)", text, re.I | re.M)
+    if maximum is None and free:
+        # ACOS (validado no TH3350): sem "Max Sessions"; capacidade = em uso + conexões livres
+        maximum = _int(act[1]) + _int(free[1])
+    return Sessions(_int(act[1]), maximum)
 
 
 def a10_ha(text: str) -> list[HaGroup]:
