@@ -119,7 +119,9 @@ A **porta SSH** fica em cada equipamento (`port: 2222`) e é a usada na conexão
 
 **Marcações (tags)** servem para rodar as verificações só em parte dos equipamentos — por exemplo os de uma senha
 específica ou de uma região. Para marcar quem **já está cadastrado** (à mão ou por importação anterior), basta o nome
-e a marcação; nada mais do equipamento muda e as tags são somadas às que ele já tem (`--replace-tags` substitui):
+e a marcação; nada mais do equipamento muda e as tags são somadas às que ele já tem (`--replace-tags` substitui).
+As tags são gravadas em minúsculas, com `-` no lugar de `_`/`.`/espaço (`Regiao_Sul` → `regiao-sul`), e aparecem ao
+lado do nome de cada equipamento nos relatórios HTML, onde a busca também filtra por elas:
 
 ```text
 nome;tags;credencial
@@ -133,6 +135,7 @@ noc-toolkit system -t regiao-sul             # só os marcados com regiao-sul
 noc-toolkit bgp -c legado                    # só os que usam o perfil de credencial "legado"
 noc-toolkit list-devices -t regiao-sul       # confere quem tem a marcação (tags e credencial de cada um)
 noc-toolkit check-config                     # quantos por tag/perfil e aviso de tags parecidas (regiao-sul × Regiao_Sul)
+noc-toolkit tag-rename Regiao_Sul regiao-sul # unifica grafias parecidas em todo o inventário (com backup)
 scripts/add_known_hosts.sh -i -t regiao-sul  # host keys só dos marcados
 ```
 

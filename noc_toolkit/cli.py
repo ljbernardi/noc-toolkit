@@ -218,6 +218,20 @@ def build_parser() -> argparse.ArgumentParser:
     ii.add_argument("--only-new", action="store_true", help="só adiciona; não altera equipamentos já cadastrados")
     ii.add_argument("--replace-tags", action="store_true",
                     help="nos já cadastrados, substitui as tags pelas do TXT (padrão: soma às existentes)")
+    ii.add_argument("--no-normalize-tags", action="store_true",
+                    help="grava as tags como estão no TXT (padrão: minúsculas, '_'/'.'/espaço viram '-')")
+
+    tr = sub.add_parser("tag-rename", parents=common,
+                        help="troca uma tag por outra em todo o inventário (corrige grafias parecidas)",
+                        description="Troca a tag ANTIGA por NOVA em defaults, groups e devices do devices.yaml, "
+                                    "mantendo comentários e o resto do arquivo (com backup). Por padrão pega todas "
+                                    "as grafias parecidas de ANTIGA (Regiao_Sul, REGIAO-SUL, regiao.sul).")
+    tr.add_argument("old", metavar="ANTIGA", help="tag a trocar")
+    tr.add_argument("new", metavar="NOVA", help="tag nova")
+    tr.add_argument("--exact", action="store_true",
+                    help="só a grafia exata de ANTIGA (sem diferenciar maiúsculas), não as parecidas")
+    tr.add_argument("--dry-run", action="store_true", help="mostra o que mudaria, sem gravar")
+    tr.add_argument("--no-backup", action="store_true", help="não cria devices.yaml.bak-<data>")
     ii.add_argument("--skip-invalid", action="store_true",
                     help="importa as linhas válidas mesmo havendo linhas com erro")
     ii.add_argument("--default-port", type=int, default=22, help="porta SSH quando a coluna estiver vazia (padrão 22)")
@@ -268,8 +282,8 @@ TAG_LIST_MAX = 40
 
 def _tag_key(tag: str) -> str:
     """Grafias que provavelmente são a mesma tag: Regiao_Sul, regiao-sul, regiao.sul."""
-    import re
-    return re.sub(r"[\s_.:\-]+", "-", tag.strip().lower())
+    from .core.inventory import normalize_tag
+    return normalize_tag(tag)
 
 
 def _check_tags(devices) -> None:
@@ -293,7 +307,39 @@ def _check_tags(devices) -> None:
         if len(spellings) > 1:
             desc = " × ".join(f"{t} ({counts[t]})" for t in sorted(spellings, key=lambda t: -counts[t]))
             print(f"[AVISO] tags parecidas (erro de digitação?): {desc} — o filtro -t trata como tags diferentes; "
-                  f"corrija com inventory-import --replace-tags ou no devices.yaml")
+                  f"corrija com: noc-toolkit tag-rename {min(spellings, key=lambda t: counts[t])} "
+                  f"{max(spellings, key=lambda t: counts[t])}")
+
+
+def cmd_tag_rename(args) -> int:
+    import re
+
+    from .core.inventory_import import rename_tag
+    from .core.yamledit import edit_inventory
+
+    _, inventory_path = _paths(args)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}", args.new):
+        print(f"ERRO: tag nova '{args.new}' inválida (letras, números, '-', '_', '.', ':')", file=sys.stderr)
+        return EXIT_ERROR
+    changes, _, _ = edit_inventory(inventory_path, lambda d: rename_tag(d, args.old, args.new, args.exact),
+                                   dry_run=True)
+    if not changes:
+        print(f"Nenhuma tag '{args.old}'{'' if args.exact else ' (nem grafia parecida)'} em {inventory_path} — "
+              f"nada alterado.")
+        return EXIT_ERROR
+    for c in changes:
+        print(f"  ~ {c.where:<28} {', '.join(c.before)}  →  {', '.join(c.after)}")
+    total = f"{len(changes)} ponto(s) do inventário"
+    if args.dry_run:
+        print(f"Prévia: {total} mudariam (nada foi gravado).")
+        return EXIT_OK
+    _, backup, _ = edit_inventory(inventory_path, lambda d: rename_tag(d, args.old, args.new, args.exact),
+                                  backup=not args.no_backup)
+    load_inventory(inventory_path)       # valida o resultado
+    print(f"Atualizado: {inventory_path} — {total} com '{args.new}'.")
+    if backup:
+        print(f"Backup:     {backup}")
+    return EXIT_OK
 
 
 def cmd_list_devices(args) -> int:
@@ -800,7 +846,7 @@ def cmd_inventory_import(args) -> int:
         return EXIT_ERROR
     delim = {"auto": None, "tab": "\t", "space": " "}.get(args.delimiter, args.delimiter)
     text = src.read_text(encoding="utf-8-sig", errors="replace")
-    res = parse_txt(text, args.default_port, delim)
+    res = parse_txt(text, args.default_port, delim, normalize_tags=not args.no_normalize_tags)
     shown = {";": "ponto e vírgula", ",": "vírgula", "|": "barra vertical", "\t": "tabulação", " ": "espaços"}
     print(f"{src}: {len(res.entries)} equipamento(s) válido(s) · separador: {shown.get(res.delimiter, res.delimiter)}"
           f"{' · com cabeçalho' if res.header else ''}")
@@ -880,6 +926,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_check_config(args)
         if args.command == "list-devices":
             return cmd_list_devices(args)
+        if args.command == "tag-rename":
+            return cmd_tag_rename(args)
         if args.command == "keyring-set":
             return cmd_keyring_set(args)
         if args.command == "bgp-discover":

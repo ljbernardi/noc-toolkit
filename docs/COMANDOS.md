@@ -24,7 +24,7 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 11. [`bng` — BNG Health Check (com e sem CGNAT)](#11-bng--bng-health-check-com-e-sem-cgnat)
 12. [`cgnat` — CGNAT Health Check (A10, Juniper SRX, Hillstone, F5)](#12-cgnat--cgnat-health-check-a10-juniper-srx-hillstone-f5)
 13. [`executive-report` — relatório executivo de quedas](#13-executive-report--relatório-executivo-de-quedas)
-14. [`inventory-import` — gerar o inventário a partir de um TXT](#14-inventory-import--gerar-o-inventário-a-partir-de-um-txt)
+14. [`inventory-import` — gerar o inventário a partir de um TXT](#14-inventory-import--gerar-o-inventário-a-partir-de-um-txt) (inclui `tag-rename`)
 15. [`cleanup` — apagar relatórios antigos](#15-cleanup--apagar-relatórios-antigos)
 16. [`check-config` — validar configuração](#16-check-config--validar-configuração)
 17. [`keyring-set` — gravar senha no cofre](#17-keyring-set--gravar-senha-no-cofre)
@@ -59,6 +59,7 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `keyring-set` | Grava a senha de um perfil no keyring do sistema | Não | Não (grava no cofre do SO) |
 | `list-modules` | Lista os módulos de verificação disponíveis | Não | Não |
 | `list-devices` | Lista os equipamentos do inventário com tags e credencial (aceita os filtros) | Não | Não |
+| `tag-rename` | Troca uma tag por outra em todo o inventário (corrige grafias parecidas) | Não | **Sim**: `devices.yaml` (com backup) |
 
 As opções globais podem vir **antes ou depois** do comando. As três formas abaixo são equivalentes:
 
@@ -1657,7 +1658,7 @@ Arquivo gerado: `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` (e `
 Cria ou atualiza o `devices.yaml` a partir de um arquivo texto com uma linha por equipamento: **nome, IP, plataforma, grupo, site, porta SSH, tags e credencial**. A porta fica gravada em cada equipamento (`port:`) e é a usada na conexão SSH por todos os módulos. As **tags** são marcações para rodar as verificações só naqueles equipamentos (`-t TAG`) — por exemplo os de uma senha específica ou de uma região.
 
 ```
-noc-toolkit inventory-import ARQUIVO [--dry-run] [--no-backup] [--only-new] [--replace-tags] [--skip-invalid]
+noc-toolkit inventory-import ARQUIVO [--dry-run] [--no-backup] [--only-new] [--replace-tags] [--no-normalize-tags] [--skip-invalid]
                                      [--default-port N] [--delimiter auto|;|,|||tab|space]
 ```
 
@@ -1668,6 +1669,7 @@ noc-toolkit inventory-import ARQUIVO [--dry-run] [--no-backup] [--only-new] [--r
 | `--no-backup` | Não cria `devices.yaml.bak-<data>` | backup ligado |
 | `--only-new` | Só adiciona; equipamentos já cadastrados não são alterados (linhas só de marcação continuam valendo) | desligado |
 | `--replace-tags` | Nos já cadastrados, substitui as tags pelas do arquivo | desligado (as tags do arquivo são **somadas** às existentes) |
+| `--no-normalize-tags` | Grava as tags exatamente como estão no arquivo | desligado (grafia padrão: minúsculas, `_`, `.` e espaço viram `-` — `Regiao_Sul` → `regiao-sul`, com aviso) |
 | `--skip-invalid` | Importa as linhas válidas mesmo se houver linhas com erro | desligado (qualquer erro cancela a gravação) |
 | `--default-port N` | Porta SSH das linhas sem porta | 22 |
 | `--delimiter SEP` | Separador das colunas | detecta: `;`, tabulação, `\|`, `,` ou espaços |
@@ -1686,7 +1688,7 @@ OLT-NORTE-01    10.30.0.2      zte_c300          olt      "Filial Norte"
 ```
 
 - **Ordem padrão das colunas:** nome, ip, plataforma, grupo, site, porta, tags, credencial (as duas últimas opcionais).
-- **Tags:** uma ou mais marcações na mesma coluna, separadas por `+`, `,` ou espaço (com espaço, entre aspas): `senha-legada+regiao-sul`. Letras, números, `-`, `_`, `.` e `:`. Filtro sem diferenciar maiúsculas.
+- **Tags:** uma ou mais marcações na mesma coluna, separadas por `+`, `,` ou espaço (com espaço, entre aspas): `senha-legada+regiao-sul`. Letras, números, `-`, `_`, `.` e `:`. Gravadas na **grafia padrão** (minúsculas; `_`, `.` e espaço viram `-`), para não surgirem variações como `Regiao_Sul` × `regiao-sul`; uma tag já existente em outra grafia não é duplicada. Filtro sem diferenciar maiúsculas.
 - **Credencial:** nome do perfil em `credentials` do `settings.yaml` (o `check-config` avisa se não existir).
 - **Cabeçalho opcional:** se a 1ª linha tiver os títulos, a ordem vem dele (ex.: `IP;Nome;Porta;Plataforma;Site;Grupo`). Títulos aceitos: `nome`/`name`/`hostname`, `ip`/`host`/`endereco`, `plataforma`/`platform`, `grupo`/`group`, `site`/`pop`, `porta`/`port`/`porta_ssh`, `tags`/`marcacao`, `credencial`/`credential` e `funcao`/`role`.
 - **Separadores:** `;`, tabulação, `|`, `,` ou espaços. Com espaços, valores com espaço vão entre aspas (`"Filial Norte"`). Exportar uma planilha como CSV com `;` funciona direto.
@@ -1752,6 +1754,30 @@ noc-toolkit inventory-import marcar.txt                                # só mar
 noc-toolkit inventory-import marcar.txt --replace-tags                 # substitui as tags em vez de somar
 noc-toolkit system -t regiao-sul                                       # depois: roda só nos marcados
 noc-toolkit --inventory /opt/noc/inventory/devices.yaml inventory-import lista.txt
+```
+
+### `tag-rename` — trocar ou corrigir uma tag em todo o inventário
+
+```
+noc-toolkit tag-rename ANTIGA NOVA [--exact] [--dry-run] [--no-backup]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `ANTIGA` (`old`) | Tag a trocar. Pega **todas as grafias parecidas** (`Regiao_Sul`, `REGIAO.SUL`, `regiao-sul`) | — |
+| `NOVA` (`new`) | Tag que fica no lugar (letras, números, `-`, `_`, `.`, `:`) | — |
+| `--exact` | Só a grafia exata de `ANTIGA` (sem diferenciar maiúsculas) | desligado |
+| `--dry-run` | Mostra o antes → depois de cada ponto, sem gravar | desligado |
+| `--no-backup` | Não cria `devices.yaml.bak-<data>` | backup ligado |
+
+Troca em `defaults`, em cada grupo de `groups` e em cada equipamento, sem duplicar (se o equipamento já tinha a
+`NOVA`, fica uma só). Comentários, ordem e estilo das listas são mantidos. Se nada casar, não grava e sai com código 3.
+O `check-config` já sugere o comando quando acha tags parecidas.
+
+```bash
+noc-toolkit tag-rename Regiao_Sul regiao-sul --dry-run    # prévia
+noc-toolkit tag-rename Regiao_Sul regiao-sul              # unifica as grafias
+noc-toolkit tag-rename regiao-sul sul                     # renomeia a marcação
 ```
 
 ---
@@ -1846,6 +1872,9 @@ Mostra nome, título e descrição de cada módulo disponível: `bgp`, `ospf-mpl
 ```
 noc-toolkit list-devices [filtros] [--format table|csv]
 ```
+
+Nos relatórios HTML, as tags aparecem ao lado do nome de cada equipamento (`#regiao-sul`) e a caixa de busca do
+relatório também filtra por elas.
 
 Lista os equipamentos do inventário — nome, IP (`:porta` se não for 22), plataforma, site, função, **tags** (já
 somadas as de `defaults` e do grupo) e **perfil de credencial** — sem conectar. Aceita os mesmos filtros dos módulos

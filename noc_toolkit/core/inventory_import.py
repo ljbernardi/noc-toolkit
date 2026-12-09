@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .inventory import PLATFORMS, SERIES, resolve_platform
+from .inventory import PLATFORMS, SERIES, normalize_tag, resolve_platform
 
 COLUMNS = ("name", "host", "platform", "group", "site", "port", "tags", "credential")
 HEADER_ALIASES = {
@@ -130,7 +130,8 @@ def _valid_host(h: str) -> bool:
         return bool(_HOSTNAME.match(h)) and not re.fullmatch(r"[\d.]+", h)
 
 
-def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None) -> ParseResult:
+def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
+              normalize_tags: bool = True) -> ParseResult:
     lines = text.splitlines()
     res = ParseResult(delimiter=delimiter or detect_delimiter(lines))
     order: list[str] = list(COLUMNS)
@@ -176,6 +177,12 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None) -
         if bad_tags:
             res.errors.append(f"{where}: tag inválida: {', '.join(bad_tags)} (letras, números, '-', '_', '.', ':')")
             continue
+        if normalize_tags:
+            fixed = [(t, normalize_tag(t)) for t in tags]
+            changed = [f"{a} → {b}" for a, b in fixed if a != b]
+            if changed:
+                res.warnings.append(f"{where}: tag gravada na grafia padrão: {', '.join(changed)}")
+            tags = list(dict.fromkeys(b for _, b in fixed))
         cred = vals.get("credential", "")
         if cred and not _NAME.match(cred):
             res.errors.append(f"{where}: perfil de credencial '{cred}' inválido")
@@ -254,7 +261,8 @@ def apply_entries(data: Any, entries: list[Entry], only_new: bool = False, repla
             continue
         if cur is not None and "tags" in new and not replace_tags:
             old_tags = [str(t) for t in (cur.get("tags") or [])]
-            new["tags"] = old_tags + [t for t in new["tags"] if t.lower() not in {o.lower() for o in old_tags}]
+            have = {normalize_tag(o) for o in old_tags}         # Regiao_Sul já conta como regiao-sul
+            new["tags"] = old_tags + [t for t in new["tags"] if normalize_tag(t) not in have]
         if cur is None:
             node = CommentedMap()
             for k, v in new.items():
@@ -294,6 +302,55 @@ def apply_entries(data: Any, entries: list[Entry], only_new: bool = False, repla
         else:
             rep.unchanged.append(e.name)
     return rep
+
+
+@dataclass
+class RenameChange:
+    where: str              # "defaults", "grupo borda", "SW-01"
+    before: list[str]
+    after: list[str]
+
+
+def rename_tag(data: Any, old: str, new: str, exact: bool = False) -> list[RenameChange]:
+    """Troca a tag ``old`` por ``new`` em defaults, groups e devices (sem duplicar; comentários mantidos).
+
+    Por padrão casa todas as grafias parecidas de ``old`` (Regiao_Sul, regiao-sul, REGIAO.SUL);
+    com ``exact`` só a grafia informada (sem diferenciar maiúsculas)."""
+    from ruamel.yaml.comments import CommentedSeq
+
+    key = old.lower() if exact else normalize_tag(old)
+    match = (lambda t: t.lower() == key) if exact else (lambda t: normalize_tag(t) == key)
+    nodes: list[tuple[str, Any]] = []
+    if isinstance(data.get("defaults"), dict):
+        nodes.append(("defaults", data["defaults"]))
+    for gname, g in (data.get("groups") or {}).items():
+        if isinstance(g, dict):
+            nodes.append((f"grupo {gname}", g))
+    for d in data.get("devices") or []:
+        if isinstance(d, dict):
+            nodes.append((str(d.get("name", "?")), d))
+    changes = []
+    for where, node in nodes:
+        tags = node.get("tags")
+        if tags is None:
+            continue
+        before = [str(tags)] if isinstance(tags, str) else [str(t) for t in tags]
+        if not any(match(t) for t in before):
+            continue
+        after: list[str] = []
+        for t in before:
+            t2 = new if match(t) else t
+            if t2.lower() not in {a.lower() for a in after}:
+                after.append(t2)
+        if after == before:
+            continue
+        seq = CommentedSeq(after)
+        flow = getattr(getattr(tags, "fa", None), "flow_style", lambda: True)()
+        if flow or flow is None:
+            seq.fa.set_flow_style()
+        node["tags"] = seq
+        changes.append(RenameChange(where, before, after))
+    return changes
 
 
 def ensure_inventory(path: Path) -> bool:

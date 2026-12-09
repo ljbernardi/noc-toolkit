@@ -86,7 +86,7 @@
 
 <h2>Detalhe por equipamento</h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por equipamento, componente, mnemônico, texto do log...">
+  <input type="search" id="q" placeholder="Filtrar por equipamento, componente, mnemônico, texto do log, tag...">
   <label><input type="checkbox" id="only-issues"> Somente itens com problema</label>
   <button type="button" id="expand">Expandir tudo</button>
   <button type="button" id="collapse">Recolher tudo</button>
@@ -102,6 +102,7 @@
   <summary>
     <span class="pill {{ r.severity.css }}">{{ r.severity.label }}</span>
     <span class="name">{{ d.name }}</span>
+    {% for t in d.tags %}<span class="tag" title="marcação (filtre com -t {{ t }})">{{ t }}</span>{% endfor %}
     <span class="muted mono">{{ d.host }}</span>
     <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
     <span class="right">{% if r.error %}falha na coleta{% else %}{{ alarms | rejectattr('ignored') | list | length }} alarme(s) · {{ window | length }} evento(s) no log{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>

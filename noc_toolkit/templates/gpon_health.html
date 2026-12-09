@@ -62,7 +62,7 @@
 
 <h2>Detalhe por OLT</h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por OLT, PON, ONU, serial, nome do cliente...">
+  <input type="search" id="q" placeholder="Filtrar por OLT, PON, ONU, serial, nome do cliente, tag...">
   <button type="button" id="expand">Expandir tudo</button>
   <button type="button" id="collapse">Recolher tudo</button>
 </div>
@@ -74,6 +74,7 @@
   <summary>
     {{ statuspill(r.severity) }}
     <span class="name">{{ dv.name }}</span>
+    {% for t in dv.tags %}<span class="tag" title="marcação (filtre com -t {{ t }})">{{ t }}</span>{% endfor %}
     <span class="muted mono">{{ dv.host }}</span>
     <span class="muted">{{ dv.platform_label }}{% if dv.site %} · {{ dv.site }}{% endif %}</span>
     <span class="right">{% if r.error %}falha na coleta{% else %}{{ r.data.get('pons', []) | length }} PONs · {{ onus | length }} ONUs · {{ problem | length }} com problema{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>

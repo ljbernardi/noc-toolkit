@@ -190,3 +190,10 @@ def test_unsaved_report_name_known_to_panel_and_cleanup():
     assert cleanup._NAME.match("config-nao-salva_health_20261209_150000_DEMO.html")
     php = (Path(__file__).resolve().parent.parent / "web" / "index.php").read_text(encoding="utf-8")
     assert "'config-nao-salva' => 'Configuração não salva (Huawei)'" in php
+
+
+def test_unsaved_report_shows_tags(tmp_path):
+    run = _run_with([("SW-A", "unsaved")])
+    run.results[0].device.tags = ["regiao-sul"]
+    html = savedconfig.write_unsaved_report(run, SETTINGS, tmp_path).read_text(encoding="utf-8")
+    assert '<span class="tag">regiao-sul</span>' in html and "Filtrar por nome, IP, site, grupo, tag" in html

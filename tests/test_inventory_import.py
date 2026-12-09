@@ -210,3 +210,86 @@ def test_filters_tag_and_credential(tmp_path, capsys):
     assert targets("-c", "legado") == ["BORDA-HW-01"]
     assert targets("-t", "regiao-sul", "-c", "default") == ["SW-01"]
     assert targets("-t", "borda") == ["BORDA-HW-01"]                    # tag do grupo continua valendo
+
+
+# ---- grafia padrão das tags e tag-rename -----------------------------------------------------------------------
+
+def test_import_normalizes_tags_and_merges_by_spelling(tmp_path, capsys):
+    from noc_toolkit.core.inventory import normalize_tag
+    assert normalize_tag(" Regiao_Sul ") == "regiao-sul" == normalize_tag("REGIAO.SUL") == normalize_tag("regiao--sul")
+    r = parse_txt("A 10.0.0.1 huawei_s - - - Regiao_Sul+regiao-sul+X.Y\n")
+    assert r.entries[0].tags == ["regiao-sul", "x-y"] and "grafia padrão" in r.warnings[0]
+    r = parse_txt("A 10.0.0.1 huawei_s - - - Regiao_Sul\n", normalize_tags=False)
+    assert r.entries[0].tags == ["Regiao_Sul"] and not r.warnings
+
+    inv = _inv(tmp_path)
+    inv.write_text(inv.read_text().replace("tags: [manual]", "tags: [manual, Regiao_Sul]"), encoding="utf-8")
+    src = tmp_path / "m.txt"
+    src.write_text("SW-01 - - - - - regiao-sul+nova\n", encoding="utf-8")
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--no-backup"]) == 0
+    assert {d.name: d for d in load_inventory(inv)}["SW-01"].tags == ["manual", "Regiao_Sul", "nova"]  # sem duplicar
+    src.write_text("SW-01 - - - - - Outra_Tag\n", encoding="utf-8")
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--no-backup", "--no-normalize-tags"]) == 0
+    assert "Outra_Tag" in {d.name: d for d in load_inventory(inv)}["SW-01"].tags
+
+
+TAGGED = """# inventário manual
+defaults:
+  tags: [vero]
+groups:
+  borda:
+    role: borda
+    tags:           # bloco, não fluxo
+      - borda
+      - Regiao_Sul
+devices:
+  - name: A   # comentário
+    host: 10.0.0.1
+    platform: huawei_s
+    group: borda
+    tags: [regiao-sul, x]
+  - name: B
+    host: 10.0.0.2
+    platform: huawei_s
+    tags: [REGIAO.SUL, regiao-norte]
+  - name: C
+    host: 10.0.0.3
+    platform: huawei_s
+"""
+
+
+def test_tag_rename_all_spellings_keeps_comments_and_backup(tmp_path, capsys):
+    inv = tmp_path / "devices.yaml"
+    inv.write_text(TAGGED, encoding="utf-8")
+    assert main(["tag-rename", "Regiao_Sul", "sul", "--inventory", str(inv), "--dry-run"]) == 0
+    assert "3 ponto(s) do inventário mudariam" in capsys.readouterr().out and inv.read_text() == TAGGED
+    assert main(["tag-rename", "Regiao_Sul", "sul", "--inventory", str(inv)]) == 0
+    out = capsys.readouterr().out
+    assert "grupo borda" in out and "Backup:" in out and list(tmp_path.glob("devices.yaml.bak-*"))
+    text = inv.read_text()
+    assert "# comentário" in text and "# bloco, não fluxo" in text and "      - sul" in text   # bloco mantido
+    devs = {d.name: d for d in load_inventory(inv)}
+    assert devs["A"].tags == ["vero", "borda", "sul", "x"]          # grupo + equipamento, sem repetir 'sul'
+    assert devs["B"].tags == ["vero", "sul", "regiao-norte"] and devs["C"].tags == ["vero"]
+    assert main(["tag-rename", "regiao-sul", "sul", "--inventory", str(inv)]) == 3   # nada mais para trocar
+    assert "nada alterado" in capsys.readouterr().out
+
+
+def test_tag_rename_exact_and_invalid(tmp_path, capsys):
+    inv = tmp_path / "devices.yaml"
+    inv.write_text(TAGGED, encoding="utf-8")
+    assert main(["tag-rename", "REGIAO.SUL", "sul", "--exact", "--inventory", str(inv), "--no-backup"]) == 0
+    devs = {d.name: d for d in load_inventory(inv)}
+    assert devs["B"].tags == ["vero", "sul", "regiao-norte"] and "regiao-sul" in devs["A"].tags   # só a grafia exata
+    assert main(["tag-rename", "x", "com espaço", "--inventory", str(inv)]) == 3
+    assert "inválida" in capsys.readouterr().err
+
+
+def test_report_shows_tags_and_search_mentions_tag(tmp_path):
+    main(["bgp", "--demo", "-q", "-o", str(tmp_path)])
+    html = next(tmp_path.glob("bgp_health_*.html")).read_text(encoding="utf-8")
+    assert '<span class="tag" title="marcação (filtre com -t transito)">transito</span>' in html
+    assert ", tag...\"" in html
+    from pathlib import Path as P
+    for t in (P(__file__).resolve().parent.parent / "noc_toolkit" / "templates").glob("*_health.html"):
+        assert 'class="tag"' in t.read_text(encoding="utf-8"), t.name
