@@ -43,7 +43,7 @@ cd noc-toolkit
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-pip install -e ".[keyring,dev]"     # keyring e dev (pytest) são opcionais
+pip install -c requirements.lock -e ".[keyring,dev]"   # versões exatas testadas; keyring e dev são opcionais
 noc-toolkit --version
 ```
 
@@ -53,8 +53,13 @@ noc-toolkit --version
 cd noc-toolkit
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[keyring,dev]"
+pip install -c requirements.lock -e ".[keyring,dev]"
 ```
+
+O `requirements.lock` trava as versões exatas de todas as dependências (as mesmas testadas na release; o
+`scripts/update.sh` também instala com ele). Assim uma biblioteca nova — como o paramiko 5, que removeu os algoritmos
+SSH com SHA-1 — só entra quando o lock for regerado (`scripts/lock_deps.sh`), testado e publicado. Sem o `-c
+requirements.lock` o pip pega as versões mais novas que o `pyproject.toml` permite.
 
 ### Validar a instalação sem acessar a rede
 
@@ -162,6 +167,11 @@ Para checar a fingerprint no equipamento: Huawei `display ssh server-info` ou `d
 ```bash
 noc-toolkit check-config
 ```
+
+Além de settings, inventário e credenciais, lista os equipamentos do inventário **sem host key no `known_hosts`** —
+adicione-os antes de rodar (comandos acima). Depois de uma execução, a seção **Algoritmos SSH negociados** de cada
+relatório mostra o que cada equipamento negociou e destaca os que ainda dependem de **SHA-1**, para planejar a
+atualização do SSH neles.
 
 ## 4. Uso
 
@@ -543,7 +553,7 @@ commit
 | `Timeout` | ACL/firewall, rota ou SSH desabilitado; teste com `ssh -v` |
 | `Falha de autenticação` | Credencial errada, perfil `credential` incorreto no inventário, ou usuário vazio no prompt. Confira com `noc-toolkit check-config` |
 | "`username_env`/`password_env` deve conter o NOME de uma variável" | O usuário ou a senha foram colocados nesses campos: use `username:` para o usuário e deixe a senha no `.env` (`NOC_SSH_PASSWORD=...`) ou no keyring |
-| `Algoritmos SSH incompatíveis` / no `-v`: "Incompatible ssh peer (no acceptable kex algorithm)" | O equipamento só aceita algoritmos com SHA-1 e o ambiente está com o **paramiko 5**, que os removeu. Rode `pip install -e .` (o toolkit exige `paramiko<5`); `noc-toolkit check-config` mostra a versão. Se continuar, atualize o SSH do equipamento |
+| `Algoritmos SSH incompatíveis` / no `-v`: "Incompatible ssh peer (no acceptable kex algorithm)" | O equipamento só aceita algoritmos com SHA-1 e o ambiente está com o **paramiko 5**, que os removeu. Rode `pip install -c requirements.lock -e .` (o toolkit exige `paramiko<5`); `noc-toolkit check-config` mostra a versão. Se continuar, atualize o SSH do equipamento |
 | Equipamento antigo não negocia SSH | Ajuste `ssh.disabled_algorithms` ou atualize o SSH do equipamento |
 | VPNv4 muito grande dá timeout | Aumente `ssh.read_timeout` |
 | `'...' não retornou dados` (INFO) | AF não configurada no equipamento; remova o comando da lista |

@@ -1,0 +1,41 @@
+# Versões exatas das dependências do noc-toolkit (todas as plataformas, Python >= 3.10).
+# Gerado por scripts/lock_deps.sh em 2026-12-09 — não editar à mão.
+# Uso: pip install -c requirements.lock -e .     (ou o .whl da release no lugar de -e .)
+backports-tarfile==1.2.0 ; python_full_version < '3.12'
+bcrypt==5.1.0
+cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+cryptography==51.0.1
+defusedxml==0.7.1
+importlib-metadata==9.0.1 ; python_full_version < '3.11'
+importlib-metadata==10.2.0 ; python_full_version == '3.11.*'
+invoke==3.0.3
+jaraco-classes==3.4.0
+jaraco-context==6.1.2
+jaraco-functools==4.6.0
+jeepney==0.9.0 ; sys_platform == 'linux'
+jinja2==3.1.6
+keyring==25.7.0
+lazy-importer==0.1.0 ; python_full_version == '3.11.*'
+markdown-it-py==4.3.0
+markupsafe==3.0.4
+mdurl==0.1.2
+more-itertools==11.1.0 ; python_full_version < '3.11'
+more-itertools==11.2.1 ; python_full_version >= '3.11'
+netmiko==4.8.0
+ntc-templates==9.4.1
+paramiko==4.0.0
+pycparser==3.11 ; python_full_version < '3.11' and implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+pycparser==3.12 ; python_full_version >= '3.11' and implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+pygments==2.21.0
+pynacl==1.6.2
+pyserial==3.5
+python-dotenv==1.2.4
+pywin32-ctypes==0.2.3 ; sys_platform == 'win32'
+pyyaml==6.0.4
+rich==15.0.0
+ruamel-yaml==0.19.1
+scp==0.16.2
+secretstorage==3.5.0 ; sys_platform == 'linux'
+textfsm==2.1.1
+typing-extensions==4.16.0 ; python_full_version < '3.11'
+zipp==4.1.2 ; python_full_version < '3.12'

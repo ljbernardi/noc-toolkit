@@ -45,12 +45,26 @@ def _demo_session_factory(outputs: dict[str, dict[str, str]], unreachable: set[s
         def __exit__(self, *exc):
             return None
 
+        def ssh_info(self) -> dict[str, str]:
+            return _demo_ssh_info(self.device)
+
         def run(self, command: str) -> str:
             from .core.connection import assert_read_only, split_partition
             assert_read_only(split_partition(command)[1])        # "[partition P] show ..." (A10)
             return outputs[self.device.name][command]
 
     return ReplaySession
+
+
+def _demo_ssh_info(device) -> dict[str, str]:
+    """Algoritmos SSH simulados na demo: ~1 em 4 equipamentos ainda negocia SHA-1 (estável entre execuções)."""
+    import zlib
+
+    if zlib.crc32(device.name.encode()) % 4 == 0:
+        return {"kex": "diffie-hellman-group14-sha1", "host_key": "ssh-rsa", "cipher": "aes128-ctr",
+                "mac": "hmac-sha1", "server": "SSH-2.0-Comware-7.1.064"}
+    return {"kex": "curve25519-sha256", "host_key": "ssh-ed25519", "cipher": "aes256-ctr",
+            "mac": "hmac-sha2-256", "server": "SSH-2.0-OpenSSH_8.0"}
 
 
 # --------------------------------------------------------------------------- helpers
@@ -223,6 +237,33 @@ def cmd_list_modules() -> int:
     return EXIT_OK
 
 
+KNOWN_HOSTS_LIST_MAX = 30     # check-config lista até isso; o resto vira "e mais N"
+
+
+def _check_known_hosts(devices, ssh: dict) -> None:
+    """Equipamentos do inventário sem host key conhecida: falhariam com "Host key desconhecida" na coleta."""
+    from .core.sshinfo import host_lookup_key, missing_host_keys
+
+    missing, used = missing_host_keys(devices, ssh)
+    if not missing:
+        print(f"[OK]  known_hosts: os {len(devices)} equipamentos do inventário têm host key conhecida")
+        return
+    files = ", ".join(str(f) for f in used) or "nenhum arquivo encontrado"
+    print(f"[AVISO] {len(missing)} de {len(devices)} equipamentos sem host key no known_hosts ({files}) — "
+          f"a coleta neles falha com 'Host key desconhecida':")
+    for d in missing[:KNOWN_HOSTS_LIST_MAX]:
+        print(f"        {d.name:<24} {host_lookup_key(d)}")
+    if len(missing) > KNOWN_HOSTS_LIST_MAX:
+        print(f"        ... e mais {len(missing) - KNOWN_HOSTS_LIST_MAX}")
+    port_opt = ""
+    ports = {int(d.port or 22) for d in missing}
+    if ports != {22}:
+        port_opt = " -p <porta>"
+    print(f"        Adicione (confira as fingerprints): ssh-keyscan -T 5{port_opt} <ip> >> ~/.ssh/known_hosts")
+    print("        Equipamento que só oferece algoritmos SHA-1 não responde ao ssh-keyscan novo: use o comando "
+          "'ssh -o KexAlgorithms=+...' do README (seção 3).")
+
+
 def cmd_check_config(args) -> int:
     settings_path, inventory_path = _paths(args)
     ok = True
@@ -266,6 +307,7 @@ def cmd_check_config(args) -> int:
         kh = Path(ssh.get("known_hosts_file", "~/.ssh/known_hosts")).expanduser()
         print(f"[{'OK ' if kh.exists() else 'AVISO'}] verificação de host key ativa — known_hosts: {kh}"
               f"{'' if kh.exists() else ' (não existe)'}")
+        _check_known_hosts(devices, ssh)
     else:
         print("[AVISO] strict_host_key_checking desativado: vulnerável a MITM")
     return EXIT_OK if ok else EXIT_ERROR

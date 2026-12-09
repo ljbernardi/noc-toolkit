@@ -52,7 +52,8 @@ def install_section(version: str) -> str:
     return f"""### Instalar ou atualizar
 
 Anexos: `{whl}` (o pacote), `{tgz}` (exemplos de configuração e inventário, painel web, documentação e
-`scripts/update.sh`) e `SHA256SUMS`.
+`scripts/update.sh`), `requirements.lock` (versões exatas das dependências, testadas nesta release — o
+`update.sh` instala com elas) e `SHA256SUMS`.
 
 **Quem já tem o `scripts/update.sh`** (instalação feita pelas releases):
 
@@ -73,7 +74,7 @@ tar xzf /tmp/{tgz} -C /opt/noc-toolkit --strip-components=1
 O `update.sh` nunca altera `config/settings.yaml`, `inventory/devices.yaml`, `.env`, `web/config.php`, `state/` nem
 `reports/`. Arquivo do projeto que você tenha alterado ganha cópia `.bak-<versão anterior>` antes de ser trocado.
 
-Quem usa o repositório clonado continua com `cd /opt/noc-toolkit && git pull && pip install -e .`
+Quem usa o repositório clonado: `cd /opt/noc-toolkit && git pull && pip install -c requirements.lock -e .`
 """
 
 

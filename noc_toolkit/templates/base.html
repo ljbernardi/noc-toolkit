@@ -94,6 +94,30 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 </header>
 <main>
 {% block content %}{% endblock %}
+{% set ssh_rows = run.results | selectattr("ssh") | list %}
+{% if ssh_rows %}
+{% set ssh_old = ssh_rows | selectattr("ssh_legacy") | list %}
+<section class="ssh-algos">
+<h2>Algoritmos SSH negociados</h2>
+<p class="muted">{% if ssh_old %}<span class="pill warning">SHA-1</span> {{ ssh_old|length }} de {{ ssh_rows|length }} equipamentos ainda negociam algoritmos com SHA-1 — param de conectar quando o cliente SSH for atualizado (paramiko 5 / OpenSSH novo). Planeje a atualização do SSH neles.{% else %}Todos os {{ ssh_rows|length }} equipamentos negociaram algoritmos atuais (sem SHA-1).{% endif %}</p>
+<details class="device"{% if ssh_old %} open{% endif %}>
+<summary><span class="name">Por equipamento</span><span class="right">{{ ssh_rows|length }} conexões</span></summary>
+<div class="body"><table>
+<thead><tr><th>Equipamento</th><th>Troca de chaves</th><th>Host key</th><th>Cifra</th><th>MAC</th><th>SSH do equipamento</th><th>Situação</th></tr></thead>
+<tbody>
+{% for r in ssh_old + (ssh_rows | rejectattr("ssh_legacy") | list) %}
+<tr{% if r.ssh_legacy %} class="sev-warning"{% endif %}>
+<td class="nw">{{ r.device.name }}</td>
+<td class="mono">{{ r.ssh.kex or "—" }}</td><td class="mono">{{ r.ssh.host_key or "—" }}</td>
+<td class="mono">{{ r.ssh.cipher or "—" }}</td><td class="mono">{{ r.ssh.mac or "—" }}</td>
+<td class="mono">{{ r.ssh.server or "—" }}</td>
+<td>{% if r.ssh_legacy %}<span class="pill warning">SHA-1</span> <span class="muted">{{ r.ssh_legacy|join("; ") }}</span>{% else %}<span class="pill ok">atual</span>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+</details>
+</section>
+{% endif %}
 </main>
 <footer>NOC Automation Toolkit v{{ version }} · relatório somente leitura gerado automaticamente</footer>
 {% block scripts %}{% endblock %}
