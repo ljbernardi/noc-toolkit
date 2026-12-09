@@ -1,0 +1,5 @@
+Total Number of partitions configured: 2
+Partition Name   Id     Application Type   Admin Count
+-------------------------------------------------------
+cgn-res          1      CGNV6              0
+cgn-corp         2      CGNV6              0

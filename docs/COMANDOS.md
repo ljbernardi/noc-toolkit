@@ -1482,6 +1482,9 @@ Como o módulo descobre o tipo de cada pool:
 | Contadores | `show cgnv6 lsn statistics`, `show cgnv6 fixed-nat statistics` ⚠ | `show security nat source rule all` ⚠ | — | `show ltm lsn-pool failure-cause` ⚠ |
 | Sessões | `show session brief` ⚠ | `show security flow session summary` ⚠ | `show session generic` ⚠ | — (traduções ativas por pool) |
 | Alta disponibilidade | `show vrrp-a` ⚠ | `show chassis cluster status` ⚠ | `show ha group 0` ⚠ | `show sys failover` ⚠ |
+| Partições L3V | `show partition` + `active-partition NOME` e os comandos acima em cada partição ⚠ | — | — | — |
+
+**Partições do A10 (L3V):** depois dos comandos no `shared`, o toolkit lista as partições (`show partition`) e, na mesma sessão SSH, entra em cada uma com `active-partition NOME` e repete as verificações (pools, contadores, sessões e HA). O `active-partition` só troca o contexto da CLI — não altera configuração; é o único comando fora de `show` aceito, e só para A10 e com nome de partição válido. No relatório, os itens das partições aparecem com o prefixo `PARTIÇÃO/` (ex.: `cgn-corp/pool-corp`, `HA cgn-res/vrid 0`), há a tabela **Partições (L3V)** por equipamento, e os contadores entram no histórico por partição. Partição sem acesso (inexistente ou sem permissão para o usuário) vira ALERTA "Partição NOME" e a coleta segue nas outras. O usuário do toolkit precisa de permissão para `active-partition` (no TACACS, libere o comando; com usuário local, perfil com acesso às partições).
 
 ⚠ Comandos tirados da documentação dos fabricantes. Os formatos de saída **ainda não foram validados em equipamento real**. Quando uma saída não é reconhecida, o relatório anexa a saída bruta: mande-a para ajustar o leitor. Para trocar um comando, use `modules.cgnat.commands` (ex.: `{a10: {sessions: ["show session"]}}`).
 
@@ -1524,6 +1527,10 @@ modules:
     ports_per_ip: 64512            # A10: portas por IP público (1024-65535)
     ignore_pools: []               # regex
     commands: {}                   # {a10: {pools: [...]}, juniper: {...}, hillstone: {...}, f5: {...}}
+    partitions: true               # A10: verifica também dentro das partições L3V
+    partition_include: []          # regex: só estas partições (vazio = todas)
+    partition_exclude: []          # regex: partições ignoradas
+    max_partitions: 32
 ```
 
 As mesmas chaves podem ir no equipamento, em `cgnat:`, no arquivo `inventory/devices.yaml`.
@@ -1532,7 +1539,7 @@ As mesmas chaves podem ir no equipamento, em `cgnat:`, no arquivo `inventory/dev
 
 - **Cards:** equipamentos OK, inalcançáveis, pools de NAT dinâmico com problema (e o maior uso), pools de NAT fixo, falhas de porta no NAT dinâmico e assinantes estourando o bloco no NAT fixo (desde a execução anterior), traduções no pool reserva, sessões e grupos de HA com problema.
 - **Visão por equipamento:** tipos de NAT, pior pool dinâmico, falhas no período, uso de sessões e estado da HA.
-- **Por equipamento:** alta disponibilidade (estado local, par, failovers), sessões, pools (tipo de NAT, modo, IPs, portas ou blocos, uso, assinantes, detalhe) e contadores (tipo, NAT, pool, acumulado, variação e explicação).
+- **Por equipamento:** alta disponibilidade (estado local, par, failovers), partições L3V do A10 (pior pool, sessões e HA de cada partição), sessões, pools (tipo de NAT, modo, IPs, portas ou blocos, uso, assinantes, detalhe) e contadores (tipo, NAT, pool, acumulado, variação e explicação).
 
 **Histórico e executivo:** os grupos de HA entram no histórico entre execuções (HA que caiu vira evento no `executive-report`). O uso de portas dos pools de NAT dinâmico é gravado como métrica e aparece na seção "Capacidade dos pools de IP" do executivo (tipo "CGNAT portas"), com a previsão de esgotamento.
 

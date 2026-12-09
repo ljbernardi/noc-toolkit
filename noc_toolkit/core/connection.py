@@ -33,6 +33,21 @@ def assert_read_only(command: str) -> None:
         raise UnsafeCommandError(f"Comando bloqueado (apenas show/display/dir e pipes de filtro são permitidos): {command!r}")
 
 
+# A10 (ACOS): comandos dentro de uma partição L3V vêm como "[partition NOME] show ..." — a sessão troca de
+# contexto com `active-partition NOME` (só muda o contexto da CLI, não altera configuração) antes do show.
+PARTITION_CMD = re.compile(r"^\[partition ([A-Za-z0-9][A-Za-z0-9_.\-]{0,62})\] (.+)$")
+_PARTITION_ERR = re.compile(r"(?:does not exist|not exist|invalid|unrecognized|not found|error)", re.I)
+
+
+class PartitionError(RuntimeError):
+    """Não foi possível entrar na partição (inexistente, sem permissão) — o comando não é executado."""
+
+
+def split_partition(command: str) -> tuple[str | None, str]:
+    m = PARTITION_CMD.match(command)
+    return (m[1], m[2]) if m else (None, command)
+
+
 _AUTHZ_FAILED = re.compile(r"command authori[sz]ation failed|authori[sz]ation (?:failed|denied)", re.I)
 
 # plataformas com autenticação lenta: tempos de espera de login com piso de 30 s
@@ -121,8 +136,32 @@ class SSHSession:
             except Exception:  # pragma: no cover
                 pass
 
+    _partition: str = "shared"
+
+    def _enter_partition(self, name: str) -> None:
+        if self.device.platform != "a10":
+            raise UnsafeCommandError(f"Partições só existem em A10: {name!r}")
+        if name == self._partition:
+            return
+        log.debug("%s: active-partition %s", self.device.name, name)
+        out = self.conn.send_command(f"active-partition {name}", read_timeout=self.cfg.get("read_timeout", 90))
+        if _PARTITION_ERR.search(out) or _AUTHZ_FAILED.search(out):
+            raise PartitionError(f"não foi possível entrar na partição {name}: {out.strip()[:200]}")
+        self._partition = name
+        # o prompt do ACOS muda com a partição (ex.: "host[cgn-res]-Active#"): reaprende para os próximos comandos
+        try:
+            self.conn.set_base_prompt()
+        except Exception as exc:          # noqa: BLE001 — se não der, segue com o prompt anterior
+            log.debug("%s: set_base_prompt após active-partition falhou: %s", self.device.name, exc)
+
     def run(self, command: str) -> str:
+        part, command = split_partition(command)
         assert_read_only(command)
+        if part is not None or self._partition != "shared":
+            try:
+                self._enter_partition(part or "shared")   # comando sem partição depois de uma: volta ao shared
+            except PartitionError as exc:
+                return f"% {exc}"                 # vira nota no relatório; a coleta segue nas outras partições
         log.debug("%s: %s", self.device.name, command)
         out = self.conn.send_command(command, read_timeout=self.cfg.get("read_timeout", 90))
         if _AUTHZ_FAILED.search(out[:300]):

@@ -46,8 +46,8 @@ def _demo_session_factory(outputs: dict[str, dict[str, str]], unreachable: set[s
             return None
 
         def run(self, command: str) -> str:
-            from .core.connection import assert_read_only
-            assert_read_only(command)
+            from .core.connection import assert_read_only, split_partition
+            assert_read_only(split_partition(command)[1])        # "[partition P] show ..." (A10)
             return outputs[self.device.name][command]
 
     return ReplaySession
