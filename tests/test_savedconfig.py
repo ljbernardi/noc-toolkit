@@ -1,0 +1,130 @@
+"""Huawei VRP: `compare configuration` em todos os módulos; configuração não salva = CRÍTICO."""
+from types import SimpleNamespace
+
+import pytest
+
+from noc_toolkit.core import savedconfig
+from noc_toolkit.core.connection import UnsafeCommandError, assert_read_only
+from noc_toolkit.core.models import Device, Severity
+from noc_toolkit.core.runner import run_device
+
+SAME_V8 = "Info: The current configuration is the same as the next startup configuration file.\n"
+DIFF_V8 = """Warning: The current configuration is not the same as the next startup configuration file. There may be several differences, and the following are some of them:
+====== Current configuration line 70 ======
+ sysname PE-01
+====== Configuration file line 69 ======
+ sysname PE-1
+====== Current configuration line 210 ======
+ ip route-static 0.0.0.0 0 192.0.2.1
+====== Configuration file line 208 ======
+"""
+DIFF_S = """====== Current configuration line 33 ======
+interface Vlanif100
+====== Configuration file line 33 ======
+"""
+
+
+@pytest.mark.parametrize("out,status,diffs", [
+    (SAME_V8, "saved", 0),
+    ("The current configuration is the same as the next startup configuration file.", "saved", 0),
+    (DIFF_V8, "unsaved", 2),
+    (DIFF_S, "unsaved", 1),
+    ("Warning: The current configuration is not the same as the next startup configuration file.", "unsaved", 0),
+    ("Error: The next startup configuration file does not exist.", "unsaved", 0),
+    ("              ^\nError: Unrecognized command found at '^' position.", "unknown", 0),
+    ("", "unknown", 0),
+    ("algo inesperado", "unknown", 0),
+])
+def test_parse(out, status, diffs):
+    info = savedconfig.parse(out)
+    assert (info["status"], info["diffs"]) == (status, diffs), info
+
+
+def test_findings():
+    d = Device(name="PE-01", host="192.0.2.1", platform="huawei")
+    f = savedconfig.finding(d, savedconfig.parse(DIFF_V8))
+    assert f.severity is Severity.CRITICAL and "não salva" in f.message and "2 trecho" in f.message
+    assert savedconfig.finding(d, savedconfig.parse(SAME_V8)) is None
+    assert savedconfig.finding(d, savedconfig.parse("Error: Unrecognized command")).severity is Severity.INFO
+
+
+@pytest.mark.parametrize("platform,series,cfg,expected", [
+    ("huawei", "", {}, True), ("huawei", "ne", {}, True), ("huawei", "s", {}, True),
+    ("huawei", "olt", {}, False), ("juniper", "mx", {}, False), ("cisco_xr", "", {}, False),
+    ("huawei", "ne", {"general": {"check_saved_config": False}}, False),
+])
+def test_applies(platform, series, cfg, expected):
+    d = Device(name="x", host="1.1.1.1", platform=platform, series=series)
+    assert savedconfig.applies(d, cfg) is expected
+
+
+def test_read_only_allows_only_compare_configuration():
+    assert_read_only("compare configuration")
+    assert_read_only("compare configuration | include line")
+    for bad in ("compare", "compare configuration ; save", "compare configuration\nsave", "save",
+                "compare configuration startup.cfg reboot"):
+        with pytest.raises(UnsafeCommandError):
+            assert_read_only(bad)
+
+
+class _Mod:
+    def commands_for(self, d, s): return ["display version"]
+    def followup_commands(self, d, o, s): return []
+    def parse(self, d, o): return {}
+    def evaluate(self, d, data, s): return []
+
+
+def _factory(out, ran):
+    class S:
+        def __init__(self, *a): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return None
+        def run(self, c):
+            ran.append(c)
+            if c == savedconfig.COMMAND and isinstance(out, Exception):
+                raise out
+            return out if c == savedconfig.COMMAND else "ok"
+    return S
+
+
+CRED = SimpleNamespace(profile="default")
+
+
+def test_runner_flags_unsaved_huawei_as_critical():
+    ran = []
+    d = Device(name="PE-01", host="192.0.2.1", platform="huawei", series="ne")
+    dr = run_device(_Mod(), d, CRED, {"ssh": {}}, _factory(DIFF_V8, ran))
+    assert ran == ["display version", "compare configuration"]
+    assert dr.saved_config["status"] == "unsaved" and dr.severity is Severity.CRITICAL and not dr.error
+    assert any(f.subject == savedconfig.SUBJECT for f in dr.findings)
+
+
+def test_runner_saved_and_other_platforms():
+    ran = []
+    d = Device(name="PE-01", host="192.0.2.1", platform="huawei")
+    dr = run_device(_Mod(), d, CRED, {"ssh": {}}, _factory(SAME_V8, ran))
+    assert dr.saved_config["status"] == "saved" and dr.severity is Severity.OK
+    ran.clear()
+    j = Device(name="MX-01", host="192.0.2.2", platform="juniper", series="mx")
+    dr = run_device(_Mod(), j, CRED, {"ssh": {}}, _factory(SAME_V8, ran))
+    assert ran == ["display version"] and dr.saved_config == {}
+    ran.clear()
+    dr = run_device(_Mod(), d, CRED, {"ssh": {}, "general": {"check_saved_config": False}}, _factory(DIFF_V8, ran))
+    assert ran == ["display version"] and dr.severity is Severity.OK
+
+
+def test_runner_command_failure_does_not_break_collection():
+    ran = []
+    d = Device(name="PE-01", host="192.0.2.1", platform="huawei")
+    dr = run_device(_Mod(), d, CRED, {"ssh": {}}, _factory(OSError("timeout"), ran))
+    assert not dr.error and dr.reachable and dr.saved_config["status"] == "unknown"
+    assert dr.severity is Severity.INFO
+
+
+def test_demo_report_section(tmp_path):
+    from noc_toolkit.cli import main
+    assert main(["system", "--demo", "-q", "-o", str(tmp_path)]) in (0, 1, 2)
+    html = next(tmp_path.glob("system_health_*.html")).read_text(encoding="utf-8")
+    assert "Configuração salva (Huawei — compare configuration)" in html
+    assert "equipamentos Huawei com a configuração <b>não salva</b>" in html
+    assert "Configuração não salva: running" in html                     # também na tabela de ocorrências

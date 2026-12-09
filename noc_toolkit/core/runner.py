@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Any, Callable
 
+from . import savedconfig
 from .connection import classify_error
 from .credentials import Credential
 from .models import Device, DeviceResult, Finding, RunResult, Severity
@@ -74,6 +75,12 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
                 if cmd not in dr.raw_outputs:
                     stage = f"o comando '{cmd}'"
                     run_cmd(cmd)
+            if savedconfig.applies(device, settings) and savedconfig.COMMAND not in dr.raw_outputs:
+                try:                         # nunca derruba a coleta do módulo
+                    run_cmd(savedconfig.COMMAND)
+                except Exception as exc:     # noqa: BLE001
+                    log.debug("%s: '%s' falhou: %s", device.name, savedconfig.COMMAND, exc)
+                    dr.raw_outputs.setdefault(savedconfig.COMMAND, f"Error: {exc}")
     except Exception as exc:  # noqa: BLE001 - qualquer falha vira resultado, nunca derruba a execução
         dr.error = classify_error(exc, stage)
         log.warning("%s (%s): %s", device.name, device.host, dr.error)
@@ -82,6 +89,11 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
         try:
             dr.data = module.parse(device, dr.raw_outputs)
             dr.findings = module.evaluate(device, dr.data, settings)
+            if savedconfig.COMMAND in dr.raw_outputs:
+                dr.saved_config = savedconfig.parse(dr.raw_outputs[savedconfig.COMMAND])
+                f = savedconfig.finding(device, dr.saved_config)
+                if f:
+                    dr.findings.append(f)
         except Exception as exc:  # noqa: BLE001
             dr.error = f"Erro ao interpretar a saída: {exc}"
             log.exception("Falha de parsing em %s", device.name)

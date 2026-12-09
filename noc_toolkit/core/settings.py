@@ -21,6 +21,7 @@ DEFAULTS: dict[str, Any] = {
         "state_dir": "state",        # histórico entre execuções (detecção de quedas/flaps)
         "log_level": "INFO",
         "workers": 10,
+        "check_saved_config": True,  # Huawei VRP: compare configuration em todos os módulos (não salva = crítico)
     },
     "ssh": {
         "strict_host_key_checking": True,

@@ -49,8 +49,11 @@ def _demo_session_factory(outputs: dict[str, dict[str, str]], unreachable: set[s
             return _demo_ssh_info(self.device)
 
         def run(self, command: str) -> str:
+            from .core import savedconfig
             from .core.connection import assert_read_only, split_partition
             assert_read_only(split_partition(command)[1])        # "[partition P] show ..." (A10)
+            if command == savedconfig.COMMAND and command not in outputs[self.device.name]:
+                return savedconfig.demo_output(self.device)
             return outputs[self.device.name][command]
 
     return ReplaySession
@@ -366,7 +369,9 @@ def cmd_run_module(args) -> int:
     if args.dry_run:
         print(f"{len(devices)} alvo(s) para '{module.title}':")
         for d in devices:
-            cmds = "; ".join(module.commands_for(d, settings))
+            from .core import savedconfig
+            cmds = "; ".join(module.commands_for(d, settings)
+                             + ([savedconfig.COMMAND] if savedconfig.applies(d, settings) else []))
             addr = d.host if d.port == 22 else f"{d.host}:{d.port}"
             print(f"  {d.name:<24} {addr:<22} {d.platform_label:<14} cred={d.credential:<10} {cmds}")
         if type(module).followup_commands is not BaseModule.followup_commands:
