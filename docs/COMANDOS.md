@@ -28,7 +28,7 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 15. [`cleanup` — apagar relatórios antigos](#15-cleanup--apagar-relatórios-antigos)
 16. [`check-config` — validar configuração](#16-check-config--validar-configuração)
 17. [`keyring-set` — gravar senha no cofre](#17-keyring-set--gravar-senha-no-cofre)
-18. [`list-modules` — listar módulos](#18-list-modules--listar-módulos)
+18. [`list-modules` e `list-devices` — listar módulos e equipamentos](#18-list-modules-e-list-devices--listar-módulos-e-equipamentos)
 19. [Variáveis de ambiente](#19-variáveis-de-ambiente)
 20. [Códigos de saída](#20-códigos-de-saída)
 21. [Arquivos gerados](#21-arquivos-gerados)
@@ -55,9 +55,10 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `gpon` | Verifica ONUs offline e sinal ruim por PON nas OLTs (Huawei, ZTE, Nokia, FiberHome, Datacom) | Sim (só leitura) | Relatórios e `state/` (PONs, Rx mediano por PON) |
 | `bng` | Verifica BNGs Huawei e Juniper MX: assinantes, pools de IP, RADIUS, licenças e CGNAT (opcional) | Sim (só leitura) | Relatórios e `state/` (assinantes e sessões NAT por execução) |
 | `executive-report` | Relatório executivo de quedas por período, a partir do log de eventos | Não | Só o relatório |
-| `check-config` | Valida settings, inventário, credenciais e known_hosts | Não | Não |
+| `check-config` | Valida settings, inventário, credenciais, tags e known_hosts | Não | Não (só o `--write-missing`) |
 | `keyring-set` | Grava a senha de um perfil no keyring do sistema | Não | Não (grava no cofre do SO) |
 | `list-modules` | Lista os módulos de verificação disponíveis | Não | Não |
+| `list-devices` | Lista os equipamentos do inventário com tags e credencial (aceita os filtros) | Não | Não |
 
 As opções globais podem vir **antes ou depois** do comando. As três formas abaixo são equivalentes:
 
@@ -1787,11 +1788,13 @@ noc-toolkit check-config
 noc-toolkit check-config --inventory inventory/lab.yaml
 noc-toolkit check-config --settings config/outro.yaml --inventory inventory/outro.yaml
 noc-toolkit check-config --write-missing                  # grava inventory/to_ssh.txt com os que faltam no known_hosts
+noc-toolkit check-config -t regiao-sul --write-missing    # só os marcados com regiao-sul
 ```
 
 | Opção | Descrição | Padrão |
 |---|---|---|
 | `--write-missing [ARQ]` | Grava em `ARQ` os equipamentos do inventário sem host key no `known_hosts` (`ip` ou `[ip]:porta` por linha, nome em comentário), pronto para o `scripts/add_known_hosts.sh` — que faz isso sozinho com `-i` | `inventory/to_ssh.txt` |
+| filtros (`-d`, `-s`, `-r`, `-t`, `-p`, `-c`) | Restringem a lista de host keys e o `--write-missing` aos equipamentos selecionados; as demais verificações continuam valendo para o inventário inteiro | todos |
 
 Verifica:
 
@@ -1799,7 +1802,8 @@ Verifica:
 |---|---|
 | `settings.yaml` | Formato válido e sem senhas em texto plano |
 | Inventário | Campos obrigatórios, plataformas válidas, nomes únicos, grupos existentes, sem senhas |
-| Perfis de credencial | Existem e têm usuário e senha/chave definidos (sem mostrar valores) |
+| Perfis de credencial | Existem e têm usuário e senha/chave definidos (sem mostrar valores), com quantos equipamentos usam cada um; perfil inexistente sugere o nome parecido ("seria 'legado'?"); perfil definido e não usado aparece como INFO |
+| Tags | Quantos equipamentos por tag (e sem tag) e **aviso de grafias parecidas** — `regiao-sul` × `Regiao_Sul` — que o `-t` trataria como tags diferentes |
 | Host keys | Verificação ligada, `known_hosts` existente e **lista dos equipamentos do inventário sem host key** (no `~/.ssh/known_hosts` ou no `ssh.known_hosts_file`; entende entradas com hash e `[ip]:porta`) — esses falhariam com "Host key desconhecida" |
 | paramiko | Versão instalada; aviso se for 5 ou mais nova (sem os algoritmos SHA-1) |
 | `.env` | Aviso se estiver legível por outros usuários |
@@ -1830,13 +1834,37 @@ noc-toolkit keyring-set juniper      # perfil usado pelos Juniper
 
 ---
 
-## 18. `list-modules` — listar módulos
+## 18. `list-modules` e `list-devices` — listar módulos e equipamentos
 
 ```bash
 noc-toolkit list-modules
 ```
 
-Mostra nome, título e descrição de cada módulo disponível. Hoje: `bgp` e `ospf-mpls` (IGP & MPLS).
+Mostra nome, título e descrição de cada módulo disponível: `bgp`, `ospf-mpls`, `system`, `environment`, `gpon`,
+`bng` e `cgnat`.
+
+```
+noc-toolkit list-devices [filtros] [--format table|csv]
+```
+
+Lista os equipamentos do inventário — nome, IP (`:porta` se não for 22), plataforma, site, função, **tags** (já
+somadas as de `defaults` e do grupo) e **perfil de credencial** — sem conectar. Aceita os mesmos filtros dos módulos
+([seção 3](#3-filtros-de-seleção-de-equipamentos)): serve para conferir quem recebeu uma marcação antes de rodar.
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| filtros (`-d`, `-s`, `-r`, `-t`, `-p`, `-c`) | Só os equipamentos selecionados | todos |
+| `--format table` | Tabela alinhada, com o total no fim | padrão |
+| `--format csv` | CSV com `;` (abre direto na planilha) | — |
+
+```bash
+noc-toolkit list-devices                                   # todos
+noc-toolkit list-devices -t regiao-sul                     # quem tem a marcação regiao-sul
+noc-toolkit list-devices -c legado                         # quem usa a senha do perfil "legado"
+noc-toolkit list-devices --format csv > inventario.csv     # para planilha
+```
+
+Com filtro e nenhum equipamento encontrado, sai com código 3.
 
 ---
 

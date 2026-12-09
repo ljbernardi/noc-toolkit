@@ -89,7 +89,7 @@ def test_check_config_lists_missing(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "2 de 3 equipamentos sem host key" in out
     assert "FALTA-01" in out and "[192.0.2.10]:2222" in out and "OK-01" not in out.split("sem host key")[1]
-    assert "scripts/add_known_hosts.sh" in out
+    assert "scripts/add_known_hosts.sh -i" in out
 
     kh.write_text(kh.read_text() + f"192.0.2.9 ssh-ed25519 {KEY}\n[192.0.2.10]:2222 ssh-ed25519 {KEY}\n")
     cmd_check_config(args)
@@ -163,3 +163,53 @@ def test_check_config_write_missing(tmp_path, monkeypatch, capsys):
     body = [ln.split("#")[0].strip() for ln in out_file.read_text().splitlines() if not ln.startswith("#")]
     assert body == ["192.0.2.9", "[2001:db8::9]:2222"] and "# FALTA-01" in out_file.read_text()
     assert build_parser().parse_args(["check-config", "--write-missing"]).write_missing == "inventory/to_ssh.txt"
+
+
+def _tagged_inventory(tmp_path):
+    kh = tmp_path / "kh"
+    kh.write_text("")
+    s = tmp_path / "s.yaml"
+    s.write_text(f"ssh:\n  known_hosts_file: {kh}\ncredentials:\n  default: {{username: u}}\n"
+                 "  legado: {username: u}\n  ldap: {username: u}\n")
+    inv = tmp_path / "i.yaml"
+    inv.write_text("groups:\n  borda: {tags: [borda]}\ndevices:\n"
+                   "  - {name: A, host: 192.0.2.1, platform: huawei_ne, group: borda, tags: [regiao-sul], "
+                   "credential: legado}\n"
+                   "  - {name: B, host: 192.0.2.2, platform: huawei_s, port: 2222, tags: [regiao-sul]}\n"
+                   "  - {name: C, host: 192.0.2.3, platform: huawei_s, tags: [Regiao_Sul], credential: legacy}\n"
+                   "  - {name: D, host: 192.0.2.4, platform: huawei_s}\n")
+    return s, inv
+
+
+def test_check_config_tags_profiles_and_filtered_write_missing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    s, inv = _tagged_inventory(tmp_path)
+    out_file = tmp_path / "to.txt"
+    args = build_parser().parse_args(["check-config", "--settings", str(s), "--inventory", str(inv),
+                                      "-t", "regiao-sul", "--write-missing", str(out_file)])
+    assert cmd_check_config(args) == 3                                          # perfil 'legacy' não existe
+    out = capsys.readouterr().out
+    assert "tags (3): regiao-sul: 2, borda: 1, Regiao_Sul: 1 · sem tag: 1" in out
+    assert "tags parecidas" in out and "regiao-sul (2) × Regiao_Sul (1)" in out
+    assert "perfil 'legacy' usado no inventário (1 equipamento(s)) não existe" in out and "seria 'legado'?" in out
+    assert "perfil 'ldap' definido em settings.yaml e não usado" in out
+    assert "filtros -t regiao-sul: 2 de 4 equipamentos" in out
+    assert "scripts/add_known_hosts.sh -i -t regiao-sul" in out
+    assert "strict_host_key_checking desativado" not in out                   # regressão 0.34: aviso falso
+    body = [ln.split("#")[0].strip() for ln in out_file.read_text().splitlines() if not ln.startswith("#")]
+    assert body == ["192.0.2.1", "[192.0.2.2]:2222"] and "# Filtros: -t regiao-sul" in out_file.read_text()
+
+
+def test_list_devices_table_csv_and_filters(tmp_path, capsys):
+    from noc_toolkit.cli import main
+    s, inv = _tagged_inventory(tmp_path)
+    base = ["list-devices", "--settings", str(s), "--inventory", str(inv)]
+    assert main(base) == 0
+    out = capsys.readouterr().out
+    assert "4 equipamento(s)" in out and "borda,regiao-sul" in out and "192.0.2.2:2222" in out
+    assert main(base + ["-t", "regiao-sul", "-c", "legado", "--format", "csv"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "nome;ip;plataforma;site;funcao;tags;credencial"
+    assert lines[1:] == ["A;192.0.2.1;huawei NE;-;-;borda,regiao-sul;legado"]
+    assert main(base + ["-t", "nao-existe"]) == 3
+    assert "0 equipamento(s) com os filtros -t nao-existe" in capsys.readouterr().out
