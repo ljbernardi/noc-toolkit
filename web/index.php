@@ -41,7 +41,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.35.1';
+const VERSION = '0.36.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -50,6 +50,7 @@ const MODULES = [
     'gpon'        => 'GPON Health Check',
     'bng'         => 'BNG Health Check',
     'cgnat'       => 'CGNAT Health Check',
+    'config-nao-salva' => 'Configuração não salva (Huawei)',
     'executivo'   => 'Relatório Executivo',
 ];
 const STATUS = [

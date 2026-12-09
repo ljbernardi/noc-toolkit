@@ -94,7 +94,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 </header>
 <main>
 {% block content %}{% endblock %}
-{% set cfg_rows = run.results | selectattr("saved_config") | list %}
+{% set cfg_rows = [] if skip_common_sections else run.results | selectattr("saved_config") | list %}
 {% if cfg_rows %}
 {% set cfg_bad = cfg_rows | selectattr("saved_config.status", "equalto", "unsaved") | list %}
 {% set cfg_unk = cfg_rows | selectattr("saved_config.status", "equalto", "unknown") | list %}
@@ -114,7 +114,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 {% if cfg_unk %}<p class="muted">Não verificados ({{ cfg_unk|length }}): {% for r in cfg_unk %}{{ r.device.name }} — {{ r.saved_config.detail }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
 </section>
 {% endif %}
-{% set ssh_rows = run.results | selectattr("ssh") | list %}
+{% set ssh_rows = [] if skip_common_sections else run.results | selectattr("ssh") | list %}
 {% if ssh_rows %}
 {% set ssh_old = ssh_rows | selectattr("ssh_legacy") | list %}
 <section class="ssh-algos">
