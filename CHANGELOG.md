@@ -18,6 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.30.1] - 2026-12-09
+
+### Corrigido
+- **"Incompatible ssh peer (no acceptable kex algorithm)"** em equipamentos antigos: o **paramiko 5** (instalado como dependência mais nova) removeu os algoritmos SSH com SHA-1 (`diffie-hellman-group1/14-sha1`, `group-exchange-sha1`, chave `ssh-rsa`). O toolkit passa a exigir `paramiko>=3.4,<5` — o `pip install -e .` volta para o 4.x, que ainda negocia esses algoritmos quando o equipamento não oferece nada melhor.
+- A falha vira mensagem clara no relatório ("Algoritmos SSH incompatíveis…", indicando o paramiko quando for o caso) e o traceback do paramiko deixa de aparecer no terminal (continua no `-v`).
+- `check-config` mostra a versão do paramiko e avisa se for 5 ou mais nova.
+- README: como adicionar ao `known_hosts` equipamentos que o `ssh-keyscan` não alcança (só SHA-1).
+
+---
+
 ## [0.30.0] - 2026-12-09
 
 ### Alterado

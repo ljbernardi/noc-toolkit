@@ -148,6 +148,13 @@ ssh noc-ro@10.255.0.1          # aceite após conferir a fingerprint com a forne
 ssh-keyscan -H 10.255.0.1 10.255.0.11 >> ~/.ssh/known_hosts
 ```
 
+Equipamentos antigos que só falam SSH com SHA-1 (`diffie-hellman-group14-sha1`, chave `ssh-rsa`) podem ficar de fora do `ssh-keyscan`, porque o OpenSSH atual não oferece mais esses algoritmos — e o erro some no `2>/dev/null`. Confira com `ssh-keygen -F <ip>`; se não aparecer, adicione habilitando os algoritmos antigos só para isso:
+
+```bash
+ssh -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group1-sha1,diffie-hellman-group-exchange-sha1 \
+    -o HostKeyAlgorithms=+ssh-rsa -o StrictHostKeyChecking=accept-new noc-ro@10.255.0.1 exit
+```
+
 Para checar a fingerprint no equipamento: Huawei `display ssh server-info` ou `display rsa local-key-pair public`; Juniper `show system ssh host-key`; Cisco `show ip ssh`. Só desative `strict_host_key_checking` em laboratório.
 
 ### Conferir a configuração
@@ -536,6 +543,7 @@ commit
 | `Timeout` | ACL/firewall, rota ou SSH desabilitado; teste com `ssh -v` |
 | `Falha de autenticação` | Credencial errada, perfil `credential` incorreto no inventário, ou usuário vazio no prompt. Confira com `noc-toolkit check-config` |
 | "`username_env`/`password_env` deve conter o NOME de uma variável" | O usuário ou a senha foram colocados nesses campos: use `username:` para o usuário e deixe a senha no `.env` (`NOC_SSH_PASSWORD=...`) ou no keyring |
+| `Algoritmos SSH incompatíveis` / no `-v`: "Incompatible ssh peer (no acceptable kex algorithm)" | O equipamento só aceita algoritmos com SHA-1 e o ambiente está com o **paramiko 5**, que os removeu. Rode `pip install -e .` (o toolkit exige `paramiko<5`); `noc-toolkit check-config` mostra a versão. Se continuar, atualize o SSH do equipamento |
 | Equipamento antigo não negocia SSH | Ajuste `ssh.disabled_algorithms` ou atualize o SSH do equipamento |
 | VPNv4 muito grande dá timeout | Aumente `ssh.read_timeout` |
 | `'...' não retornou dados` (INFO) | AF não configurada no equipamento; remova o comando da lista |
