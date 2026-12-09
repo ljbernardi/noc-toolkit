@@ -89,7 +89,7 @@ def test_check_config_lists_missing(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "2 de 3 equipamentos sem host key" in out
     assert "FALTA-01" in out and "[192.0.2.10]:2222" in out and "OK-01" not in out.split("sem host key")[1]
-    assert "ssh-keyscan -T 5 -p <porta>" in out
+    assert "scripts/add_known_hosts.sh" in out
 
     kh.write_text(kh.read_text() + f"192.0.2.9 ssh-ed25519 {KEY}\n[192.0.2.10]:2222 ssh-ed25519 {KEY}\n")
     cmd_check_config(args)

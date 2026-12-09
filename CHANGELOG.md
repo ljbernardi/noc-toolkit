@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.32.0] - 2026-12-09
+
+### Adicionado
+- **`scripts/add_known_hosts.sh`**: adiciona ao `known_hosts` as host keys dos equipamentos de `inventory/to_ssh.txt` (IP, `ip:porta`, `ip porta` ou o formato do `inventory-import`). Pula os já conhecidos, usa o `ssh-keyscan` e, nos equipamentos que só aceitam SHA-1 (que o `ssh-keyscan` novo não alcança), conecta pelo `ssh` com esses algoritmos habilitados só para gravar a chave, sem tentar login. Mostra a fingerprint de cada chave, os equipamentos só SHA-1 e as falhas; `-n` simula. Vai também no `arquivos.tar.gz` da release.
+- `check-config` indica o script quando há equipamentos fora do `known_hosts`.
+
+---
+
 ## [0.31.0] - 2026-12-09
 
 ### Adicionado
