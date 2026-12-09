@@ -69,6 +69,21 @@ noc-toolkit -v bgp -r borda --inventory inventory/lab.yaml
 
 Se a mesma opção aparecer nos dois lugares, **vale a que vem depois do comando**.
 
+### Configuração salva nos Huawei (todos os módulos)
+
+Em todo módulo que roda num Huawei VRP (NE, linha S, CloudEngine), a coleta termina com `compare configuration`,
+que compara a configuração em execução com o arquivo de inicialização — só leitura, não salva nada. OLTs SmartAX
+ficam de fora (não têm o comando).
+
+| Resultado | No relatório |
+|---|---|
+| Igual ao arquivo de inicialização | OK — seção "Configuração salva" com o total verificado |
+| **Diferente** (ou sem arquivo de inicialização) | **CRÍTICO** "Configuração não salva: running ≠ startup", com o número de trechos diferentes, na tabela de ocorrências e na seção "Configuração salva" — um reboot perde as alterações |
+| Comando negado/não reconhecido | INFO "Não foi possível verificar" (ex.: usuário sem nível para o comando) |
+
+Desligue com `general.check_saved_config: false` no `settings.yaml`. O `--dry-run` mostra o comando nos Huawei e a
+saída entra no `--include-raw`.
+
 ---
 
 ## 2. Opções globais

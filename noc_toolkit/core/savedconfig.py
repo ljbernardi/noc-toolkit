@@ -1,0 +1,78 @@
+"""Configuração salva nos Huawei VRP (`compare configuration`), em todos os módulos.
+
+O ``compare configuration`` compara a configuração em execução com o arquivo de inicialização (next-startup) —
+é só leitura. Equipamento com configuração **não salva** vira ocorrência CRÍTICA: num reboot ele volta sem as
+alterações feitas desde o último ``save``.
+
+Vale para Huawei VRP (NE, linha S, CloudEngine); OLTs SmartAX (MA5600T/MA5800) não têm o comando e ficam de fora.
+Desligue com ``general.check_saved_config: false``.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from .models import Device, Finding, Severity
+
+COMMAND = "compare configuration"
+SUBJECT = "Configuração salva"
+
+_DIFF = re.compile(r"\bis not the same as\b|\bnot the same as the next startup\b"
+                   r"|=+\s*(?:Current configuration|Configuration file)\s+line", re.I)
+_SAME = re.compile(r"\bis the same as the next startup\b|\bconfiguration is the same\b", re.I)
+_NOFILE = re.compile(r"next startup configuration file (?:does not exist|is not specified|is null)"
+                     r"|no (?:next )?startup configuration|startup (?:configuration )?file (?:does not exist|is null)",
+                     re.I)
+_ERROR = re.compile(r"^\s*(?:Error:|%\s*\w)|Unrecognized command|Wrong parameter|Incomplete command|authoriz", re.I | re.M)
+_DIFF_BLOCK = re.compile(r"=+\s*Current configuration\s+line", re.I)
+
+
+def applies(device: Device, settings: dict[str, Any]) -> bool:
+    """Roda em Huawei VRP (não OLT) se ``general.check_saved_config`` não estiver desligado."""
+    if not (settings.get("general") or {}).get("check_saved_config", True):
+        return False
+    return device.platform == "huawei" and device.series != "olt"
+
+
+def parse(output: str | None) -> dict[str, Any]:
+    """``{"status": "saved" | "unsaved" | "unknown", "diffs": N, "detail": str}``."""
+    text = output or ""
+    if _NOFILE.search(text):
+        return {"status": "unsaved", "diffs": 0, "detail": "sem arquivo de configuração de inicialização"}
+    if _DIFF.search(text):
+        n = len(_DIFF_BLOCK.findall(text))
+        return {"status": "unsaved", "diffs": n,
+                "detail": f"{n} trecho(s) diferente(s) do arquivo de inicialização" if n else
+                          "diferente do arquivo de inicialização"}
+    if _SAME.search(text):
+        return {"status": "saved", "diffs": 0, "detail": ""}
+    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    if _ERROR.search(text):
+        return {"status": "unknown", "diffs": 0, "detail": f"comando não aceito: {first[:120]}"}
+    return {"status": "unknown", "diffs": 0, "detail": f"saída não reconhecida: {first[:120]}" if first else
+            "saída vazia"}
+
+
+def finding(device: Device, info: dict[str, Any]) -> Finding | None:
+    if info.get("status") == "unsaved":
+        return Finding(Severity.CRITICAL, device.name, SUBJECT,
+                       f"Configuração não salva: running ≠ startup ({info['detail']}). Um reboot perde as "
+                       f"alterações — confira e rode 'save'.")
+    if info.get("status") == "unknown":
+        return Finding(Severity.INFO, device.name, SUBJECT,
+                       f"Não foi possível verificar com '{COMMAND}' ({info['detail']})")
+    return None
+
+
+def demo_output(device: Device) -> str:
+    """Saída simulada na demo: ~1 em 3 Huawei com configuração não salva (estável entre execuções)."""
+    import zlib
+
+    if zlib.crc32(f"{device.name}:cfg".encode()) % 3 == 0:
+        return ("Warning: The current configuration is not the same as the next startup configuration file. "
+                "There may be several differences, and the following are some of them:\n"
+                "====== Current configuration line 112 ======\n interface GigabitEthernet0/3/1\n"
+                "  description UPLINK-NOVO\n"
+                "====== Configuration file line 111 ======\n interface GigabitEthernet0/3/1\n"
+                "  description UPLINK\n")
+    return "Info: The current configuration is the same as the next startup configuration file.\n"

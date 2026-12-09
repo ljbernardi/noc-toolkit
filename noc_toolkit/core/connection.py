@@ -19,7 +19,9 @@ log = logging.getLogger(__name__)
 _PIPE = (r"\|\s*(?:display\s+(?:xml|json|set)|no-more|nomore|last\s+\d{1,5}"
          r"|(?:include|match|exclude|except)\s+[\w .:%\-]+)")
 _READ_ONLY = re.compile(
-    r"^(?:(?:show|display)\s+[\w\s.:/\-]+|dir(?:\s+[\w.:/\-]+)?)(?:\s*" + _PIPE + r"){0,2}\s*$",
+    # compare configuration (Huawei VRP): só compara a running com o arquivo de inicialização — leitura
+    r"^(?:(?:show|display)\s+[\w\s.:/\-]+|dir(?:\s+[\w.:/\-]+)?|compare\s+configuration)(?:\s*" + _PIPE
+    + r"){0,2}\s*$",
     re.IGNORECASE,
 )
 
@@ -30,7 +32,7 @@ class UnsafeCommandError(Exception):
 
 def assert_read_only(command: str) -> None:
     if "\n" in command or ";" in command or not _READ_ONLY.match(command.strip()):
-        raise UnsafeCommandError(f"Comando bloqueado (apenas show/display/dir e pipes de filtro são permitidos): {command!r}")
+        raise UnsafeCommandError(f"Comando bloqueado (apenas show/display/dir, compare configuration e pipes de filtro são permitidos): {command!r}")
 
 
 # A10 (ACOS): comandos dentro de uma partição L3V vêm como "[partition NOME] show ..." — a sessão troca de

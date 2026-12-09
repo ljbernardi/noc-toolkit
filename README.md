@@ -245,6 +245,10 @@ Os relatórios ficam em `reports/bgp_health_AAAAMMDD_HHMMSS.html`. Os logs ficam
 
 Os comandos podem ser trocados em `settings.yaml` (`modules.bgp.commands`) ou por equipamento (`bgp.commands`). Apenas `show`/`display` são aceitos.
 
+Em **todos os módulos**, os Huawei VRP (NE, linha S, CloudEngine — não as OLTs) também rodam `compare configuration`
+(só leitura): configuração em execução diferente da salva vira ocorrência **CRÍTICA** "Configuração não salva", e a
+seção "Configuração salva" do relatório lista esses equipamentos. Desligue com `general.check_saved_config: false`.
+
 ### Regras de avaliação
 
 | Situação | Severidade |
@@ -560,7 +564,7 @@ aaa
 ssh user noc-ro authentication-type password
 ssh user noc-ro service-type stelnet
 ```
-Os comandos `display bgp` costumam funcionar no nível 1. Se algum for negado, ajuste o nível com `command-privilege` conforme a versão do VRP.
+Os comandos `display bgp` costumam funcionar no nível 1. Se algum for negado, ajuste o nível com `command-privilege` conforme a versão do VRP — inclusive o `compare configuration` (verificação de configuração salva), que em algumas versões exige nível maior; negado, aparece como INFO "Não foi possível verificar".
 
 **Cisco**: IOS/XE com usuário `privilege 1` (ou parser view restrita a `show bgp`, `show ip ospf`, `show mpls ldp`, `show processes`, `show logging` `show file systems`, `show environment` e `show interfaces`); NX-OS com role `network-operator`; IOS-XR com usergroup somente leitura (ex.: `read-only-tg`).
 

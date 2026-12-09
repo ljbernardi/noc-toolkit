@@ -13,6 +13,7 @@ general:
   log_level: INFO              # DEBUG para investigar problemas
   state_dir: state             # histórico entre execuções (quedas/flaps entre verificações)
   workers: 10                  # conexões SSH simultâneas
+  check_saved_config: true     # Huawei VRP: roda "compare configuration" em todos os módulos; não salva = CRÍTICO
 
 ssh:
   strict_host_key_checking: true      # recomendado: rejeita equipamentos fora do known_hosts (anti-MITM)

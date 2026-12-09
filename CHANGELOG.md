@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.35.0] - 2026-12-09
+
+### Adicionado
+- **Configuração salva nos Huawei, em todos os módulos**: os Huawei VRP (NE, linha S, CloudEngine; OLTs SmartAX ficam de fora) rodam `compare configuration` ao fim da coleta. Running diferente do arquivo de inicialização (ou sem arquivo) vira ocorrência **CRÍTICA** "Configuração não salva", com o número de trechos diferentes; a nova seção "Configuração salva" do relatório lista esses equipamentos. Comando negado ou não reconhecido vira INFO e nunca derruba a coleta. Desligue com `general.check_saved_config: false`.
+- `compare configuration` (exatamente esse comando, que só compara) entra na lista de comandos de leitura permitidos.
+- `--dry-run` mostra o comando nos Huawei; a demo simula equipamentos com a configuração não salva.
+
+---
+
 ## [0.34.0] - 2026-12-09
 
 ### Adicionado
