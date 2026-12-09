@@ -92,7 +92,10 @@ def _add_filters(p: argparse.ArgumentParser) -> None:
     g.add_argument("-d", "--device", action="append", help="nome do equipamento")
     g.add_argument("-s", "--site", action="append", help="site/POP")
     g.add_argument("-r", "--role", action="append", help="função (core, borda, pe...)")
-    g.add_argument("-t", "--tag", action="append", help="tag")
+    g.add_argument("-t", "--tag", action="append",
+                   help="tag/marcação do equipamento (ex.: senha-legada, regiao-sul); a coluna tags do inventory-import")
+    g.add_argument("-c", "--credential", action="append", metavar="PERFIL",
+                   help="perfil de credencial (os equipamentos que usam aquela senha)")
     g.add_argument("-p", "--platform", action="append", choices=list(PLATFORMS) + list(SERIES_ALIASES),
                    help="plataforma ou plataforma+série (ex.: huawei_s, juniper_qfx)")
 
@@ -202,14 +205,19 @@ def build_parser() -> argparse.ArgumentParser:
     cl.add_argument("-q", "--quiet", action="store_true", help="só o resumo (sem a lista de arquivos)")
 
     ii = sub.add_parser("inventory-import", parents=common,
-                        help="gera/atualiza o devices.yaml a partir de um TXT (nome, ip, plataforma, grupo, site, porta)",
+                        help="gera/atualiza o devices.yaml a partir de um TXT "
+                             "(nome, ip, plataforma, grupo, site, porta, tags, credencial)",
                         description="Lê um arquivo TXT com uma linha por equipamento (nome ip plataforma grupo site "
-                                    "porta) e cria ou atualiza o inventário. A porta SSH é gravada em cada "
-                                    "equipamento e usada na conexão.")
+                                    "porta tags credencial) e cria ou atualiza o inventário. A porta SSH é gravada "
+                                    "em cada equipamento e usada na conexão. As tags marcam equipamentos para "
+                                    "rodar só neles (-t TAG); nos já cadastrados elas são somadas às existentes. "
+                                    "Linha só com o nome (ip e plataforma vazios) marca um equipamento já cadastrado.")
     ii.add_argument("file", metavar="ARQUIVO", help="arquivo TXT de entrada")
     ii.add_argument("--dry-run", action="store_true", help="mostra o resultado sem gravar")
     ii.add_argument("--no-backup", action="store_true", help="não cria devices.yaml.bak-<data>")
     ii.add_argument("--only-new", action="store_true", help="só adiciona; não altera equipamentos já cadastrados")
+    ii.add_argument("--replace-tags", action="store_true",
+                    help="nos já cadastrados, substitui as tags pelas do TXT (padrão: soma às existentes)")
     ii.add_argument("--skip-invalid", action="store_true",
                     help="importa as linhas válidas mesmo havendo linhas com erro")
     ii.add_argument("--default-port", type=int, default=22, help="porta SSH quando a coluna estiver vazia (padrão 22)")
@@ -348,16 +356,17 @@ def cmd_run_module(args) -> int:
     output_dir = Path(args.output_dir or general.get("output_dir", "reports")).expanduser()
     module.configure(args, settings)
     filters = {k: v for k, v in {"device": args.device, "site": args.site, "role": args.role,
-                                 "tag": args.tag, "platform": args.platform}.items() if v}
+                                 "tag": args.tag, "platform": args.platform,
+                                 "credential": args.credential}.items() if v}
 
     if args.demo:
         devices, outputs, unreachable = module.demo()
-        devices = filter_devices(devices, args.device, args.site, args.role, args.tag, args.platform)
+        devices = filter_devices(devices, args.device, args.site, args.role, args.tag, args.platform, args.credential)
         factory = _demo_session_factory(outputs, unreachable)
         credentials = {d.credential: Credential(d.credential, "demo", source="demo") for d in devices}
     else:
         devices = filter_devices(load_inventory(inventory_path), args.device, args.site, args.role,
-                                 args.tag, args.platform)
+                                 args.tag, args.platform, args.credential)
         factory = SSHSession
         credentials = {}
 
@@ -444,13 +453,14 @@ def cmd_bgp_discover(args) -> int:
     cfg = module_settings(settings, "bgp", module.default_settings)
     days = args.days if args.days is not None else int(cfg.get("discover_disable_after_days", 30))
     workers = args.workers or int(settings["general"].get("workers", 10))
-    has_filter = any([args.device, args.site, args.role, args.tag, args.platform])
+    has_filter = any([args.device, args.site, args.role, args.tag, args.platform, args.credential])
     filters = {k: v for k, v in {"device": args.device, "site": args.site, "role": args.role,
-                                 "tag": args.tag, "platform": args.platform}.items() if v}
+                                 "tag": args.tag, "platform": args.platform,
+                                 "credential": args.credential}.items() if v}
 
     if args.demo:
         devices, outputs, unreachable = module.demo()
-        devices = filter_devices(devices, args.device, args.site, args.role, args.tag, args.platform)
+        devices = filter_devices(devices, args.device, args.site, args.role, args.tag, args.platform, args.credential)
         factory = _demo_session_factory(outputs, unreachable)
         credentials = {d.credential: Credential(d.credential, "demo", source="demo") for d in devices}
     else:
@@ -458,7 +468,7 @@ def cmd_bgp_discover(args) -> int:
             print("Informe um filtro (-d/-s/-r/-t/-p) ou --all para atualizar todo o inventário.", file=sys.stderr)
             return EXIT_ERROR
         devices = _supported(module, filter_devices(load_inventory(inventory_path), args.device, args.site,
-                                                    args.role, args.tag, args.platform), args.quiet)
+                                                    args.role, args.tag, args.platform, args.credential), args.quiet)
         factory = SSHSession
         credentials = {p: resolve_credential(p, settings) for p in sorted({d.credential for d in devices})}
     if not devices:
@@ -527,11 +537,11 @@ def cmd_ospf_mpls_discover(args) -> int:
     cfg = module_settings(settings, module.name, module.default_settings)
     days = args.days if args.days is not None else int(cfg.get("discover_disable_after_days", 30))
     workers = args.workers or int(settings["general"].get("workers", 10))
-    has_filter = any([args.device, args.site, args.role, args.tag, args.platform])
+    has_filter = any([args.device, args.site, args.role, args.tag, args.platform, args.credential])
 
     if args.demo:
         devices, outputs, unreachable = module.demo()
-        devices = filter_devices(devices, args.device, args.site, args.role, args.tag, args.platform)
+        devices = filter_devices(devices, args.device, args.site, args.role, args.tag, args.platform, args.credential)
         factory = _demo_session_factory(outputs, unreachable)
         credentials = {d.credential: Credential(d.credential, "demo", source="demo") for d in devices}
     else:
@@ -539,7 +549,7 @@ def cmd_ospf_mpls_discover(args) -> int:
             print("Informe um filtro (-d/-s/-r/-t/-p) ou --all para atualizar todo o inventário.", file=sys.stderr)
             return EXIT_ERROR
         devices = _supported(module, filter_devices(load_inventory(inventory_path), args.device, args.site,
-                                                    args.role, args.tag, args.platform), args.quiet)
+                                                    args.role, args.tag, args.platform, args.credential), args.quiet)
         factory = SSHSession
         credentials = {p: resolve_credential(p, settings) for p in sorted({d.credential for d in devices})}
     if not devices:
@@ -721,7 +731,7 @@ def cmd_inventory_import(args) -> int:
             from .core.yamledit import yaml_rt
             y = yaml_rt()
             data = y.load(NEW_INVENTORY)
-            rep = apply_entries(data, res.entries, args.only_new)
+            rep = apply_entries(data, res.entries, args.only_new, args.replace_tags)
             buf = StringIO()
             y.dump(data, buf)
             text_out = buf.getvalue()
@@ -729,21 +739,26 @@ def cmd_inventory_import(args) -> int:
         else:
             created = ensure_inventory(inventory_path)
     if inventory_path.exists():
-        rep, backup, text_out = edit_inventory(inventory_path, lambda d: apply_entries(d, res.entries, args.only_new),
+        rep, backup, text_out = edit_inventory(inventory_path, lambda d: apply_entries(d, res.entries, args.only_new, args.replace_tags),
                                                backup=not args.no_backup and not created, dry_run=args.dry_run)
     for name in rep.added:
         e = next(x for x in res.entries if x.name == name)
         addr = f"{e.host}:{e.port}"
-        print(f"  + {name:<24} {addr:<22} {e.platform:<18} grupo={e.group or '—'} site={e.site or '—'}")
+        print(f"  + {name:<24} {addr:<22} {e.platform:<18} grupo={e.group or '—'} site={e.site or '—'}"
+              + (f" tags={','.join(e.tags)}" if e.tags else "") + (f" credencial={e.credential}" if e.credential else ""))
     for name, changes in rep.updated:
         print(f"  ~ {name:<24} " + "; ".join(changes))
     if rep.unchanged:
         print(f"  = {len(rep.unchanged)} sem alteração")
     if rep.skipped:
         print(f"  · {len(rep.skipped)} já cadastrado(s), mantido(s) (--only-new): {', '.join(rep.skipped)}")
+    if rep.not_found:
+        print(f"  ! {len(rep.not_found)} não cadastrado(s) — linha só com o nome serve para marcar quem já existe; "
+              f"inclua ip e plataforma para cadastrar: {', '.join(rep.not_found)}", file=sys.stderr)
     for g in rep.groups_created:
         print(f"  grupo novo '{g}' criado em groups (role: {g}, tags: [{g}]) — ajuste se necessário")
     summary = (f"{len(rep.added)} adicionado(s), {len(rep.updated)} atualizado(s), {len(rep.unchanged)} sem alteração"
+               + (f", {len(rep.not_found)} não cadastrado(s)" if rep.not_found else "")
                + (f", {len(res.errors)} linha(s) ignorada(s) por erro" if res.errors else ""))
     if args.dry_run:
         print("\n--- devices.yaml (prévia, nada foi gravado) ---")

@@ -129,9 +129,13 @@ def load_inventory(path: Path) -> list[Device]:
         if name in seen:
             raise InventoryError(f"{where}: nome duplicado '{name}'")
         seen.add(name)
-        tags = merged.get("tags") or []
-        if isinstance(tags, str):
-            tags = [tags]
+        # tags somam (defaults + grupo + equipamento): marcar um equipamento não tira as tags do grupo
+        tags: list[str] = []
+        for src in (defaults, groups.get(group, {}) if group else {}, raw):
+            t = (src or {}).get("tags") or []
+            for tag in ([t] if isinstance(t, str) else t):
+                if str(tag).lower() not in {x.lower() for x in tags}:
+                    tags.append(str(tag))
         platform = _normalize_platform(merged["platform"], where)
         devices.append(Device(
             name=name,
@@ -154,12 +158,13 @@ def _match(value: str, wanted: Iterable[str] | None) -> bool:
 
 
 def filter_devices(devices: list[Device], names=None, sites=None, roles=None, tags=None,
-                   platforms=None) -> list[Device]:
+                   platforms=None, credentials=None) -> list[Device]:
     wanted = [resolve_platform(p) for p in (platforms or [])]
     tags_l = [t.lower() for t in (tags or [])]
     out = []
     for d in devices:
-        if not _match(d.name, names) or not _match(d.site, sites) or not _match(d.role, roles):
+        if not _match(d.name, names) or not _match(d.site, sites) or not _match(d.role, roles) \
+                or not _match(d.credential, credentials):
             continue
         if wanted and not any(d.platform == p and (not s or d.series == s) for p, s in wanted):
             continue

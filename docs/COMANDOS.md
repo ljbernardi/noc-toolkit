@@ -123,7 +123,8 @@ Valem para todos os comandos que acessam equipamentos (`bgp`, `bgp-discover`, `o
 | `-d`, `--device NOME` | `name` | nome exato (sem diferenciar maiúsculas) |
 | `-s`, `--site SITE` | `site` | valor exato (sem diferenciar maiúsculas) |
 | `-r`, `--role FUNÇÃO` | `role` | valor exato (sem diferenciar maiúsculas) |
-| `-t`, `--tag TAG` | `tags` | o equipamento tem **pelo menos uma** das tags informadas |
+| `-t`, `--tag TAG` | `tags` (do equipamento, do grupo e de `defaults`, somadas) | o equipamento tem **pelo menos uma** das tags informadas |
+| `-c`, `--credential PERFIL` | `credential` | perfil de credencial exato — os equipamentos que usam aquela senha |
 | `-p`, `--platform PLAT` | `platform` (+ `series`) | `huawei`, `juniper`, `cisco_ios`, `cisco_xe`, `cisco_xr`, `cisco_nxos`, `datacom`, `extreme_exos`, `zte`, `nokia`, `fiberhome` ou plataforma+série: `huawei_ne`, `huawei_s`, `huawei_olt`, `huawei_ma5800`, `juniper_mx`, `juniper_qfx`, `juniper_ex`, `zte_c300`, `zte_c600`, `fiberhome_an5000`, `fiberhome_an6000`, `datacom_olt` |
 
 Como se combinam:
@@ -141,6 +142,9 @@ Como se combinam:
 -r borda -r pe                       # bordas e PEs
 -t transito                          # todos com a tag transito
 -t transito -t ix                    # tag transito OU ix
+-t regiao-sul                        # marcação importada pelo inventory-import (coluna tags)
+-c legado                            # só os que usam o perfil de credencial "legado"
+-t regiao-sul -c legado              # da região sul E com a senha legada
 -p huawei                            # só Huawei
 -p cisco_xe -p cisco_xr              # IOS-XE e IOS-XR
 -p datacom -p extreme_exos           # Datacom DmOS e Extreme EXOS
@@ -1649,10 +1653,10 @@ Arquivo gerado: `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` (e `
 
 ## 14. `inventory-import` — gerar o inventário a partir de um TXT
 
-Cria ou atualiza o `devices.yaml` a partir de um arquivo texto com uma linha por equipamento: **nome, IP, plataforma, grupo, site e porta SSH**. A porta fica gravada em cada equipamento (`port:`) e é a usada na conexão SSH por todos os módulos.
+Cria ou atualiza o `devices.yaml` a partir de um arquivo texto com uma linha por equipamento: **nome, IP, plataforma, grupo, site, porta SSH, tags e credencial**. A porta fica gravada em cada equipamento (`port:`) e é a usada na conexão SSH por todos os módulos. As **tags** são marcações para rodar as verificações só naqueles equipamentos (`-t TAG`) — por exemplo os de uma senha específica ou de uma região.
 
 ```
-noc-toolkit inventory-import ARQUIVO [--dry-run] [--no-backup] [--only-new] [--skip-invalid]
+noc-toolkit inventory-import ARQUIVO [--dry-run] [--no-backup] [--only-new] [--replace-tags] [--skip-invalid]
                                      [--default-port N] [--delimiter auto|;|,|||tab|space]
 ```
 
@@ -1661,7 +1665,8 @@ noc-toolkit inventory-import ARQUIVO [--dry-run] [--no-backup] [--only-new] [--s
 | `ARQUIVO` | Arquivo TXT de entrada | — |
 | `--dry-run` | Mostra o que mudaria e o YAML resultante, sem gravar | desligado |
 | `--no-backup` | Não cria `devices.yaml.bak-<data>` | backup ligado |
-| `--only-new` | Só adiciona; equipamentos já cadastrados não são alterados | desligado |
+| `--only-new` | Só adiciona; equipamentos já cadastrados não são alterados (linhas só de marcação continuam valendo) | desligado |
+| `--replace-tags` | Nos já cadastrados, substitui as tags pelas do arquivo | desligado (as tags do arquivo são **somadas** às existentes) |
 | `--skip-invalid` | Importa as linhas válidas mesmo se houver linhas com erro | desligado (qualquer erro cancela a gravação) |
 | `--default-port N` | Porta SSH das linhas sem porta | 22 |
 | `--delimiter SEP` | Separador das colunas | detecta: `;`, tabulação, `\|`, `,` ou espaços |
@@ -1671,18 +1676,35 @@ O inventário de destino é o da opção global `--inventory` (padrão `inventor
 ### Formato do arquivo
 
 ```text
-# nome          ip             plataforma        grupo    site             porta
-BORDA-HW-01     10.255.0.1     huawei_ne         borda    Matriz           22
+# nome          ip             plataforma        grupo    site             porta   tags                      credencial
+BORDA-HW-01     10.255.0.1     huawei_ne         borda    Matriz           22      senha-legada+regiao-sul   legado
 BORDA-JN-01     10.255.0.11    juniper_mx        borda    Matriz           2222
 PE-XR-01        10.255.0.31    cisco_xr          pe       "Filial Sul"     22
 SW-ACESSO-07    10.40.0.7      huawei_s          acesso   -                22022
 OLT-NORTE-01    10.30.0.2      zte_c300          olt      "Filial Norte"
 ```
 
-- **Ordem padrão das colunas:** nome, ip, plataforma, grupo, site, porta.
-- **Cabeçalho opcional:** se a 1ª linha tiver os títulos, a ordem vem dele (ex.: `IP;Nome;Porta;Plataforma;Site;Grupo`). Títulos aceitos: `nome`/`name`/`hostname`, `ip`/`host`/`endereco`, `plataforma`/`platform`, `grupo`/`group`, `site`/`pop`, `porta`/`port`/`porta_ssh`; colunas extras opcionais: `funcao`/`role`, `tags` (separadas por espaço ou vírgula) e `credencial`/`credential`.
+- **Ordem padrão das colunas:** nome, ip, plataforma, grupo, site, porta, tags, credencial (as duas últimas opcionais).
+- **Tags:** uma ou mais marcações na mesma coluna, separadas por `+`, `,` ou espaço (com espaço, entre aspas): `senha-legada+regiao-sul`. Letras, números, `-`, `_`, `.` e `:`. Filtro sem diferenciar maiúsculas.
+- **Credencial:** nome do perfil em `credentials` do `settings.yaml` (o `check-config` avisa se não existir).
+- **Cabeçalho opcional:** se a 1ª linha tiver os títulos, a ordem vem dele (ex.: `IP;Nome;Porta;Plataforma;Site;Grupo`). Títulos aceitos: `nome`/`name`/`hostname`, `ip`/`host`/`endereco`, `plataforma`/`platform`, `grupo`/`group`, `site`/`pop`, `porta`/`port`/`porta_ssh`, `tags`/`marcacao`, `credencial`/`credential` e `funcao`/`role`.
 - **Separadores:** `;`, tabulação, `|`, `,` ou espaços. Com espaços, valores com espaço vão entre aspas (`"Filial Norte"`). Exportar uma planilha como CSV com `;` funciona direto.
-- **Vazios:** grupo, site e porta podem ficar vazios ou com `-`.
+- **Vazios:** grupo, site, porta, tags e credencial podem ficar vazios ou com `-`.
+
+### Marcar equipamentos já cadastrados (à mão ou por importação anterior)
+
+Para só marcar quem já está no inventário, basta o nome e a marcação — IP e plataforma vazios. Nada mais do
+equipamento é alterado (comentários e campos manuais ficam como estão):
+
+```text
+nome;tags;credencial
+BORDA-HW-01;senha-legada;legado
+SW-ACESSO-07;regiao-sul;
+```
+
+ou no formato posicional, com `-` nas colunas que não mudam: `SW-ACESSO-07 - - - - - regiao-sul`.
+As tags são **somadas** às que o equipamento já tem (`--replace-tags` substitui). Nome que não está no inventário é
+listado como "não cadastrado" e ignorado — para cadastrar, informe IP e plataforma.
 - Linhas em branco e iniciadas por `#` são ignoradas; UTF-8 com ou sem BOM.
 - **Plataformas:** as mesmas do inventário (ver `-p` na [seção 3](#3-filtros-de-seleção-de-equipamentos)), inclusive com série: `huawei_ne`, `huawei_s`, `huawei_olt`, `juniper_mx`, `zte_c600`, `datacom_olt`...
 
@@ -1692,7 +1714,8 @@ Modelo: `inventory/devices.example.txt` (cópias em `inventory/*.txt` ficam fora
 
 | Verificação | Resultado |
 |---|---|
-| Nome, IP e plataforma ausentes; nome com espaço ou caractere inválido; nome repetido no arquivo | erro na linha |
+| Nome ausente; IP ou plataforma ausente (só um dos dois); nome com espaço ou caractere inválido; nome repetido no arquivo | erro na linha |
+| Tag ou perfil de credencial com caractere inválido; linha só com o nome, sem nada para marcar | erro na linha |
 | IP inválido (IPv4/IPv6) ou hostname inválido | erro na linha |
 | Plataforma ou série desconhecida | erro na linha |
 | Porta fora de 1–65535 ou não numérica | erro na linha |
@@ -1724,6 +1747,9 @@ noc-toolkit inventory-import planilha.csv --delimiter ";"              # CSV exp
 noc-toolkit inventory-import olts.txt --default-port 2222              # porta padrão diferente
 noc-toolkit inventory-import novos.txt --only-new                      # não mexe nos existentes
 noc-toolkit inventory-import lista.txt --skip-invalid                  # ignora linhas com erro
+noc-toolkit inventory-import marcar.txt                                # só marca os já cadastrados (nome;tags)
+noc-toolkit inventory-import marcar.txt --replace-tags                 # substitui as tags em vez de somar
+noc-toolkit system -t regiao-sul                                       # depois: roda só nos marcados
 noc-toolkit --inventory /opt/noc/inventory/devices.yaml inventory-import lista.txt
 ```
 

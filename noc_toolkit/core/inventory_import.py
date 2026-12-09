@@ -2,13 +2,16 @@
 
 Formato (uma linha por equipamento; linhas vazias e iniciadas por # são ignoradas):
 
-    nome  ip  plataforma  grupo  site  porta
+    nome  ip  plataforma  grupo  site  porta  tags  credencial
 
 - Separador: ";" , "|", tabulação ou "," — ou espaços (use aspas para valores com espaço: "Filial Norte").
 - Cabeçalho opcional: se a 1ª linha tiver os nomes das colunas (nome/name/host, ip, plataforma/platform,
-  grupo/group, site/pop, porta/port), a ordem é lida dele. Colunas extras aceitas no cabeçalho:
-  funcao/role, tags, credencial/credential.
-- grupo, site e porta podem ficar vazios ou "-". Porta vazia = --default-port (22).
+  grupo/group, site/pop, porta/port, tags/marcacao, credencial/credential, funcao/role), a ordem é lida dele.
+- grupo, site, porta, tags e credencial podem ficar vazios ou "-". Porta vazia = --default-port (22).
+- tags: uma ou mais marcações na mesma coluna, separadas por "+", "," ou espaço (ex.: senha-legada+regiao-sul).
+  Nos já cadastrados as tags são SOMADAS às que existem (--replace-tags substitui).
+- Só marcar quem já está cadastrado: deixe ip e plataforma vazios ("-") — ou use um cabeçalho só com
+  nome e tags/credencial. Nome que não está no inventário é avisado e ignorado.
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ from typing import Any
 
 from .inventory import PLATFORMS, SERIES, resolve_platform
 
-COLUMNS = ("name", "host", "platform", "group", "site", "port")
+COLUMNS = ("name", "host", "platform", "group", "site", "port", "tags", "credential")
 HEADER_ALIASES = {
     "name": ("nome", "name", "hostname", "equipamento", "device", "dispositivo"),
     "host": ("ip", "host", "endereco", "endereço", "address", "ip_gerencia", "ip_gerência", "mgmt"),
@@ -30,11 +33,12 @@ HEADER_ALIASES = {
     "site": ("site", "pop", "local"),
     "port": ("porta", "port", "porta_ssh", "ssh_port", "ssh"),
     "role": ("funcao", "função", "role"),
-    "tags": ("tags", "tag"),
+    "tags": ("tags", "tag", "marcacao", "marcação", "marcacoes", "marcações"),
     "credential": ("credencial", "credential", "perfil"),
 }
 _HOSTNAME = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
+_TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}$")
 
 
 class ImportFileError(Exception):
@@ -49,13 +53,23 @@ class Entry:
     platform: str
     group: str = ""
     site: str = ""
-    port: int = 22
+    port: int | None = 22
     role: str = ""
     tags: list[str] = field(default_factory=list)
     credential: str = ""
 
+    @property
+    def partial(self) -> bool:
+        """Só marca/atualiza um equipamento já cadastrado (sem ip e plataforma)."""
+        return not self.host and not self.platform
+
     def as_yaml(self) -> dict[str, Any]:
-        d: dict[str, Any] = {"name": self.name, "host": self.host, "platform": self.platform, "port": self.port}
+        d: dict[str, Any] = {"name": self.name}
+        for k in ("host", "platform"):
+            if getattr(self, k):
+                d[k] = getattr(self, k)
+        if self.port is not None:
+            d["port"] = self.port
         if self.group:
             d["group"] = self.group
         if self.site:
@@ -102,7 +116,10 @@ def _header_map(cells: list[str]) -> list[str] | None:
         key = next((k for k, al in HEADER_ALIASES.items() if low in al), None)
         keys.append(key or "")
     found = {k for k in keys if k}
-    return keys if {"name", "host"} <= found and len(found) >= 3 else None
+    # cabeçalho completo (nome, ip, ...) ou só para marcar os já cadastrados (nome + tags/credencial)
+    if "name" in found and ({"host"} <= found and len(found) >= 3 or found & {"tags", "credential"}):
+        return keys
+    return None
 
 
 def _valid_host(h: str) -> bool:
@@ -138,18 +155,33 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None) -
         if extra:
             res.warnings.append(f"{where}: colunas a mais ignoradas: {' '.join(extra)}")
         name, host, plat = vals.get("name", ""), vals.get("host", ""), vals.get("platform", "")
-        if not name or not host or not plat:
-            res.errors.append(f"{where}: nome, IP e plataforma são obrigatórios ({raw.strip()!r})")
+        partial = bool(name) and not host and not plat
+        if not name or (not partial and (not host or not plat)):
+            res.errors.append(f"{where}: nome, IP e plataforma são obrigatórios — ou só o nome (com IP e "
+                              f"plataforma vazios) para marcar um já cadastrado ({raw.strip()!r})")
             continue
         if not _NAME.match(name):
             res.errors.append(f"{where}: nome '{name}' inválido (use letras, números, '-', '_' ou '.', sem espaços)")
             continue
-        if not _valid_host(host):
+        if not partial and not _valid_host(host):
             res.errors.append(f"{where}: IP/host '{host}' inválido")
             continue
-        p, series = resolve_platform(plat)
-        if p not in PLATFORMS or (series and series not in SERIES.get(p, set())):
-            res.errors.append(f"{where}: plataforma '{plat}' inválida")
+        if not partial:
+            p, series = resolve_platform(plat)
+            if p not in PLATFORMS or (series and series not in SERIES.get(p, set())):
+                res.errors.append(f"{where}: plataforma '{plat}' inválida")
+                continue
+        tags = [t for t in re.split(r"[\s,;|+]+", vals.get("tags", "")) if t and t not in ("-", "--")]
+        bad_tags = [t for t in tags if not _TAG.match(t)]
+        if bad_tags:
+            res.errors.append(f"{where}: tag inválida: {', '.join(bad_tags)} (letras, números, '-', '_', '.', ':')")
+            continue
+        cred = vals.get("credential", "")
+        if cred and not _NAME.match(cred):
+            res.errors.append(f"{where}: perfil de credencial '{cred}' inválido")
+            continue
+        if partial and not (tags or cred or any(vals.get(k) for k in ("group", "site", "port", "role"))):
+            res.errors.append(f"{where}: só o nome '{name}', sem nada para atualizar")
             continue
         port_s = vals.get("port", "")
         if port_s:
@@ -158,18 +190,18 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None) -
                 continue
             port = int(port_s)
         else:
-            port = default_port
+            port = None if partial else default_port
         key = name.lower()
         if key in seen_names:
             res.errors.append(f"{where}: nome '{name}' repetido (já na linha {seen_names[key]})")
             continue
         seen_names[key] = no
-        if (host, port) in seen_addr:
-            res.warnings.append(f"{where}: {host}:{port} também está na linha {seen_addr[(host, port)]}")
-        seen_addr.setdefault((host, port), no)
-        tags = [t for t in re.split(r"[\s,;|]+", vals.get("tags", "")) if t]
+        if not partial:
+            if (host, port) in seen_addr:
+                res.warnings.append(f"{where}: {host}:{port} também está na linha {seen_addr[(host, port)]}")
+            seen_addr.setdefault((host, port), no)
         res.entries.append(Entry(no, name, host, plat.strip().lower(), vals.get("group", ""), vals.get("site", ""),
-                                 port, vals.get("role", ""), tags, vals.get("credential", "")))
+                                 port, vals.get("role", ""), tags, cred))
     return res
 
 
@@ -180,6 +212,7 @@ class ImportReport:
     unchanged: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     groups_created: list[str] = field(default_factory=list)
+    not_found: list[str] = field(default_factory=list)     # só-marcação de nome que não está no inventário
 
 
 NEW_INVENTORY = """\
@@ -193,9 +226,10 @@ devices: []
 """
 
 
-def apply_entries(data: Any, entries: list[Entry], only_new: bool = False) -> ImportReport:
+def apply_entries(data: Any, entries: list[Entry], only_new: bool = False, replace_tags: bool = False) -> ImportReport:
     """Mescla as entradas no YAML (ruamel, round-trip). Atualiza só host, plataforma, grupo, site e porta
-    (e funcao/tags/credencial, quando vierem no TXT) dos equipamentos que já existem; o resto é mantido."""
+    (e funcao/tags/credencial, quando vierem no TXT) dos equipamentos que já existem; o resto é mantido.
+    As tags do TXT são somadas às que o equipamento já tem (``replace_tags`` substitui)."""
     from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
     rep = ImportReport()
@@ -215,6 +249,12 @@ def apply_entries(data: Any, entries: list[Entry], only_new: bool = False) -> Im
             rep.groups_created.append(e.group)
         cur = index.get(e.name.lower())
         new = e.as_yaml()
+        if cur is None and e.partial:
+            rep.not_found.append(e.name)
+            continue
+        if cur is not None and "tags" in new and not replace_tags:
+            old_tags = [str(t) for t in (cur.get("tags") or [])]
+            new["tags"] = old_tags + [t for t in new["tags"] if t.lower() not in {o.lower() for o in old_tags}]
         if cur is None:
             node = CommentedMap()
             for k, v in new.items():
@@ -226,7 +266,7 @@ def apply_entries(data: Any, entries: list[Entry], only_new: bool = False) -> Im
             index[e.name.lower()] = node
             rep.added.append(e.name)
             continue
-        if only_new:
+        if only_new and not e.partial:
             rep.skipped.append(e.name)
             continue
         changes = []
@@ -235,7 +275,9 @@ def apply_entries(data: Any, entries: list[Entry], only_new: bool = False) -> Im
                 continue
             old = cur.get(k)
             if (list(old) if k == "tags" and old is not None else old) != new[k] and str(old) != str(new[k]):
-                changes.append(f"{k}: {old if old is not None else '—'} → {new[k]}")
+                show = (lambda v: ", ".join(map(str, v)) if isinstance(v, (list, tuple)) or
+                        hasattr(v, "append") else v)
+                changes.append(f"{k}: {show(old) if old is not None else '—'} → {show(new[k])}")
                 v = new[k]
                 if k == "tags":
                     v = CommentedSeq(v)

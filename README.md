@@ -100,12 +100,13 @@ Cada módulo ignora, com aviso, os equipamentos de plataformas que não suporta.
 
 ### Gerar o inventário a partir de uma lista (TXT)
 
-Em vez de escrever o YAML à mão, monte um TXT com **nome, IP, plataforma, grupo, site e porta SSH** (modelo em `inventory/devices.example.txt`; separador `;`, tabulação, `,`, `|` ou espaços — um CSV exportado da planilha funciona):
+Em vez de escrever o YAML à mão, monte um TXT com **nome, IP, plataforma, grupo, site, porta SSH e, se quiser,
+tags e credencial** (modelo em `inventory/devices.example.txt`; separador `;`, tabulação, `,`, `|` ou espaços — um CSV exportado da planilha funciona):
 
 ```text
-# nome          ip             plataforma   grupo    site             porta
-BORDA-JN-01     10.255.0.11    juniper_mx   borda    Matriz           2222
-OLT-NORTE-01    10.30.0.2      zte_c300     olt      "Filial Norte"   22
+# nome          ip             plataforma   grupo    site             porta   tags                     credencial
+BORDA-JN-01     10.255.0.11    juniper_mx   borda    Matriz           2222    senha-legada+regiao-sul  legado
+OLT-NORTE-01    10.30.0.2      zte_c300     olt      "Filial Norte"   22      regiao-norte
 ```
 
 ```bash
@@ -114,7 +115,25 @@ noc-toolkit inventory-import inventory/equipamentos.txt --dry-run   # prévia
 noc-toolkit inventory-import inventory/equipamentos.txt             # cria/atualiza o devices.yaml (com backup)
 ```
 
-A **porta SSH** fica em cada equipamento (`port: 2222`) e é a usada na conexão por todos os módulos (sem `port`, vale `defaults.port`, 22). Equipamentos já cadastrados só têm atualizados os campos do TXT; regras (`bgp`, `gpon`...), credenciais e comentários são mantidos. Linhas com erro (IP, plataforma ou porta inválidos, nome repetido) cancelam a gravação, a menos que se use `--skip-invalid`. Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#14-inventory-import--gerar-o-inventário-a-partir-de-um-txt).
+A **porta SSH** fica em cada equipamento (`port: 2222`) e é a usada na conexão por todos os módulos (sem `port`, vale `defaults.port`, 22). Equipamentos já cadastrados só têm atualizados os campos do TXT; regras (`bgp`, `gpon`...), credenciais e comentários são mantidos. Linhas com erro (IP, plataforma ou porta inválidos, nome repetido) cancelam a gravação, a menos que se use `--skip-invalid`.
+
+**Marcações (tags)** servem para rodar as verificações só em parte dos equipamentos — por exemplo os de uma senha
+específica ou de uma região. Para marcar quem **já está cadastrado** (à mão ou por importação anterior), basta o nome
+e a marcação; nada mais do equipamento muda e as tags são somadas às que ele já tem (`--replace-tags` substitui):
+
+```text
+nome;tags;credencial
+BORDA-HW-01;senha-legada;legado
+SW-ACESSO-07;regiao-sul;
+```
+
+```bash
+noc-toolkit inventory-import inventory/marcar.txt
+noc-toolkit system -t regiao-sul             # só os marcados com regiao-sul
+noc-toolkit bgp -c legado                    # só os que usam o perfil de credencial "legado"
+```
+
+Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#14-inventory-import--gerar-o-inventário-a-partir-de-um-txt).
 
 ### Credenciais (do mais ao menos recomendado)
 
@@ -211,6 +230,7 @@ atualização do SSH neles.
 noc-toolkit bgp                              # todos os equipamentos do inventário
 noc-toolkit bgp --site Matriz --open         # filtra por site e abre no navegador
 noc-toolkit bgp --role borda --tag transito  # filtros combinados
+noc-toolkit system -t regiao-sul -c legado   # só os marcados com regiao-sul que usam a senha "legado"
 noc-toolkit bgp -d BORDA-HW-01 --include-raw # um equipamento, com saídas brutas no HTML
 noc-toolkit bgp --platform juniper --json    # também exporta JSON (histórico/relatório executivo)
 noc-toolkit bng -d BNG-HW-01 --pdf           # também gera o PDF (todos os módulos; precisa do chromium)
