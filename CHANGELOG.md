@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.40.0] - 2026-12-09
+
+### Adicionado
+- **Painel: filtro por marcação.** Os relatórios gravam os filtros da execução (`<meta name="noc-filters">`); o painel mostra etiquetas no resumo (`#regiao-sul`, `senha legado`) e o seletor "Todas as marcações" / "Sem filtro de marcação" / cada tag usada.
+- **`noc-toolkit schedule {list|run|crontab}`** com `config/schedule.yaml` (modelo `config/schedule.example.yaml`): tarefas com filtros (tags, credential, site, role, platform, device), módulos e horário (`at` + `days`, ou `cron`), opções `json`/`pdf`/`pdf_only_problems`/`include_raw`/`workers` e `enabled`. `run` roda agora (`--all`, `--dry-run`); `crontab` gera as linhas do cron com `flock`. Validação estrita do arquivo.
+- **`noc-toolkit tag-remove TAG`**: tira a marcação de todo o inventário (grafias parecidas; `--exact`, `--dry-run`, backup).
+
+---
+
 ## [0.39.0] - 2026-12-09
 
 ### Adicionado

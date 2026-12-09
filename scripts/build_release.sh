@@ -28,7 +28,7 @@ fi
 # arquivos de apoio (o .whl só leva o código): mesma estrutura de pastas do repositório
 EXTRA="noc-toolkit-$VERSION"
 git archive --format=tar.gz --prefix="$EXTRA/" -o "dist/$EXTRA-arquivos.tar.gz" HEAD \
-  .env.example README.md CHANGELOG.md "${LOCK[@]}" config/settings.example.yaml \
+  .env.example README.md CHANGELOG.md "${LOCK[@]}" config/settings.example.yaml config/schedule.example.yaml \
   inventory/devices.example.yaml inventory/devices.example.txt \
   web/index.php web/config.example.php web/nginx.conf.example docs scripts/update.sh scripts/check_panel.sh scripts/add_known_hosts.sh
 

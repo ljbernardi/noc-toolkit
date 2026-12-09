@@ -311,11 +311,12 @@ class RenameChange:
     after: list[str]
 
 
-def rename_tag(data: Any, old: str, new: str, exact: bool = False) -> list[RenameChange]:
+def rename_tag(data: Any, old: str, new: str | None, exact: bool = False) -> list[RenameChange]:
     """Troca a tag ``old`` por ``new`` em defaults, groups e devices (sem duplicar; comentários mantidos).
 
     Por padrão casa todas as grafias parecidas de ``old`` (Regiao_Sul, regiao-sul, REGIAO.SUL);
-    com ``exact`` só a grafia informada (sem diferenciar maiúsculas)."""
+    com ``exact`` só a grafia informada (sem diferenciar maiúsculas). ``new=None`` remove a tag (tag-remove);
+    a lista que fica vazia sai do arquivo."""
     from ruamel.yaml.comments import CommentedSeq
 
     key = old.lower() if exact else normalize_tag(old)
@@ -340,9 +341,13 @@ def rename_tag(data: Any, old: str, new: str, exact: bool = False) -> list[Renam
         after: list[str] = []
         for t in before:
             t2 = new if match(t) else t
-            if t2.lower() not in {a.lower() for a in after}:
+            if t2 is not None and t2.lower() not in {a.lower() for a in after}:
                 after.append(t2)
         if after == before:
+            continue
+        if not after:
+            del node["tags"]
+            changes.append(RenameChange(where, before, after))
             continue
         seq = CommentedSeq(after)
         flow = getattr(getattr(tags, "fa", None), "flow_style", lambda: True)()

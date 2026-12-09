@@ -136,6 +136,9 @@ noc-toolkit bgp -c legado                    # só os que usam o perfil de crede
 noc-toolkit list-devices -t regiao-sul       # confere quem tem a marcação (tags e credencial de cada um)
 noc-toolkit check-config                     # quantos por tag/perfil e aviso de tags parecidas (regiao-sul × Regiao_Sul)
 noc-toolkit tag-rename Regiao_Sul regiao-sul # unifica grafias parecidas em todo o inventário (com backup)
+noc-toolkit tag-remove senha-legada          # tira a marcação de todo o inventário
+noc-toolkit schedule list                    # tarefas por marcação do config/schedule.yaml (horário → módulos → tags)
+noc-toolkit schedule crontab                 # gera o cron dessas tarefas
 scripts/add_known_hosts.sh -i -t regiao-sul  # host keys só dos marcados
 ```
 
@@ -543,6 +546,10 @@ O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`,
 **Tema claro / escuro:** o botão no canto do cabeçalho alterna entre **Automático** (segue o sistema), **Claro** e **Escuro**. A escolha fica no navegador e vale para o painel e para todos os relatórios abertos por ele (inclusive em outras abas); os relatórios abertos direto do arquivo também têm o botão. Quem ainda não escolheu vê o **tema padrão**: `'theme' => 'dark'` no `web/config.php` (painel e relatórios abertos por ele) e `general.report_theme` no `settings.yaml` (relatórios abertos direto do arquivo). Na impressão, sempre sai no tema claro.
 
 **Gerar PDF pelo painel:** com o Chromium instalado no servidor (`sudo apt install chromium`), cada relatório da lista tem **Gerar PDF**: um pop-up pede o **nome do arquivo** (até 50 caracteres; caracteres inválidos no Windows/Linux — `< > : " / \ | ? *` — são bloqueados enquanto se digita, e nomes reservados como `CON` e `NUL` são recusados) e a opção "só equipamentos em ALERTA/CRÍTICO". O nome também vai como título no topo do PDF (ex.: "Chamado 12345 - Operadora X"). O PDF é gerado num diretório temporário, baixado e apagado — a pasta `reports/` não é alterada. Um PDF por vez; desligue com `'pdf_generate' => false` no `web/config.php`. Não precisa de extensões extras do PHP; se algo falhar, o pop-up mostra o motivo e o detalhe vai para o log do PHP-FPM (`journalctl -u "php*-fpm"`).
+
+**Filtro por marcação:** relatórios rodados com `-t` (ou `-c`, `-s`...) mostram os filtros como etiquetas no resumo
+(`#regiao-sul`, `senha legado`) e o painel ganha o seletor **"Todas as marcações"**: escolha uma tag para ver só os
+relatórios rodados com ela, ou "Sem filtro de marcação" para os do inventário inteiro. A escolha fica no navegador.
 
 **Modo TV / parede:** `http://painel/?tv=1` (ou o link "modo TV" no cabeçalho) mostra só o essencial para uma tela fixa no CGR — cards, última execução de cada módulo e os 10 últimos relatórios (sem demonstrações), em tema escuro, fonte maior, com relógio e **recarga automática** a cada `tv_refresh` segundos (padrão 120; `?refresh=60` muda na URL, mínimo 30). `?tv=1&theme=light` para telas claras.
 

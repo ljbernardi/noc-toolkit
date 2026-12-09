@@ -293,3 +293,22 @@ def test_report_shows_tags_and_search_mentions_tag(tmp_path):
     from pathlib import Path as P
     for t in (P(__file__).resolve().parent.parent / "noc_toolkit" / "templates").glob("*_health.html"):
         assert 'class="tag"' in t.read_text(encoding="utf-8"), t.name
+
+
+def test_tag_remove(tmp_path, capsys):
+    inv = tmp_path / "devices.yaml"
+    inv.write_text(TAGGED, encoding="utf-8")
+    assert main(["tag-remove", "regiao-sul", "--inventory", str(inv), "--dry-run"]) == 0
+    assert "3 ponto(s) do inventário mudariam" in capsys.readouterr().out and inv.read_text() == TAGGED
+    assert main(["tag-remove", "regiao-sul", "--inventory", str(inv), "--no-backup"]) == 0
+    assert "sem 'regiao-sul'" in capsys.readouterr().out
+    text = inv.read_text()
+    assert "# comentário" in text and "Regiao_Sul" not in text and "REGIAO.SUL" not in text
+    devs = {d.name: d for d in load_inventory(inv)}
+    assert devs["A"].tags == ["vero", "borda", "x"] and devs["B"].tags == ["vero", "regiao-norte"]
+    assert main(["tag-remove", "x", "--inventory", str(inv), "--no-backup"]) == 0      # lista vazia sai do arquivo
+    assert "(sem tags)" in capsys.readouterr().out
+    import yaml
+    a = next(d for d in yaml.safe_load(inv.read_text())["devices"] if d["name"] == "A")
+    assert "tags" not in a
+    assert main(["tag-remove", "nao-existe", "--inventory", str(inv)]) == 3

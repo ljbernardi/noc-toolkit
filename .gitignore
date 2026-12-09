@@ -1,6 +1,7 @@
 # segredos e dados do ambiente
 .env
 config/settings.yaml
+config/schedule.yaml
 inventory/devices.yaml
 inventory/devices.yaml.bak-*
 inventory/*.txt
