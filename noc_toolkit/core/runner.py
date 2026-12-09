@@ -76,11 +76,17 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
                     stage = f"o comando '{cmd}'"
                     run_cmd(cmd)
             if savedconfig.applies(device, settings) and savedconfig.COMMAND not in dr.raw_outputs:
+                # fora de raw_outputs: não vai para o leitor do módulo nem para o --include-raw (o diff mostra
+                # linhas da configuração); só o resultado interpretado fica no relatório
+                stage = f"o comando '{savedconfig.COMMAND}'"
+                t = time.monotonic()
                 try:                         # nunca derruba a coleta do módulo
-                    run_cmd(savedconfig.COMMAND)
+                    cfg_out = session.run(savedconfig.COMMAND)
                 except Exception as exc:     # noqa: BLE001
                     log.debug("%s: '%s' falhou: %s", device.name, savedconfig.COMMAND, exc)
-                    dr.raw_outputs.setdefault(savedconfig.COMMAND, f"Error: {exc}")
+                    cfg_out = f"Error: {exc}"
+                dr.timings[savedconfig.COMMAND] = round(time.monotonic() - t, 2)
+                dr.saved_config = savedconfig.parse(cfg_out)
     except Exception as exc:  # noqa: BLE001 - qualquer falha vira resultado, nunca derruba a execução
         dr.error = classify_error(exc, stage)
         log.warning("%s (%s): %s", device.name, device.host, dr.error)
@@ -89,11 +95,9 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
         try:
             dr.data = module.parse(device, dr.raw_outputs)
             dr.findings = module.evaluate(device, dr.data, settings)
-            if savedconfig.COMMAND in dr.raw_outputs:
-                dr.saved_config = savedconfig.parse(dr.raw_outputs[savedconfig.COMMAND])
-                f = savedconfig.finding(device, dr.saved_config)
-                if f:
-                    dr.findings.append(f)
+            f = savedconfig.finding(device, dr.saved_config) if dr.saved_config else None
+            if f:
+                dr.findings.append(f)
         except Exception as exc:  # noqa: BLE001
             dr.error = f"Erro ao interpretar a saída: {exc}"
             log.exception("Falha de parsing em %s", device.name)

@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.35.1] - 2026-12-09
+
+### Corrigido
+- A saída do `compare configuration` ia também para o leitor de cada módulo: `system`, `bng` e `environment` acusavam "saída não reconhecida" (alerta falso) nos Huawei e anexavam o diff ao relatório. Agora ela só alimenta a verificação de configuração salva e **não é anexada** (nem com `--include-raw`), porque mostra linhas da configuração.
+
+---
+
 ## [0.35.0] - 2026-12-09
 
 ### Adicionado

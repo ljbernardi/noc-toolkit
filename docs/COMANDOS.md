@@ -81,8 +81,8 @@ ficam de fora (não têm o comando).
 | **Diferente** (ou sem arquivo de inicialização) | **CRÍTICO** "Configuração não salva: running ≠ startup", com o número de trechos diferentes, na tabela de ocorrências e na seção "Configuração salva" — um reboot perde as alterações |
 | Comando negado/não reconhecido | INFO "Não foi possível verificar" (ex.: usuário sem nível para o comando) |
 
-Desligue com `general.check_saved_config: false` no `settings.yaml`. O `--dry-run` mostra o comando nos Huawei e a
-saída entra no `--include-raw`.
+Desligue com `general.check_saved_config: false` no `settings.yaml`. O `--dry-run` mostra o comando nos Huawei. A saída
+bruta (que traz linhas da configuração) não é anexada ao relatório nem ao `--include-raw`; só o resultado.
 
 ---
 

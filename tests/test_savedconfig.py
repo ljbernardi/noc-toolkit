@@ -70,7 +70,9 @@ def test_read_only_allows_only_compare_configuration():
 class _Mod:
     def commands_for(self, d, s): return ["display version"]
     def followup_commands(self, d, o, s): return []
-    def parse(self, d, o): return {}
+    def parse(self, d, o):
+        assert savedconfig.COMMAND not in o, "a saída do compare não pode ir para o leitor do módulo"
+        return {}
     def evaluate(self, d, data, s): return []
 
 
@@ -97,6 +99,7 @@ def test_runner_flags_unsaved_huawei_as_critical():
     assert ran == ["display version", "compare configuration"]
     assert dr.saved_config["status"] == "unsaved" and dr.severity is Severity.CRITICAL and not dr.error
     assert any(f.subject == savedconfig.SUBJECT for f in dr.findings)
+    assert savedconfig.COMMAND not in dr.raw_outputs and savedconfig.COMMAND in dr.timings   # diff não é anexado
 
 
 def test_runner_saved_and_other_platforms():
@@ -128,3 +131,14 @@ def test_demo_report_section(tmp_path):
     assert "Configuração salva (Huawei — compare configuration)" in html
     assert "equipamentos Huawei com a configuração <b>não salva</b>" in html
     assert "Configuração não salva: running" in html                     # também na tabela de ocorrências
+
+
+@pytest.mark.parametrize("module", ["system", "bng", "environment", "bgp", "ospf-mpls", "cgnat"])
+def test_demo_no_false_unparsed_and_no_config_lines(tmp_path, module):
+    """Regressão 0.35.0: o leitor dos módulos acusava "saída não reconhecida" e anexava o diff da configuração."""
+    from noc_toolkit.cli import main
+    main([module, "--demo", "-q", "-o", str(tmp_path), "--include-raw"])
+    html = next(tmp_path.glob("*.html")).read_text(encoding="utf-8")
+    assert '<b class="mono">compare configuration</b>' not in html
+    assert "<td class=\"mono\">compare configuration</td>" not in html
+    assert "UPLINK-NOVO" not in html and "next startup configuration file" not in html
