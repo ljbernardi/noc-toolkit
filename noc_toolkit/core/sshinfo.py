@@ -76,7 +76,7 @@ def host_lookup_key(device: Device) -> str:
     return device.host if int(device.port or 22) == 22 else f"[{device.host}]:{device.port}"
 
 
-def write_missing_list(devices: Iterable[Device], path: Path, inventory: Path | str = "") -> Path:
+def write_missing_list(devices: Iterable[Device], path: Path, inventory: Path | str = "", filters: str = "") -> Path:
     """Lista para o ``scripts/add_known_hosts.sh``: ``ip`` ou ``[ip]:porta`` por linha, com o nome em comentário."""
     import os
     from datetime import datetime
@@ -84,6 +84,8 @@ def write_missing_list(devices: Iterable[Device], path: Path, inventory: Path | 
     lines = [f"# Equipamentos de {inventory or 'inventário'} sem host key no known_hosts — gerado por "
              f"'noc-toolkit check-config --write-missing' em {datetime.now():%Y-%m-%d %H:%M}.",
              "# Uso: scripts/add_known_hosts.sh -f " + str(path)]
+    if filters:
+        lines.insert(1, f"# Filtros: {filters}")
     for d in devices:
         lines.append(f"{host_lookup_key(d):<40} # {d.name}")
     path.parent.mkdir(parents=True, exist_ok=True)

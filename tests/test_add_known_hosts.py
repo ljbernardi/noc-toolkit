@@ -179,3 +179,26 @@ def test_from_inventory(env):
     r = subprocess.run(["bash", str(SCRIPT), "-i", "-f", str(lst), "-k", str(kh)], env=e,
                        capture_output=True, text=True, cwd=tmp)
     assert r.returncode == 0 and "Nada a fazer" in r.stdout
+
+
+def test_from_inventory_with_tag_filter(env):
+    import sys
+    tmp, e = env
+    noc = shutil.which("noc-toolkit", path=os.path.dirname(sys.executable)) or shutil.which("noc-toolkit")
+    if not noc:
+        pytest.skip("noc-toolkit não instalado no PATH")
+    kh = tmp / "kh"
+    kh.write_text("")
+    (tmp / "s.yaml").write_text(f"ssh:\n  known_hosts_file: {kh}\ncredentials:\n  default:\n    username: u\n")
+    (tmp / "i.yaml").write_text("devices:\n"
+                                "  - {name: A, host: 10.0.0.1, platform: huawei, tags: [sul]}\n"
+                                "  - {name: B, host: 10.0.0.2, platform: huawei, tags: [norte]}\n")
+    e = dict(e, PATH=f"{e['PATH']}:{os.path.dirname(noc)}", NOC_TOOLKIT_SETTINGS=str(tmp / "s.yaml"),
+             NOC_TOOLKIT_INVENTORY=str(tmp / "i.yaml"))
+    lst = tmp / "to_ssh.txt"
+    r = subprocess.run(["bash", str(SCRIPT), "-i", "-t", "sul", "-f", str(lst), "-k", str(kh), "-T", "1"], env=e,
+                       capture_output=True, text=True, cwd=tmp)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "(1 equipamentos," in r.stdout and "10.0.0.2" not in r.stdout and "# Filtros: -t sul" in lst.read_text()
+    r = subprocess.run(["bash", str(SCRIPT), "-t", "sul", "-f", str(lst)], env=e, capture_output=True, text=True)
+    assert r.returncode == 2 and "use junto com -i" in r.stderr

@@ -131,6 +131,9 @@ SW-ACESSO-07;regiao-sul;
 noc-toolkit inventory-import inventory/marcar.txt
 noc-toolkit system -t regiao-sul             # só os marcados com regiao-sul
 noc-toolkit bgp -c legado                    # só os que usam o perfil de credencial "legado"
+noc-toolkit list-devices -t regiao-sul       # confere quem tem a marcação (tags e credencial de cada um)
+noc-toolkit check-config                     # quantos por tag/perfil e aviso de tags parecidas (regiao-sul × Regiao_Sul)
+scripts/add_known_hosts.sh -i -t regiao-sul  # host keys só dos marcados
 ```
 
 Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#14-inventory-import--gerar-o-inventário-a-partir-de-um-txt).

@@ -225,11 +225,20 @@ def build_parser() -> argparse.ArgumentParser:
                     help="separador das colunas (padrão: detecta)")
 
     sub.add_parser("list-modules", help="lista módulos disponíveis", parents=common)
+    ld = sub.add_parser("list-devices", parents=common,
+                        help="lista os equipamentos do inventário com tags e credencial (aceita os filtros)",
+                        description="Mostra nome, IP:porta, plataforma, site, função, tags e perfil de credencial "
+                                    "de cada equipamento, já com as tags de defaults e do grupo somadas. Sem "
+                                    "conectar. Use os filtros (-t, -c, -s...) para conferir os alvos de uma marcação.")
+    _add_filters(ld)
+    ld.add_argument("--format", choices=["table", "csv"], default="table",
+                    help="table (padrão) ou csv (separador ;, para planilha)")
     cc = sub.add_parser("check-config", help="valida settings, inventário e credenciais sem conectar",
                         parents=common)
+    _add_filters(cc)
     cc.add_argument("--write-missing", nargs="?", const="inventory/to_ssh.txt", metavar="ARQ",
                     help="grava os equipamentos sem host key no known_hosts em ARQ (padrão: inventory/to_ssh.txt), "
-                         "no formato do scripts/add_known_hosts.sh")
+                         "no formato do scripts/add_known_hosts.sh; com filtros (-t, -c, -s...), só os selecionados")
     kr = sub.add_parser("keyring-set", help="grava a senha de um perfil no keyring do sistema", parents=common)
     kr.add_argument("profile", help="nome do perfil em credentials (ex.: default)")
     return parser
@@ -244,6 +253,72 @@ def _supported(module, devices, quiet: bool = False):
     return ok
 
 
+def _filter_text(args) -> str:
+    """Filtros informados, para mensagens: "-t regiao-sul -c legado"."""
+    parts = []
+    for flag, attr in (("-d", "device"), ("-s", "site"), ("-r", "role"), ("-t", "tag"), ("-p", "platform"),
+                       ("-c", "credential")):
+        for v in getattr(args, attr, None) or []:
+            parts.append(f"{flag} {v}")
+    return " ".join(parts)
+
+
+TAG_LIST_MAX = 40
+
+
+def _tag_key(tag: str) -> str:
+    """Grafias que provavelmente são a mesma tag: Regiao_Sul, regiao-sul, regiao.sul."""
+    import re
+    return re.sub(r"[\s_.:\-]+", "-", tag.strip().lower())
+
+
+def _check_tags(devices) -> None:
+    """Quantos equipamentos por tag e grafias parecidas (erro de digitação na marcação)."""
+    counts: dict[str, int] = {}
+    for d in devices:
+        for t in d.tags:
+            counts[t] = counts.get(t, 0) + 1
+    untagged = sum(1 for d in devices if not d.tags)
+    if not counts:
+        print("[INFO] tags: nenhum equipamento marcado")
+        return
+    items = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+    shown = ", ".join(f"{t}: {n}" for t, n in items[:TAG_LIST_MAX])
+    more = f", ... e mais {len(items) - TAG_LIST_MAX}" if len(items) > TAG_LIST_MAX else ""
+    print(f"[OK]  tags ({len(counts)}): {shown}{more}" + (f" · sem tag: {untagged}" if untagged else ""))
+    groups: dict[str, list[str]] = {}
+    for t in counts:
+        groups.setdefault(_tag_key(t), []).append(t)
+    for spellings in groups.values():
+        if len(spellings) > 1:
+            desc = " × ".join(f"{t} ({counts[t]})" for t in sorted(spellings, key=lambda t: -counts[t]))
+            print(f"[AVISO] tags parecidas (erro de digitação?): {desc} — o filtro -t trata como tags diferentes; "
+                  f"corrija com inventory-import --replace-tags ou no devices.yaml")
+
+
+def cmd_list_devices(args) -> int:
+    _, inventory_path = _paths(args)
+    devices = filter_devices(load_inventory(inventory_path), args.device, args.site, args.role, args.tag,
+                             args.platform, args.credential)
+    rows = [(d.name, d.host if d.port == 22 else f"{d.host}:{d.port}", d.platform_label, d.site or "-",
+             d.role or "-", ",".join(d.tags) or "-", d.credential) for d in devices]
+    head = ("nome", "ip", "plataforma", "site", "funcao", "tags", "credencial")
+    if args.format == "csv":
+        import csv
+        w = csv.writer(sys.stdout, delimiter=";", lineterminator="\n")
+        w.writerow(head)
+        w.writerows(rows)
+        return EXIT_OK
+    if rows:
+        width = [max(len(str(r[i])) for r in [head, *rows]) for i in range(len(head))]
+        width[5] = min(width[5], 60)
+        for r in [head, *rows]:
+            print("  ".join(str(v).ljust(width[i]) for i, v in enumerate(r)).rstrip())
+    flt = _filter_text(args)
+    print(f"\n{len(rows)} equipamento(s)" + (f" com os filtros {flt}" if flt else "") + f" — {inventory_path}")
+    return EXIT_OK if rows or not flt else EXIT_ERROR
+
+
 # --------------------------------------------------------------------------- comandos
 def cmd_list_modules() -> int:
     for name, m in REGISTRY.items():
@@ -254,7 +329,7 @@ def cmd_list_modules() -> int:
 KNOWN_HOSTS_LIST_MAX = 30     # check-config lista até isso; o resto vira "e mais N"
 
 
-def _check_known_hosts(devices, ssh: dict) -> None:
+def _check_known_hosts(devices, ssh: dict, filters: str = "") -> None:
     """Equipamentos do inventário sem host key conhecida: falhariam com "Host key desconhecida" na coleta."""
     from .core.sshinfo import host_lookup_key, missing_host_keys
 
@@ -269,8 +344,8 @@ def _check_known_hosts(devices, ssh: dict) -> None:
         print(f"        {d.name:<24} {host_lookup_key(d)}")
     if len(missing) > KNOWN_HOSTS_LIST_MAX:
         print(f"        ... e mais {len(missing) - KNOWN_HOSTS_LIST_MAX}")
-    print("        Adicione (confira as fingerprints): liste os IPs em inventory/to_ssh.txt e rode "
-          "scripts/add_known_hosts.sh")
+    print("        Adicione (confira as fingerprints): scripts/add_known_hosts.sh -i"
+          + (f" {filters}" if filters else "") + "   (gera a lista do inventário e adiciona)")
     print("        (usa ssh-keyscan e, nos equipamentos que só aceitam SHA-1, o ssh com esses algoritmos)")
 
 
@@ -291,10 +366,15 @@ def cmd_check_config(args) -> int:
         by_platform[d.platform] = by_platform.get(d.platform, 0) + 1
     print(f"[OK]  inventário: {inventory_path} — {len(devices)} equipamentos "
           f"({', '.join(f'{k}: {v}' for k, v in sorted(by_platform.items()))})")
-    for profile in sorted({d.credential for d in devices}):
+    _check_tags(devices)
+    per_profile = {p: sum(1 for d in devices if d.credential == p) for p in {d.credential for d in devices}}
+    for profile in sorted(per_profile):
         cfg = settings["credentials"].get(profile)
         if cfg is None:
-            print(f"[ERRO] perfil '{profile}' usado no inventário não existe em settings.yaml")
+            import difflib
+            near = difflib.get_close_matches(profile, list(settings["credentials"]), n=1, cutoff=0.6)
+            print(f"[ERRO] perfil '{profile}' usado no inventário ({per_profile[profile]} equipamento(s)) não existe "
+                  f"em settings.yaml" + (f" — seria '{near[0]}'?" if near else ""))
             ok = False
             continue
         user_ok = bool(os.environ.get(cfg.get("username_env", "")) or cfg.get("username"))
@@ -310,23 +390,36 @@ def cmd_check_config(args) -> int:
             en = ", senha de enable = a do login"
         else:
             en = ", senha de enable em branco"
-        print(f"[{status}] perfil '{profile}': usuário {'definido' if user_ok else 'ausente'}, "
+        print(f"[{status}] perfil '{profile}' ({per_profile[profile]} equipamento(s)): "
+              f"usuário {'definido' if user_ok else 'ausente'}, "
               f"senha/chave {'definida' if pass_ok else 'ausente (keyring ou prompt será usado)'}{en}")
+    for profile in sorted(set(settings["credentials"]) - set(per_profile)):
+        print(f"[INFO] perfil '{profile}' definido em settings.yaml e não usado no inventário")
+    sel = filter_devices(devices, args.device, args.site, args.role, args.tag, args.platform, args.credential)
+    flt = _filter_text(args)
+    if flt:
+        print(f"[OK]  filtros {flt}: {len(sel)} de {len(devices)} equipamentos na verificação de host keys")
+        if not sel:
+            print("[AVISO] nenhum equipamento com esses filtros")
     ssh = settings["ssh"]
     if ssh.get("strict_host_key_checking", True):
         kh = Path(ssh.get("known_hosts_file", "~/.ssh/known_hosts")).expanduser()
         print(f"[{'OK ' if kh.exists() else 'AVISO'}] verificação de host key ativa — known_hosts: {kh}"
               f"{'' if kh.exists() else ' (não existe)'}")
-        _check_known_hosts(devices, ssh)
+        if sel:
+            # o script aceita -t e -c (os outros filtros ficam só aqui)
+            script_flt = " ".join([f"-t {t}" for t in args.tag or []] + [f"-c {c}" for c in args.credential or []])
+            _check_known_hosts(sel, ssh, script_flt)
+    else:
+        print("[AVISO] strict_host_key_checking desativado: vulnerável a MITM")
     if getattr(args, "write_missing", None):
         from .core.sshinfo import missing_host_keys, write_missing_list
 
-        missing, _ = missing_host_keys(devices, ssh)
-        path = write_missing_list(missing, Path(args.write_missing), inventory_path)
+        missing, _ = missing_host_keys(sel, ssh)
+        path = write_missing_list(missing, Path(args.write_missing), inventory_path,
+                                  filters=flt)
         print(f"[OK]  {len(missing)} equipamentos sem host key gravados em {path}"
               + (" — rode scripts/add_known_hosts.sh" if missing else ""))
-    else:
-        print("[AVISO] strict_host_key_checking desativado: vulnerável a MITM")
     return EXIT_OK if ok else EXIT_ERROR
 
 
@@ -785,6 +878,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_list_modules()
         if args.command == "check-config":
             return cmd_check_config(args)
+        if args.command == "list-devices":
+            return cmd_list_devices(args)
         if args.command == "keyring-set":
             return cmd_keyring_set(args)
         if args.command == "bgp-discover":

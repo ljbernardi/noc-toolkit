@@ -2,6 +2,7 @@
 # Adiciona ao known_hosts do SSH as host keys dos equipamentos listados num arquivo (padrão: inventory/to_ssh.txt).
 #
 #   scripts/add_known_hosts.sh -i                      # gera a lista do inventory/devices.yaml (só os que faltam)
+#   scripts/add_known_hosts.sh -i -t regiao-sul        # idem, só os marcados com regiao-sul (repita -t, -c)
 #   scripts/add_known_hosts.sh                         # inventory/to_ssh.txt → ~/.ssh/known_hosts
 #   scripts/add_known_hosts.sh -r inventory/fingerprints.txt   # só grava chaves que batem com a referência
 #   scripts/add_known_hosts.sh -j 30 -T 3              # 30 equipamentos em paralelo, 3 s de timeout
@@ -10,6 +11,8 @@
 # Opções: -f lista  -k known_hosts  -j paralelos (10)  -T timeout em s (5)  -r referência  -i  -a  -n  -L  -h
 #   -i  antes de tudo, grava em -f (padrão inventory/to_ssh.txt) os equipamentos do inventário sem host key
 #       (noc-toolkit check-config --write-missing; respeita NOC_TOOLKIT_SETTINGS/NOC_TOOLKIT_INVENTORY)
+#   -t TAG / -c PERFIL  com -i: só os equipamentos com a tag / o perfil de credencial (repetível; mesmo -t/-c
+#       dos módulos: mesma opção repetida = OU, -t com -c = E)
 #   -r  arquivo de fingerprints de referência (exportadas dos equipamentos); só grava a chave que bate.
 #       Diferente da referência = NÃO grava e avisa (possível troca de equipamento ou ataque).
 #   -a  com -r: grava também os equipamentos sem referência (para conferir a olho, como sem o -r)
@@ -40,10 +43,11 @@ DRY=false
 LEGACY=true
 SSH_USER="${NOC_KEYSCAN_USER:-noc-keyscan}"
 FROM_INV=false
+INV_FILTERS=()
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
-usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
-while getopts "f:k:T:j:r:ianLh" o; do
+usage() { sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+while getopts "f:k:T:j:r:t:c:ianLh" o; do
   case "$o" in
     f) FILE=$OPTARG ;;
     k) KH=$OPTARG ;;
@@ -52,6 +56,8 @@ while getopts "f:k:T:j:r:ianLh" o; do
     r) REF=$OPTARG ;;
     a) ACCEPT_NOREF=true ;;
     i) FROM_INV=true ;;
+    t) INV_FILTERS+=(-t "$OPTARG") ;;
+    c) INV_FILTERS+=(-c "$OPTARG") ;;
     n) DRY=true ;;
     L) LEGACY=false ;;
     h) usage 0 ;;
@@ -60,16 +66,17 @@ while getopts "f:k:T:j:r:ianLh" o; do
 done
 
 die() { echo "ERRO: $*" >&2; exit 2; }
+[ ${#INV_FILTERS[@]} -eq 0 ] || $FROM_INV || die "-t e -c filtram o inventário: use junto com -i"
 
 if $FROM_INV; then
   # o noc-toolkit da instalação (venv ao lado do script) ou o do PATH
   NOC="$ROOT/.venv/bin/noc-toolkit"
   [ -x "$NOC" ] || NOC=$(command -v noc-toolkit) || die "-i precisa do noc-toolkit (ative o venv ou instale)"
-  out=$("$NOC" check-config --write-missing "$FILE" 2>&1)
+  out=$("$NOC" check-config "${INV_FILTERS[@]}" --write-missing "$FILE" 2>&1)
   grep -q "sem host key gravados em" <<<"$out" || die "check-config não gerou a lista: $(tail -3 <<<"$out")"
   echo "Lista gerada do inventário: $(grep -o '[0-9]* equipamentos sem host key gravados em.*' <<<"$out" | sed 's/ — rode.*//')"
   if ! grep -qv '^#' "$FILE"; then
-    echo "Nada a fazer: todos os equipamentos do inventário já têm host key."
+    echo "Nada a fazer: todos os equipamentos do inventário${INV_FILTERS[*]:+ (filtros: ${INV_FILTERS[*]})} já têm host key."
     exit 0
   fi
 fi

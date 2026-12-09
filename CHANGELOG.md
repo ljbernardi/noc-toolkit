@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.38.0] - 2026-12-09
+
+### Adicionado
+- **`noc-toolkit list-devices`**: lista os equipamentos com IP:porta, plataforma, site, função, **tags** (somadas as do grupo/defaults) e **perfil de credencial**, sem conectar; aceita os filtros (`-t`, `-c`, `-s`...) e `--format csv`.
+- **`check-config`**: quantos equipamentos por tag e por perfil de credencial; **aviso de tags parecidas** (`regiao-sul` × `Regiao_Sul`, provável erro de digitação); perfil inexistente sugere o nome parecido; perfil definido e não usado vira INFO.
+- **Filtros no `check-config`** (`-t`, `-c`, `-s`...): restringem a lista de host keys e o `--write-missing`. **`scripts/add_known_hosts.sh -i -t TAG -c PERFIL`**: host keys só dos marcados.
+
+### Corrigido
+- `check-config` sem `--write-missing` mostrava o aviso falso "strict_host_key_checking desativado" (desde a 0.34.0).
+
+---
+
 ## [0.37.0] - 2026-12-09
 
 ### Adicionado
