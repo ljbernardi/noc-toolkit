@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.33.0] - 2026-12-09
+
+### Adicionado
+- `scripts/add_known_hosts.sh` **em paralelo** (`-j N`, padrão 10): a espera pelos inacessíveis passa a ser ~um timeout por lote, não um por equipamento. O relatório sai na ordem do arquivo, com o tempo total no resumo; o `known_hosts` só é gravado no fim, pelo processo principal.
+- **Fingerprints de referência** (`-r arquivo`): IP (ou `[ip]:porta`) e a fingerprint exportada do equipamento — `SHA256:…`, MD5 (com ou sem `MD5:` e `:`), SHA-256 em hex ou a chave pública OpenSSH. Só a chave que confere é gravada; a divergente não é gravada e aparece como **ATENÇÃO** (saída 3); sem referência também não grava, salvo com `-a`.
+
+---
+
 ## [0.32.0] - 2026-12-09
 
 ### Adicionado
