@@ -63,6 +63,10 @@ def test_history_writes_events(tmp_path):
     assert any(e["type"] == "execucao" and e["critical"] == 2 for e in ev)
     assert oct((tmp_path / "events.jsonl").stat().st_mode & 0o777) == "0o600"
     assert {e["category"] for e in ev if e["type"] == "caiu"} == {"VPWS"}
+    # janela da queda (cruzamento com picos de CPU): verificação anterior → esta; "caiu e voltou" com a hora da volta
+    cv = next(e for e in ev if e["type"] == "caiu_e_voltou" and e["subject"] == "VPWS pw1")
+    assert cv["window_from"] == "2026-12-01T08:00:00" and cv["at"] == "2026-12-02T07:59:00"
+    assert next(e for e in ev if e["type"] == "novas_quedas")["window_from"] == "2026-12-01T08:00:00"
 
 
 def test_build_aggregations():
@@ -249,3 +253,67 @@ def test_render_cpu_peaks_section(tmp_path):
     html = render(ex, load_settings(None), tmp_path / "events.jsonl", True, True)
     assert "Picos de CPU (≥ 90%)" in html and 'class="pkbars"' in html and "CORE-HW-01" in html
     assert '<span class="pill warning" title="Metade ou mais das ocorrências na mesma hora">padrão</span>' in html
+
+
+# ---- picos × quedas e consumidores de CPU ----------------------------------------------------------------------
+
+def _drop(dev, ts, etype="caiu_e_voltou", at=None, frm=None, subj="peer 192.0.2.10"):
+    e = {"ts": ts, "module": "bgp", "device": dev, "type": etype, "category": "BGP", "subject": subj, "count": 1}
+    if at:
+        e["at"] = at
+    if frm:
+        e["window_from"] = frm
+    return e
+
+
+def test_cpu_peaks_cross_drops():
+    ev = [_m("2026-12-09T08:35:00", "CORE", 20, (97, "2026-12-09T02:10:00")),
+          _m("2026-12-10T08:35:00", "CORE", 20, (98, "2026-12-10T14:00:00")),
+          _m("2026-12-10T16:00:00", "PE", 95),
+          _drop("CORE", "2026-12-09T08:35:00", at="2026-12-09T02:21:00", frm="2026-12-08T17:35:00"),     # 11 min
+          _drop("CORE", "2026-12-09T08:35:00", at="2026-12-09T03:00:00", subj="peer X"),                  # 50 min: não
+          _drop("CORE", "2026-12-10T15:00:00", "novas_quedas", frm="2026-12-10T13:30:00", subj="OSPF"),    # janela 1h30
+          _drop("PE", "2026-12-10T17:35:00", "caiu", frm="2026-12-10T08:35:00")]                          # janela 9h: não
+    ex = build(ev + [{"ts": "2026-12-10T08:35:00", "module": "x", "device": "*", "type": "caiu"}],
+               date(2026, 12, 4), date(2026, 12, 10), cpu_peak_limit=90)
+    by = {r["device"]: r for r in ex.cpu_peaks}
+    t = {x["label"]: x["related"] for x in by["CORE"]["times"]}
+    assert t["qua 09/12 02:10"] == [("BGP peer 192.0.2.10 caiu e voltou ~02:21", True)]
+    assert t["qui 10/12 14:00"] == [("BGP OSPF nova queda entre 13:30 e 15:00", False)]
+    assert by["CORE"]["with_drops"] == 2 and by["PE"]["with_drops"] == 0
+
+
+def test_history_records_drop_window_and_cpu_top(tmp_path):
+    from noc_toolkit.modules.system.module import SystemHealthModule
+    from noc_toolkit.modules.system.parsers import Resource
+    r = Resource("cpu", "CPU", 93.0)
+    r.top, r.high = [("BGP", 41.0), ("ROUTE", 18.0)], True
+    dr = DeviceResult(Device("R1", "1.1.1.1", "huawei"), reachable=True)
+    dr.data = {"resources": [r]}
+    run = RunResult("system", "x", started_at=datetime(2026, 12, 10, 8, 35), results=[dr])
+    s = HistoryStore(tmp_path / "history.json")
+    s.record_metrics(SystemHealthModule(), run)
+    assert s.events[0]["cpu_top"] == [["BGP", 41.0], ["ROUTE", 18.0]]
+    r.high = False
+    s2 = HistoryStore(tmp_path / "h2.json")
+    s2.record_metrics(SystemHealthModule(), run)
+    assert "cpu_top" not in s2.events[0]                                     # CPU normal: não grava
+
+
+def test_build_cpu_tops():
+    ev = [{"ts": f"2026-12-0{d}T17:35:00", "module": "system", "device": "PE", "type": "metrica",
+           "cpu_top": [["BGP", 40 + d], ["ROUTE", 15]]} for d in range(4, 9)]
+    ev.append({"ts": "2026-12-09T17:35:00", "module": "system", "device": "PE", "type": "metrica",
+               "cpu_top": [["SNMP", 50], ["BGP", 20]]})
+    ex = build(ev, date(2026, 12, 4), date(2026, 12, 10))
+    (row,) = ex.cpu_tops
+    assert row["samples"] == 6 and row["lead"] == "BGP" and row["lead_n"] == 5
+    assert [(s["name"], s["count"], s["first"]) for s in row["services"]][:2] == [("BGP", 6, 5), ("ROUTE", 5, 0)]
+    assert row["last"] == datetime(2026, 12, 9, 17, 35)
+
+
+def test_render_cross_and_tops(tmp_path):
+    ex = build(demo_events(date(2026, 12, 10)), date(2026, 12, 4), date(2026, 12, 10))
+    html = render(ex, load_settings(None), tmp_path / "events.jsonl", True, True)
+    assert "com queda</span>" in html and '<span class="drop-tag" title="Queda com hora estimada' in html
+    assert "Quem consome CPU quando ela está alta" in html and "<b class=\"mono\">BGP</b>" in html

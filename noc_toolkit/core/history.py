@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +75,7 @@ class HistoryStore:
             pools = m.pop("pools", None) or {}
             port_fail = m.pop("port_fail", None) or {}
             cpu_peak = m.pop("cpu_peak", None)
+            cpu_top = m.pop("cpu_top", None)
             values = {k: round(float(v), 1) for k, v in m.items() if isinstance(v, (int, float))}
             extra: dict[str, Any] = {}
             if values:
@@ -89,6 +90,8 @@ class HistoryStore:
                 extra["port_fail"] = {k: round(float(v), 2) for k, v in port_fail.items() if v is not None}
             if cpu_peak and cpu_peak[0] is not None and cpu_peak[1]:
                 extra["cpu_peak"] = [round(float(cpu_peak[0]), 1), str(cpu_peak[1])]
+            if cpu_top:
+                extra["cpu_top"] = [[str(n)[:40], round(float(p), 1)] for n, p in cpu_top[:5]]
             if extra:
                 self._event(run, module.name, dr.device.name, "metrica", "Métrica", **extra)
 
@@ -155,9 +158,14 @@ class HistoryStore:
                 cat = category_of(label)
                 already_flap = any("flap" in m or "queda" in m for _, m in getattr(obj, "issues", []))
                 came_back = up and p.get("up") and uptime is not None and uptime + TOLERANCE_S < elapsed
+                # janela em que a queda ocorreu (para cruzar com picos de CPU no executivo): entre a verificação
+                # anterior e esta; "caiu e voltou" tem a hora da volta, estimada pelo uptime
+                when = {"window_from": prev_ts}
                 if came_back:
+                    back = run.started_at - timedelta(seconds=int(uptime))
                     self._event(run, module.name, dev, "caiu_e_voltou", cat, label,
-                                detail=f"ativo há {format_duration(uptime)}")
+                                detail=f"ativo há {format_duration(uptime)}",
+                                at=back.isoformat(timespec="seconds"), **when)
                     if not already_flap:
                         msgs.append((Severity.WARNING, f"Caiu e voltou desde a última verificação: ativo há "
                                                        f"{format_duration(uptime)}{since}"))
@@ -166,11 +174,11 @@ class HistoryStore:
                     msgs.append((Severity.INFO, f"Recuperado desde a última verificação{since}"))
                 elif not up and p.get("up"):
                     self._event(run, module.name, dev, "caiu", cat, label,
-                                detail=str(getattr(obj, "state_raw", "") or getattr(obj, "state", "")))
+                                detail=str(getattr(obj, "state_raw", "") or getattr(obj, "state", "")), **when)
                 if flaps is not None and p.get("flaps") is not None and flaps > p["flaps"]:
                     n = flaps - p["flaps"]
                     if not came_back:
-                        self._event(run, module.name, dev, "novas_quedas", cat, label, count=n)
+                        self._event(run, module.name, dev, "novas_quedas", cat, label, count=n, **when)
                     msgs.append((Severity.WARNING, f"{n} nova(s) queda(s) desde a última verificação{since}"))
                 for sev, msg in msgs:
                     if hasattr(obj, "flag"):

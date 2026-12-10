@@ -74,6 +74,7 @@ class Executive:
     cpu_peak_hours: list[int] = field(default_factory=lambda: [0] * 24)   # picos por hora do dia
     cpu_peak_weekdays: list[int] = field(default_factory=lambda: [0] * 7)
     cpu_peak_limit: float = 90
+    cpu_tops: list[dict[str, Any]] = field(default_factory=list)     # consumidores de CPU com uso alto, por equip.
 
 
 TREND_METRICS = (("cpu", "CPU"), ("disk", "Disco"))
@@ -151,7 +152,9 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
     ex.cpu_peak_limit = cpu_peak_limit
     ex.cpu_peaks, ex.cpu_peak_hours, ex.cpu_peak_weekdays = build_cpu_peaks(
         [e for e in events if e.get("type") == "metrica" and e.get("module") == "system"
-         and (e.get("cpu_peak") or (e.get("values") or {}).get("cpu") is not None)], since, until, cpu_peak_limit)
+         and (e.get("cpu_peak") or (e.get("values") or {}).get("cpu") is not None)], since, until, cpu_peak_limit,
+        drops=[e for e in events if e.get("type") in QUEDA_TYPES and e.get("device") not in ("*", "")])
+    ex.cpu_tops = build_cpu_tops([e for e in period if e.get("type") == "metrica" and e.get("cpu_top")])
 
     span = (until - since).days + 1
     prev_since, prev_until = since - timedelta(days=span), since - timedelta(days=1)
@@ -164,7 +167,41 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
 WEEKDAYS = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
 
 
-def build_cpu_peaks(metrics: list[dict[str, Any]], since: date, until: date, limit: float = 90
+PEAK_MATCH_MIN = 15          # tolerância (min) entre a hora do pico e a hora estimada da queda (relógios diferentes)
+PEAK_MAX_WINDOW_H = 2        # queda sem hora estimada: só cruza se a janela entre verificações for até 2h
+
+
+def _drop_span(e: dict[str, Any]) -> tuple[datetime, datetime, bool] | None:
+    """(início, fim, exato) da janela em que a queda ocorreu, ou None se for larga demais para cruzar."""
+    try:
+        ts = datetime.fromisoformat(e["ts"])
+        if e.get("at"):
+            at = datetime.fromisoformat(e["at"])
+            tol = timedelta(minutes=PEAK_MATCH_MIN)
+            return at - tol, at + tol, True
+        if e.get("window_from"):
+            frm = datetime.fromisoformat(e["window_from"])
+            if (ts - frm) <= timedelta(hours=PEAK_MAX_WINDOW_H):
+                return frm, ts, False
+    except (KeyError, ValueError):
+        return None
+    return None
+
+
+def _drop_label(e: dict[str, Any]) -> str:
+    kind = {"caiu": "caiu", "caiu_e_voltou": "caiu e voltou", "novas_quedas": "nova queda",
+            "desapareceu": "desapareceu", "inacessivel": "inacessível"}.get(e.get("type", ""), e.get("type", ""))
+    when = ""
+    if e.get("at"):
+        when = f" ~{datetime.fromisoformat(e['at']):%H:%M}"
+    elif e.get("window_from"):
+        when = f" entre {datetime.fromisoformat(e['window_from']):%H:%M} e {datetime.fromisoformat(e['ts']):%H:%M}"
+    subj = f" {e['subject']}" if e.get("subject") else ""
+    return f"{e.get('category') or e.get('module', '')}{subj} {kind}{when}".strip()
+
+
+def build_cpu_peaks(metrics: list[dict[str, Any]], since: date, until: date, limit: float = 90,
+                    drops: list[dict[str, Any]] | None = None
                     ) -> tuple[list[dict[str, Any]], list[int], list[int]]:
     """Picos de CPU ≥ limite no período, por equipamento, com os horários — para achar padrões (backup, flap).
 
@@ -186,6 +223,11 @@ def build_cpu_peaks(metrics: list[dict[str, Any]], since: date, until: date, lim
         v = (e.get("values") or {}).get("cpu")
         if v is not None and float(v) >= limit and since <= _d(e["ts"]) <= until:
             slot["samples"].append((datetime.fromisoformat(e["ts"]), float(v)))
+    spans: dict[str, list[tuple[datetime, datetime, bool, dict[str, Any]]]] = defaultdict(list)
+    for e in drops or []:
+        sp = _drop_span(e)
+        if sp:
+            spans[e["device"]].append((*sp, e))
     hours, weekdays = [0] * 24, [0] * 7
     rows = []
     for dev, slot in per.items():
@@ -205,10 +247,42 @@ def build_cpu_peaks(metrics: list[dict[str, Any]], since: date, until: date, lim
                      "peaks": sum(1 for x in occ if x[2] == "pico"), "samples": sum(1 for x in occ if x[2] == "medição"),
                      "top_hour": f"{top_hour:02d}h", "top_hour_n": top_n,
                      "pattern": top_n >= 3 and top_n / len(occ) >= 0.5,
-                     "times": [{"at": at, "label": f"{WEEKDAYS[at.weekday()]} {at:%d/%m %H:%M}", "pct": p, "src": s}
+                     "times": [{"at": at, "label": f"{WEEKDAYS[at.weekday()]} {at:%d/%m %H:%M}", "pct": p, "src": s,
+                                "related": [(_drop_label(e), exact) for a, b, exact, e in spans.get(dev, [])
+                                            if a <= at <= b][:4]}
                                for at, p, s in occ[:12]]})
+        rows[-1]["with_drops"] = sum(1 for t in rows[-1]["times"] if t["related"])
     rows.sort(key=lambda r: (-r["count"], -r["max"], r["device"]))
     return rows, hours, weekdays
+
+
+def build_cpu_tops(metrics: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Quem consome CPU quando ela está alta: por equipamento, quantas medições com CPU alta trouxeram os
+    consumidores, o serviço que mais aparece (e em 1º lugar) e o uso médio de cada um."""
+    per: dict[str, dict[str, Any]] = {}
+    for e in metrics:
+        slot = per.setdefault(e["device"], {"n": 0, "seen": Counter(), "first": Counter(), "sum": defaultdict(float),
+                                            "last": ""})
+        top = [(str(n), float(p)) for n, p in e["cpu_top"] if n]
+        if not top:
+            continue
+        slot["n"] += 1
+        slot["first"][top[0][0]] += 1
+        slot["last"] = max(slot["last"], e["ts"])
+        for n, p in top:
+            slot["seen"][n] += 1
+            slot["sum"][n] += p
+    rows = []
+    for dev, s in per.items():
+        if not s["n"]:
+            continue
+        services = [{"name": n, "count": c, "avg": s["sum"][n] / c, "first": s["first"].get(n, 0)}
+                    for n, c in s["seen"].most_common(5)]
+        lead, lead_n = s["first"].most_common(1)[0]
+        rows.append({"device": dev, "samples": s["n"], "lead": lead, "lead_n": lead_n, "services": services,
+                     "last": datetime.fromisoformat(s["last"])})
+    rows.sort(key=lambda r: (-r["samples"], r["device"]))
+    return rows
 
 
 def build_trends(metrics: list[dict[str, Any]], since: date, until: date,
@@ -709,6 +783,20 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
                     if t % every == 0:
                         at = datetime(day.year, day.month, day.day, hh, (mm + 7 * t) % 60)
                         ev["cpu_peak"] = [round(pct + mrnd.uniform(-3, 2), 1), at.isoformat(timespec="seconds")]
+                        if dev == "CORE-HW-01" and hour < 12 and t % 2 == 0:
+                            # BGP caiu e voltou 3 min depois do pico do backup: o executivo cruza os dois
+                            back = at + timedelta(minutes=3)
+                            prev_run = datetime.combine(day - timedelta(days=1), datetime.min.time()) \
+                                + timedelta(hours=17, minutes=30)
+                            events.append({"ts": ts, "module": "bgp", "device": dev, "type": "caiu_e_voltou",
+                                           "category": "BGP", "subject": "peer 192.0.2.10 (AS 65010)", "count": 1,
+                                           "detail": "ativo há 6h", "at": back.isoformat(timespec="seconds"),
+                                           "window_from": prev_run.isoformat(timespec="seconds")})
+                if cpu >= 70:     # CPU alta: maiores consumidores do momento
+                    lead = "BGP" if dev == "PE-XR-01" else "FEA"
+                    ev["cpu_top"] = [[lead, round(cpu * 0.45, 1)], ["ROUTE", round(cpu * 0.2, 1)],
+                                     ["SYSTEM", round(8 + mrnd.uniform(0, 4), 1)],
+                                     [mrnd.choice(["SNMP", "AAA", "FEA"]), round(4 + mrnd.uniform(0, 3), 1)]]
                 events.append(ev)
         ts = datetime(day.year, day.month, day.day, 8, 40).isoformat(timespec="seconds")
         t = days - 1 - d
