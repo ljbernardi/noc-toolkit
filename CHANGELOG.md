@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.43.2] - 2026-12-10
+
+### Documentação
+- README, Perguntas frequentes **16.2**: em qual grupo e com qual plataforma as OLTs devem ser cadastradas (tabela de plataformas por modelo, armadilhas das plataformas genéricas, grupo `olt` recomendado e como conferir).
+
+---
+
 ## [0.43.1] - 2026-12-10
 
 ### Documentação
