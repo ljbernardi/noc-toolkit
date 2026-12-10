@@ -358,6 +358,48 @@ def rename_tag(data: Any, old: str, new: str | None, exact: bool = False) -> lis
     return changes
 
 
+def _tag_nodes(data: Any) -> list[tuple[str, Any]]:
+    nodes: list[tuple[str, Any]] = []
+    if isinstance(data.get("defaults"), dict):
+        nodes.append(("defaults", data["defaults"]))
+    for gname, g in (data.get("groups") or {}).items():
+        if isinstance(g, dict):
+            nodes.append((f"grupo {gname}", g))
+    for d in data.get("devices") or []:
+        if isinstance(d, dict):
+            nodes.append((str(d.get("name", "?")), d))
+    return nodes
+
+
+def fix_tags(data: Any, normalize: bool = False) -> list[RenameChange]:
+    """Separa tags juntadas (``[a+b]``, ``"a, b"``, ``[a b]``) em defaults, groups e devices; texto vira lista.
+    ``normalize`` também aplica a grafia padrão (minúsculas, '-'). Sem duplicar; comentários mantidos."""
+    from ruamel.yaml.comments import CommentedSeq
+
+    changes = []
+    for where, node in _tag_nodes(data):
+        tags = node.get("tags")
+        if tags is None:
+            continue
+        is_text = isinstance(tags, str)
+        before = [str(tags)] if is_text else [str(t) for t in tags]
+        after: list[str] = []
+        for t in before:
+            for part in re.split(r"[\s,;|+]+", t):
+                part = normalize_tag(part) if normalize else part.strip()
+                if part and part.lower() not in {a.lower() for a in after}:
+                    after.append(part)
+        if after == before and not is_text:
+            continue
+        seq = CommentedSeq(after)
+        flow = True if is_text else getattr(getattr(tags, "fa", None), "flow_style", lambda: True)()
+        if flow or flow is None:
+            seq.fa.set_flow_style()
+        node["tags"] = seq
+        changes.append(RenameChange(where, before, after))
+    return changes
+
+
 def ensure_inventory(path: Path) -> bool:
     """Cria um inventário vazio (permissão 640) se não existir. Retorna True se criou."""
     if path.exists():
