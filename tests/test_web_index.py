@@ -229,7 +229,7 @@ def _fake_toolkit(base: Path, fail: bool = False) -> Path:
     """<base>/.venv/bin/noc-toolkit falso: grava um executivo em -o e registra os argumentos e a pasta."""
     exe = base / ".venv" / "bin" / "noc-toolkit"
     exe.parent.mkdir(parents=True)
-    body = ('echo "Traceback..." >&2; echo "PermissionError: [Errno 13] Permission denied: state/events.jsonl" >&2; '
+    body = ('echo "Traceback..." >&2; echo "PermissionError: [Errno 13] Permission denied: \'/opt/noc-toolkit/logs/noc-toolkit.log\'" >&2; '
             'exit 1' if fail else
             'echo "$@" > "$out/args.txt"; pwd > "$out/cwd.txt"; '
             'printf "<h1>Relatório Executivo de Quedas</h1>%s" "$*" > "$out/executivo_quedas_20261204-20261210_20261210_140000.html"')
@@ -268,5 +268,5 @@ def test_exec_generate_failure_explains_permission(tmp_path):
     _fake_toolkit(tmp_path, fail=True)
     post = '$_SERVER["REQUEST_METHOD"]="POST"; $_SERVER["HTTP_X_NOC_EXEC"]="1"; $_GET["execgen"]="1"; '
     out = php(post + 'include "web/index.php";', rep)
-    assert out.startswith("O toolkit não gerou o relatório: PermissionError")
-    assert "precisa de leitura no histórico" in out
+    assert out.startswith("O toolkit não gerou o relatório: o PHP (usuário ")
+    assert "não tem permissão em /opt/noc-toolkit/logs/noc-toolkit.log" in out
