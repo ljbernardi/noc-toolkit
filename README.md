@@ -101,7 +101,8 @@ Cada módulo ignora, com aviso, os equipamentos de plataformas que não suporta.
 ### Gerar o inventário a partir de uma lista (TXT)
 
 Em vez de escrever o YAML à mão, monte um TXT com **nome, IP, plataforma, grupo, site, porta SSH e, se quiser,
-tags e credencial** (modelo em `inventory/devices.example.txt`; separador `;`, tabulação, `,`, `|` ou espaços — um CSV exportado da planilha funciona):
+tags e credencial** (modelos em `inventory/devices.example.txt` e, para planilha, `inventory/devices.example.csv`;
+separador `;`, tabulação, `,`, `|` ou espaços):
 
 ```text
 # nome          ip             plataforma   grupo    site             porta   tags                     credencial
@@ -115,7 +116,18 @@ noc-toolkit inventory-import inventory/equipamentos.txt --dry-run   # prévia
 noc-toolkit inventory-import inventory/equipamentos.txt             # cria/atualiza o devices.yaml (com backup)
 ```
 
-A **porta SSH** fica em cada equipamento (`port: 2222`) e é a usada na conexão por todos os módulos (sem `port`, vale `defaults.port`, 22). Equipamentos já cadastrados só têm atualizados os campos do TXT; regras (`bgp`, `gpon`...), credenciais e comentários são mantidos. Linhas com erro (IP, plataforma ou porta inválidos, nome repetido) cancelam a gravação, a menos que se use `--skip-invalid`.
+A **porta SSH** fica em cada equipamento (`port: 2222`) e é a usada na conexão por todos os módulos (sem `port`, vale `defaults.port`, 22). Equipamentos já cadastrados só têm atualizados os campos do TXT; regras (`bgp`, `gpon`...), credenciais e comentários são mantidos. **Pela planilha (CSV):** abra `inventory/devices.example.csv` no Excel/LibreOffice (colunas `nome;ip;plataforma;grupo;
+site;porta;tags;credencial`), preencha, salve como CSV em `inventory/` e importe igual. Aceita `;` (padrão do Excel em
+português) ou `,`, aspas para células com o separador dentro (`"Filial, Norte"`) e tanto UTF-8 quanto o
+"CSV (separado por vírgulas)" do Excel (Windows-1252, acentos preservados). Cópias em `inventory/*.csv` ficam fora do git.
+
+```bash
+cp inventory/devices.example.csv inventory/equipamentos.csv          # edite na planilha
+noc-toolkit inventory-import inventory/equipamentos.csv --dry-run
+noc-toolkit inventory-import inventory/equipamentos.csv
+```
+
+Linhas com erro (IP, plataforma ou porta inválidos, nome repetido) cancelam a gravação, a menos que se use `--skip-invalid`.
 
 **Marcações (tags)** servem para rodar as verificações só em parte dos equipamentos — por exemplo os de uma senha
 específica ou de uma região. Para marcar quem **já está cadastrado** (à mão ou por importação anterior), basta o nome
@@ -664,7 +676,7 @@ commit
 ```
 noc-toolkit/
 ├── config/settings.example.yaml
-├── inventory/devices.example.yaml · devices.example.txt (modelo para inventory-import)
+├── inventory/devices.example.yaml · devices.example.txt · devices.example.csv (modelos para inventory-import)
 ├── CHANGELOG.md
 ├── docs/ARQUITETURA.md · docs/COMANDOS.md
 ├── noc_toolkit/

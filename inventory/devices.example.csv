@@ -1,0 +1,8 @@
+nome;ip;plataforma;grupo;site;porta;tags;credencial
+BORDA-HW-01;10.255.0.1;huawei_ne;borda;Matriz;22;senha-legada+regiao-sul;legado
+BORDA-JN-01;10.255.0.11;juniper_mx;borda;Matriz;2222;;
+PE-XR-01;10.255.0.31;cisco_xr;pe;Filial Sul;22;regiao-sul;
+SW-ACESSO-07;10.40.0.7;huawei_s;acesso;;22022;regiao-sul;
+OLT-NORTE-01;10.30.0.2;zte_c300;olt;Filial Norte;;regiao-norte;
+CGN-A10-01;10.30.0.1;a10;cgnat;Datacenter;22;;a10_local
+CGN-SRX-01;10.30.0.11;juniper_srx;cgnat;Datacenter;22;;

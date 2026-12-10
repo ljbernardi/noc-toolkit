@@ -1711,10 +1711,11 @@ SW-ACESSO-07;regiao-sul;
 ou no formato posicional, com `-` nas colunas que não mudam: `SW-ACESSO-07 - - - - - regiao-sul`.
 As tags são **somadas** às que o equipamento já tem (`--replace-tags` substitui). Nome que não está no inventário é
 listado como "não cadastrado" e ignorado — para cadastrar, informe IP e plataforma.
-- Linhas em branco e iniciadas por `#` são ignoradas; UTF-8 com ou sem BOM.
+- Linhas em branco e iniciadas por `#` são ignoradas; UTF-8 com ou sem BOM. Arquivo que não é UTF-8 é lido como Windows-1252 — o "CSV (separado por vírgulas)" do Excel em português — com aviso, e os acentos são preservados.
+- **CSV de planilha:** com separador `;`, `,`, `|` ou tabulação, as aspas são respeitadas: `"Filial, Norte"` e `"regiao-sul,senha-nova"` ficam numa célula só (com `,` de separador, várias tags vão entre aspas ou com `+`).
 - **Plataformas:** as mesmas do inventário (ver `-p` na [seção 3](#3-filtros-de-seleção-de-equipamentos)), inclusive com série: `huawei_ne`, `huawei_s`, `huawei_olt`, `juniper_mx`, `zte_c600`, `datacom_olt`...
 
-Modelo: `inventory/devices.example.txt` (cópias em `inventory/*.txt` ficam fora do git).
+Modelos: `inventory/devices.example.txt` (texto) e `inventory/devices.example.csv` (planilha: `nome;ip;plataforma;grupo;site;porta;tags;credencial`). Cópias em `inventory/*.txt` e `inventory/*.csv` ficam fora do git.
 
 ### Validação
 
