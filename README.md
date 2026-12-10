@@ -710,6 +710,7 @@ remete às seções do README e ao [docs/COMANDOS.md](docs/COMANDOS.md), onde es
 
 - [16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?](#161-em-qual-arquivo-a-credencial-de-acesso-aos-equipamentos-é-cadastrada)
 - [16.2 Em qual grupo e com qual plataforma as OLTs devem ser cadastradas?](#162-em-qual-grupo-e-com-qual-plataforma-as-olts-devem-ser-cadastradas)
+- [16.3 Qual role usar para cada tipo de equipamento e o que ela muda?](#163-qual-role-usar-para-cada-tipo-de-equipamento-e-o-que-ela-muda)
 
 ### 16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?
 
@@ -856,3 +857,63 @@ noc-toolkit gpon --dry-run               # OLTs que o módulo gpon vai consultar
 Se uma OLT não aparecer como alvo no `gpon --dry-run`, ela é listada na linha "Ignorados — não atendidos por 'gpon'",
 com a plataforma entre parênteses (ex.: `OLT-X (huawei)`). A causa quase sempre é a plataforma: corrija para um dos
 valores da tabela acima.
+
+### 16.3 Qual role usar para cada tipo de equipamento e o que ela muda?
+
+A `role` (função, coluna `funcao` no `inventory-import` e no `list-devices`) é um texto livre que classifica o
+equipamento. Recomenda-se o padrão abaixo, adotado nos modelos e criado automaticamente pelo `inventory-import` a
+partir do grupo:
+
+| Equipamento | `role` | Grupo sugerido |
+|---|---|---|
+| Roteador de borda / trânsito | `borda` | `borda` |
+| Roteador de núcleo / refletor de rotas | `core` | `rr` |
+| Roteador PE | `pe` | `pe` |
+| BNG / BRAS | `bng` | `bng` |
+| CGNAT dedicado | `cgnat` | `cgnat` |
+| Switch de agregação | `agregador` | `agg` |
+| Switch de acesso | `acesso` | `acesso` |
+| OLT | `olt` | `olt` |
+
+**O que a role muda.** Na maioria dos módulos, **nada no que é executado**: quais módulos rodam em cada equipamento e
+quais comandos são enviados são definidos pela **plataforma** (`huawei_olt`, `huawei_s`, `juniper_mx`...), não pela
+role. A role serve para:
+
+- **filtrar** a execução e as listagens: `noc-toolkit system -r acesso`, `noc-toolkit list-devices -r olt`, e o
+  campo `role` das tarefas do `config/schedule.yaml`;
+- **identificar** o equipamento no relatório e na coluna `funcao` do `list-devices`.
+
+**Exceção: módulo `bng`.** O `bng` só consulta roteadores Huawei NE ou Juniper MX marcados como BNG/CGNAT, para que
+roteadores de núcleo e borda da mesma plataforma não recebam comandos de assinantes e pools. O equipamento é
+considerado BNG quando atende a **pelo menos um** dos critérios:
+
+- `role` (ou uma das tags) igual a `bng`, `bras`, `cgnat`, `nat` ou `cgn`;
+- seção `bng:` no inventário do equipamento.
+
+Um NE40 de BNG cadastrado com outra role (por exemplo `borda`) e sem nenhuma dessas tags é **ignorado** pelo `bng`.
+O CGNAT dedicado (A10, Juniper SRX, Hillstone, F5) é selecionado pela plataforma no módulo `cgnat`; a role `cgnat`
+nesses equipamentos é recomendada apenas para filtro e identificação.
+
+**Como definir ou alterar.** Defina a role no grupo para que valha para todos os seus membros:
+
+```yaml
+# inventory/devices.yaml
+groups:
+  acesso:
+    role: acesso
+    tags: [acesso]
+```
+
+ou por equipamento (`role: olt`), ou em lote pelo `inventory-import` com a coluna `funcao`:
+
+```text
+nome;ip;plataforma;funcao
+BNG.SC-SNX-PPS.HW-NE40.01;172.24.250.254;huawei_ne;bng
+```
+
+**Conferência.**
+
+```bash
+noc-toolkit list-devices -r bng          # equipamentos com a role bng
+noc-toolkit bng --dry-run                # BNGs que o módulo vai consultar; os demais aparecem em "Ignorados"
+```
