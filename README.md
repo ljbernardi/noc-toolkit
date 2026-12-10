@@ -538,7 +538,10 @@ Lê `state/events.jsonl` e gera um relatório HTML para a gestão: total de qued
 Com execuções do `system` no período, mostra também a **tendência de CPU e disco**: máximo e média da rede por dia, ranking por equipamento com variação e mini-gráfico e, para disco, **em quantos dias cada equipamento chega a 90%** no ritmo atual. A seção **Picos de CPU (≥ 90%)** conta,
 por equipamento, as ocorrências da semana com dia e hora — o pico registrado pelo próprio equipamento (Huawei `Max`) e
 as medições do toolkit acima do limite —, mostra a distribuição por hora do dia e por dia da semana e marca como
-**padrão** o equipamento com metade ou mais dos picos na mesma hora (backup, flap de BGP, coleta de SNMP).
+**padrão** o equipamento com metade ou mais dos picos na mesma hora (backup, flap de BGP, coleta de SNMP). Cada pico
+que coincide com uma **queda de BGP, OSPF, LDP...** do mesmo equipamento ganha a etiqueta `↯ BGP peer ... caiu e voltou
+~02:12`, e a tabela **"Quem consome CPU quando ela está alta"** mostra, por equipamento, o serviço que mais aparece
+entre os maiores consumidores nas medições com CPU alta.
 
 Com execuções do `environment` e do `gpon`, mostra a **evolução do Rx por enlace** (cada óptico e a mediana de cada PON): variação no período, tendência em dB/dia, margem até o limite e **em quantos dias chega ao alarme**, para pegar fibra ou conector degradando antes de cair.
 

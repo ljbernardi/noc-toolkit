@@ -175,7 +175,7 @@
 
 {% if ex.cpu_peaks %}
 <h2>Picos de CPU (≥ {{ ex.cpu_peak_limit | int }}%)</h2>
-<p class="muted">Ocorrências de CPU a partir de {{ ex.cpu_peak_limit | int }}% no período, por equipamento: o <b>pico</b> registrado pelo próprio equipamento (Huawei "Max", hora do relógio dele) e as <b>medições</b> do toolkit com uso alto (hora da execução). Horário que se repete indica rotina — backup, flap de BGP, coleta de SNMP.{% if ex.cpu_peaks | selectattr('peaks') | list | length == 0 %} O pico "Max" é guardado a partir da v0.46.0.{% endif %}</p>
+<p class="muted">Ocorrências de CPU a partir de {{ ex.cpu_peak_limit | int }}% no período, por equipamento: o <b>pico</b> registrado pelo próprio equipamento (Huawei "Max", hora do relógio dele) e as <b>medições</b> do toolkit com uso alto (hora da execução). Horário que se repete indica rotina — backup, flap de BGP, coleta de SNMP. <span class="drop-tag">↯ queda</span> = queda de BGP, OSPF, LDP... do mesmo equipamento no mesmo horário (até 15 min da hora estimada; tracejado = detectada na mesma janela de até 2h entre verificações).{% if ex.cpu_peaks | selectattr('peaks') | list | length == 0 %} O pico "Max" é guardado a partir da v0.46.0.{% endif %}</p>
 {% set hmax = [ex.cpu_peak_hours | max, 1] | max %}
 <div class="panel peak-hours">
   <div class="muted small">Ocorrências por hora do dia (todos os equipamentos)</div>
@@ -193,10 +193,10 @@
     {% for d in ex.cpu_peaks %}
       <tr class="{{ 'sev-warning' if d.pattern else '' }}">
         <td class="nw">{{ d.device }}</td>
-        <td class="n"><b>{{ d.count }}</b><div class="muted small">{{ d.peaks }} pico(s) · {{ d.samples }} medição(ões)</div></td>
+        <td class="n"><b>{{ d.count }}</b><div class="muted small">{{ d.peaks }} pico(s) · {{ d.samples }} medição(ões)</div>{% if d.with_drops %}<div class="small"><span class="pill critical" title="Picos no mesmo horário de quedas de BGP/OSPF/LDP... do equipamento">{{ d.with_drops }} com queda</span></div>{% endif %}</td>
         <td class="n">{{ '%.0f'|format(d.max) }}%</td>
         <td class="nw">{{ d.top_hour }} ({{ d.top_hour_n }}×){% if d.pattern %} <span class="pill warning" title="Metade ou mais das ocorrências na mesma hora">padrão</span>{% endif %}</td>
-        <td class="small">{% for t in d.times %}<span class="nw">{{ t.label }} <b>{{ '%.0f'|format(t.pct) }}%</b>{% if t.src == 'medição' %} <span class="muted">(medição)</span>{% endif %}</span>{% if not loop.last %} · {% endif %}{% endfor %}</td>
+        <td class="small">{% for t in d.times %}<span class="nw">{{ t.label }} <b>{{ '%.0f'|format(t.pct) }}%</b>{% if t.src == 'medição' %} <span class="muted">(medição)</span>{% endif %}</span>{% for r, exact in t.related %} <span class="drop-tag{{ '' if exact else ' approx' }}" title="{{ 'Queda com hora estimada a até 15 min do pico' if exact else 'Queda detectada na mesma janela entre verificações (até 2h)' }}">↯ {{ r }}</span>{% endfor %}{% if not loop.last %} · {% endif %}{% endfor %}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -209,7 +209,30 @@
 .pkb span{font-size:10px;color:var(--muted);margin-top:3px}
 .pkf{background:var(--info);border-radius:3px 3px 0 0;min-height:1px;opacity:.75}
 .pkf.hot{background:var(--warning);opacity:1}
+.drop-tag{display:inline-block;margin:1px 0;padding:0 6px;border-radius:4px;font-size:11px;white-space:nowrap;background:var(--critical-bg);color:var(--critical);border:1px solid var(--critical)}
+.drop-tag.approx{border-style:dashed}
 </style>
+{% endif %}
+
+{% if ex.cpu_tops %}
+<h3>Quem consome CPU quando ela está alta</h3>
+<p class="muted">Maiores consumidores lidos pelo <span class="mono">system</span> nas medições com CPU acima do limite de alerta (Huawei: <span class="mono">ServiceName/UseRate</span> do VRP8 ou <span class="mono">TaskName</span> do VRP5).</p>
+<div class="panel">
+  <table>
+    <thead><tr><th>Equipamento</th><th class="n">Medições</th><th>Mais frequente em 1º</th><th>Serviços (vezes · uso médio)</th><th>Última</th></tr></thead>
+    <tbody>
+    {% for d in ex.cpu_tops %}
+      <tr>
+        <td class="nw">{{ d.device }}</td>
+        <td class="n">{{ d.samples }}</td>
+        <td class="nw"><b class="mono">{{ d.lead }}</b> ({{ d.lead_n }}×)</td>
+        <td class="small">{% for s in d.services %}<span class="nw"><span class="mono">{{ s.name }}</span> {{ s.count }}× · {{ '%.0f'|format(s.avg) }}%</span>{% if not loop.last %} · {% endif %}{% endfor %}</td>
+        <td class="nw">{{ d.last.strftime('%d/%m %H:%M') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% endif %}
 
 {% macro rxspark(values) -%}

@@ -299,6 +299,8 @@ class SystemHealthModule(BaseModule):
                 out[x.kind] = x.used_pct
             if x.kind == "cpu" and x.peak_pct is not None and x.peak_time is not None:
                 out["cpu_peak"] = (x.peak_pct, x.peak_time.isoformat(timespec="seconds"))   # pico (Huawei "Max")
+            if x.kind == "cpu" and x.top and x.high:
+                out["cpu_top"] = list(x.top)          # maiores consumidores, só com CPU alta
         return out
 
     def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:

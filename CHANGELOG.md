@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.47.0] - 2026-12-10
+
+### Adicionado
+- **Executivo — picos de CPU × quedas:** cada pico recebe a etiqueta `↯` das quedas do mesmo equipamento no mesmo horário (BGP, OSPF, LDP, VPWS...): "caiu e voltou" pela hora estimada (a até 15 min), "caiu"/"nova queda" pela janela entre verificações (até 2h, etiqueta tracejada). A coluna "Ocorrências" conta os picos com queda.
+- **Executivo — "Quem consome CPU quando ela está alta":** por equipamento, medições com CPU alta, serviço mais frequente em 1º lugar e os 5 mais frequentes com uso médio.
+- **Histórico:** eventos de queda passam a gravar a janela (`window_from`) e, no "caiu e voltou", a hora estimada da volta (`at`); o `system` grava os maiores consumidores (`cpu_top`) quando a CPU está acima do limite de alerta.
+
+---
+
 ## [0.46.0] - 2026-12-10
 
 ### Adicionado
