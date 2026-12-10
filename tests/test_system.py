@@ -165,3 +165,70 @@ def test_system_cli_demo(tmp_path):
     assert rc == 2
     html = next(tmp_path.glob("system_health_*_DEMO.html")).read_text()
     assert "Uso de recursos" in html and "PE-XR-01" in html and "Power Module Error" in html
+
+
+# ---- pico de CPU (Huawei "Max") pela idade ---------------------------------------------------------------------
+
+def test_huawei_cpu_v8_reads_current_not_max():
+    """VRP8 (NE40E): 'Max CPU Usage : 96%' era lido como uso atual."""
+    r = parse_cpu("huawei", sample("huawei_ne_v8_cpu.txt"))
+    assert len(r) == 1 and r[0].used_pct == 23 and r[0].peak_pct == 96
+    assert r[0].peak_time == datetime(2026, 12, 6, 0, 12, 44) and r[0].ref_time == datetime(2026, 12, 6, 9, 41, 12)
+    v5 = parse_cpu("huawei", sample("huawei_cpu.txt"))[0]
+    assert (v5.used_pct, v5.peak_pct) == (34, 71) and v5.peak_time == datetime(2026, 12, 6, 2, 10, 44)
+    assert v5.ref_time == datetime(2026, 12, 6, 9, 41, 12)
+
+
+def _cpu_out(cur, peak, ref, peak_at):
+    return (f"CPU utilization statistics at {ref} 100 ms\nSystem CPU Using Percentage :  {cur}%\n"
+            f"Max CPU Usage :  {peak}%\nMax CPU Usage Stat. Time : {peak_at} 657 ms\n")
+
+
+@pytest.mark.parametrize("peak_at,sev,text", [
+    ("2026-12-10 09:00:00", Severity.CRITICAL, "nas últimas 4h"),        # há 2h
+    ("2026-12-10 07:00:01", Severity.CRITICAL, "nas últimas 4h"),        # há 3h59
+    ("2026-12-10 06:59:00", Severity.WARNING, "nas últimas 24h"),        # há 4h01
+    ("2026-12-09 11:00:00", Severity.WARNING, "nas últimas 24h"),        # há 24h
+    ("2026-12-08 03:12:45", Severity.INFO, "há mais de 24h"),
+])
+def test_cpu_peak_by_age(peak_at, sev, text):
+    m = SystemHealthModule()
+    s = load_settings(None)
+    d = Device("RTPE-01", "10.0.0.1", "huawei", series="ne")
+    data = m.parse(d, {"display cpu-usage": _cpu_out(12, 98, "2026-12-10 11:00:00", peak_at)})
+    fs = [f for f in m.evaluate(d, data, s) if f.subject == "CPU"]
+    assert [f.severity for f in fs] == [sev], [f.message for f in fs]
+    assert "pico de 98%" in fs[0].message and text in fs[0].message and "relógio do equipamento" in fs[0].message
+    assert data["resources"][0].used_pct == 12                              # a barra mostra o uso atual
+
+
+def test_cpu_peak_below_threshold_and_custom_windows():
+    m = SystemHealthModule()
+    s = load_settings(None)
+    d = Device("RTPE-01", "10.0.0.1", "huawei", series="ne")
+    out = _cpu_out(12, 85, "2026-12-10 11:00:00", "2026-12-10 10:00:00")
+    assert not [f for f in m.evaluate(d, m.parse(d, {"display cpu-usage": out}), s) if f.subject == "CPU"]
+    d2 = Device("RTPE-02", "10.0.0.2", "huawei", series="ne",
+                vars={"system": {"cpu_peak_threshold": 80, "cpu_peak_critical_hours": 0.5}})
+    fs = [f for f in m.evaluate(d2, m.parse(d2, {"display cpu-usage": out}), s) if f.subject == "CPU"]
+    assert [f.severity for f in fs] == [Severity.WARNING]                   # 85% ≥ 80%, há 1h > 0,5h
+
+
+def test_cpu_current_still_uses_thresholds_and_peak_without_time():
+    m = SystemHealthModule()
+    s = load_settings(None)
+    d = Device("SW-01", "10.0.0.1", "huawei", series="s")
+    data = m.parse(d, {"display cpu-usage": "CPU Usage : 93% Max: 99%\n"})
+    fs = sorted((f.severity, f.message[:20]) for f in m.evaluate(d, data, s) if f.subject == "CPU")
+    assert fs[0][0] == Severity.INFO and "pico de 99%" in fs[0][1]           # sem horário do pico: só INFO
+    assert fs[1][0] == Severity.CRITICAL and fs[1][1].startswith("93%")      # uso atual ≥ 90%
+
+
+def test_demo_peak_shown_in_report(tmp_path):
+    _, _, res = _demo()
+    fs = [f for f in res["CORE-HW-01"][1] if f.subject == "CPU"]
+    assert [f.severity for f in fs] == [Severity.WARNING] and "há 9h28" in fs[0].message
+    from noc_toolkit.cli import main
+    main(["system", "--demo", "-q", "-o", str(tmp_path)])
+    html = next(tmp_path.glob("system_health_*.html")).read_text(encoding="utf-8")
+    assert "CPU · pico 96% há 9h28" in html

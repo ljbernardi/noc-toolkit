@@ -52,6 +52,10 @@ class SystemHealthModule(BaseModule):
     default_settings: dict[str, Any] = {
         "checks": list(CHECKS),
         "cpu_warning": 70, "cpu_critical": 90,
+        # pico de CPU registrado pelo equipamento (Huawei "Max"): a partir de cpu_peak_threshold (padrão: o limite
+        # crítico), CRÍTICO se ocorreu há até cpu_peak_critical_hours, ALERTA até cpu_peak_warning_hours, depois INFO
+        "cpu_peak_threshold": None,
+        "cpu_peak_critical_hours": 4, "cpu_peak_warning_hours": 24,
         "memory_warning": 80, "memory_critical": 90,
         "disk_warning": 80, "disk_critical": 90,
         "log_window_hours": 24,
@@ -152,6 +156,33 @@ class SystemHealthModule(BaseModule):
     _max_lines: int = 300
 
     # ------------------------------------------------------------------ regras
+    @staticmethod
+    def _eval_peak(r: Resource, cfg: dict[str, Any]) -> None:
+        """Pico de CPU (Huawei "Max"): pesa pela idade, medida no relógio do próprio equipamento."""
+        limit = cfg.get("cpu_peak_threshold")
+        limit = float(cfg["cpu_critical"] if limit in (None, "") else limit)
+        crit_h, warn_h = float(cfg["cpu_peak_critical_hours"]), float(cfg["cpu_peak_warning_hours"])
+        when = ""
+        if r.peak_time:
+            ref = r.ref_time or datetime.now()
+            age = max((ref - r.peak_time).total_seconds(), 0) / 3600
+            h, m = int(age), int(round((age - int(age)) * 60))
+            if m == 60:
+                h, m = h + 1, 0
+            r.peak_age = f"{h // 24}d{h % 24:02d}h" if h >= 48 else f"{h}h{m:02d}"
+            when = f" em {r.peak_time:%d/%m %H:%M} (há {r.peak_age}, relógio do equipamento)"
+        if r.peak_pct < limit:
+            return
+        msg = f"pico de {r.peak_pct:.0f}%{when} ≥ {limit:.0f}%"
+        if not r.peak_time:
+            r.flag(Severity.INFO, msg + " — o equipamento não informou o horário do pico")
+        elif age <= crit_h:
+            r.flag(Severity.CRITICAL, msg + f" — nas últimas {crit_h:g}h")
+        elif age <= warn_h:
+            r.flag(Severity.WARNING, msg + f" — nas últimas {warn_h:g}h")
+        else:
+            r.flag(Severity.INFO, msg + f" — há mais de {warn_h:g}h")
+
     def evaluate(self, device: Device, data: dict[str, Any], settings: dict[str, Any]) -> list[Finding]:
         cfg = self.config_for(device, settings)
         f: list[Finding] = []
@@ -170,6 +201,8 @@ class SystemHealthModule(BaseModule):
                 r.flag(Severity.CRITICAL, f"{r.used_pct:.0f}% ≥ limite crítico {crit:.0f}%")
             elif r.used_pct >= warn:
                 r.flag(Severity.WARNING, f"{r.used_pct:.0f}% ≥ limite de alerta {warn:.0f}%")
+            if r.kind == "cpu" and r.peak_pct is not None:
+                self._eval_peak(r, cfg)
             for sev, msg in r.issues:
                 add(sev, label, msg)
 
@@ -289,7 +322,7 @@ class SystemHealthModule(BaseModule):
             Device("AGG-DM-02", "10.255.3.2", "datacom", site="Filial Sul", role="acesso", tags=["acesso"]),
         ]
         outputs = {
-            "CORE-HW-01": {"display cpu-usage": read("huawei_cpu.txt"),
+            "CORE-HW-01": {"display cpu-usage": read("huawei_ne_v8_cpu.txt"),
                            "display memory-usage": read("huawei_memory.txt"),
                            "dir": read("huawei_dir.txt"), "display logbuffer": read("huawei_logbuffer.txt"),
                            "display alarm active": read("huawei_alarm.txt")},

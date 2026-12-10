@@ -801,6 +801,9 @@ O tipo de cada comando personalizado é deduzido do texto (`alarm` → alarmes, 
 |---|---|
 | CPU ≥ `cpu_critical` (90%), memória ≥ `memory_critical` (90%), disco ≥ `disk_critical` (90%) | CRÍTICO |
 | CPU ≥ `cpu_warning` (70%), memória ≥ `memory_warning` (80%), disco ≥ `disk_warning` (80%) | ALERTA |
+| **Pico de CPU (Huawei "Max")** ≥ `cpu_peak_threshold` (padrão: `cpu_critical`, 90%) nas últimas `cpu_peak_critical_hours` (4h) | CRÍTICO |
+| Pico de CPU nas últimas `cpu_peak_warning_hours` (24h) | ALERTA |
+| Pico de CPU há mais de 24h, ou sem horário informado pelo equipamento | INFO |
 | Evento de log com severidade 0–2 (emerg, alert, crit) na janela | CRÍTICO |
 | `log_error_threshold` (20) ou mais eventos de severidade 3 (err) na janela | ALERTA |
 | Evento de hardware no log (FAN, POWER, PSU, PEM, TEMP, OVERHEAT, VOLTAGE) | ALERTA |
@@ -808,6 +811,12 @@ O tipo de cada comando personalizado é deduzido do texto (`alarm` → alarmes, 
 | Alarme ativo Critical ou Major | CRÍTICO |
 | Alarme ativo Minor ou Warning | ALERTA |
 | Comando não suportado nesta versão | INFO |
+
+**CPU nos Huawei:** a barra e os limites `cpu_warning`/`cpu_critical` usam o **uso atual** (`CPU Usage` no VRP5 e na
+linha S, `System CPU Using Percentage` no VRP8/NE40E). O **pico** (`Max`) é avaliado à parte, pela idade: a hora do
+pico (`Max CPU Usage Stat. Time`) é comparada com a hora da medição informada pelo próprio equipamento, então
+diferença de fuso ou de relógio entre o servidor e o equipamento não altera o resultado. O relatório mostra o pico
+abaixo da barra (`CPU · pico 98% há 2h10`) e o horário na ocorrência.
 
 **Severidade dos logs:** Huawei (`%%01MOD/3/MNEMONIC`), Cisco (`%FAC-3-MNEMONIC`) e Datacom (`[error]`, `[warning]`...) informam a severidade na própria linha. O syslog do Junos não informa: o toolkit a deduz por palavras-chave (marcada com `*` no relatório) — *panic*, *crash*, *core dump* e falha de fonte/ventilador como crítico; *down*, *error*, *fail*, *timeout* como erro; *flap*, *threshold* como aviso.
 
@@ -824,6 +833,9 @@ modules:
     checks: [cpu, memory, disk, logs, alarms]
     cpu_warning: 70
     cpu_critical: 90
+    cpu_peak_threshold:              # pico de CPU (Huawei "Max") avaliado a partir daqui (vazio = cpu_critical)
+    cpu_peak_critical_hours: 4       # pico há até 4h = CRÍTICO
+    cpu_peak_warning_hours: 24       # pico há até 24h = ALERTA; mais antigo = INFO
     memory_warning: 80
     memory_critical: 90
     disk_warning: 80

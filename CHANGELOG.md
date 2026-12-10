@@ -18,6 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.45.0] - 2026-12-10
+
+### Corrigido
+- **`system`, CPU dos Huawei VRP8 (NE40E/NE8000):** o `Max CPU Usage` (pico) era lido como uso atual e gerava CRÍTICO permanente. Agora o uso vem de `System CPU Using Percentage` (VRP8) ou `CPU Usage` (VRP5/linha S).
+
+### Alterado
+- **Pico de CPU avaliado pela idade:** o `Max` dos Huawei, a partir de `cpu_peak_threshold` (padrão = `cpu_critical`, 90%), vira **CRÍTICO** se ocorreu nas últimas `cpu_peak_critical_hours` (4h), **ALERTA** até `cpu_peak_warning_hours` (24h) e **INFO** depois disso ou sem horário. A idade é calculada pelo relógio do próprio equipamento (`Max CPU Usage Stat. Time` × hora da medição). O relatório mostra o pico abaixo da barra (`CPU · pico 98% há 2h10`). A demo passou a usar uma saída VRP8 (NE40E).
+
+---
+
 ## [0.44.1] - 2026-12-10
 
 ### Documentação
