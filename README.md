@@ -705,6 +705,7 @@ Esta seção reúne dúvidas recorrentes da operação, com a resposta e os coma
 remete às seções do README e ao [docs/COMANDOS.md](docs/COMANDOS.md), onde está o detalhamento completo.
 
 - [16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?](#161-em-qual-arquivo-a-credencial-de-acesso-aos-equipamentos-é-cadastrada)
+- [16.2 Em qual grupo e com qual plataforma as OLTs devem ser cadastradas?](#162-em-qual-grupo-e-com-qual-plataforma-as-olts-devem-ser-cadastradas)
 
 ### 16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?
 
@@ -787,3 +788,67 @@ noc-toolkit list-devices -c senha-nova   # equipamentos que utilizam o perfil
 O `check-config` indica **ERRO** quando o inventário referencia um perfil inexistente no `settings.yaml` (e sugere
 o nome parecido) e **INFO** quando um perfil está definido mas não é utilizado por nenhum equipamento. Para executar
 as verificações apenas nos equipamentos de um perfil, use o filtro `-c`: `noc-toolkit system -c senha-nova`.
+
+### 16.2 Em qual grupo e com qual plataforma as OLTs devem ser cadastradas?
+
+**Plataforma.** É a informação que define como o toolkit conversa com a OLT. O módulo `gpon` seleciona os
+equipamentos **pela plataforma**, e não pelo grupo. Utilize o valor correspondente ao modelo:
+
+| Fabricante / modelo | `platform` | Observação |
+|---|---|---|
+| Huawei MA5600T, MA5800, EA5800 (SmartAX) | `huawei_olt` | Também aceito: `huawei_ma5800` |
+| ZTE ZXA10 C300, C320 | `zte_c300` | Portas no formato `gpon-onu_1/2/1:1` |
+| ZTE ZXA10 C600, C650, C620 | `zte_c600` | Portas no formato `gpon_onu-1/1/1:1` |
+| Nokia ISAM 7360 FX, 7342 | `nokia` | Também aceito: `isam`, `nokia_isam` |
+| FiberHome AN5516 (firmware RP1000 ou superior) | `fiberhome_an5000` | |
+| FiberHome AN6000 | `fiberhome_an6000` | |
+| Datacom DM4610, DM4612, DM4615 (DmOS) | `datacom_olt` | |
+
+Atenção às plataformas genéricas:
+
+- **`huawei` sem a série** (ou `huawei_ne`/`huawei_s`) faz o toolkit tratar a OLT como roteador/switch VRP: o
+  `gpon` não a seleciona e os demais módulos tentam comandos que a CLI SmartAX não possui. Use sempre `huawei_olt`.
+- **`datacom` sem a série** identifica roteadores e switches DmOS; a OLT Datacom precisa de `datacom_olt`.
+- **`zte` e `fiberhome` sem a série** são aceitos e assumem C300 e AN5000, respectivamente. Informe a série para
+  C600/C650 e AN6000, cujos comandos e formatos de porta são diferentes.
+
+**Grupo.** O grupo é livre e não interfere na seleção pelo `gpon`; ele serve para aplicar valores comuns (função,
+tags, credencial) a vários equipamentos. Recomenda-se o grupo **`olt`**, com a função (`role`) `olt`, que é o padrão
+dos modelos e o que o `inventory-import` cria automaticamente:
+
+```yaml
+# inventory/devices.yaml
+groups:
+  olt:
+    role: olt
+    tags: [olt]
+    # credential: olt     # se as OLTs usarem uma senha própria (ver 16.1)
+
+devices:
+  - name: OLT-CENTRO-01
+    host: 10.30.0.1
+    platform: huawei_olt
+    group: olt
+    site: Matriz
+    gpon:
+      ports: ["0/1/0-15"]   # opcional: sem isso, as PONs são descobertas a partir das ONUs
+```
+
+Pelo `inventory-import` (TXT ou CSV), basta informar `olt` na coluna de grupo:
+
+```text
+nome;ip;plataforma;grupo;site
+OLT-CENTRO-01;10.30.0.1;huawei_olt;olt;Matriz
+OLT-NORTE-01;10.30.0.2;zte_c600;olt;Filial Norte
+```
+
+**Conferência.**
+
+```bash
+noc-toolkit list-devices -r olt          # OLTs cadastradas, com a plataforma de cada uma
+noc-toolkit gpon --dry-run               # OLTs que o módulo gpon vai consultar e os comandos de cada uma
+```
+
+Se uma OLT não aparecer como alvo no `gpon --dry-run`, ela é listada na linha "Ignorados — não atendidos por 'gpon'",
+com a plataforma entre parênteses (ex.: `OLT-X (huawei)`). A causa quase sempre é a plataforma: corrija para um dos
+valores da tabela acima.
