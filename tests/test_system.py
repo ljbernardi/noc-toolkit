@@ -232,3 +232,66 @@ def test_demo_peak_shown_in_report(tmp_path):
     main(["system", "--demo", "-q", "-o", str(tmp_path)])
     html = next(tmp_path.glob("system_health_*.html")).read_text(encoding="utf-8")
     assert "CPU · pico 96% há 9h28" in html
+
+
+# ---- maiores consumidores de CPU ----------------------------------------------------------------------------------
+
+V8_HIGH = """CPU utilization statistics at 2026-12-10 11:00:00 316 ms
+System CPU Using Percentage :  93%
+CPU utilization for five seconds: 93%, one minute: 92%, five minutes: 90%
+Max CPU Usage :  97%
+Max CPU Usage Stat. Time : 2026-12-10 10:58:01 657 ms
+--------------------------------------------------------------
+ServiceName  UseRate
+--------------------------------------------------------------
+SYSTEM           12%
+BGP              41%
+FEA               9%
+ROUTE            18%
+AAA               3%
+SNMP              7%
+"""
+
+
+def test_top_consumers_parsed_and_shown_when_high(tmp_path):
+    from noc_toolkit.modules.system.parsers import parse_huawei_cpu_top
+    assert parse_huawei_cpu_top(V8_HIGH) == [("BGP", 41), ("ROUTE", 18), ("SYSTEM", 12), ("FEA", 9), ("SNMP", 7)]
+    assert parse_huawei_cpu_top(sample("huawei_ne_v8_cpu.txt"))[0] == ("SYSTEM", 9)
+    v5 = "CPU Usage : 80% Max: 85%\nTaskName  CPU  Runtime(CPU Tick High/Tick Low)  Task Explanation\n" \
+         "VIDL      20%  0/1234  DEFAULT\nFTPS      55%  0/99  FTP server\nSOCK       5%  0/12  socket\n"
+    assert parse_huawei_cpu_top(v5) == [("FTPS", 55), ("SOCK", 5)]                 # sem a tarefa ociosa
+    m = SystemHealthModule()
+    s = load_settings(None)
+    d = Device("RTPE-01", "10.0.0.1", "huawei", series="ne")
+    data = m.parse(d, {"display cpu-usage": V8_HIGH})
+    fs = [f for f in m.evaluate(d, data, s) if f.subject == "CPU"]
+    cur = [f for f in fs if f.message.startswith("93%")][0]
+    assert cur.severity == Severity.CRITICAL and "maiores consumidores agora: BGP 41% · ROUTE 18%" in cur.message
+    low = m.parse(d, {"display cpu-usage": sample("huawei_ne_v8_cpu.txt")})          # 23%: não mostra
+    m.evaluate(d, low, s)
+    assert not low["resources"][0].high and low["resources"][0].top
+
+
+def test_metrics_carry_cpu_peak():
+    m = SystemHealthModule()
+    s = load_settings(None)
+    d = Device("RTPE-01", "10.0.0.1", "huawei", series="ne")
+    from noc_toolkit.core.models import DeviceResult
+    dr = DeviceResult(device=d)
+    dr.data = m.parse(d, {"display cpu-usage": V8_HIGH})
+    m.evaluate(d, dr.data, s)
+    assert m.metrics(dr)["cpu_peak"] == (97, "2026-12-10T10:58:01") and m.metrics(dr)["cpu"] == 93
+
+
+def test_report_shows_top_consumers():
+    from noc_toolkit.core.models import DeviceResult, RunResult
+    from noc_toolkit.core.report import render_html
+    m = SystemHealthModule()
+    s = load_settings(None)
+    d = Device("RTPE-01", "10.0.0.1", "huawei", series="ne")
+    dr = DeviceResult(device=d, reachable=True)
+    dr.data = m.parse(d, {"display cpu-usage": V8_HIGH})
+    dr.findings = m.evaluate(d, dr.data, s)
+    run = RunResult("system", "System Health Check", started_at=datetime(2026, 12, 10, 11, 0), results=[dr])
+    html = render_html(m, run, s)
+    assert "<b>Maiores consumidores agora:</b>" in html and '<span class="mono">BGP</span> 41%' in html

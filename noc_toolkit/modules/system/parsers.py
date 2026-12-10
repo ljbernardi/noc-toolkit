@@ -63,6 +63,8 @@ class Resource:
     peak_time: datetime | None = None
     ref_time: datetime | None = None
     peak_age: str = ""                    # "2h10", preenchido na avaliação
+    top: list[tuple[str, float]] = field(default_factory=list)   # maiores consumidores (serviço/tarefa, %)
+    high: bool = False                    # uso atual ≥ limite de alerta (mostra os consumidores no relatório)
 
     def flag(self, sev: Severity, msg: str) -> None:
         self.issues.append((sev, msg))
@@ -115,7 +117,28 @@ def parse_huawei_cpu(out: str) -> list[Resource]:
     r = Resource("cpu", "CPU", _num(cur[1]), f"5 min {five[1]}%" if five else "")
     if peak:
         r.peak_pct, r.peak_time, r.ref_time = _num(peak[1]), peak_time, ref
+    r.top = parse_huawei_cpu_top(out)
     return [r]
+
+
+_IDLE = re.compile(r"^(?:_?T?IDLE\w*|VIDL|IDLE)$", re.I)
+
+
+def parse_huawei_cpu_top(out: str, n: int = 5) -> list[tuple[str, float]]:
+    """Maiores consumidores de CPU: tabela "ServiceName  UseRate" (VRP8) ou "TaskName  CPU ..." (VRP5),
+    sem as tarefas ociosas (VIDL, IDLE). Linhas antes do cabeçalho da tabela são ignoradas."""
+    rows: dict[str, float] = {}
+    in_table = False
+    for line in out.splitlines():
+        if re.search(r"(?i)\b(?:ServiceName|Service\s+Name|TaskName|Task\s+Name)\b", line):
+            in_table = True
+            continue
+        if not in_table:
+            continue
+        m = re.match(r"^\s*([A-Za-z_][\w.\-/]*)\s+(?:\S+\s+)?([\d.]+)%", line)
+        if m and not _IDLE.match(m[1]):
+            rows[m[1]] = max(rows.get(m[1], 0.0), _num(m[2]))
+    return sorted(rows.items(), key=lambda kv: -kv[1])[:n]
 
 
 def parse_cpu(platform: str, out: str) -> list[Resource]:

@@ -128,7 +128,7 @@
           <td>{{ {'cpu': 'CPU', 'memory': 'Memória', 'disk': 'Disco'}[x.kind] }}</td>
           <td class="mono">{{ x.component }}</td>
           <td style="min-width:180px">{{ meter(x, False) }}</td>
-          <td class="muted">{{ x.detail }}</td>
+          <td class="muted">{{ x.detail }}{% if x.kind == 'cpu' and x.top and x.high %}<div class="cpu-top"><b>Maiores consumidores agora:</b> {% for n, p in x.top %}<span class="mono">{{ n }}</span> {{ '%.0f'|format(p) }}%{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}</td>
           <td>{% for s, m in x.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
         </tr>
       {% endfor %}

@@ -173,6 +173,45 @@
 </div>
 {% endif %}
 
+{% if ex.cpu_peaks %}
+<h2>Picos de CPU (≥ {{ ex.cpu_peak_limit | int }}%)</h2>
+<p class="muted">Ocorrências de CPU a partir de {{ ex.cpu_peak_limit | int }}% no período, por equipamento: o <b>pico</b> registrado pelo próprio equipamento (Huawei "Max", hora do relógio dele) e as <b>medições</b> do toolkit com uso alto (hora da execução). Horário que se repete indica rotina — backup, flap de BGP, coleta de SNMP.{% if ex.cpu_peaks | selectattr('peaks') | list | length == 0 %} O pico "Max" é guardado a partir da v0.46.0.{% endif %}</p>
+{% set hmax = [ex.cpu_peak_hours | max, 1] | max %}
+<div class="panel peak-hours">
+  <div class="muted small">Ocorrências por hora do dia (todos os equipamentos)</div>
+  <div class="pkbars" role="img" aria-label="Picos de CPU por hora do dia">
+  {% for n in ex.cpu_peak_hours %}
+    <div class="pkb" title="{{ '%02d'|format(loop.index0) }}h — {{ n }} ocorrência(s)"><div class="pkf{{ ' hot' if n and n == hmax else '' }}" style="height:{{ (n / hmax * 100) | round(0) }}%"></div><span>{{ '%02d'|format(loop.index0) }}</span></div>
+  {% endfor %}
+  </div>
+  <div class="muted small">Por dia da semana: {% for n in ex.cpu_peak_weekdays %}{{ ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'][loop.index0] }} <b>{{ n }}</b>{% if not loop.last %} · {% endif %}{% endfor %}</div>
+</div>
+<div class="panel">
+  <table>
+    <thead><tr><th>Equipamento</th><th class="n">Ocorrências</th><th class="n">Maior</th><th>Horário mais frequente</th><th>Últimas ocorrências</th></tr></thead>
+    <tbody>
+    {% for d in ex.cpu_peaks %}
+      <tr class="{{ 'sev-warning' if d.pattern else '' }}">
+        <td class="nw">{{ d.device }}</td>
+        <td class="n"><b>{{ d.count }}</b><div class="muted small">{{ d.peaks }} pico(s) · {{ d.samples }} medição(ões)</div></td>
+        <td class="n">{{ '%.0f'|format(d.max) }}%</td>
+        <td class="nw">{{ d.top_hour }} ({{ d.top_hour_n }}×){% if d.pattern %} <span class="pill warning" title="Metade ou mais das ocorrências na mesma hora">padrão</span>{% endif %}</td>
+        <td class="small">{% for t in d.times %}<span class="nw">{{ t.label }} <b>{{ '%.0f'|format(t.pct) }}%</b>{% if t.src == 'medição' %} <span class="muted">(medição)</span>{% endif %}</span>{% if not loop.last %} · {% endif %}{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<style>
+.peak-hours{padding:12px 14px}
+.pkbars{display:grid;grid-template-columns:repeat(24,1fr);gap:3px;height:110px;align-items:end;margin:8px 0}
+.pkb{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center}
+.pkb span{font-size:10px;color:var(--muted);margin-top:3px}
+.pkf{background:var(--info);border-radius:3px 3px 0 0;min-height:1px;opacity:.75}
+.pkf.hot{background:var(--warning);opacity:1}
+</style>
+{% endif %}
+
 {% macro rxspark(values) -%}
   {%- set vals = values | reject('none') | list -%}
   {%- if vals | length >= 2 -%}

@@ -203,6 +203,12 @@ class SystemHealthModule(BaseModule):
                 r.flag(Severity.WARNING, f"{r.used_pct:.0f}% ≥ limite de alerta {warn:.0f}%")
             if r.kind == "cpu" and r.peak_pct is not None:
                 self._eval_peak(r, cfg)
+            r.high = r.used_pct >= warn
+            if r.kind == "cpu" and r.top and r.high:
+                # CPU alta agora: diz quem está consumindo (o pico antigo não tem como, a tabela é do momento)
+                top = " · ".join(f"{n} {p:.0f}%" for n, p in r.top)
+                r.issues = [(s, m + (f" — maiores consumidores agora: {top}" if m.startswith(f"{r.used_pct:.0f}%")
+                                     else "")) for s, m in r.issues]
             for sev, msg in r.issues:
                 add(sev, label, msg)
 
@@ -287,10 +293,12 @@ class SystemHealthModule(BaseModule):
 
     def metrics(self, result) -> dict[str, float]:
         """Maior uso de CPU, memória e disco do equipamento (tendência no relatório executivo)."""
-        out: dict[str, float] = {}
+        out: dict[str, Any] = {}
         for x in result.data.get("resources", []):
             if x.used_pct > out.get(x.kind, -1):
                 out[x.kind] = x.used_pct
+            if x.kind == "cpu" and x.peak_pct is not None and x.peak_time is not None:
+                out["cpu_peak"] = (x.peak_pct, x.peak_time.isoformat(timespec="seconds"))   # pico (Huawei "Max")
         return out
 
     def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:

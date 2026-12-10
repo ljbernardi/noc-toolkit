@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.46.0] - 2026-12-10
+
+### Adicionado
+- **Relatório executivo — Picos de CPU (≥ 90%)**: por equipamento, ocorrências no período com dia da semana, data e hora, maior pico e horário mais frequente; gráfico por hora do dia e contagem por dia da semana; marca **padrão** quando metade ou mais das ocorrências caem na mesma hora (3+). Fontes: o pico do equipamento (Huawei `Max`, hora do relógio dele, sem contar repetido) e as medições do toolkit acima do limite. Limite = `cpu_peak_threshold` (padrão `cpu_critical`). O `system` passa a gravar o pico no histórico (`cpu_peak` nos eventos `metrica`).
+- **Maiores consumidores de CPU (Huawei)**: o `system` lê a tabela `ServiceName / UseRate` (VRP8) ou `TaskName` (VRP5), sem as tarefas ociosas; com a CPU atual acima do limite de alerta, os 5 maiores aparecem na ocorrência e na coluna "Detalhe" do relatório.
+
+---
+
 ## [0.45.0] - 2026-12-10
 
 ### Corrigido
