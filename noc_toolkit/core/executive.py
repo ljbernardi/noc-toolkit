@@ -75,6 +75,7 @@ class Executive:
     cpu_peak_weekdays: list[int] = field(default_factory=lambda: [0] * 7)
     cpu_peak_limit: float = 90
     cpu_tops: list[dict[str, Any]] = field(default_factory=list)     # consumidores de CPU com uso alto, por equip.
+    recurring_bgp: list[dict[str, Any]] = field(default_factory=list)  # peers BGP que caem sempre no mesmo horário
 
 
 TREND_METRICS = (("cpu", "CPU"), ("disk", "Disco"))
@@ -155,6 +156,11 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
          and (e.get("cpu_peak") or (e.get("values") or {}).get("cpu") is not None)], since, until, cpu_peak_limit,
         drops=[e for e in events if e.get("type") in QUEDA_TYPES and e.get("device") not in ("*", "")])
     ex.cpu_tops = build_cpu_tops([e for e in period if e.get("type") == "metrica" and e.get("cpu_top")])
+    peak_times: dict[str, list[datetime]] = defaultdict(list)
+    for r in ex.cpu_peaks:
+        peak_times[r["device"]] += [t["at"] for t in r["times"]]
+    ex.recurring_bgp = build_recurring_drops(
+        [e for e in period if e.get("type") in QUEDA_TYPES and e.get("module") == "bgp"], peak_times)
 
     span = (until - since).days + 1
     prev_since, prev_until = since - timedelta(days=span), since - timedelta(days=1)
@@ -254,6 +260,62 @@ def build_cpu_peaks(metrics: list[dict[str, Any]], since: date, until: date, lim
         rows[-1]["with_drops"] = sum(1 for t in rows[-1]["times"] if t["related"])
     rows.sort(key=lambda r: (-r["count"], -r["max"], r["device"]))
     return rows, hours, weekdays
+
+
+RECUR_TOL_MIN = 45           # mesma "hora": ocorrências a até ±45 min de um horário central
+RECUR_MIN_COUNT = 3
+
+
+def _drop_time(e: dict[str, Any]) -> tuple[datetime, bool] | None:
+    """Hora da queda: a registrada (``at``) ou o meio da janela entre verificações, se ela tiver até 2h."""
+    sp = _drop_span(e)
+    if not sp:
+        return None
+    a, b, exact = sp
+    return a + (b - a) / 2, exact
+
+
+def build_recurring_drops(drops: list[dict[str, Any]], peak_times: dict[str, list[datetime]] | None = None
+                          ) -> list[dict[str, Any]]:
+    """Peers que caem várias vezes sempre no mesmo horário (janela de manutenção do outro lado, rotina...).
+
+    Por peer (equipamento + objeto): o horário do dia com mais quedas a até ±45 min; recorrente com 3+ quedas
+    nesse horário e pelo menos metade das quedas do peer. Indica se houve pico de CPU junto (±15 min)."""
+    peak_times = peak_times or {}
+    per: dict[tuple[str, str], list[tuple[datetime, bool, str]]] = defaultdict(list)
+    for e in drops:
+        t = _drop_time(e)
+        if t:
+            per[(e["device"], e.get("subject") or e.get("category", ""))].append((t[0], t[1], e.get("type", "")))
+    tol = RECUR_TOL_MIN
+    rows = []
+    for (dev, subj), occ in per.items():
+        if len(occ) < RECUR_MIN_COUNT:
+            continue
+        mins = [t.hour * 60 + t.minute for t, _, _ in occ]
+
+        def near(c: int, m: int) -> bool:
+            d = abs(c - m)
+            return min(d, 1440 - d) <= tol
+        center = max(mins, key=lambda c: (sum(near(c, m) for m in mins), -c))
+        hits = [o for o, m in zip(occ, mins) if near(center, m)]
+        if len(hits) < RECUR_MIN_COUNT or len(hits) * 2 < len(occ):
+            continue
+        # horário típico = mediana das quedas do grupo, medida em torno do centro (atravessa a meia-noite)
+        offs = sorted(((m - center + 720) % 1440) - 720 for m in mins if near(center, m))
+        center = (center + offs[len(offs) // 2]) % 1440
+        hits.sort(key=lambda o: o[0], reverse=True)
+        with_cpu = sum(1 for t, _, _ in hits
+                       if any(abs((t - p).total_seconds()) <= PEAK_MATCH_MIN * 60 for p in peak_times.get(dev, [])))
+        wd = Counter(t.weekday() for t, _, _ in hits)
+        rows.append({"device": dev, "subject": subj, "total": len(occ), "count": len(hits),
+                     "time": f"~{center // 60:02d}:{center % 60:02d}", "exact": sum(1 for _, x, _ in hits if x),
+                     "weekdays": ", ".join(f"{WEEKDAYS[d]} {n}×" for d, n in sorted(wd.items())),
+                     "with_cpu": with_cpu,
+                     "times": [f"{WEEKDAYS[t.weekday()]} {t:%d/%m %H:%M}" + ("" if x else " (aprox.)")
+                               for t, x, _ in hits[:8]]})
+    rows.sort(key=lambda r: (-r["count"], r["device"], r["subject"]))
+    return rows
 
 
 def build_cpu_tops(metrics: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -792,6 +854,14 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
                                            "category": "BGP", "subject": "peer 192.0.2.10 (AS 65010)", "count": 1,
                                            "detail": "ativo há 6h", "at": back.isoformat(timespec="seconds"),
                                            "window_from": prev_run.isoformat(timespec="seconds")})
+                if dev == "CORE-JN-01" and hour < 12 and t % 2 == 1:
+                    # trânsito que cai toda madrugada ~00:05, sem pico de CPU: janela de manutenção do outro lado
+                    down = datetime.combine(day, datetime.min.time()) + timedelta(minutes=2 + 3 * (t % 3))
+                    events.append({"ts": ts, "module": "bgp", "device": dev, "type": "caiu_e_voltou",
+                                   "category": "BGP", "subject": "peer 203.0.113.1 (AS 64500)", "count": 1,
+                                   "detail": "ativo há 8h", "at": (down + timedelta(minutes=9)).isoformat(timespec="seconds"),
+                                   "window_from": (datetime.combine(day - timedelta(days=1), datetime.min.time())
+                                                   + timedelta(hours=17, minutes=30)).isoformat(timespec="seconds")})
                 if cpu >= 70:     # CPU alta: maiores consumidores do momento
                     lead = "BGP" if dev == "PE-XR-01" else "FEA"
                     ev["cpu_top"] = [[lead, round(cpu * 0.45, 1)], ["ROUTE", round(cpu * 0.2, 1)],

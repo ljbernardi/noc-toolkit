@@ -173,6 +173,29 @@
 </div>
 {% endif %}
 
+{% if ex.recurring_bgp %}
+<h2>Peers BGP que caem sempre no mesmo horário</h2>
+<p class="muted">Sessões com 3 ou mais quedas no período, metade ou mais delas no mesmo horário do dia (±45 min) — típico de janela de manutenção ou rotina do outro lado, ou de algo agendado no próprio equipamento. A hora vem do "Up/Down" da sessão (hora real); quedas sem essa hora usam o meio da janela entre verificações de até 2h (aprox.).</p>
+<div class="panel">
+  <table>
+    <thead><tr><th>Equipamento</th><th>Peer</th><th>Horário típico</th><th class="n">Quedas no horário</th><th>Dias da semana</th><th>Pico de CPU junto</th><th>Ocorrências</th></tr></thead>
+    <tbody>
+    {% for r in ex.recurring_bgp %}
+      <tr class="sev-warning">
+        <td class="nw">{{ r.device }}</td>
+        <td class="mono">{{ r.subject }}</td>
+        <td class="nw"><b>{{ r.time }}</b></td>
+        <td class="n"><b>{{ r.count }}</b> de {{ r.total }}</td>
+        <td class="small">{{ r.weekdays }}</td>
+        <td class="nw">{% if r.with_cpu %}<span class="pill critical">sim, {{ r.with_cpu }}×</span>{% else %}<span class="pill info" title="Sem pico de CPU no equipamento: a causa tende a estar do outro lado">não</span>{% endif %}</td>
+        <td class="small">{% for t in r.times %}<span class="nw">{{ t }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
 {% if ex.cpu_peaks %}
 <h2>Picos de CPU (≥ {{ ex.cpu_peak_limit | int }}%)</h2>
 <p class="muted">Ocorrências de CPU a partir de {{ ex.cpu_peak_limit | int }}% no período, por equipamento: o <b>pico</b> registrado pelo próprio equipamento (Huawei "Max", hora do relógio dele) e as <b>medições</b> do toolkit com uso alto (hora da execução). Horário que se repete indica rotina — backup, flap de BGP, coleta de SNMP. <span class="drop-tag">↯ queda</span> = queda de BGP, OSPF, LDP... do mesmo equipamento no mesmo horário (até 15 min da hora estimada; tracejado = detectada na mesma janela de até 2h entre verificações).{% if ex.cpu_peaks | selectattr('peaks') | list | length == 0 %} O pico "Max" é guardado a partir da v0.46.0.{% endif %}</p>

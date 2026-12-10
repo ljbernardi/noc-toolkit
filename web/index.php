@@ -17,8 +17,14 @@
  *   NOC_PDF_BROWSER  Chromium/Chrome para "Gerar PDF" (padrão: procura chromium/google-chrome)
  *   NOC_PDF_GENERATE 0 desliga o botão "Gerar PDF" (padrão: ligado se houver navegador e proc_open)
  *
- * Não grava, não apaga e não altera nada na pasta de relatórios. A única execução é o "Gerar PDF": o
- * Chromium headless converte um relatório existente num PDF temporário, entregue como download e apagado.
+ *   NOC_EXEC_GENERATE 0 desliga o botão "Gerar relatório executivo" (padrão: ligado se o toolkit for encontrado)
+ *   NOC_TOOLKIT_DIR   pasta do toolkit (config/, state/)   (padrão: a pasta acima da de relatórios)
+ *   NOC_TOOLKIT_BIN   executável noc-toolkit               (padrão: <NOC_TOOLKIT_DIR>/.venv/bin/noc-toolkit)
+ *
+ * Não apaga nem altera relatórios. Execuções: o "Gerar PDF" (Chromium headless converte um relatório existente
+ * num PDF temporário, entregue como download e apagado) e o "Gerar relatório executivo" (noc-toolkit
+ * executive-report, que só lê o histórico state/events.jsonl e não acessa a rede; o HTML é gravado na pasta de
+ * relatórios se o PHP tiver permissão, senão é só exibido).
  */
 declare(strict_types=1);
 
@@ -31,6 +37,9 @@ $config = [
     'tv_refresh'  => (int)(getenv('NOC_TV_REFRESH') ?: 120),
     'pdf_browser' => getenv('NOC_PDF_BROWSER') ?: '',
     'pdf_generate' => getenv('NOC_PDF_GENERATE') !== '0',
+    'exec_generate' => getenv('NOC_EXEC_GENERATE') !== '0',
+    'toolkit_dir' => getenv('NOC_TOOLKIT_DIR') ?: '',
+    'toolkit_bin' => getenv('NOC_TOOLKIT_BIN') ?: '',
 ];
 if (is_file(__DIR__ . '/config.php')) {
     $local = require __DIR__ . '/config.php';
@@ -41,7 +50,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.47.0';
+const VERSION = '0.48.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -428,6 +437,133 @@ function pdf_generate(array $config, ?string $dir): void
     }
 }
 
+// ------------------------------------------------- "Gerar relatório executivo" (noc-toolkit executive-report)
+const EXEC_MODULES = ['bgp', 'ospf-mpls', 'system', 'environment', 'gpon', 'bng', 'cgnat'];
+
+/** [executável, pasta do toolkit] ou null se o botão estiver desligado ou o toolkit não for encontrado. */
+function exec_toolkit(array $config, ?string $dir): ?array
+{
+    if (!$config['exec_generate'] || !function_exists('proc_open')) {
+        return null;
+    }
+    $cwd = (string)$config['toolkit_dir'];
+    if ($cwd === '' && $dir !== null) {
+        $cwd = dirname($dir);
+    }
+    $bin = (string)$config['toolkit_bin'] !== '' ? (string)$config['toolkit_bin'] : $cwd . '/.venv/bin/noc-toolkit';
+    return ($cwd !== '' && is_dir($cwd) && is_file($bin) && is_executable($bin)) ? [$bin, $cwd] : null;
+}
+
+function php_user(): string
+{
+    if (function_exists('posix_geteuid') && function_exists('posix_getpwuid')) {
+        $pw = posix_getpwuid(posix_geteuid());
+        if (is_array($pw) && isset($pw['name'])) {
+            return (string)$pw['name'];
+        }
+    }
+    return 'www-data';
+}
+
+function exec_generate(array $config, ?string $dir): void
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_NOC_EXEC'] ?? '') !== '1') {
+        pdf_fail(405, 'Use o botão "Gerar relatório executivo" do painel.');
+    }
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if ($origin !== '' && parse_url($origin, PHP_URL_HOST) !== parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)) {
+        pdf_fail(403, 'Origem não permitida.');
+    }
+    $tk = exec_toolkit($config, $dir);
+    if ($tk === null) {
+        pdf_fail(503, 'Geração do executivo indisponível: noc-toolkit não encontrado (ajuste toolkit_dir/toolkit_bin no web/config.php).');
+    }
+    [$bin, $cwd] = $tk;
+    $days = (int)($_POST['days'] ?? 7);
+    if ($days < 1 || $days > 365) {
+        pdf_fail(400, 'Período inválido: de 1 a 365 dias.');
+    }
+    $module = (string)($_POST['module'] ?? '');
+    if ($module !== '' && !in_array($module, EXEC_MODULES, true)) {
+        pdf_fail(400, 'Módulo inválido.');
+    }
+    // o executivo lê o histórico: sem leitura, explica como liberar em vez de um erro genérico
+    $user = php_user();
+    foreach (["$cwd/state/events.jsonl", "$cwd/config/settings.yaml"] as $f) {
+        if (file_exists($f) && !is_readable($f)) {
+            pdf_fail(503, "O PHP (usuário $user) não tem leitura em $f. Libere com: sudo setfacl -m u:$user:x "
+                . dirname($f) . " && sudo setfacl -m u:$user:r $f   (ver README, painel web).");
+        }
+    }
+    $lock = fopen(sys_get_temp_dir() . '/noc-toolkit-exec.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+        pdf_fail(429, 'Outro relatório executivo está sendo gerado agora; tente de novo em alguns segundos.');
+    }
+    $tmp = sys_get_temp_dir() . '/noc-exec-' . bin2hex(random_bytes(8));
+    mkdir($tmp, 0700);
+    try {
+        $cmd = [$bin, 'executive-report', '--days', (string)$days, '-o', $tmp];
+        if ($module !== '') {
+            array_push($cmd, '-m', $module);
+        }
+        if (is_executable('/usr/bin/timeout')) {
+            $cmd = array_merge(['/usr/bin/timeout', '120'], $cmd);
+        }
+        $env = ['HOME' => $tmp, 'PATH' => '/usr/bin:/bin', 'LANG' => 'C.UTF-8'];
+        foreach (['NOC_TOOLKIT_SETTINGS', 'NOC_TOOLKIT_INVENTORY'] as $k) {
+            if (getenv($k)) {
+                $env[$k] = (string)getenv($k);
+            }
+        }
+        $p = proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['file', "$tmp/out.txt", 'w'], 2 => ['file', "$tmp/err.txt", 'w']], $pipes, $cwd, $env);
+        $rc = is_resource($p) ? proc_close($p) : -1;
+        $html = glob("$tmp/executivo_quedas_*.html") ?: [];
+        if ($rc !== 0 || !$html) {
+            $err = trim((string)@file_get_contents("$tmp/err.txt") . "\n" . (string)@file_get_contents("$tmp/out.txt"));
+            $lines = array_values(array_filter(preg_split('/\R/', $err) ?: [], 'strlen'));
+            $last = $lines ? (string)end($lines) : "código $rc";
+            if (stripos($err, 'Permission denied') !== false || stripos($err, 'PermissionError') !== false) {
+                $last .= " — o PHP (usuário $user) precisa de leitura no histórico (ver README, painel web)";
+            }
+            pdf_fail(500, 'O toolkit não gerou o relatório: ' . (preg_match('/^.{0,400}/su', $last, $m) ? $m[0] : $last));
+        }
+        $src = $html[0];
+        $name = basename($src);
+        $saved = false;
+        if ($dir !== null && is_dir($dir) && is_writable($dir)) {
+            $saved = @copy($src, $dir . DIRECTORY_SEPARATOR . $name);
+            if ($saved) {
+                @chmod($dir . DIRECTORY_SEPARATOR . $name, 0644);
+            }
+        }
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store');
+        header('X-NOC-Report: ' . ($saved ? $name : ''));
+        readfile($src);
+    } finally {
+        rmtree($tmp);
+        flock($lock, LOCK_UN);
+    }
+}
+
+if (isset($_GET['execgen'])) {
+    set_error_handler(function (int $no, string $msg, string $file, int $line): bool {
+        if (!(error_reporting() & $no)) {
+            return false;
+        }
+        throw new ErrorException($msg, 0, $no, $file, $line);
+    });
+    try {
+        exec_generate($config, $dir);
+    } catch (PdfFail $e) {
+        pdf_respond_error($e->getCode() ?: 500, $e->getMessage());
+    } catch (Throwable $e) {
+        error_log('noc-toolkit Gerar executivo: ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine());
+        pdf_respond_error(500, 'Erro ao gerar o relatório executivo: ' . $e->getMessage());
+    }
+    exit;
+}
+
 // --------------------------------------------------------------------------- painel
 header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'self'");
 header('Content-Type: text/html; charset=utf-8');
@@ -441,6 +577,7 @@ $tv = isset($_GET['tv']) && $_GET['tv'] !== '0';
 $tvRefresh = max(30, min(3600, (int)($_GET['refresh'] ?? $config['tv_refresh'])));
 $tvTheme = ($_GET['theme'] ?? '') === 'light' ? 'light' : 'dark';
 $pdfGen = !$tv && pdf_browser($config) !== null;
+$execGen = !$tv && exec_toolkit($config, $dir) !== null;
 $last = [];
 foreach (($tv && $real ? $real : $rows) as $r) {                                   // mais recente por módulo (preferindo não-demo)
     $k = $r['module'];
@@ -578,6 +715,9 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 .linkbtn:hover{text-decoration:underline}
 dialog#pdfdlg{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:18px 20px;width:min(460px,92vw)}
 dialog#pdfdlg::backdrop{background:rgba(0,0,0,.45)}
+dialog#execdlg{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:18px 20px;width:min(460px,92vw)}
+dialog#execdlg::backdrop{background:rgba(0,0,0,.45)}
+#execdlg select{font:inherit;padding:4px 6px;margin:4px 0 10px;width:100%}
 #pdfdlg h3{margin:0 0 4px;font-size:17px}
 #pdfdlg label{display:block;margin-top:12px;font-weight:600;font-size:13px}
 #pdfdlg .namebox{display:flex;align-items:center;gap:6px;margin-top:4px}
@@ -612,7 +752,7 @@ body.tv footer{display:none}
     <div class="clock" id="clock"><?= h(date('H:i', $now)) ?></div>
     <span id="tv-next" data-refresh="<?= $tvRefresh ?>">atualiza a cada <?= $tvRefresh ?> s</span> · <a href="?">sair do modo TV</a><br>
 <?php else: ?>
-    <button type="button" class="theme-btn" id="theme-btn">◐ Automático</button> <a class="tv-link" href="?tv=1" title="Painel para tela de parede: escuro, fonte maior, recarrega sozinho">modo TV</a><br>
+    <?php if ($execGen): ?><button type="button" class="theme-btn" id="exec-btn" title="Gera agora o relatório executivo de quedas a partir do histórico (sem acessar a rede)">📊 Gerar relatório executivo</button> <?php endif; ?><button type="button" class="theme-btn" id="theme-btn">◐ Automático</button> <a class="tv-link" href="?tv=1" title="Painel para tela de parede: escuro, fonte maior, recarrega sozinho">modo TV</a><br>
 <?php endif; ?>
     Atualizado em <?= h(date('d/m/Y H:i:s', $now)) ?> · <?= count($rows) ?> relatório(s)<br>
     <?= $newest ? 'Mais recente: ' . h(date('d/m/Y H:i', $newest)) . ' (' . h(ago($newest, $now)) . ')' : 'Nenhum relatório ainda' ?>
@@ -761,6 +901,24 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
   </form>
 </dialog>
 <?php endif; ?>
+<?php if ($execGen): ?>
+<dialog id="execdlg">
+  <form method="dialog" id="execform">
+    <h3>Gerar relatório executivo</h3>
+    <div class="muted small">Quedas, tendências, picos de CPU, Rx, assinantes e pools — a partir do histórico das verificações (não acessa a rede).</div>
+    <label for="execdays">Período</label>
+    <select id="execdays"><option value="1">Último dia</option><option value="7" selected>Últimos 7 dias</option><option value="15">Últimos 15 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select>
+    <label for="execmod">Módulo</label>
+    <select id="execmod"><option value="">Todos</option>
+<?php foreach (EXEC_MODULES as $m): ?>
+      <option value="<?= h($m) ?>"><?= h(module_label($m)) ?></option>
+<?php endforeach; ?>
+    </select>
+    <div class="small warn" id="execmsg" aria-live="polite"></div>
+    <div class="btns"><button type="button" id="execcancel">Cancelar</button><button type="submit" id="execgo" class="primary">Gerar</button></div>
+  </form>
+</dialog>
+<?php endif; ?>
 </main>
 <footer>NOC Automation Toolkit v<?= VERSION ?> · painel de leitura (não altera os relatórios) · <?= h($dir ?? '') ?></footer>
 <script>
@@ -855,6 +1013,44 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
     if (e.key === 'noc-theme' || e.key === 'noc-theme-default') { var v = null; try { v = localStorage.getItem('noc-theme'); } catch (x) {} set(v || def()); }
   });
   show();
+})();
+</script>
+<?php endif; ?>
+<?php if ($execGen): ?>
+<script>
+/* "Gerar relatório executivo": roda o noc-toolkit executive-report no servidor e abre o resultado numa aba */
+(function(){
+  var dlg = document.getElementById('execdlg'), btn = document.getElementById('exec-btn'), msg = document.getElementById('execmsg');
+  var go = document.getElementById('execgo'), days = document.getElementById('execdays'), mod = document.getElementById('execmod');
+  if (!dlg || !btn) return;
+  btn.addEventListener('click', function(){ msg.textContent = ''; go.disabled = false; dlg.showModal(); });
+  document.getElementById('execcancel').addEventListener('click', function(){ dlg.close(); });
+  document.getElementById('execform').addEventListener('submit', function(ev){
+    ev.preventDefault();
+    var win = window.open('about:blank', '_blank');           /* aberta no clique: não é barrada como pop-up */
+    if (win) win.document.write('<p style="font:16px system-ui;padding:24px">Gerando o relatório executivo…</p>');
+    go.disabled = true; msg.textContent = 'Gerando… (pode levar alguns segundos)';
+    var body = new URLSearchParams({days: days.value, module: mod.value});
+    fetch('?execgen=1', {method: 'POST', headers: {'X-NOC-EXEC': '1'}, body: body, credentials: 'same-origin'})
+      .then(function(r){
+        return r.text().then(function(t){
+          if (!r.ok) throw new Error(t || ('HTTP ' + r.status));
+          var saved = r.headers.get('X-NOC-Report');
+          if (saved) {
+            if (win) win.location = '?view=' + encodeURIComponent(saved);
+            dlg.close(); setTimeout(function(){ location.reload(); }, 800);
+          } else {
+            var url = URL.createObjectURL(new Blob([t], {type: 'text/html'}));
+            if (win) win.location = url; else window.open(url, '_blank');
+            dlg.close();
+          }
+        });
+      })
+      .catch(function(e){
+        if (win) win.close();
+        go.disabled = false; msg.textContent = e.message;
+      });
+  });
 })();
 </script>
 <?php endif; ?>

@@ -541,7 +541,10 @@ as medições do toolkit acima do limite —, mostra a distribuição por hora d
 **padrão** o equipamento com metade ou mais dos picos na mesma hora (backup, flap de BGP, coleta de SNMP). Cada pico
 que coincide com uma **queda de BGP, OSPF, LDP...** do mesmo equipamento ganha a etiqueta `↯ BGP peer ... caiu e voltou
 ~02:12`, e a tabela **"Quem consome CPU quando ela está alta"** mostra, por equipamento, o serviço que mais aparece
-entre os maiores consumidores nas medições com CPU alta.
+entre os maiores consumidores nas medições com CPU alta. A seção **"Peers BGP que caem sempre no mesmo horário"** lista
+as sessões com 3+ quedas e metade ou mais delas no mesmo horário do dia (±45 min), com os dias da semana e se houve
+pico de CPU junto — sem pico, a causa tende a estar do outro lado (janela de manutenção, rotina). A hora da queda do
+BGP vem do "Up/Down" da sessão (hora real), inclusive para as sessões que estão caídas.
 
 Com execuções do `environment` e do `gpon`, mostra a **evolução do Rx por enlace** (cada óptico e a mediana de cada PON): variação no período, tendência em dB/dia, margem até o limite e **em quantos dias chega ao alarme**, para pegar fibra ou conector degradando antes de cair.
 
@@ -568,6 +571,22 @@ O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`,
 **Tema claro / escuro:** o botão no canto do cabeçalho alterna entre **Automático** (segue o sistema), **Claro** e **Escuro**. A escolha fica no navegador e vale para o painel e para todos os relatórios abertos por ele (inclusive em outras abas); os relatórios abertos direto do arquivo também têm o botão. Quem ainda não escolheu vê o **tema padrão**: `'theme' => 'dark'` no `web/config.php` (painel e relatórios abertos por ele) e `general.report_theme` no `settings.yaml` (relatórios abertos direto do arquivo). Na impressão, sempre sai no tema claro.
 
 **Gerar PDF pelo painel:** com o Chromium instalado no servidor (`sudo apt install chromium`), cada relatório da lista tem **Gerar PDF**: um pop-up pede o **nome do arquivo** (até 50 caracteres; caracteres inválidos no Windows/Linux — `< > : " / \ | ? *` — são bloqueados enquanto se digita, e nomes reservados como `CON` e `NUL` são recusados) e a opção "só equipamentos em ALERTA/CRÍTICO". O nome também vai como título no topo do PDF (ex.: "Chamado 12345 - Operadora X"). O PDF é gerado num diretório temporário, baixado e apagado — a pasta `reports/` não é alterada. Um PDF por vez; desligue com `'pdf_generate' => false` no `web/config.php`. Não precisa de extensões extras do PHP; se algo falhar, o pop-up mostra o motivo e o detalhe vai para o log do PHP-FPM (`journalctl -u "php*-fpm"`).
+
+**Gerar relatório executivo pelo painel:** o botão **📊 Gerar relatório executivo** (no topo) abre um pop-up com o
+período (1, 7, 15, 30 ou 90 dias) e o módulo, roda o `noc-toolkit executive-report` no servidor e abre o resultado
+numa aba nova. Ele só lê o histórico (`state/events.jsonl`) e não acessa a rede. Se o PHP puder gravar na pasta de
+relatórios, o arquivo entra na lista do painel; senão, é só exibido. O botão aparece quando o painel acha o toolkit
+em `<pasta acima de reports>/.venv/bin/noc-toolkit` (ou `toolkit_dir`/`toolkit_bin` no `web/config.php`;
+`'exec_generate' => false` desliga). O usuário do PHP-FPM (`www-data`) precisa **ler** o histórico e o `settings.yaml`:
+
+```bash
+sudo setfacl -m u:www-data:x /opt/noc-toolkit/state /opt/noc-toolkit/config
+sudo setfacl -m u:www-data:r /opt/noc-toolkit/state/events.jsonl /opt/noc-toolkit/config/settings.yaml
+# para o arquivo aparecer na lista, a pasta de relatórios precisa aceitar gravação do www-data (opcional):
+sudo setfacl -m u:www-data:rwx /opt/noc-toolkit/reports
+```
+
+Sem essa leitura, o pop-up mostra o comando exato. O `.env` (senhas) não é necessário e não precisa ser liberado.
 
 **Filtro por marcação:** relatórios rodados com `-t` (ou `-c`, `-s`...) mostram os filtros como etiquetas no resumo
 (`#regiao-sul`, `senha legado`) e o painel ganha o seletor **"Todas as marcações"**: escolha uma tag para ver só os

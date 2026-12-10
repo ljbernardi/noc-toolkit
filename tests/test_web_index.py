@@ -223,3 +223,50 @@ def test_search_by_device_tag(tmp_path):
     assert 'data-dtags="borda,' in row and "transito" in row
     assert 'data-dtags=""' in out                                     # relatórios antigos, sem a meta
     assert "#tag = exata" in out and "t.charAt(0) === '#'" in out and "tags.some(function(x)" in out
+
+
+def _fake_toolkit(base: Path, fail: bool = False) -> Path:
+    """<base>/.venv/bin/noc-toolkit falso: grava um executivo em -o e registra os argumentos e a pasta."""
+    exe = base / ".venv" / "bin" / "noc-toolkit"
+    exe.parent.mkdir(parents=True)
+    body = ('echo "Traceback..." >&2; echo "PermissionError: [Errno 13] Permission denied: state/events.jsonl" >&2; '
+            'exit 1' if fail else
+            'echo "$@" > "$out/args.txt"; pwd > "$out/cwd.txt"; '
+            'printf "<h1>Relatório Executivo de Quedas</h1>%s" "$*" > "$out/executivo_quedas_20261204-20261210_20261210_140000.html"')
+    exe.write_text('#!/bin/sh\nout=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\n'
+                   + body + "\n")
+    exe.chmod(0o755)
+    return exe
+
+
+def test_exec_generate_button_and_endpoint(tmp_path):
+    rep = tmp_path / "reports"
+    rep.mkdir()
+    make_reports(rep)
+    assert 'id="exec-btn"' not in php('include "web/index.php";', rep)        # sem toolkit: sem botão
+    _fake_toolkit(tmp_path)
+    page = php('include "web/index.php";', rep)
+    assert 'id="exec-btn"' in page and 'id="execdlg"' in page and "fetch('?execgen=1'" in page
+    assert '<option value="cgnat">' in page
+    post = '$_SERVER["REQUEST_METHOD"]="POST"; $_SERVER["HTTP_X_NOC_EXEC"]="1"; $_GET["execgen"]="1"; '
+    out = php(post + '$_POST["days"]="30"; $_POST["module"]="bgp"; include "web/index.php";', rep)
+    assert out.startswith("<h1>Relatório Executivo de Quedas</h1>executive-report --days 30 -o ")
+    assert out.rstrip().endswith("-m bgp")
+    saved = rep / "executivo_quedas_20261204-20261210_20261210_140000.html"
+    assert saved.exists()                                                       # entra na lista do painel
+    assert not list(Path("/tmp").glob("noc-exec-*"))                            # temporário apagado
+    assert "Período inválido" in php(post + '$_POST["days"]="0"; include "web/index.php";', rep)
+    assert "Módulo inválido" in php(post + '$_POST["module"]="x;rm"; include "web/index.php";', rep)
+    assert "Use o botão" in php('$_GET["execgen"]="1"; include "web/index.php";', rep)   # GET recusado
+    off = php('putenv("NOC_EXEC_GENERATE=0"); include "web/index.php";', rep)
+    assert 'id="exec-btn"' not in off
+
+
+def test_exec_generate_failure_explains_permission(tmp_path):
+    rep = tmp_path / "reports"
+    rep.mkdir()
+    _fake_toolkit(tmp_path, fail=True)
+    post = '$_SERVER["REQUEST_METHOD"]="POST"; $_SERVER["HTTP_X_NOC_EXEC"]="1"; $_GET["execgen"]="1"; '
+    out = php(post + 'include "web/index.php";', rep)
+    assert out.startswith("O toolkit não gerou o relatório: PermissionError")
+    assert "precisa de leitura no histórico" in out

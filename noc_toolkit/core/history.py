@@ -173,6 +173,9 @@ class HistoryStore:
                     self._event(run, module.name, dev, "recuperado", cat, label)
                     msgs.append((Severity.INFO, f"Recuperado desde a última verificação{since}"))
                 elif not up and p.get("up"):
+                    # BGP: o "Up/Down" de uma sessão caída é o tempo desde a queda → hora real da queda
+                    if module.name == "bgp" and uptime is not None and 0 <= uptime <= elapsed + TOLERANCE_S:
+                        when["at"] = (run.started_at - timedelta(seconds=int(uptime))).isoformat(timespec="seconds")
                     self._event(run, module.name, dev, "caiu", cat, label,
                                 detail=str(getattr(obj, "state_raw", "") or getattr(obj, "state", "")), **when)
                 if flaps is not None and p.get("flaps") is not None and flaps > p["flaps"]:
