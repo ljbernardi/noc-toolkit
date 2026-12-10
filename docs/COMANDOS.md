@@ -61,6 +61,7 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `list-devices` | Lista os equipamentos do inventário com tags e credencial (aceita os filtros) | Não | Não |
 | `tag-rename` | Troca uma tag por outra em todo o inventário (corrige grafias parecidas) | Não | **Sim**: `devices.yaml` (com backup) |
 | `tag-remove` | Tira uma tag de todo o inventário | Não | **Sim**: `devices.yaml` (com backup) |
+| `tag-fix` | Separa tags juntadas no `devices.yaml` (`[a+b]`, `a, b`, `[a b]` → `[a, b]`) | Não | **Sim**: `devices.yaml` (com backup) |
 | `schedule` | Agendamento por marcação (`config/schedule.yaml`): `list`, `run`, `crontab` | `run`: sim (só leitura) | Relatórios, como os módulos |
 
 As opções globais podem vir **antes ou depois** do comando. As três formas abaixo são equivalentes:
@@ -1782,6 +1783,30 @@ noc-toolkit tag-rename Regiao_Sul regiao-sul              # unifica as grafias
 noc-toolkit tag-rename regiao-sul sul                     # renomeia a marcação
 ```
 
+### `tag-fix` — separar tags juntadas no `devices.yaml`
+
+```
+noc-toolkit tag-fix [--normalize] [--dry-run] [--no-backup]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `--normalize` | Também grava na grafia padrão (minúsculas; `_`, `.` e espaço viram `-`) | desligado |
+| `--dry-run` | Mostra o antes → depois de cada ponto, sem gravar | desligado |
+| `--no-backup` | Não cria `devices.yaml.bak-<data>` | backup ligado |
+
+Corrige as tags que o `check-config` aponta como juntadas, em `defaults`, `groups` e equipamentos:
+`tags: [a+b]`, `tags: a, b` (texto sem colchetes) e `tags: [a b]` viram `tags: [a, b]`. Separa em `+`, `,`, `;`, `|`
+e espaço; não duplica; mantém comentários, a ordem e o estilo das listas. Sem nada para corrigir, não grava.
+Atenção ao espaço: `[regiao sul]` vira `[regiao, sul]` — se era uma tag só, depois rode
+`noc-toolkit tag-remove sul --exact` e `noc-toolkit tag-rename regiao regiao-sul --exact`, ou corrija antes no arquivo.
+
+```bash
+noc-toolkit tag-fix --dry-run      # prévia
+noc-toolkit tag-fix                # grava (com backup)
+noc-toolkit check-config           # confere: sem avisos de tag juntada
+```
+
 ### `tag-remove` — tirar uma tag de todo o inventário
 
 ```
@@ -1852,7 +1877,7 @@ Verifica:
 | `settings.yaml` | Formato válido e sem senhas em texto plano |
 | Inventário | Campos obrigatórios, plataformas válidas, nomes únicos, grupos existentes, sem senhas |
 | Perfis de credencial | Existem e têm usuário e senha/chave definidos (sem mostrar valores), com quantos equipamentos usam cada um; perfil inexistente sugere o nome parecido ("seria 'legado'?"); perfil definido e não usado aparece como INFO |
-| Tags | Quantos equipamentos por tag (e sem tag) e **aviso de grafias parecidas** — `regiao-sul` × `Regiao_Sul` — que o `-t` trataria como tags diferentes. **Aviso de tags juntadas** no `devices.yaml` (`tags: [a+b]`, `tags: a, b`, `tags: [a b]`): mostra os equipamentos, a forma correta (`tags: [a, b]`) e o `grep` para achar a linha; caractere inválido (ex.: `/`) também é avisado |
+| Tags | Quantos equipamentos por tag (e sem tag) e **aviso de grafias parecidas** — `regiao-sul` × `Regiao_Sul` — que o `-t` trataria como tags diferentes. **Aviso de tags juntadas** no `devices.yaml` (`tags: [a+b]`, `tags: a, b`, `tags: [a b]`): mostra os equipamentos, a forma correta (`tags: [a, b]`) e sugere o `tag-fix`, que corrige todas de uma vez; caractere inválido (ex.: `/`) também é avisado |
 | Host keys | Verificação ligada, `known_hosts` existente e **lista dos equipamentos do inventário sem host key** (no `~/.ssh/known_hosts` ou no `ssh.known_hosts_file`; entende entradas com hash e `[ip]:porta`) — esses falhariam com "Host key desconhecida" |
 | paramiko | Versão instalada; aviso se for 5 ou mais nova (sem os algoritmos SHA-1) |
 | `.env` | Aviso se estiver legível por outros usuários |

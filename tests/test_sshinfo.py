@@ -231,7 +231,7 @@ def test_check_config_flags_joined_tags(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert ('tag "su-pr-parana+senha-nova" junta 2 tags numa só (1 equipamento(s): A) — o -t su-pr-parana não '
             "encontra esses equipamentos") in out
-    assert "tags: [su-pr-parana, senha-nova]" in out and 'grep -n "su-pr-parana+senha-nova"' in out
+    assert "tags: [su-pr-parana, senha-nova]" in out and "noc-toolkit tag-fix --dry-run" in out
     assert 'tag "regiao-sul, senha-nova" junta 2 tags' in out and "tags: [regiao-sul, senha-nova]" in out
     assert 'tag "regiao sul" junta 2 tags' in out
     assert 'tag "x/y" com caractere inválido (1 equipamento(s): D)' in out

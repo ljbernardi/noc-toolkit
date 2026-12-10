@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.42.0] - 2026-12-10
+
+### Adicionado
+- **`noc-toolkit tag-fix`**: separa no `devices.yaml` as tags juntadas (`tags: [a+b]`, `tags: a, b`, `tags: [a b]` → `tags: [a, b]`) em `defaults`, `groups` e equipamentos, sem duplicar e mantendo comentários e estilo das listas. `--dry-run` (prévia), backup por padrão, `--normalize` para aplicar também a grafia padrão. O aviso do `check-config` sugere o comando.
+
+---
+
 ## [0.41.0] - 2026-12-10
 
 ### Adicionado

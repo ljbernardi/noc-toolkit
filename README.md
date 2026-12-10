@@ -137,6 +137,7 @@ noc-toolkit list-devices -t regiao-sul       # confere quem tem a marcação (ta
 noc-toolkit check-config                     # quantos por tag/perfil; avisa tags parecidas e tags juntadas (tags: [a+b])
 noc-toolkit tag-rename Regiao_Sul regiao-sul # unifica grafias parecidas em todo o inventário (com backup)
 noc-toolkit tag-remove senha-legada          # tira a marcação de todo o inventário
+noc-toolkit tag-fix --dry-run                # separa tags juntadas no devices.yaml ([a+b] → [a, b]); sem --dry-run grava
 noc-toolkit schedule list                    # tarefas por marcação do config/schedule.yaml (horário → módulos → tags)
 noc-toolkit schedule crontab                 # gera o cron dessas tarefas
 scripts/add_known_hosts.sh -i -t regiao-sul  # host keys só dos marcados

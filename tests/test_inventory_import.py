@@ -312,3 +312,56 @@ def test_tag_remove(tmp_path, capsys):
     a = next(d for d in yaml.safe_load(inv.read_text())["devices"] if d["name"] == "A")
     assert "tags" not in a
     assert main(["tag-remove", "nao-existe", "--inventory", str(inv)]) == 3
+
+
+JOINED = """# inventário manual
+defaults:
+  tags: vero, padrao        # texto em vez de lista
+groups:
+  acesso:
+    tags:
+      - acesso
+      - regiao sul
+devices:
+  - name: A   # comentário
+    host: 10.0.0.1
+    platform: huawei_s
+    group: acesso
+    tags: [su-pr-parana+senha-nova]
+  - name: B
+    host: 10.0.0.2
+    platform: huawei_s
+    tags: [ok, Regiao_Sul;ok]
+  - name: C
+    host: 10.0.0.3
+    platform: huawei_s
+    tags: [certa]
+"""
+
+
+def test_tag_fix_preview_write_and_idempotent(tmp_path, capsys):
+    inv = tmp_path / "devices.yaml"
+    inv.write_text(JOINED, encoding="utf-8")
+    assert main(["tag-fix", "--inventory", str(inv), "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "4 ponto(s) do inventário seriam corrigidos" in out and inv.read_text() == JOINED
+    assert "[su-pr-parana+senha-nova]  →  [su-pr-parana, senha-nova]" in out
+    assert main(["tag-fix", "--inventory", str(inv)]) == 0
+    assert "Backup:" in capsys.readouterr().out and list(tmp_path.glob("devices.yaml.bak-*"))
+    text = inv.read_text()
+    assert "# comentário" in text and "# texto em vez de lista" in text and "      - regiao" in text
+    devs = {d.name: d for d in load_inventory(inv)}
+    assert devs["A"].tags == ["vero", "padrao", "acesso", "regiao", "sul", "su-pr-parana", "senha-nova"]
+    assert devs["B"].tags == ["vero", "padrao", "ok", "Regiao_Sul"]          # sem duplicar 'ok'
+    assert devs["C"].tags == ["vero", "padrao", "certa"]
+    assert main(["tag-fix", "--inventory", str(inv)]) == 0
+    assert "nada alterado" in capsys.readouterr().out
+
+
+def test_tag_fix_normalize(tmp_path):
+    inv = tmp_path / "devices.yaml"
+    inv.write_text(JOINED, encoding="utf-8")
+    assert main(["tag-fix", "--inventory", str(inv), "--normalize", "--no-backup"]) == 0
+    devs = {d.name: d for d in load_inventory(inv)}
+    assert devs["B"].tags == ["vero", "padrao", "ok", "regiao-sul"]
+    assert not list(tmp_path.glob("devices.yaml.bak-*"))

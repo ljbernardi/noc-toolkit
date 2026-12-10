@@ -248,6 +248,16 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--log", default="logs/schedule.log", metavar="ARQ",
                     help="crontab: arquivo de log das execuções (padrão: logs/schedule.log)")
 
+    tf = sub.add_parser("tag-fix", parents=common,
+                        help="separa tags juntadas no devices.yaml ([a+b], \"a, b\", [a b] → [a, b])",
+                        description="Corrige no devices.yaml as tags escritas como uma só — tags: [a+b], tags: a, b "
+                                    "ou tags: [a b] — separando-as numa lista (tags: [a, b]), em defaults, groups e "
+                                    "devices. Mantém comentários e o resto do arquivo; cria backup.")
+    tf.add_argument("--normalize", action="store_true",
+                    help="também grava na grafia padrão (minúsculas; '_', '.' e espaço viram '-')")
+    tf.add_argument("--dry-run", action="store_true", help="mostra o antes → depois, sem gravar")
+    tf.add_argument("--no-backup", action="store_true", help="não cria devices.yaml.bak-<data>")
+
     tm = sub.add_parser("tag-remove", parents=common,
                         help="tira uma tag de todo o inventário",
                         description="Remove a TAG de defaults, groups e devices do devices.yaml, mantendo comentários "
@@ -355,10 +365,35 @@ def _check_bad_tags(devices) -> None:
         if len(parts) > 1:
             print(f"[AVISO] tag \"{tag}\" junta {len(parts)} tags numa só ({len(names)} equipamento(s): {sample}) — "
                   f"o -t {parts[0]} não encontra esses equipamentos. No devices.yaml separe com vírgula dentro dos "
-                  f"colchetes: tags: [{', '.join(parts)}]   (localize com: grep -n \"{tag}\" inventory/devices.yaml)")
+                  f"colchetes: tags: [{', '.join(parts)}] — ou corrija tudo de uma vez: noc-toolkit tag-fix --dry-run")
         else:
             print(f"[AVISO] tag \"{tag}\" com caractere inválido ({len(names)} equipamento(s): {sample}) — use letras, "
                   f"números, '-', '_', '.' ou ':'")
+
+
+def cmd_tag_fix(args) -> int:
+    from .core.inventory_import import fix_tags
+    from .core.yamledit import edit_inventory
+
+    _, inventory_path = _paths(args)
+    changes, _, _ = edit_inventory(inventory_path, lambda d: fix_tags(d, args.normalize), dry_run=True)
+    if not changes:
+        print(f"Nenhuma tag juntada{' ou fora da grafia padrão' if args.normalize else ''} em {inventory_path} — "
+              f"nada alterado.")
+        return EXIT_OK
+    for c in changes:
+        print(f"  ~ {c.where:<30} [{', '.join(c.before)}]  →  [{', '.join(c.after)}]")
+    total = f"{len(changes)} ponto(s) do inventário"
+    if args.dry_run:
+        print(f"Prévia: {total} seriam corrigidos (nada foi gravado). Grave sem o --dry-run.")
+        return EXIT_OK
+    _, backup, _ = edit_inventory(inventory_path, lambda d: fix_tags(d, args.normalize),
+                                  backup=not args.no_backup)
+    load_inventory(inventory_path)       # valida o resultado
+    print(f"Corrigido: {inventory_path} — {total}.")
+    if backup:
+        print(f"Backup:    {backup}")
+    return EXIT_OK
 
 
 def cmd_tag_rename(args) -> int:
@@ -1033,6 +1068,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_list_devices(args)
         if args.command == "schedule":
             return cmd_schedule(args)
+        if args.command == "tag-fix":
+            return cmd_tag_fix(args)
         if args.command in ("tag-rename", "tag-remove"):
             return cmd_tag_rename(args)
         if args.command == "keyring-set":
