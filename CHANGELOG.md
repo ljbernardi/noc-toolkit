@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.41.0] - 2026-12-10
+
+### Adicionado
+- **`check-config` acusa tags juntadas no `devices.yaml`**: `tags: [a+b]`, `tags: a, b` (texto em vez de lista) ou `tags: [a b]` viram uma tag só, que o `-t a` não encontra. O aviso mostra os equipamentos, a forma correta (`tags: [a, b]`) e o `grep` para achar a linha. Tag com caractere inválido (ex.: `/`) também é avisada.
+
+---
+
 ## [0.40.0] - 2026-12-09
 
 ### Adicionado

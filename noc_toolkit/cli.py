@@ -333,6 +333,32 @@ def _check_tags(devices) -> None:
             print(f"[AVISO] tags parecidas (erro de digitação?): {desc} — o filtro -t trata como tags diferentes; "
                   f"corrija com: noc-toolkit tag-rename {min(spellings, key=lambda t: counts[t])} "
                   f"{max(spellings, key=lambda t: counts[t])}")
+    _check_bad_tags(devices)
+
+
+TAG_OK = r"[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}"
+
+
+def _check_bad_tags(devices) -> None:
+    """Tags com '+', ',', ';', '|' ou espaço no devices.yaml: quase sempre várias tags escritas como uma só
+    (ex.: tags: [a+b] ou tags: a, b) — o -t não encontra nenhuma delas."""
+    import re
+
+    where: dict[str, list[str]] = {}
+    for d in devices:
+        for t in d.tags:
+            if not re.fullmatch(TAG_OK, t):
+                where.setdefault(t, []).append(d.name)
+    for tag, names in sorted(where.items()):
+        sample = ", ".join(names[:5]) + (f" e mais {len(names) - 5}" if len(names) > 5 else "")
+        parts = [x for x in re.split(r"[\s,;|+]+", tag) if x]
+        if len(parts) > 1:
+            print(f"[AVISO] tag \"{tag}\" junta {len(parts)} tags numa só ({len(names)} equipamento(s): {sample}) — "
+                  f"o -t {parts[0]} não encontra esses equipamentos. No devices.yaml separe com vírgula dentro dos "
+                  f"colchetes: tags: [{', '.join(parts)}]   (localize com: grep -n \"{tag}\" inventory/devices.yaml)")
+        else:
+            print(f"[AVISO] tag \"{tag}\" com caractere inválido ({len(names)} equipamento(s): {sample}) — use letras, "
+                  f"números, '-', '_', '.' ou ':'")
 
 
 def cmd_tag_rename(args) -> int:

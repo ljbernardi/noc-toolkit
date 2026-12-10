@@ -134,7 +134,7 @@ noc-toolkit inventory-import inventory/marcar.txt
 noc-toolkit system -t regiao-sul             # só os marcados com regiao-sul
 noc-toolkit bgp -c legado                    # só os que usam o perfil de credencial "legado"
 noc-toolkit list-devices -t regiao-sul       # confere quem tem a marcação (tags e credencial de cada um)
-noc-toolkit check-config                     # quantos por tag/perfil e aviso de tags parecidas (regiao-sul × Regiao_Sul)
+noc-toolkit check-config                     # quantos por tag/perfil; avisa tags parecidas e tags juntadas (tags: [a+b])
 noc-toolkit tag-rename Regiao_Sul regiao-sul # unifica grafias parecidas em todo o inventário (com backup)
 noc-toolkit tag-remove senha-legada          # tira a marcação de todo o inventário
 noc-toolkit schedule list                    # tarefas por marcação do config/schedule.yaml (horário → módulos → tags)
