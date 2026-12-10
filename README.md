@@ -423,7 +423,8 @@ noc-toolkit system --demo --open                 # exemplo
 
 | Item | Principais alertas (padrão) |
 |---|---|
-| CPU / memória / disco | Alerta em 70% / 80% / 80%; crítico em 90%. Ajustáveis no `settings.yaml` e por equipamento |
+| CPU / memória / disco | Uso atual: alerta em 70% / 80% / 80%; crítico em 90%. Ajustáveis no `settings.yaml` e por equipamento |
+| Pico de CPU (Huawei `Max`) | Pico ≥ 90%: **crítico** se ocorreu nas últimas 4h, **alerta** até 24h, **informação** depois disso (relógio do equipamento; `cpu_peak_*` no `settings.yaml`) |
 | Logs (24h) | Eventos crit/alert/emerg; 20+ erros na janela; eventos de hardware (FAN, POWER, PSU, TEMP...); reinício do equipamento |
 | Alarmes ativos | Critical/Major = crítico; Minor/Warning = alerta; lista `alarm_ignore` para ruído conhecido |
 

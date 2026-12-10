@@ -6,7 +6,7 @@
     <div class="track"><div class="fill {{ res.severity.css }}" style="width:{{ [res.used_pct, 100] | min }}%"></div></div>
     <span class="val">{{ '%.0f'|format(res.used_pct) }}%</span>{% if res.severity.value >= 2 %}<span class="pill {{ res.severity.css }}">{{ res.severity.label }}</span>{% endif %}
   </div>
-  {% if comp %}<div class="muted small">{{ res.component }}</div>{% endif %}
+  {% if comp %}<div class="muted small">{{ res.component }}{% if res.peak_pct is not none %} · pico {{ '%.0f'|format(res.peak_pct) }}%{% if res.peak_age %} há {{ res.peak_age }}{% endif %}{% endif %}</div>{% endif %}
   {%- else -%}<span class="muted">—</span>{%- endif -%}
 {%- endmacro %}
 {% macro topcard(v, label, warn, crit) -%}

@@ -88,6 +88,10 @@ modules:
     checks: [cpu, memory, disk, logs, alarms]   # -C na CLI restringe a execução
     cpu_warning: 70                 # % de uso (alerta / crítico)
     cpu_critical: 90
+    # Pico de CPU registrado pelo equipamento (Huawei "Max"), pela idade (relógio do equipamento):
+    cpu_peak_threshold:             # vazio = cpu_critical; pico abaixo disso é ignorado
+    cpu_peak_critical_hours: 4      # pico há até 4h = CRÍTICO
+    cpu_peak_warning_hours: 24      # pico há até 24h = ALERTA; mais antigo = INFO
     memory_warning: 80
     memory_critical: 90
     disk_warning: 80

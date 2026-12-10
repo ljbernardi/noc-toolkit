@@ -58,6 +58,11 @@ class Resource:
     detail: str = ""
     severity: Severity = Severity.OK
     issues: list[tuple[Severity, str]] = field(default_factory=list)
+    # CPU Huawei: pico registrado pelo equipamento ("Max") e quando, pelo relógio do próprio equipamento
+    peak_pct: float | None = None
+    peak_time: datetime | None = None
+    ref_time: datetime | None = None
+    peak_age: str = ""                    # "2h10", preenchido na avaliação
 
     def flag(self, sev: Severity, msg: str) -> None:
         self.issues.append((sev, msg))
@@ -76,13 +81,47 @@ def _human(kb: float) -> str:
     return ""
 
 
+_HW_TS = r"(\d{4}-\d{2}-\d{2})\s+(\d{1,2}:\d{2}:\d{2})"
+
+
+def _hw_time(m: re.Match | None) -> datetime | None:
+    if not m:
+        return None
+    try:
+        return datetime.strptime(f"{m[1]} {m[2]}", "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
+def parse_huawei_cpu(out: str) -> list[Resource]:
+    """``display cpu-usage`` do VRP, nos dois formatos:
+
+    VRP5 / linha S:  ``CPU Usage : 34% Max: 71%`` · ``CPU Usage Stat. Time : ...`` · ``Max CPU Usage Stat. Time : ...``
+    VRP8 (NE40E/NE8000): ``System CPU Using Percentage : 23%`` · ``Max CPU Usage : 96%`` · ``Max CPU Usage Stat.
+    Time : ...`` · ``CPU utilization statistics at ...``
+
+    O uso é o atual; o "Max" é o pico desde o último reset do contador e vai à parte (peak_pct/peak_time), para a
+    avaliação pesar pela idade — antes o "Max CPU Usage" do VRP8 era lido como uso atual."""
+    cur = (re.search(r"(?mi)^\s*CPU Usage\s*:\s*([\d.]+)%", out)
+           or re.search(r"(?i)System CPU Usi\w*(?: Percentage)?\s*:\s*([\d.]+)%", out))
+    if not cur:
+        return []
+    peak = (re.search(r"(?mi)^\s*CPU Usage\s*:\s*[\d.]+%\s+Max\s*:\s*([\d.]+)%", out)
+            or re.search(r"(?i)Max CPU Usage\s*:\s*([\d.]+)%", out))
+    peak_time = _hw_time(re.search(r"(?i)Max CPU Usage Stat\.?\s*Time\s*:\s*" + _HW_TS, out))
+    ref = _hw_time(re.search(r"(?mi)^\s*CPU Usage Stat\.?\s*Time\s*:\s*" + _HW_TS, out)
+                   or re.search(r"(?i)CPU utilization statistics at\s+" + _HW_TS, out))
+    five = re.search(r"(?i)five minutes:\s*([\d.]+)%", out)
+    r = Resource("cpu", "CPU", _num(cur[1]), f"5 min {five[1]}%" if five else "")
+    if peak:
+        r.peak_pct, r.peak_time, r.ref_time = _num(peak[1]), peak_time, ref
+    return [r]
+
+
 def parse_cpu(platform: str, out: str) -> list[Resource]:
     if platform == "juniper" or "<rpc-reply" in out:
         return [r for r in parse_junos_re(out) if r.kind == "cpu"]
-    res: list[Resource] = []
-    # Huawei: "CPU Usage            : 12% Max: 85%"
-    for m in re.finditer(r"CPU Usage\s*:\s*([\d.]+)%(?:\s+Max\s*:\s*([\d.]+)%)?", out, re.I):
-        res.append(Resource("cpu", "CPU", _num(m[1]), f"máx. {m[2]}%" if m[2] else ""))
+    res: list[Resource] = parse_huawei_cpu(out)
     if res:
         return res
     # Cisco IOS/XE/XR (XR pode ter várias linhas, uma por nó)

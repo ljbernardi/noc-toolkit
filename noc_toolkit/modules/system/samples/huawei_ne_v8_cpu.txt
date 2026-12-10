@@ -1,0 +1,12 @@
+CPU utilization statistics at 2026-12-06 09:41:12 316 ms
+System CPU Using Percentage :  23%
+CPU utilization for five seconds: 23%, one minute: 21%, five minutes: 22%
+Max CPU Usage :  96%
+Max CPU Usage Stat. Time : 2026-12-06 00:12:44 657 ms
+--------------------------------------------------------------
+ServiceName  UseRate
+--------------------------------------------------------------
+SYSTEM            9%
+FEA               5%
+ROUTE             4%
+AAA               3%
