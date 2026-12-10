@@ -70,6 +70,10 @@ class Executive:
     pool_chart: list[dict[str, Any]] = field(default_factory=list)   # até 5 que mais preocupam
     port_fail: list[dict[str, Any]] = field(default_factory=list)    # % de pedidos de porta que falharam (cgnat)
     cgnat: list[dict[str, Any]] = field(default_factory=list)        # resumo por CGNAT: capacidade + falhas
+    cpu_peaks: list[dict[str, Any]] = field(default_factory=list)    # picos de CPU por equipamento (system)
+    cpu_peak_hours: list[int] = field(default_factory=lambda: [0] * 24)   # picos por hora do dia
+    cpu_peak_weekdays: list[int] = field(default_factory=lambda: [0] * 7)
+    cpu_peak_limit: float = 90
 
 
 TREND_METRICS = (("cpu", "CPU"), ("disk", "Disco"))
@@ -79,7 +83,8 @@ def _d(ts: str) -> date:
     return datetime.fromisoformat(ts).date()
 
 
-def build(events: list[dict[str, Any]], since: date, until: date, modules: list[str] | None = None) -> Executive:
+def build(events: list[dict[str, Any]], since: date, until: date, modules: list[str] | None = None,
+          cpu_peak_limit: float = 90) -> Executive:
     mods = set(modules or [])
     in_mod = [e for e in events if not mods or e.get("module") in mods]
     period = [e for e in in_mod if since <= _d(e["ts"]) <= until]
@@ -143,6 +148,10 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
                                    since, until)
     ex.cgnat = build_cgnat_overview(ex.pool_trends, ex.port_fail,
                                     [e for e in period if e.get("type") == "metrica" and e.get("module") == "cgnat"])
+    ex.cpu_peak_limit = cpu_peak_limit
+    ex.cpu_peaks, ex.cpu_peak_hours, ex.cpu_peak_weekdays = build_cpu_peaks(
+        [e for e in events if e.get("type") == "metrica" and e.get("module") == "system"
+         and (e.get("cpu_peak") or (e.get("values") or {}).get("cpu") is not None)], since, until, cpu_peak_limit)
 
     span = (until - since).days + 1
     prev_since, prev_until = since - timedelta(days=span), since - timedelta(days=1)
@@ -150,6 +159,56 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
     has_prev_runs = any(e.get("type") == "execucao" and prev_since <= _d(e["ts"]) <= prev_until for e in in_mod)
     ex.previous_total = sum(n(e) for e in prev) if (prev or has_prev_runs) else None
     return ex
+
+
+WEEKDAYS = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
+
+
+def build_cpu_peaks(metrics: list[dict[str, Any]], since: date, until: date, limit: float = 90
+                    ) -> tuple[list[dict[str, Any]], list[int], list[int]]:
+    """Picos de CPU ≥ limite no período, por equipamento, com os horários — para achar padrões (backup, flap).
+
+    Duas fontes: o pico registrado pelo equipamento (Huawei "Max", com a hora do relógio dele; repetido a cada
+    execução até ser superado, por isso contado uma vez) e as medições do próprio toolkit com uso ≥ limite (hora da
+    execução). Medição a menos de 15 min de um pico do mesmo equipamento conta como o mesmo evento."""
+    per: dict[str, dict[str, Any]] = {}
+    for e in metrics:
+        dev = e.get("device", "")
+        slot = per.setdefault(dev, {"peaks": {}, "samples": []})
+        pk = e.get("cpu_peak")
+        if pk and pk[0] is not None and float(pk[0]) >= limit:
+            try:
+                at = datetime.fromisoformat(str(pk[1]))
+            except ValueError:
+                at = None
+            if at and since <= at.date() <= until:
+                slot["peaks"][at] = max(float(pk[0]), slot["peaks"].get(at, 0.0))
+        v = (e.get("values") or {}).get("cpu")
+        if v is not None and float(v) >= limit and since <= _d(e["ts"]) <= until:
+            slot["samples"].append((datetime.fromisoformat(e["ts"]), float(v)))
+    hours, weekdays = [0] * 24, [0] * 7
+    rows = []
+    for dev, slot in per.items():
+        occ = [(at, pct, "pico") for at, pct in slot["peaks"].items()]
+        for at, pct in slot["samples"]:
+            if not any(abs((at - p).total_seconds()) <= 900 for p in slot["peaks"]):
+                occ.append((at, pct, "medição"))
+        if not occ:
+            continue
+        occ.sort(key=lambda x: x[0], reverse=True)
+        by_hour = Counter(at.hour for at, _, _ in occ)
+        for at, _, _ in occ:
+            hours[at.hour] += 1
+            weekdays[at.weekday()] += 1
+        top_hour, top_n = by_hour.most_common(1)[0]
+        rows.append({"device": dev, "count": len(occ), "max": max(p for _, p, _ in occ),
+                     "peaks": sum(1 for x in occ if x[2] == "pico"), "samples": sum(1 for x in occ if x[2] == "medição"),
+                     "top_hour": f"{top_hour:02d}h", "top_hour_n": top_n,
+                     "pattern": top_n >= 3 and top_n / len(occ) >= 0.5,
+                     "times": [{"at": at, "label": f"{WEEKDAYS[at.weekday()]} {at:%d/%m %H:%M}", "pct": p, "src": s}
+                               for at, p, s in occ[:12]]})
+    rows.sort(key=lambda r: (-r["count"], -r["max"], r["device"]))
+    return rows, hours, weekdays
 
 
 def build_trends(metrics: list[dict[str, Any]], since: date, until: date,
@@ -640,10 +699,17 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
                 cpu = cpu0 + cpu_slope * t + mrnd.uniform(-4, 4) + (8 if hour == 17 else 0)
                 disk = disk0 + disk_slope * t + mrnd.uniform(-0.3, 0.3)
                 mem = 45 + (sum(map(ord, dev)) % 30) + mrnd.uniform(-2, 2)
-                events.append({"ts": ts, "module": "system", "device": dev, "type": "metrica", "category": "Métrica",
-                               "subject": "", "count": 1, "detail": "",
-                               "values": {"cpu": round(max(1, min(99, cpu)), 1), "disk": round(min(99, disk), 1),
-                                          "memory": round(mem, 1)}})
+                ev = {"ts": ts, "module": "system", "device": dev, "type": "metrica", "category": "Métrica",
+                      "subject": "", "count": 1, "detail": "",
+                      "values": {"cpu": round(max(1, min(99, cpu)), 1), "disk": round(min(99, disk), 1),
+                                 "memory": round(mem, 1)}}
+                peak = DEMO_CPU_PEAKS.get(dev)
+                if peak:      # pico registrado pelo equipamento (Huawei "Max"): backup de madrugada, flap à tarde...
+                    hh, mm, every, pct = peak
+                    if t % every == 0:
+                        at = datetime(day.year, day.month, day.day, hh, (mm + 7 * t) % 60)
+                        ev["cpu_peak"] = [round(pct + mrnd.uniform(-3, 2), 1), at.isoformat(timespec="seconds")]
+                events.append(ev)
         ts = datetime(day.year, day.month, day.day, 8, 40).isoformat(timespec="seconds")
         t = days - 1 - d
         env_optics: dict[str, dict[str, list[Any]]] = defaultdict(dict)
@@ -709,6 +775,12 @@ DEMO_METRICS = (   # equipamento, CPU inicial, CPU/dia, disco inicial, disco/dia
     ("DC-NX-01", 7, 0.0, 80, 0.15),
     ("OLT-DM-01", 22, 0.1, 30, 0.0),
 )
+
+
+DEMO_CPU_PEAKS = {   # equipamento: (hora, minuto, a cada N dias, % do pico)
+    "CORE-HW-01": (2, 5, 1, 97),        # backup diário às 02h
+    "AGG-HW-S-01": (14, 20, 3, 93),     # a cada 3 dias à tarde
+}
 
 
 DEMO_RX = (   # equipamento, enlace, Rx inicial, dB/dia, dia do degrau, degrau (dB), alarme baixo

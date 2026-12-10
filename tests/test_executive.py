@@ -198,3 +198,54 @@ def test_sub_trends_license():
     assert t["A"]["status"] == "licença" and t["A"]["license_pct"] == 80.8 and t["A"]["license_eta"] == 23
     assert t["B"]["status"] == "no limite" and t["B"]["license_pct"] == 100
     assert t["C"]["status"] == "estável" and t["C"]["license_eta"] > 365
+
+
+# ---- picos de CPU ---------------------------------------------------------------------------------------------
+
+def test_record_metrics_cpu_peak(tmp_path):
+    class M:
+        name = "system"
+
+        def metrics(self, dr):
+            return {"cpu": 30.0, "cpu_peak": (97.4, "2026-12-08T02:05:11")}
+    s = HistoryStore(tmp_path / "history.json")
+    run = RunResult(module="system", title="t", started_at=datetime(2026, 12, 8, 8, 35))
+    run.results.append(DeviceResult(device=Device(name="R1", host="1.1.1.1", platform="huawei")))
+    s.record_metrics(M(), run)
+    assert s.events[0]["cpu_peak"] == [97.4, "2026-12-08T02:05:11"] and s.events[0]["values"] == {"cpu": 30.0}
+
+
+def _m(ts, dev, cpu, peak=None):
+    e = {"ts": ts, "module": "system", "device": dev, "type": "metrica", "values": {"cpu": cpu}}
+    if peak:
+        e["cpu_peak"] = list(peak)
+    return e
+
+
+def test_build_cpu_peaks_dedupe_pattern_and_limit():
+    ev = []
+    for day in range(4, 11):                                  # mesmo pico repetido em 2 execuções/dia
+        at = f"2026-12-{day:02d}T02:{day:02d}:00"
+        ev += [_m(f"2026-12-{day:02d}T08:35:00", "CORE", 20, (96, at)), _m(f"2026-12-{day:02d}T17:35:00", "CORE", 25, (96, at))]
+    ev += [_m("2026-12-09T17:35:00", "PE", 93), _m("2026-12-09T17:35:00", "SW", 85, (88, "2026-12-09T10:00:00")),
+           _m("2026-12-10T08:35:00", "AGG", 91, (95, "2026-12-10T08:30:00")),        # medição colada no pico
+           _m("2026-12-01T08:35:00", "OLD", 99, (99, "2026-12-01T03:00:00"))]        # fora do período
+    ex = build(ev, date(2026, 12, 4), date(2026, 12, 10), cpu_peak_limit=90)
+    by = {r["device"]: r for r in ex.cpu_peaks}
+    assert set(by) == {"CORE", "PE", "AGG"}                                  # SW < 90%, OLD fora do período
+    assert by["CORE"]["count"] == 7 and by["CORE"]["peaks"] == 7 and by["CORE"]["pattern"]
+    assert by["CORE"]["top_hour"] == "02h" and by["CORE"]["times"][0]["label"] == "qui 10/12 02:10"
+    assert by["PE"]["samples"] == 1 and by["PE"]["times"][0]["src"] == "medição"
+    assert by["AGG"]["count"] == 1 and by["AGG"]["peaks"] == 1                # medição a 5 min do pico = 1 evento
+    assert ex.cpu_peak_hours[2] == 7 and sum(ex.cpu_peak_weekdays) == 9
+    assert [r["device"] for r in ex.cpu_peaks][0] == "CORE"
+    assert {r["device"] for r in build(ev, date(2026, 12, 4), date(2026, 12, 10), cpu_peak_limit=80).cpu_peaks} \
+        == {"CORE", "PE", "AGG", "SW"}
+
+
+def test_render_cpu_peaks_section(tmp_path):
+    ev = demo_events(date(2026, 12, 10))
+    ex = build(ev, date(2026, 12, 4), date(2026, 12, 10))
+    html = render(ex, load_settings(None), tmp_path / "events.jsonl", True, True)
+    assert "Picos de CPU (≥ 90%)" in html and 'class="pkbars"' in html and "CORE-HW-01" in html
+    assert '<span class="pill warning" title="Metade ou mais das ocorrências na mesma hora">padrão</span>' in html

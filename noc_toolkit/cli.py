@@ -918,7 +918,11 @@ def cmd_executive_report(args) -> int:
         print("--since posterior a --until.", file=sys.stderr)
         return EXIT_ERROR
     events = demo_events(until) if args.demo else load_events(events_path)
-    ex = build(events, since, until, args.module)
+    from .core.settings import module_settings
+    scfg = module_settings(settings, "system", REGISTRY["system"].default_settings)
+    peak_limit = scfg.get("cpu_peak_threshold")
+    peak_limit = float(scfg["cpu_critical"] if peak_limit in (None, "") else peak_limit)
+    ex = build(events, since, until, args.module, cpu_peak_limit=peak_limit)
     html = render(ex, settings, events_path, bool(events), args.demo)
     output_dir = Path(args.output_dir or general.get("output_dir", "reports")).expanduser()
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")

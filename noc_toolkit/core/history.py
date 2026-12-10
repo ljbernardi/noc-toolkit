@@ -74,6 +74,7 @@ class HistoryStore:
             optics = m.pop("optics", None) or {}
             pools = m.pop("pools", None) or {}
             port_fail = m.pop("port_fail", None) or {}
+            cpu_peak = m.pop("cpu_peak", None)
             values = {k: round(float(v), 1) for k, v in m.items() if isinstance(v, (int, float))}
             extra: dict[str, Any] = {}
             if values:
@@ -86,6 +87,8 @@ class HistoryStore:
                                   for k, v in pools.items() if v and v[0] is not None and v[1]}
             if port_fail:
                 extra["port_fail"] = {k: round(float(v), 2) for k, v in port_fail.items() if v is not None}
+            if cpu_peak and cpu_peak[0] is not None and cpu_peak[1]:
+                extra["cpu_peak"] = [round(float(cpu_peak[0]), 1), str(cpu_peak[1])]
             if extra:
                 self._event(run, module.name, dr.device.name, "metrica", "Métrica", **extra)
 

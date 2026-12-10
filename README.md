@@ -425,6 +425,7 @@ noc-toolkit system --demo --open                 # exemplo
 |---|---|
 | CPU / memória / disco | Uso atual: alerta em 70% / 80% / 80%; crítico em 90%. Ajustáveis no `settings.yaml` e por equipamento |
 | Pico de CPU (Huawei `Max`) | Pico ≥ 90%: **crítico** se ocorreu nas últimas 4h, **alerta** até 24h, **informação** depois disso (relógio do equipamento; `cpu_peak_*` no `settings.yaml`) |
+| Consumidores de CPU (Huawei) | Com CPU acima do limite de alerta, a ocorrência e o relatório mostram os 5 maiores consumidores do momento (tabela `ServiceName/UseRate` do VRP8 ou `TaskName` do VRP5, sem as tarefas ociosas) |
 | Logs (24h) | Eventos crit/alert/emerg; 20+ erros na janela; eventos de hardware (FAN, POWER, PSU, TEMP...); reinício do equipamento |
 | Alarmes ativos | Critical/Major = crítico; Minor/Warning = alerta; lista `alarm_ignore` para ruído conhecido |
 
@@ -534,7 +535,10 @@ Os contadores são acumulados no equipamento: o alarme é pelo **aumento entre e
 
 Lê `state/events.jsonl` e gera um relatório HTML para a gestão: total de quedas no período com variação sobre o período anterior, gráfico de quedas por dia, quedas por categoria (BGP, OSPF, LDP, VPWS, Fonte, Óptico...), top equipamentos, objetos **reincidentes** e lista filtrável de eventos.
 
-Com execuções do `system` no período, mostra também a **tendência de CPU e disco**: máximo e média da rede por dia, ranking por equipamento com variação e mini-gráfico e, para disco, **em quantos dias cada equipamento chega a 90%** no ritmo atual.
+Com execuções do `system` no período, mostra também a **tendência de CPU e disco**: máximo e média da rede por dia, ranking por equipamento com variação e mini-gráfico e, para disco, **em quantos dias cada equipamento chega a 90%** no ritmo atual. A seção **Picos de CPU (≥ 90%)** conta,
+por equipamento, as ocorrências da semana com dia e hora — o pico registrado pelo próprio equipamento (Huawei `Max`) e
+as medições do toolkit acima do limite —, mostra a distribuição por hora do dia e por dia da semana e marca como
+**padrão** o equipamento com metade ou mais dos picos na mesma hora (backup, flap de BGP, coleta de SNMP).
 
 Com execuções do `environment` e do `gpon`, mostra a **evolução do Rx por enlace** (cada óptico e a mediana de cada PON): variação no período, tendência em dB/dia, margem até o limite e **em quantos dias chega ao alarme**, para pegar fibra ou conector degradando antes de cair.
 
