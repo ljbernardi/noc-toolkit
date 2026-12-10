@@ -10,7 +10,10 @@
 #   2. Chromium/Chrome para o "Gerar PDF" e, rodando como root, se ele abre como o usuário do PHP-FPM;
 #   3. pasta de relatórios (web/config.php → reports_dir): existe, o usuário do PHP-FPM lê, setgid no grupo,
 #      relatórios com outro grupo;
-#   4. web/config.php e o site do nginx (fastcgi_pass apontando para um socket do PHP-FPM que existe).
+#   4. web/config.php e o site do nginx (fastcgi_pass apontando para um socket do PHP-FPM que existe);
+#   5. botão "Gerar relatório executivo": noc-toolkit encontrado, leitura do histórico e do settings.yaml pelo
+#      usuário do PHP-FPM e, rodando como root, uma geração real como ele (executive-report --days 1, num
+#      temporário apagado em seguida; só lê o histórico, não acessa a rede).
 # Saída: uma linha por item (OK / AVISO / ERRO). Código 0 sem erros, 1 com erro.
 # Caminhos alternativos (testes): PHP_ETC (padrão /etc/php), NGINX_SITES (padrão /etc/nginx/sites-enabled).
 set -uo pipefail
@@ -132,6 +135,49 @@ else
     err "nginx ($site) usa $sock, que não existe — ajuste fastcgi_pass (ls /run/php/)"
   else
     ok "nginx: $site${sock:+ → $sock}"
+  fi
+fi
+
+# ------------------------------------------------------------------ 5. "Gerar relatório executivo"
+egen=$(cfg_get exec_generate)
+tdir=$(cfg_get toolkit_dir)
+[ -n "$tdir" ] || tdir=$(dirname "$rdir")
+tbin=$(cfg_get toolkit_bin)
+[ -n "$tbin" ] || tbin="$tdir/.venv/bin/noc-toolkit"
+acl_hint() { command -v setfacl >/dev/null 2>&1 && echo "" || echo "sudo apt install acl && "; }
+if [ "$egen" = "0" ]; then
+  ok "\"Gerar relatório executivo\" desligado em web/config.php (exec_generate => false)"
+elif [ ! -x "$tbin" ]; then
+  warn "noc-toolkit não encontrado em $tbin — o botão \"Gerar relatório executivo\" não aparece (ajuste toolkit_dir/toolkit_bin em web/config.php)"
+else
+  missing=0
+  for f in "$tdir/state/events.jsonl" "$tdir/config/settings.yaml"; do
+    [ -e "$f" ] || continue
+    if as_web test -r "$f"; then
+      ok "${AS%% *} lê $f"
+    else
+      err "$WEBUSER não lê $f — sem ele o botão do executivo falha: $(acl_hint)sudo setfacl -m u:$WEBUSER:x $(dirname "$f") && sudo setfacl -m u:$WEBUSER:r $f"
+      missing=1
+    fi
+  done
+  [ -e "$tdir/state/events.jsonl" ] || warn "$tdir/state/events.jsonl ainda não existe (rode um módulo); o executivo sai vazio"
+  if as_web test -w "$rdir"; then
+    ok "${AS%% *} grava em $rdir: o executivo gerado pelo botão entra na lista"
+  else
+    warn "$WEBUSER não grava em $rdir: o executivo do botão só é exibido, não entra na lista (opcional: $(acl_hint)sudo setfacl -m u:$WEBUSER:rwx $rdir)"
+  fi
+  if [ "$missing" -eq 0 ] && is_root && id "$WEBUSER" >/dev/null 2>&1; then
+    tmp=$(mktemp -d); chown "$WEBUSER" "$tmp"
+    if as_web env -C "$tdir" HOME="$tmp" PATH=/usr/bin:/bin LANG=C.UTF-8 timeout 120 "$tbin" executive-report --days 1 \
+         -o "$tmp" >"$tmp/log" 2>&1 && ls "$tmp"/executivo_quedas_*.html >/dev/null 2>&1; then
+      ok "relatório executivo gerado como $WEBUSER (o botão do painel funciona)"
+      grep -h '^AVISO' "$tmp/log" 2>/dev/null | sort -u | while read -r l; do printf '         %s\n' "$l"; done
+    else
+      err "o executivo não foi gerado como $WEBUSER: $(grep -v '^\s*$' "$tmp/log" 2>/dev/null | tail -1)"
+    fi
+    rm -rf "$tmp"
+  elif [ "$missing" -eq 0 ]; then
+    ok "noc-toolkit encontrado: $tbin (rode como root para testar a geração como $WEBUSER)"
   fi
 fi
 

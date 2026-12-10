@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.49.0] - 2026-12-10
+
+### Adicionado
+- **`scripts/check_panel.sh` confere o botão "Gerar relatório executivo"**: `noc-toolkit` encontrado (`toolkit_dir`/`toolkit_bin`), leitura de `state/events.jsonl` e `config/settings.yaml` pelo usuário do PHP-FPM (com o `setfacl` pronto e o `apt install acl` quando falta), gravação na pasta de relatórios e, como root, uma geração real como `www-data` (`executive-report --days 1` num temporário apagado), mostrando o erro ou os avisos dessa execução.
+
+---
+
 ## [0.48.2] - 2026-12-10
 
 ### Corrigido
