@@ -213,3 +213,26 @@ def test_list_devices_table_csv_and_filters(tmp_path, capsys):
     assert lines[1:] == ["A;192.0.2.1;huawei NE;-;-;borda,regiao-sul;legado"]
     assert main(base + ["-t", "nao-existe"]) == 3
     assert "0 equipamento(s) com os filtros -t nao-existe" in capsys.readouterr().out
+
+
+def test_check_config_flags_joined_tags(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    s = tmp_path / "s.yaml"
+    s.write_text("ssh:\n  strict_host_key_checking: false\ncredentials:\n  default: {username: u}\n")
+    inv = tmp_path / "i.yaml"
+    inv.write_text("groups:\n  acesso: {tags: [acesso]}\ndevices:\n"
+                   "  - {name: A, host: 192.0.2.1, platform: huawei_s, group: acesso, tags: [su-pr-parana+senha-nova]}\n"
+                   "  - {name: B, host: 192.0.2.2, platform: huawei_s, tags: 'regiao-sul, senha-nova'}\n"
+                   "  - {name: C, host: 192.0.2.3, platform: huawei_s, tags: [regiao sul]}\n"
+                   "  - {name: D, host: 192.0.2.4, platform: huawei_s, tags: [ok-tag, 'x/y']}\n"
+                   "  - {name: E, host: 192.0.2.5, platform: huawei_s, tags: [ok-tag]}\n")
+    args = build_parser().parse_args(["check-config", "--settings", str(s), "--inventory", str(inv)])
+    cmd_check_config(args)
+    out = capsys.readouterr().out
+    assert ('tag "su-pr-parana+senha-nova" junta 2 tags numa só (1 equipamento(s): A) — o -t su-pr-parana não '
+            "encontra esses equipamentos") in out
+    assert "tags: [su-pr-parana, senha-nova]" in out and 'grep -n "su-pr-parana+senha-nova"' in out
+    assert 'tag "regiao-sul, senha-nova" junta 2 tags' in out and "tags: [regiao-sul, senha-nova]" in out
+    assert 'tag "regiao sul" junta 2 tags' in out
+    assert 'tag "x/y" com caractere inválido (1 equipamento(s): D)' in out
+    assert 'tag "ok-tag"' not in out and 'tag "acesso"' not in out

@@ -1852,7 +1852,7 @@ Verifica:
 | `settings.yaml` | Formato válido e sem senhas em texto plano |
 | Inventário | Campos obrigatórios, plataformas válidas, nomes únicos, grupos existentes, sem senhas |
 | Perfis de credencial | Existem e têm usuário e senha/chave definidos (sem mostrar valores), com quantos equipamentos usam cada um; perfil inexistente sugere o nome parecido ("seria 'legado'?"); perfil definido e não usado aparece como INFO |
-| Tags | Quantos equipamentos por tag (e sem tag) e **aviso de grafias parecidas** — `regiao-sul` × `Regiao_Sul` — que o `-t` trataria como tags diferentes |
+| Tags | Quantos equipamentos por tag (e sem tag) e **aviso de grafias parecidas** — `regiao-sul` × `Regiao_Sul` — que o `-t` trataria como tags diferentes. **Aviso de tags juntadas** no `devices.yaml` (`tags: [a+b]`, `tags: a, b`, `tags: [a b]`): mostra os equipamentos, a forma correta (`tags: [a, b]`) e o `grep` para achar a linha; caractere inválido (ex.: `/`) também é avisado |
 | Host keys | Verificação ligada, `known_hosts` existente e **lista dos equipamentos do inventário sem host key** (no `~/.ssh/known_hosts` ou no `ssh.known_hosts_file`; entende entradas com hash e `[ip]:porta`) — esses falhariam com "Host key desconhecida" |
 | paramiko | Versão instalada; aviso se for 5 ou mais nova (sem os algoritmos SHA-1) |
 | `.env` | Aviso se estiver legível por outros usuários |
