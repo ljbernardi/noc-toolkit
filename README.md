@@ -565,6 +565,10 @@ O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`,
 (`#regiao-sul`, `senha legado`) e o painel ganha o seletor **"Todas as marcações"**: escolha uma tag para ver só os
 relatórios rodados com ela, ou "Sem filtro de marcação" para os do inventário inteiro. A escolha fica no navegador.
 
+**Busca por tag:** a caixa de busca do painel também procura nas **tags dos equipamentos** de cada relatório (e nas
+do filtro `-t`): `regiao` acha os relatórios com `regiao-sul`, `regiao-norte`...; `#regiao-sul` traz só os que têm
+exatamente essa tag. Vale para relatórios gerados a partir da v0.44.0 (os anteriores não guardam as tags).
+
 **Modo TV / parede:** `http://painel/?tv=1` (ou o link "modo TV" no cabeçalho) mostra só o essencial para uma tela fixa no CGR — cards, última execução de cada módulo e os 10 últimos relatórios (sem demonstrações), em tema escuro, fonte maior, com relógio e **recarga automática** a cada `tv_refresh` segundos (padrão 120; `?refresh=60` muda na URL, mínimo 30). `?tv=1&theme=light` para telas claras.
 
 É somente leitura: os relatórios são entregues pelo próprio `index.php` (`?view=arquivo.html`), com validação do nome do arquivo, então a pasta `reports/` não fica exposta no nginx.

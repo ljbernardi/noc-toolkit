@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.44.0] - 2026-12-10
+
+### Adicionado
+- **Painel: busca por tag.** Os relatórios gravam as tags dos equipamentos (`<meta name="noc-tags">`) e a caixa de busca do painel procura nelas além do nome e do resumo (e nas tags do filtro `-t`). `#tag` busca a tag exata. Relatórios anteriores a esta versão não têm as tags.
+
+---
+
 ## [0.43.2] - 2026-12-10
 
 ### Documentação

@@ -41,7 +41,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.43.2';
+const VERSION = '0.44.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -136,6 +136,12 @@ function read_meta(string $path): array
                 $meta['filters'][$kv[0]] = array_values(array_filter(array_map('trim', explode(',', $kv[1])), 'strlen'));
             }
         }
+    }
+    // tags dos equipamentos do relatório (busca do painel): <meta name="noc-tags" content="acesso,regiao-sul">
+    $meta['tags'] = [];
+    if (preg_match('/<meta name="noc-tags" content="([^"]*)">/', $head, $m)) {
+        $meta['tags'] = array_values(array_filter(array_map('trim',
+            explode(',', strtolower(html_entity_decode($m[1], ENT_QUOTES, 'UTF-8')))), 'strlen'));
     }
     if (preg_match('/<div class="v">(\d+)<\/div>\s*<div class="l">Quedas no período/s', $head, $m)) {
         $meta['summary'] = $m[1] . ' quedas no período';
@@ -693,7 +699,8 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
 
 <h2>Todos os relatórios</h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por nome, módulo, resumo...">
+  <input type="search" id="q" placeholder="Filtrar por nome, módulo, resumo ou tag (#tag = exata)..."
+         title="Texto livre procura também nas tags dos equipamentos do relatório; #regiao-sul busca só a tag exata">
   <select id="mod"><option value="">Todos os módulos</option>
 <?php foreach ($modulesPresent as $m): ?>
     <option value="<?= h($m) ?>"><?= h(module_label($m)) ?></option>
@@ -720,7 +727,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
     if ($day !== $prevDay): $prevDay = $day; ?>
     <tr class="day" data-dayrow="<?= h($day) ?>"><td colspan="8"><?= h(day_label($r['ts'])) ?></td></tr>
 <?php endif; ?>
-    <tr data-row data-mod="<?= h($r['module']) ?>" data-tags="<?= h(strtolower(implode(',', $r['filters']['tag'] ?? []))) ?>" data-st="<?= h($r['status']) ?>" data-ts="<?= (int)$r['ts'] ?>" data-demo="<?= $r['demo'] ? 1 : 0 ?>" data-day="<?= h($day) ?>" class="<?= in_array($r['status'], ['critical', 'warning'], true) ? 'sev-' . h($r['status']) : '' ?>">
+    <tr data-row data-mod="<?= h($r['module']) ?>" data-tags="<?= h(strtolower(implode(',', $r['filters']['tag'] ?? []))) ?>" data-dtags="<?= h(implode(',', array_unique(array_merge($r['tags'] ?? [], array_map('strtolower', $r['filters']['tag'] ?? []))))) ?>" data-st="<?= h($r['status']) ?>" data-ts="<?= (int)$r['ts'] ?>" data-demo="<?= $r['demo'] ? 1 : 0 ?>" data-day="<?= h($day) ?>" class="<?= in_array($r['status'], ['critical', 'warning'], true) ? 'sev-' . h($r['status']) : '' ?>">
       <td><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(STATUS[$r['status']][0]) ?></span></td>
       <td class="nw"><b><?= h(date('H:i:s', $r['ts'])) ?></b> <span class="muted"><?= h(date('d/m/Y', $r['ts'])) ?></span></td>
       <td class="nw muted"><?= h(ago($r['ts'], $now)) ?></td>
@@ -768,8 +775,15 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
   function apply(){
     const t = q.value.trim().toLowerCase();
     let n = 0; const seen = new Set();
+    // "#tag": só relatórios com essa tag exata (dos equipamentos ou do filtro -t); texto livre: nome, resumo ou tag
+    function match(r, t){
+      if (!t) return true;
+      const tags = (r.dataset.dtags || '').split(',').filter(Boolean);
+      if (t.charAt(0) === '#') return tags.indexOf(t.slice(1)) >= 0;
+      return r.textContent.toLowerCase().includes(t) || tags.some(function(x){ return x.includes(t); });
+    }
     rows.forEach(function(r){
-      const ok = (!t || r.textContent.toLowerCase().includes(t)) && (!mod.value || r.dataset.mod === mod.value)
+      const ok = match(r, t) && (!mod.value || r.dataset.mod === mod.value)
         && (!st.value || r.dataset.st === st.value) && (!nodemo.checked || r.dataset.demo === '0')
         && (!tag.value || (tag.value === '-' ? !r.dataset.tags : r.dataset.tags.split(',').indexOf(tag.value) >= 0))
         && (!hours || now - Number(r.dataset.ts) <= hours * 3600) && (!day || r.dataset.day === day);
