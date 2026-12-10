@@ -21,6 +21,7 @@ Histórico de versões: [CHANGELOG.md](CHANGELOG.md).
 
 Detalhes de arquitetura e segurança: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/COMANDOS.md).
+Dúvidas recorrentes da operação: [16. Perguntas frequentes](#16-perguntas-frequentes).
 
 ---
 
@@ -697,3 +698,92 @@ noc-toolkit/
 ├── scripts/check_docs.py   confere se docs/COMANDOS.md cobre toda a CLI
 └── tests/
 ```
+
+## 16. Perguntas frequentes
+
+Esta seção reúne dúvidas recorrentes da operação, com a resposta e os comandos para conferir. Cada pergunta
+remete às seções do README e ao [docs/COMANDOS.md](docs/COMANDOS.md), onde está o detalhamento completo.
+
+- [16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?](#161-em-qual-arquivo-a-credencial-de-acesso-aos-equipamentos-é-cadastrada)
+
+### 16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?
+
+A credencial é composta por três partes, cada uma em um local distinto. Por segurança, **nenhuma senha é aceita em
+arquivo YAML**: o `settings.yaml` e o inventário guardam apenas referências, e o toolkit recusa o arquivo que contiver
+uma senha.
+
+| Parte | Onde fica | O que contém |
+|---|---|---|
+| Perfil de credencial | `config/settings.yaml`, seção `credentials:` | Nome do perfil, usuário e o **nome** da variável que contém a senha |
+| Senha | `.env` na pasta do toolkit (`chmod 600`) ou keyring do sistema | O valor da senha (e da senha de enable, quando houver) |
+| Vínculo com o equipamento | `inventory/devices.yaml` (campo `credential:`) ou coluna `credencial` do `inventory-import` | Qual perfil cada equipamento utiliza |
+
+**1. Perfil em `config/settings.yaml`.** O nome do perfil é livre e é o mesmo que será informado no inventário. Os
+campos `username_env` e `password_env` recebem o **nome de uma variável de ambiente**, nunca o usuário ou a senha:
+
+```yaml
+credentials:
+  default:                                   # perfil padrão (usado por quem não informa credential)
+    username_env: NOC_SSH_USER
+    password_env: NOC_SSH_PASSWORD
+  senha-nova:                                # perfil adicional
+    username: noc-ro                         # usuário em texto, ou username_env: NOC_SENHA_NOVA_USER
+    password_env: NOC_SENHA_NOVA_PASSWORD    # nome da variável que contém a senha
+    # enable_password_env: NOC_SENHA_NOVA_ENABLE   # somente se o equipamento exigir enable
+```
+
+Sem `enable_password_env` (ou `enable_password`), a senha de enable é enviada em branco. Para autenticação por chave
+SSH, use `key_file` no lugar de `password_env` (seção 3, "Credenciais").
+
+**2. Senha no `.env`** (na pasta onde o `noc-toolkit` é executado, com permissão restrita):
+
+```bash
+NOC_SENHA_NOVA_PASSWORD=a-senha-aqui
+```
+
+```bash
+chmod 600 .env
+```
+
+Como alternativa ao arquivo, a senha pode ser armazenada cifrada no keyring do sistema operacional (requer
+`pip install 'noc-toolkit[keyring]'`):
+
+```bash
+noc-toolkit keyring-set senha-nova
+```
+
+**3. Vínculo no inventário.** Informe o perfil em cada equipamento, ou no grupo para que valha para todos os seus
+membros. Equipamentos sem `credential` utilizam o perfil definido em `defaults` (normalmente `default`):
+
+```yaml
+# inventory/devices.yaml
+  - name: SWTD.SC-SNX-PPS.HW-6720.01
+    host: 192.168.200.143
+    platform: huawei_s
+    credential: senha-nova
+```
+
+Para vincular vários equipamentos já cadastrados de uma só vez, utilize o `inventory-import` com um arquivo contendo
+apenas o nome e o perfil — os demais campos do equipamento não são alterados:
+
+```text
+nome;credencial
+SWTD.SC-SNX-PPS.HW-6720.01;senha-nova
+SWTD.SC-SNX-PPS.HW.5720.01;senha-nova
+```
+
+```bash
+noc-toolkit inventory-import inventory/credenciais.txt --dry-run
+noc-toolkit inventory-import inventory/credenciais.txt
+```
+
+**Conferência.**
+
+```bash
+noc-toolkit check-config                 # perfil 'senha-nova' (N equipamento(s)): usuário definido, senha/chave definida
+noc-toolkit list-devices -c senha-nova   # equipamentos que utilizam o perfil
+```
+
+O `check-config` indica **ERRO** quando o inventário referencia um perfil inexistente no `settings.yaml` (e sugere
+o nome parecido) e **INFO** quando um perfil está definido mas não é utilizado por nenhum equipamento. Para executar
+as verificações apenas nos equipamentos de um perfil, use o filtro `-c`: `noc-toolkit system -c senha-nova`.
