@@ -208,3 +208,18 @@ def test_no_tag_select_without_tagged_reports(tmp_path):
     make_reports(tmp_path)
     out = php('include "web/index.php";', tmp_path)
     assert '<select id="tag"' not in out and "document.getElementById('tag') ||" in out
+
+
+def test_search_by_device_tag(tmp_path):
+    """Busca do painel também nas tags dos equipamentos do relatório (meta noc-tags); "#tag" = tag exata."""
+    from noc_toolkit.cli import main
+    main(["bgp", "--demo", "-q", "-o", str(tmp_path)])
+    html = next(tmp_path.glob("bgp_health_*.html")).read_text(encoding="utf-8")
+    assert '<meta name="noc-tags" content="borda,' in html and "transito" in html.split('name="noc-tags"')[1][:200]
+    make_reports(tmp_path)
+    out = php('include "web/index.php";', tmp_path)
+    row = next(ln for ln in out.splitlines() if "bgp_health_" in ln and "data-row" in ln and "_DEMO" in ln
+               or ("data-row" in ln and 'data-dtags="borda' in ln))
+    assert 'data-dtags="borda,' in row and "transito" in row
+    assert 'data-dtags=""' in out                                     # relatórios antigos, sem a meta
+    assert "#tag = exata" in out and "t.charAt(0) === '#'" in out and "tags.some(function(x)" in out

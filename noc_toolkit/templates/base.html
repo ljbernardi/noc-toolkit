@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{% if run.filters %}<meta name="noc-filters" content="{% for k, v in run.filters.items() %}{{ k }}={{ v|join(',') }}{% if not loop.last %};{% endif %}{% endfor %}">
+{% if run.results is defined %}{% set dev_tags = run.results | map(attribute="device") | map(attribute="tags") | sum(start=[]) | map("lower") | unique | sort | list %}{% if dev_tags %}<meta name="noc-tags" content="{{ dev_tags | join(',') }}">
+{% endif %}{% endif %}{% if run.filters %}<meta name="noc-filters" content="{% for k, v in run.filters.items() %}{{ k }}={{ v|join(',') }}{% if not loop.last %};{% endif %}{% endfor %}">
 {% endif %}<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <script>(function(){try{var d=document.documentElement,t=localStorage.getItem('noc-theme')||localStorage.getItem('noc-theme-default')||d.getAttribute('data-theme-default');if(t==='light'||t==='dark')d.setAttribute('data-theme',t)}catch(e){}})();</script>
 <title>{{ run.title }} — {{ run.started_at.strftime('%d/%m/%Y %H:%M') }}</title>
