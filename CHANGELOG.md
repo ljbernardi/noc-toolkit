@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.44.1] - 2026-12-10
+
+### Documentação
+- README, Perguntas frequentes **16.3**: qual role usar para cada tipo de equipamento (tabela com role e grupo sugerido), o que ela muda (filtro e identificação; plataforma decide o que roda) e a exceção do módulo `bng` (role/tag `bng`, `bras`, `cgnat`, `nat`, `cgn` ou seção `bng:`).
+
+---
+
 ## [0.44.0] - 2026-12-10
 
 ### Adicionado
