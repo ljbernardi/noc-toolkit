@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.43.1] - 2026-12-10
+
+### Documentação
+- **README, nova seção 16 "Perguntas frequentes"**, com link no topo. Primeira pergunta: em qual arquivo a credencial de acesso aos equipamentos é cadastrada (perfil no `settings.yaml`, senha no `.env`/keyring, vínculo no inventário ou pelo `inventory-import`, e como conferir).
+
+---
+
 ## [0.43.0] - 2026-12-10
 
 ### Adicionado
