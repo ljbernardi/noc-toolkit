@@ -14,12 +14,19 @@ def setup_logging(log_dir: Path, level: str = "INFO", verbose: bool = False) -> 
     root.setLevel(logging.DEBUG)
     redactor = SecretRedactor()
 
-    log_dir.mkdir(parents=True, exist_ok=True)
-    fh = RotatingFileHandler(log_dir / "noc-toolkit.log", maxBytes=5_000_000, backupCount=5, encoding="utf-8")
-    fh.setLevel(getattr(logging, level.upper(), logging.INFO))
-    fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
-    fh.addFilter(redactor)
-    root.addHandler(fh)
+    # sem permissão no arquivo de log (ex.: o painel web, como www-data, gerando o executivo): segue sem ele
+    try:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        fh = RotatingFileHandler(log_dir / "noc-toolkit.log", maxBytes=5_000_000, backupCount=5, encoding="utf-8")
+    except OSError as exc:
+        import sys
+        print(f"AVISO: sem log em arquivo ({log_dir / 'noc-toolkit.log'}: {exc.strerror}); seguindo só com o console",
+              file=sys.stderr)
+    else:
+        fh.setLevel(getattr(logging, level.upper(), logging.INFO))
+        fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
+        fh.addFilter(redactor)
+        root.addHandler(fh)
 
     ch = logging.StreamHandler()
     ch.setLevel(logging.DEBUG if verbose else logging.ERROR)

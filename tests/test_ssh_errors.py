@@ -73,3 +73,16 @@ def test_paramiko_pinned_below_5():
     from pathlib import Path
     txt = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
     assert re.search(r'"paramiko>=3\.4,<5"', txt)
+
+
+def test_logging_without_permission_on_log_file(tmp_path, capsys):
+    """Painel web (www-data) gerando o executivo: sem escrita no logs/, segue só com o console."""
+    import logging
+    from noc_toolkit.core.logging_setup import setup_logging
+    d = tmp_path / "logs"
+    d.mkdir()
+    (d / "noc-toolkit.log").mkdir()                 # abrir como arquivo falha (IsADirectoryError, como sem permissão)
+    setup_logging(d, "INFO")
+    assert "AVISO: sem log em arquivo" in capsys.readouterr().err
+    assert not any(isinstance(h, logging.FileHandler) for h in logging.getLogger().handlers)
+    logging.getLogger("x").error("segue funcionando")

@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.48.2] - 2026-12-10
+
+### Corrigido
+- **Botão "Gerar relatório executivo":** o toolkit parava com `PermissionError` ao abrir `logs/noc-toolkit.log` como `www-data`. Sem permissão no arquivo de log, agora segue só com o console (com aviso). O pop-up passa a dizer qual arquivo está sem permissão, em vez de culpar sempre o histórico.
+
+---
+
 ## [0.48.1] - 2026-12-10
 
 ### Corrigido

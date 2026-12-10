@@ -50,7 +50,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.48.1';
+const VERSION = '0.48.2';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -522,7 +522,9 @@ function exec_generate(array $config, ?string $dir): void
             $err = trim((string)@file_get_contents("$tmp/err.txt") . "\n" . (string)@file_get_contents("$tmp/out.txt"));
             $lines = array_values(array_filter(preg_split('/\R/', $err) ?: [], 'strlen'));
             $last = $lines ? (string)end($lines) : "código $rc";
-            if (stripos($err, 'Permission denied') !== false || stripos($err, 'PermissionError') !== false) {
+            if (preg_match("/Permission denied: '([^']+)'/", $err, $pm)) {
+                $last = "o PHP (usuário $user) não tem permissão em {$pm[1]} — libere a leitura (ver README, painel web)";
+            } elseif (stripos($err, 'Permission denied') !== false || stripos($err, 'PermissionError') !== false) {
                 $last .= " — o PHP (usuário $user) precisa de leitura no histórico (ver README, painel web)";
             }
             pdf_fail(500, 'O toolkit não gerou o relatório: ' . (preg_match('/^.{0,400}/su', $last, $m) ? $m[0] : $last));
