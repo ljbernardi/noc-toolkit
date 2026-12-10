@@ -51,3 +51,52 @@ def test_ok(tmp_path):
     assert "proc_open liberado" in r.stdout and f"→ {sock}" in r.stdout
     # o teste do Chromium depende do ambiente (navegador instalado/sandbox); o resto não pode ter erro
     assert not [ln for ln in r.stdout.splitlines() if ln.strip().startswith("ERRO") and "Chromium" not in ln], r.stdout
+
+
+def _toolkit(inst: Path, fail: bool = False) -> None:
+    exe = inst / ".venv" / "bin" / "noc-toolkit"
+    exe.parent.mkdir(parents=True)
+    body = ('echo "AVISO: sem log em arquivo (logs/noc-toolkit.log: Permission denied)" >&2; '
+            + ('echo "PermissionError: [Errno 13] Permission denied: \'/x/state/events.jsonl\'" >&2; exit 1' if fail else
+               'for a in "$@"; do [ "$p" = "-o" ] && o="$a"; p="$a"; done; echo "<h1>x</h1>" > "$o/executivo_quedas_1-2_3.html"'))
+    exe.write_text("#!/bin/sh\n" + body + "\n")
+    exe.chmod(0o755)
+    (inst / "state").mkdir()
+    (inst / "state" / "events.jsonl").write_text("{}\n")
+    (inst / "config").mkdir()
+    (inst / "config" / "settings.yaml").write_text("general: {}\n")
+
+
+def _run_with_toolkit(tmp_path, fail=False):
+    import getpass
+    orig = run.__globals__["run"]
+    inst = tmp_path / "inst"
+    # cria a instalação antes (run() cria inst/web e inst/reports)
+    (inst / "web").mkdir(parents=True)
+    (inst / "reports").mkdir()
+    _toolkit(inst, fail)
+    import shutil as sh
+    sh.rmtree(inst / "web")
+    sh.rmtree(inst / "reports")
+    return orig(tmp_path, "disable_functions =\n", user=getpass.getuser())
+
+
+def test_exec_button_generates_as_web_user(tmp_path):
+    r = _run_with_toolkit(tmp_path)
+    out = r.stdout
+    assert "lê " in out and "state/events.jsonl" in out and "config/settings.yaml" in out
+    if os.geteuid() == 0:
+        assert "relatório executivo gerado como" in out and "AVISO: sem log em arquivo" in out
+    else:
+        assert "rode como root para testar a geração" in out
+    assert "grava em" in out and "entra na lista" in out
+    assert not list(Path("/tmp").glob("tmp*/executivo_quedas_*"))
+
+
+def test_exec_button_failure_and_missing_toolkit(tmp_path):
+    if os.geteuid() == 0:
+        r = _run_with_toolkit(tmp_path, fail=True)
+        assert r.returncode == 1 and "o executivo não foi gerado como" in r.stdout
+        assert "Permission denied: '/x/state/events.jsonl'" in r.stdout
+    r2 = run(tmp_path / "b", "disable_functions =\n")
+    assert "noc-toolkit não encontrado em" in r2.stdout and "não aparece" in r2.stdout
