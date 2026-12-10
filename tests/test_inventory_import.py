@@ -365,3 +365,34 @@ def test_tag_fix_normalize(tmp_path):
     devs = {d.name: d for d in load_inventory(inv)}
     assert devs["B"].tags == ["vero", "padrao", "ok", "regiao-sul"]
     assert not list(tmp_path.glob("devices.yaml.bak-*"))
+
+
+# ---- CSV (planilha) ---------------------------------------------------------------------------------------------
+
+def test_example_csv_parses_like_txt():
+    csv_r = parse_txt((ROOT / "inventory" / "devices.example.csv").read_text(encoding="utf-8"))
+    txt_r = parse_txt((ROOT / "inventory" / "devices.example.txt").read_text(encoding="utf-8"))
+    assert not csv_r.errors and csv_r.delimiter == ";" and csv_r.header
+    assert [e.name for e in csv_r.entries] == [e.name for e in txt_r.entries]
+    a = {e.name: e for e in csv_r.entries}
+    assert a["BORDA-HW-01"].tags == ["senha-legada", "regiao-sul"] and a["BORDA-HW-01"].credential == "legado"
+    assert a["BORDA-JN-01"].port == 2222 and a["OLT-NORTE-01"].port == 22 and a["PE-XR-01"].site == "Filial Sul"
+
+
+def test_csv_quotes_comma_and_excel_encoding(tmp_path, capsys):
+    r = parse_txt('Nome,Endereço IP,Plataforma,Grupo,Site,Porta,Tags\n'
+                  'SW-01,10.0.0.1,huawei_s,acesso,"Filial, Norte",22,"regiao-sul,senha-nova"\n')
+    assert not r.errors, r.errors
+    e = r.entries[0]
+    assert e.site == "Filial, Norte" and e.tags == ["regiao-sul", "senha-nova"] and e.host == "10.0.0.1"
+
+    src = tmp_path / "planilha.csv"                       # "CSV (separado por vírgulas)" do Excel pt-BR
+    src.write_bytes("nome;ip;plataforma;grupo;site\nSW-02;10.0.0.2;huawei_s;acesso;São José\n".encode("cp1252"))
+    inv = tmp_path / "devices.yaml"
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--no-backup"]) == 0
+    assert "lido como Windows-1252 (Excel)" in capsys.readouterr().out
+    assert load_inventory(inv)[0].site == "São José"
+
+    src.write_bytes("﻿nome;ip;plataforma\nSW-03;10.0.0.3;huawei_s\n".encode("utf-8"))   # UTF-8 com BOM
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--no-backup"]) == 0
+    assert "lido como" not in capsys.readouterr().out

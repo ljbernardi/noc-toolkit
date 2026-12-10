@@ -985,7 +985,10 @@ def cmd_inventory_import(args) -> int:
         print("ERRO: --default-port deve estar entre 1 e 65535", file=sys.stderr)
         return EXIT_ERROR
     delim = {"auto": None, "tab": "\t", "space": " "}.get(args.delimiter, args.delimiter)
-    text = src.read_text(encoding="utf-8-sig", errors="replace")
+    from .core.inventory_import import read_source
+    text, encoding = read_source(src)
+    if encoding != "UTF-8":
+        print(f"{src}: lido como {encoding} (não é UTF-8)")
     res = parse_txt(text, args.default_port, delim, normalize_tags=not args.no_normalize_tags)
     shown = {";": "ponto e vírgula", ",": "vírgula", "|": "barra vertical", "\t": "tabulação", " ": "espaços"}
     print(f"{src}: {len(res.entries)} equipamento(s) válido(s) · separador: {shown.get(res.delimiter, res.delimiter)}"

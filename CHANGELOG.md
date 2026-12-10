@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.43.0] - 2026-12-10
+
+### Adicionado
+- **`inventory/devices.example.csv`**: modelo de importação para planilha (`nome;ip;plataforma;grupo;site;porta;tags;credencial`), com os mesmos equipamentos do `devices.example.txt`. Cópias em `inventory/*.csv` ficam fora do git; o modelo vai na release.
+- `inventory-import` lê o **CSV do Excel em português** (Windows-1252) com os acentos preservados, avisando a codificação; UTF-8 com ou sem BOM continua igual.
+- Cabeçalho aceita também `endereco_ip`/`endereço_ip`/`ip_address`/`ip_de_gerencia`.
+
+### Corrigido
+- Em arquivos com separador `;`, `,`, `|` ou tabulação, as aspas agora são respeitadas: `"Filial, Norte"` e `"regiao-sul,senha-nova"` ficam numa célula só (antes a vírgula dentro das aspas quebrava a linha).
+
+---
+
 ## [0.42.0] - 2026-12-10
 
 ### Adicionado

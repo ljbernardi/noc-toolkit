@@ -6,6 +6,8 @@ inventory/devices.yaml
 inventory/devices.yaml.bak-*
 inventory/*.txt
 !inventory/devices.example.txt
+inventory/*.csv
+!inventory/devices.example.csv
 web/config.php
 reports/
 logs/

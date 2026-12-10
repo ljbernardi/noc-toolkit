@@ -27,7 +27,8 @@ from .inventory import PLATFORMS, SERIES, normalize_tag, resolve_platform
 COLUMNS = ("name", "host", "platform", "group", "site", "port", "tags", "credential")
 HEADER_ALIASES = {
     "name": ("nome", "name", "hostname", "equipamento", "device", "dispositivo"),
-    "host": ("ip", "host", "endereco", "endereço", "address", "ip_gerencia", "ip_gerência", "mgmt"),
+    "host": ("ip", "host", "endereco", "endereço", "address", "ip_gerencia", "ip_gerência", "mgmt",
+             "endereco_ip", "endereço_ip", "ip_de_gerencia", "ip_de_gerência", "ip_address"),
     "platform": ("plataforma", "platform", "tipo", "fabricante", "vendor"),
     "group": ("grupo", "group"),
     "site": ("site", "pop", "local"),
@@ -98,7 +99,10 @@ def _split(line: str, delim: str) -> list[str]:
             return shlex.split(line, posix=True)
         except ValueError:
             return line.split()
-    return [c.strip().strip('"').strip("'") for c in line.split(delim)]
+    # CSV (planilha): respeita aspas — "Filial, Norte" e "a,b" ficam numa célula só
+    import csv
+    row = next(csv.reader([line], delimiter=delim, quotechar='"', skipinitialspace=True), [])
+    return [c.strip().strip("'") for c in row]
 
 
 def detect_delimiter(lines: list[str]) -> str:
@@ -128,6 +132,16 @@ def _valid_host(h: str) -> bool:
         return True
     except ValueError:
         return bool(_HOSTNAME.match(h)) and not re.fullmatch(r"[\d.]+", h)
+
+
+def read_source(path: Path) -> tuple[str, str]:
+    """Texto do TXT/CSV e a codificação usada: UTF-8 (com ou sem BOM) ou, se não for, Windows-1252 — o
+    padrão do "CSV (separado por vírgulas)" do Excel em português, que salva acentos nessa codificação."""
+    raw = path.read_bytes()
+    try:
+        return raw.decode("utf-8-sig"), "UTF-8"
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace"), "Windows-1252 (Excel)"
 
 
 def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
