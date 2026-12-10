@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.48.1] - 2026-12-10
+
+### Corrigido
+- Instruções do botão "Gerar relatório executivo" (README e mensagem do pop-up): incluem `sudo apt install acl`, já que o `setfacl` não vem instalado no Debian.
+
+---
+
 ## [0.48.0] - 2026-12-10
 
 ### Adicionado
