@@ -580,6 +580,7 @@ em `<pasta acima de reports>/.venv/bin/noc-toolkit` (ou `toolkit_dir`/`toolkit_b
 `'exec_generate' => false` desliga). O usuário do PHP-FPM (`www-data`) precisa **ler** o histórico e o `settings.yaml`:
 
 ```bash
+sudo apt install acl                       # setfacl (o Debian não instala por padrão)
 sudo setfacl -m u:www-data:x /opt/noc-toolkit/state /opt/noc-toolkit/config
 sudo setfacl -m u:www-data:r /opt/noc-toolkit/state/events.jsonl /opt/noc-toolkit/config/settings.yaml
 # para o arquivo aparecer na lista, a pasta de relatórios precisa aceitar gravação do www-data (opcional):

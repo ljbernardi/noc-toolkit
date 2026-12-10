@@ -50,7 +50,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.48.0';
+const VERSION = '0.48.1';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -491,8 +491,8 @@ function exec_generate(array $config, ?string $dir): void
     $user = php_user();
     foreach (["$cwd/state/events.jsonl", "$cwd/config/settings.yaml"] as $f) {
         if (file_exists($f) && !is_readable($f)) {
-            pdf_fail(503, "O PHP (usuário $user) não tem leitura em $f. Libere com: sudo setfacl -m u:$user:x "
-                . dirname($f) . " && sudo setfacl -m u:$user:r $f   (ver README, painel web).");
+            pdf_fail(503, "O PHP (usuário $user) não tem leitura em $f. Libere com: sudo apt install acl && "
+                . "sudo setfacl -m u:$user:x " . dirname($f) . " && sudo setfacl -m u:$user:r $f   (ver README, painel web).");
         }
     }
     $lock = fopen(sys_get_temp_dir() . '/noc-toolkit-exec.lock', 'c');
