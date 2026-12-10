@@ -317,3 +317,63 @@ def test_render_cross_and_tops(tmp_path):
     html = render(ex, load_settings(None), tmp_path / "events.jsonl", True, True)
     assert "com queda</span>" in html and '<span class="drop-tag" title="Queda com hora estimada' in html
     assert "Quem consome CPU quando ela está alta" in html and "<b class=\"mono\">BGP</b>" in html
+
+
+# ---- hora real da queda do BGP e peers que caem no mesmo horário ------------------------------------------------
+
+class _BgpMod(_Mod):
+    name, title = "bgp", "BGP Health Check"
+
+    def history_objects(self, result):
+        return {k: (f"BGP {k}", o) for k, o in self.objs.items()}
+
+
+def test_bgp_down_session_records_real_down_time(tmp_path):
+    t0 = datetime(2026, 12, 9, 17, 30)
+    s = HistoryStore(tmp_path / "h.json")
+    s.apply(_BgpMod({"p1": _Obj(uptime=86400), "p2": _Obj(uptime=86400)}), _run(t0))
+    s.save()
+    s = HistoryStore(tmp_path / "h.json")
+    # p1 caída há 6h17 (Up/Down da sessão em Idle/Active) → caiu às 02:13; p2 com Up/Down maior que a janela: sem hora
+    s.apply(_BgpMod({"p1": _Obj(up=False, uptime=6 * 3600 + 17 * 60), "p2": _Obj(up=False, uptime=10 ** 7)}),
+            _run(datetime(2026, 12, 10, 8, 30)))
+    by = {e["subject"]: e for e in s.events if e["type"] == "caiu"}
+    assert by["BGP p1"]["at"] == "2026-12-10T02:13:00" and by["BGP p1"]["window_from"] == "2026-12-09T17:30:00"
+    assert "at" not in by["BGP p2"]
+    # outros módulos: o "uptime" de objeto caído não é a hora da queda
+    s2 = HistoryStore(tmp_path / "o.json")
+    s2.apply(_Mod({"ldp1": _Obj(uptime=100)}), _run(t0))
+    s2.apply(_Mod({"ldp1": _Obj(up=False, uptime=100)}), _run(t0 + timedelta(hours=1)))
+    assert "at" not in next(e for e in s2.events if e["type"] == "caiu")
+
+
+def test_recurring_bgp_drops():
+    ev = []
+    for d, hhmm in ((4, "23:52"), (5, "00:08"), (6, "00:15"), (8, "23:58"), (9, "14:00")):   # 4 de 5 ~00h
+        day = d + 1 if hhmm.startswith("23") else d
+        ev.append(_drop("BORDA", f"2026-12-{day:02d}T08:35:00", "caiu", at=f"2026-12-{d:02d}T{hhmm}:00",
+                        subj="peer 203.0.113.1"))
+    ev += [_drop("BORDA", "2026-12-06T08:35:00", "caiu", at="2026-12-06T03:00:00", subj="peer Y"),
+           _drop("BORDA", "2026-12-07T08:35:00", "caiu", at="2026-12-07T09:00:00", subj="peer Y"),
+           _drop("BORDA", "2026-12-08T08:35:00", "caiu", at="2026-12-08T15:00:00", subj="peer Y"),   # espalhado
+           _drop("CORE", "2026-12-09T08:35:00", at="2026-12-09T02:12:00", subj="peer Z"),
+           _drop("CORE", "2026-12-08T08:35:00", at="2026-12-08T02:20:00", subj="peer Z"),
+           _drop("CORE", "2026-12-07T08:35:00", "caiu", frm="2026-12-07T01:30:00", subj="peer Z"),    # janela 7h: fora
+           _drop("CORE", "2026-12-06T03:00:00", "caiu", frm="2026-12-06T01:30:00", subj="peer Z"),    # meio = 02:15
+           _m("2026-12-09T08:35:00", "CORE", 20, (97, "2026-12-09T02:05:00")),
+           {**_drop("CORE", "2026-12-08T08:35:00", at="2026-12-08T02:30:00", subj="ospf"), "module": "ospf-mpls"}]
+    for e in ev:
+        e.setdefault("module", "bgp")
+    rows = {r["subject"]: r for r in build(ev, date(2026, 12, 4), date(2026, 12, 10)).recurring_bgp}
+    assert set(rows) == {"peer 203.0.113.1", "peer Z"}
+    a = rows["peer 203.0.113.1"]
+    assert (a["count"], a["total"], a["with_cpu"]) == (4, 5, 0) and a["time"] in ("~23:58", "~00:08")
+    z = rows["peer Z"]
+    assert (z["count"], z["exact"], z["with_cpu"]) == (3, 2, 1) and z["times"][-1].endswith("(aprox.)")
+
+
+def test_render_recurring_section(tmp_path):
+    ex = build(demo_events(date(2026, 12, 10)), date(2026, 12, 4), date(2026, 12, 10))
+    html = render(ex, load_settings(None), tmp_path / "e.jsonl", True, True)
+    assert "Peers BGP que caem sempre no mesmo horário" in html and "peer 203.0.113.1 (AS 64500)" in html
+    assert 'title="Sem pico de CPU no equipamento' in html and "sim, 3×" in html

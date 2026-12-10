@@ -78,7 +78,10 @@ def _load_env(cwd: Path) -> None:
         if warn:
             print(f"AVISO: {warn}", file=sys.stderr)
         from dotenv import load_dotenv
-        load_dotenv(env_file, override=False)
+        try:
+            load_dotenv(env_file, override=False)
+        except OSError as exc:      # ex.: painel web (www-data) gerando o executivo, que não usa as senhas
+            print(f"AVISO: não consegui ler {env_file} ({exc.strerror}); seguindo sem ele", file=sys.stderr)
 
 
 def _paths(args) -> tuple[Path, Path]:

@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.48.0] - 2026-12-10
+
+### Adicionado
+- **Hora real da queda do BGP também para sessões caídas:** o "Up/Down" de uma sessão fora de Established é o tempo desde a queda; o histórico grava essa hora (`at`) no evento "caiu", e o cruzamento com picos de CPU passa a ser exato (±15 min) nesses casos.
+- **Executivo — "Peers BGP que caem sempre no mesmo horário":** sessões com 3+ quedas e metade ou mais no mesmo horário do dia (±45 min, atravessando a meia-noite), com horário típico, dias da semana, ocorrências e se houve pico de CPU junto.
+- **Painel — botão "Gerar relatório executivo":** pop-up com período (1 a 90 dias) e módulo; roda o `executive-report` no servidor (só lê o histórico) e abre numa aba nova; grava na pasta de relatórios se o PHP puder. Configurável (`exec_generate`, `toolkit_dir`, `toolkit_bin`); erro de permissão mostra o `setfacl` necessário.
+
+### Alterado
+- `.env` sem permissão de leitura gera aviso em vez de erro (ex.: o painel gerando o executivo, que não usa senhas).
+
+---
+
 ## [0.47.0] - 2026-12-10
 
 ### Adicionado
