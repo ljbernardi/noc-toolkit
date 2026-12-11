@@ -741,3 +741,34 @@ def test_backup_menu(inst):
         assert act in page, act
     assert "Log íntegro" in page
     assert "backup-gerado" in c.get("/auditoria?q=backup-gerado").get_data(as_text=True)
+
+
+def test_tag_picker_and_multi_tag(inst):
+    root, app = inst
+    c = login(app)
+    inv = root / "inventory" / "devices.yaml"
+    from noc_toolkit.core.inventory import load_inventory
+    devs = load_inventory(inv)
+    all_tags = sorted({t.lower() for d in devs for t in d.tags})
+    assert len(all_tags) >= 2
+    page = c.get("/equipamentos").get_data(as_text=True)
+    for t in all_tags:
+        assert f'<input type="checkbox" value="{t}">' in page
+    assert page.count('class="tagpick"') == 2 and 'data-tagpick' in page and 'list="dl-creds"' in page
+    form = c.get("/equipamentos/novo").get_data(as_text=True)
+    assert 'class="tagpick"' in form and f'value="{all_tags[0]}"' in form
+    # filtro com várias tags: qualquer uma
+    a, b = all_tags[0], all_tags[-1]
+    only = lambda t: {d.name for d in devs if t in [x.lower() for x in d.tags]}   # noqa: E731
+    page = c.get(f"/equipamentos?tag={a},%20{b}").get_data(as_text=True)
+    assert f"{len(only(a) | only(b))} de {len(devs)} equipamento(s)" in page
+    # lote com várias tags marcadas
+    name = devs[0].name
+    post(c, "/equipamentos/lote", sel=name, action="add_tag", value="x-um, X Dois")
+    d = {x.name: x for x in load_inventory(inv)}[name]
+    assert {"x-um", "x-dois"} <= set(d.tags)
+    post(c, "/equipamentos/lote", sel=name, action="remove_tag", value="x-um, x-dois")
+    d = {x.name: x for x in load_inventory(inv)}[name]
+    assert not {"x-um", "x-dois"} & set(d.tags)
+    # o JavaScript do seletor existe
+    assert "nocTagSync" in c.get("/static/app.js").get_data(as_text=True)

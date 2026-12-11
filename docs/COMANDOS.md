@@ -2077,6 +2077,11 @@ echo 'senha-longa-aqui' | noc-toolkit web-user add bot --password-stdin
 noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd (abaixo)
 ```
 
+Em **Equipamentos**, os campos de tag (filtro, ação em lote e cadastro/edição) têm o botão **Tags (N)**: lista as
+tags já usadas no inventário (dos equipamentos e dos grupos) com caixas de seleção — marcar ou desmarcar põe ou tira
+a tag do campo, que continua aceitando digitação (vírgula entre as tags). No filtro, várias tags mostram os
+equipamentos com **qualquer uma** delas; na ação em lote, todas as marcadas são adicionadas ou removidas.
+
 | Opção (`web`) | Descrição | Padrão |
 |---|---|---|
 | `--host` | Endereço de escuta; fora de `127.0.0.1` mostra aviso (use o nginx na frente) | `127.0.0.1` |
