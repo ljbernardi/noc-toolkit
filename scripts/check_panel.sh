@@ -44,6 +44,45 @@ as_web() {  # roda como o usuário do PHP-FPM (só como root); sem root, roda co
   if is_root && id "$WEBUSER" >/dev/null 2>&1; then runuser -u "$WEBUSER" -- "$@"; else "$@"; fi
 }
 
+diag() { printf '         %s\n' "$@"; }
+diagnose() {  # por que o usuário do PHP-FPM não lê $1: pasta que bloqueia, ACL (entrada/máscara), sistema de arquivos
+  local f=$1 d blk="" dirs=() acl mask ent fs
+  is_root && id "$WEBUSER" >/dev/null 2>&1 || return 0
+  diag "diagnóstico de $f:"
+  if command -v namei >/dev/null 2>&1; then
+    namei -l "$f" 2>/dev/null | tail -n +2 | while IFS= read -r l; do diag "  $l"; done
+  fi
+  d=$(dirname "$f")
+  while :; do dirs=("$d" "${dirs[@]}"); [ "$d" = "/" ] && break; d=$(dirname "$d"); done
+  for d in "${dirs[@]}"; do
+    as_web test -x "$d" || { blk=$d; break; }
+  done
+  if [ -n "$blk" ]; then
+    diag "→ a pasta $blk não deixa o $WEBUSER passar: sudo setfacl -m u:$WEBUSER:x $blk  (ou: sudo chmod o+x $blk)"
+    return 0
+  fi
+  fs=$(findmnt -no FSTYPE,OPTIONS -T "$f" 2>/dev/null)
+  if printf '%s' "$fs" | grep -qw noacl; then
+    diag "→ o sistema de arquivos não aceita ACL ($fs): use o grupo (abaixo)"
+  elif command -v getfacl >/dev/null 2>&1; then
+    acl=$(getfacl -p "$f" 2>/dev/null)
+    printf '%s\n' "$acl" | grep -vE '^(#|$)' | while IFS= read -r l; do diag "  $l"; done
+    ent=$(printf '%s\n' "$acl" | grep -E "^user:$WEBUSER:" | head -1 | cut -d: -f3 | cut -c1-3)
+    mask=$(printf '%s\n' "$acl" | grep -E '^mask::' | head -1 | cut -d: -f3 | cut -c1-3)
+    if [ -z "$ent" ]; then
+      diag "→ a ACL não tem entrada para o $WEBUSER (setfacl não aplicado, ou o arquivo foi recriado depois)"
+    elif [ "${ent:0:1}" != "r" ]; then
+      diag "→ a entrada do $WEBUSER na ACL não tem leitura: sudo setfacl -m u:$WEBUSER:r $f"
+    elif [ -n "$mask" ] && [ "${mask:0:1}" != "r" ]; then
+      diag "→ a máscara da ACL está zerada (mask::$mask — um chmod depois do setfacl): sudo setfacl -m m::r $f"
+    fi
+  else
+    diag "→ sem getfacl para ver a ACL (sudo apt install acl)"
+  fi
+  diag "→ sem ACL, pelo grupo: sudo chgrp $WEBUSER $f && sudo chmod 640 $f$( [ "$(basename "$f")" = events.jsonl ] \
+    && printf ' — e general.state_group: %s no settings.yaml (mantém 640 e o grupo)' "$WEBUSER")"
+}
+
 if is_root && id "$WEBUSER" >/dev/null 2>&1; then AS="$WEBUSER"; else AS="$(id -un) (rode como root para conferir como $WEBUSER)"; fi
 echo "Painel web — $DIR (permissões conferidas como: $AS)"
 
@@ -130,7 +169,7 @@ if [ ! -d "$rdir" ]; then
   err "pasta de relatórios não existe: $rdir — crie (mkdir -p $rdir) e use a mesma em general.output_dir do config/settings.yaml, ou ajuste reports_dir em web/config.php"
 else
   if as_web test -r "$rdir" -a -x "$rdir"; then ok "${AS%% *} lê a pasta $rdir"
-  else err "$WEBUSER não lê $rdir — sudo chgrp -R $WEBUSER $rdir && sudo chmod 2750 $rdir"; fi
+  else err "$WEBUSER não lê $rdir — sudo chgrp -R $WEBUSER $rdir && sudo chmod 2750 $rdir"; diagnose "$rdir/."; fi
   [ -g "$rdir" ] && ok "setgid em $rdir (relatórios novos herdam o grupo)" \
     || warn "sem setgid em $rdir — relatórios novos podem ficar ilegíveis para o painel: sudo chmod g+s $rdir"
   grp=$(stat -c %G "$rdir" 2>/dev/null)
@@ -187,7 +226,8 @@ else
     if as_web test -r "$f"; then
       ok "${AS%% *} lê $f"
     else
-      err "$WEBUSER não lê $f — sem ele o botão do executivo falha: $(acl_hint)sudo setfacl -m u:$WEBUSER:x $(dirname "$f") && sudo setfacl -m u:$WEBUSER:r $f"
+      err "$WEBUSER não lê $f — sem ele o botão do executivo falha (diagnóstico abaixo; ou sudo scripts/install_panel.sh)"
+      diagnose "$f"
       missing=1
     fi
   done

@@ -12,6 +12,8 @@ general:
   log_dir: logs
   log_level: INFO              # DEBUG para investigar problemas
   state_dir: state             # histórico entre execuções (quedas/flaps entre verificações)
+  # state_group: www-data       # painel web: grava o state/events.jsonl com 640 e esse grupo (dispensa ACL);
+  #                             # uma vez: sudo chgrp www-data state && sudo chmod 2750 state
   workers: 10                  # conexões SSH simultâneas
   check_saved_config: true     # Huawei VRP: roda "compare configuration" em todos os módulos; não salva = CRÍTICO
 

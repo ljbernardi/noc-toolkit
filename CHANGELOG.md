@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.54.0] - 2026-12-11
+
+### Adicionado
+- **`general.state_group`** (ex.: `www-data`): o `state/events.jsonl` é gravado com permissão 640 e esse grupo, para o botão "Gerar relatório executivo" do painel ler o histórico sem ACL (funciona em qualquer sistema de arquivos e não se perde com `chmod`). Arquivo antigo com 600 volta a 640; sem permissão para trocar o grupo, o log mostra o comando que resolve.
+- **`check_panel.sh` — diagnóstico de leitura:** quando o `www-data` não lê a pasta de relatórios, o `events.jsonl` ou o `settings.yaml`, mostra o `namei -l`, a pasta que bloqueia a passagem, o `getfacl` do arquivo (entrada ausente, sem leitura ou **máscara zerada**), sistema de arquivos sem ACL (`noacl`) e o comando que resolve — inclusive pelo grupo.
+
+### Alterado
+- **`install_panel.sh`:** o histórico passa a ser liberado pelo grupo (pasta `state/` no grupo do PHP-FPM com setgid, `events.jsonl` 640, ACL antiga removida) e o script indica o `state_group` no `settings.yaml`; a pasta de relatórios é conferida pelo grupo e setgid (a ACL de gravação muda a máscara exibida).
+
+---
+
 ## [0.53.0] - 2026-12-11
 
 ### Adicionado

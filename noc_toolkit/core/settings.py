@@ -19,6 +19,7 @@ DEFAULTS: dict[str, Any] = {
         "output_dir": "reports",
         "log_dir": "logs",
         "state_dir": "state",        # histórico entre execuções (detecção de quedas/flaps)
+        "state_group": "",           # ex.: www-data — events.jsonl com 640 e esse grupo (painel sem ACL)
         "log_level": "INFO",
         "workers": 10,
         "check_saved_config": True,  # Huawei VRP: compare configuration em todos os módulos (não salva = crítico)
