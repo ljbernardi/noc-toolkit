@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Agendas{% endblock %}
+{% block body %}
+<h1>Agendas</h1>
+{{ readonly_note() }}
+{% if err %}<div class="flash error">schedule.yaml com erro: {{ err }}</div>{% endif %}
+<div class="card">
+  {% if cron_err %}<p class="flash error">Não consegui ler o crontab: {{ cron_err }}</p>
+  {% elif in_sync and installed %}<span class="pill ok">crontab em dia</span>
+  {% elif not jobs and not installed %}<span class="pill info">nenhuma agenda</span>
+  {% else %}<span class="pill warning">crontab desatualizado</span> <span class="small muted">— as mudanças só valem depois de "Instalar no cron".</span>{% endif %}
+  {% if is_admin %}
+  <form class="inline" method="post" action="{{ url_for('schedule_install') }}" data-confirm="Atualizar o bloco do noc-toolkit no crontab deste usuário? O resto do crontab não é alterado.">{{ csrf_field() }} <button>Instalar no cron</button></form>
+  <a class="btn sec" href="{{ url_for('schedule_form') }}">+ Nova agenda</a>
+  {% endif %}
+  <p class="small muted">Arquivo <span class="mono">{{ path }}</span>. As linhas ficam num bloco marcado do crontab do usuário do serviço; o resto do crontab não é mexido.</p>
+</div>
+<div class="tbl"><table><tr><th>Agenda</th><th>Módulos</th><th>Equipamentos</th><th>Quando (cron)</th><th>Estado</th>{% if is_admin %}<th></th>{% endif %}</tr>
+{% for j in jobs %}<tr><td><b>{{ j.name }}</b>{% if j.description %}<div class="small muted">{{ j.description }}</div>{% endif %}</td>
+<td>{{ j.modules|join(', ') }}</td><td class="small">{{ j.filter_text }}</td><td class="mono small">{{ j.cron|join('<br>'|safe) }}</td>
+<td><span class="pill {{ 'ok' if j.enabled else 'warning' }}">{{ 'ativa' if j.enabled else 'desativada' }}</span></td>
+{% if is_admin %}<td class="nw"><a href="{{ url_for('schedule_form', name=j.name) }}">editar</a> ·
+<form class="inline" method="post" action="{{ url_for('schedule_run', name=j.name) }}" data-confirm="Rodar a agenda {{ j.name }} agora?">{{ csrf_field() }}<button class="link">rodar agora</button></form> ·
+<form class="inline" method="post" action="{{ url_for('schedule_delete', name=j.name) }}" data-confirm="Apagar a agenda {{ j.name }}?">{{ csrf_field() }}<button class="link">apagar</button></form></td>{% endif %}</tr>{% endfor %}
+</table></div>
+<details style="margin-top:12px"><summary>Linhas do cron</summary>
+<h2>Esperado (a partir do schedule.yaml)</h2><pre class="log">{{ expected or '(nenhuma)' }}</pre>
+<h2>Instalado</h2><pre class="log">{{ installed or '(nenhum bloco do noc-toolkit no crontab)' }}</pre></details>
+{% endblock %}

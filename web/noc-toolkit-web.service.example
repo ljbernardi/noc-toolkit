@@ -1,0 +1,27 @@
+# Painel web com login do NOC Automation Toolkit (noc-toolkit web) — serviço systemd.
+# Roda como o DONO da instalação (lê o .env, grava inventário, settings, agendas e o crontab dele), nunca como root.
+#
+#   sudo cp web/noc-toolkit-web.service.example /etc/systemd/system/noc-toolkit-web.service
+#   sudo nano /etc/systemd/system/noc-toolkit-web.service      # User/Group e os caminhos abaixo
+#   sudo systemctl daemon-reload && sudo systemctl enable --now noc-toolkit-web
+#   systemctl status noc-toolkit-web ; journalctl -u noc-toolkit-web -f
+[Unit]
+Description=NOC Automation Toolkit - painel web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=noc
+Group=noc
+WorkingDirectory=/opt/noc-toolkit
+ExecStart=/opt/noc-toolkit/.venv/bin/noc-toolkit web --host 127.0.0.1 --port 8088
+Restart=on-failure
+RestartSec=5
+UMask=0027
+# endurecimento leve: /usr, /boot e /etc só leitura. Não use NoNewPrivileges=true: o comando crontab é setgid
+# e deixaria de conseguir instalar as agendas.
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

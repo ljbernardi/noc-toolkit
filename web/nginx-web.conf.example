@@ -1,0 +1,24 @@
+# nginx na frente do painel web com login (noc-toolkit web em 127.0.0.1:8088).
+#   sudo cp web/nginx-web.conf.example /etc/nginx/sites-available/noc-toolkit-web
+#   ajuste server_name (e o certificado, se usar HTTPS); depois:
+#   sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx
+# Com HTTPS, ponha web.cookie_secure: true no config/settings.yaml (o cookie de sessão só vai por HTTPS).
+server {
+    listen 80;
+    server_name noc-painel.local;
+
+    # recomendado: só a rede do NOC
+    # allow 10.0.0.0/8;
+    # deny  all;
+
+    client_max_body_size 3m;          # importação de TXT/CSV e logotipo (o painel aceita até 2 MB)
+
+    location / {
+        proxy_pass http://127.0.0.1:8088;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_read_timeout 120s;
+    }
+}

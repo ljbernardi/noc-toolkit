@@ -27,6 +27,11 @@ DEFAULTS: dict[str, Any] = {
         "workers": 10,
         "check_saved_config": True,  # Huawei VRP: compare configuration em todos os módulos (não salva = crítico)
     },
+    "web": {                         # painel web com login (noc-toolkit web)
+        "session_hours": 8,
+        "cookie_secure": False,      # true com HTTPS no nginx
+        "behind_proxy": True,        # confia no X-Forwarded-For/Proto do nginx (1 salto)
+    },
     "ssh": {
         "strict_host_key_checking": True,
         "known_hosts_file": "~/.ssh/known_hosts",
@@ -167,3 +172,30 @@ def load_settings(path: Path | None) -> dict[str, Any]:
 
 def module_settings(settings: dict[str, Any], name: str, defaults: dict[str, Any]) -> dict[str, Any]:
     return deep_merge(defaults, settings.get("modules", {}).get(name, {}) or {})
+
+def identity_mutator(want: dict[str, str | None]):
+    """mutate() do yamledit para general.organization/department/logo (None remove); devolve as mudanças."""
+    def mutate(data):
+        from ruamel.yaml.comments import CommentedMap
+        if data is None or "general" not in data or data["general"] is None:
+            data = data if data is not None else CommentedMap()
+            data["general"] = CommentedMap()
+        gen = data["general"]
+        changes = []
+        for k, v in want.items():
+            old = gen.get(k)
+            if v is None:
+                if k in gen:
+                    del gen[k]
+                    changes.append((k, old, None))
+            elif old != v:
+                if k in gen:
+                    gen[k] = v
+                else:
+                    gen.insert(len([x for x in ("organization", "department") if x in gen]), k, v)
+                changes.append((k, old, v))
+        if "department" in want and "report_header" in gen:
+            changes.append(("report_header", gen["report_header"], None))
+            del gen["report_header"]
+        return changes
+    return mutate

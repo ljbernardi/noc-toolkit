@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Minha conta{% endblock %}
+{% block body %}
+<h1>Minha conta</h1>
+<div class="card" style="max-width:460px">
+  <p>Usuário <b>{{ me.name }}</b> · perfil {{ ROLES[me.role] }}{% if me.last_login %} · último acesso {{ me.last_login.replace('T', ' ') }}{% endif %}</p>
+  <form method="post">{{ csrf_field() }}
+    <label>Senha atual</label><input type="password" name="current" autocomplete="current-password" required style="width:100%">
+    <label>Senha nova (mínimo 10 caracteres)</label><input type="password" name="new" autocomplete="new-password" required minlength="10" style="width:100%">
+    <label>Confirme a senha nova</label><input type="password" name="confirm" autocomplete="new-password" required style="width:100%">
+    <p><button>Trocar senha</button></p>
+  </form>
+</div>
+{% endblock %}

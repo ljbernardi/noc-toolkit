@@ -251,6 +251,26 @@ def build_parser() -> argparse.ArgumentParser:
     idn.add_argument("--dry-run", action="store_true", help="mostra o que mudaria, sem gravar")
     idn.add_argument("--no-backup", action="store_true", help="não cria settings.yaml.bak-<data>")
 
+    wb = sub.add_parser("web", parents=common,
+                        help="painel web com login (relatórios, inventário, credenciais, coletas, agendas)",
+                        description="Sobe o painel web com login e dois perfis (leitura e acesso total). Rode como "
+                                    "o dono do toolkit (systemd), em 127.0.0.1, atrás do nginx — veja "
+                                    "web/noc-toolkit-web.service.example e web/nginx-web.conf.example. "
+                                    "Crie o primeiro usuário com: noc-toolkit web-user add admin --role admin.")
+    wb.add_argument("--host", default="127.0.0.1", help="endereço de escuta (padrão 127.0.0.1)")
+    wb.add_argument("--port", type=int, default=8088, help="porta (padrão 8088)")
+    wb.add_argument("--threads", type=int, default=8, help="threads do servidor (padrão 8)")
+    wb.add_argument("--schedule-file", metavar="ARQ", default="config/schedule.yaml",
+                    help="arquivo de agendas editado pelo painel (padrão config/schedule.yaml)")
+    wu = sub.add_parser("web-user", parents=common, help="usuários do painel web: add, passwd, role, del, list",
+                        description="Gerencia os usuários do painel web (state/web_users.json, hash scrypt). "
+                                    "Perfis: admin (acesso total) e leitura.")
+    wu.add_argument("action", choices=["add", "passwd", "role", "del", "list"], help="ação")
+    wu.add_argument("name", nargs="?", help="nome do usuário")
+    wu.add_argument("--role", choices=["admin", "leitura"], help="perfil (add: padrão leitura; role: obrigatório)")
+    wu.add_argument("--password-stdin", action="store_true",
+                    help="lê a senha da entrada padrão (para scripts) em vez de perguntar")
+
     sc = sub.add_parser("schedule", parents=common,
                         help="agendamento por marcação (config/schedule.yaml): list, run, crontab",
                         description="Tarefas agendadas por marcação: cada tarefa do schedule.yaml define filtros "
@@ -414,9 +434,90 @@ def cmd_tag_fix(args) -> int:
     return EXIT_OK
 
 
+def _web_store(args):
+    from .web.auth import UserStore
+    settings_path, _ = _paths(args)
+    st = Path(load_settings(settings_path)["general"].get("state_dir", "state")).expanduser()
+    return UserStore((st if st.is_absolute() else Path.cwd() / st) / "web_users.json")
+
+
+def cmd_web(args) -> int:
+    """web: sobe o painel (waitress) — o diretório atual é a instalação."""
+    try:
+        from waitress import serve
+
+        from .web.app import create_app
+    except ImportError as exc:
+        print(f"ERRO: dependência do painel ausente ({exc.name}) — pip install -c requirements.lock -e .",
+              file=sys.stderr)
+        return EXIT_ERROR
+    settings_path, inventory_path = _paths(args)
+    gargs = []
+    if args.settings:
+        gargs += ["--settings", str(Path(args.settings).resolve())]
+    if args.inventory:
+        gargs += ["--inventory", str(Path(args.inventory).resolve())]
+    app = create_app(Path.cwd(), settings_path, inventory_path, Path(args.schedule_file).resolve(), gargs)
+    store = app.extensions["noc"]["users"]
+    if not store.list():
+        print("AVISO: nenhum usuário — crie o primeiro: noc-toolkit web-user add admin --role admin", file=sys.stderr)
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        print(f"AVISO: escutando em {args.host}: prefira 127.0.0.1 atrás do nginx (HTTPS e restrição de acesso)",
+              file=sys.stderr)
+    print(f"Painel web em http://{args.host}:{args.port}/ (Ctrl+C para parar)")
+    serve(app, host=args.host, port=args.port, threads=args.threads, ident="noc-toolkit")
+    return EXIT_OK
+
+
+def cmd_web_user(args) -> int:
+    """web-user: usuários do painel."""
+    import getpass
+
+    from .web.auth import ROLES, UserError
+    store = _web_store(args)
+
+    def ask() -> str:
+        if args.password_stdin:
+            return sys.stdin.readline().rstrip("\n")
+        pw = getpass.getpass("Senha (mínimo 10 caracteres): ")
+        if pw != getpass.getpass("Confirme: "):
+            raise UserError("a confirmação não confere")
+        return pw
+
+    try:
+        if args.action == "list":
+            rows = store.list()
+            if not rows:
+                print("Nenhum usuário. Crie o primeiro: noc-toolkit web-user add admin --role admin")
+            for u in rows:
+                print(f"{u['name']:<20} {ROLES[u['role']]:<13} último acesso: "
+                      f"{(u.get('last_login') or '—').replace('T', ' ')}")
+            return EXIT_OK
+        if not args.name:
+            raise UserError("informe o nome do usuário")
+        if args.action == "add":
+            store.add(args.name, ask(), args.role or "leitura")
+            print(f"Usuário {args.name.lower()} criado ({ROLES[args.role or 'leitura']}).")
+        elif args.action == "passwd":
+            store.set_password(args.name, ask())
+            print(f"Senha de {args.name} alterada (sessões abertas encerradas).")
+        elif args.action == "role":
+            if not args.role:
+                raise UserError("informe --role admin ou --role leitura")
+            store.set_role(args.name, args.role)
+            print(f"Perfil de {args.name}: {ROLES[args.role]}.")
+        elif args.action == "del":
+            store.delete(args.name)
+            print(f"Usuário {args.name} apagado.")
+    except UserError as exc:
+        print(f"ERRO: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    return EXIT_OK
+
+
 def cmd_identity(args) -> int:
     """identity: mostra ou grava provedor, setor e logotipo no settings.yaml."""
-    from .core.settings import LOGO_MAX_BYTES, identity, install_dir, logo_check, logo_path
+    from .core.settings import LOGO_MAX_BYTES, identity, identity_mutator, install_dir, logo_check, logo_path
     from .core.yamledit import edit_inventory
 
     settings_path, _ = _paths(args)
@@ -469,29 +570,7 @@ def cmd_identity(args) -> int:
               f"{settings_path}", file=sys.stderr)
         return EXIT_ERROR
 
-    def mutate(data):
-        from ruamel.yaml.comments import CommentedMap
-        if data is None or "general" not in data or data["general"] is None:
-            data = data if data is not None else CommentedMap()
-            data["general"] = CommentedMap()
-        gen = data["general"]
-        changes = []
-        for k, v in want.items():
-            old = gen.get(k)
-            if v is None:
-                if k in gen:
-                    del gen[k]
-                    changes.append((k, old, None))
-            elif old != v:
-                if k in gen:
-                    gen[k] = v
-                else:
-                    gen.insert(len([x for x in ("organization", "department") if x in gen]), k, v)
-                changes.append((k, old, v))
-        if "department" in want and "report_header" in gen:
-            changes.append(("report_header", gen["report_header"], None))
-            del gen["report_header"]
-        return changes
+    mutate = identity_mutator(want)
 
     changes, _, _ = edit_inventory(settings_path, mutate, dry_run=True)
     if not changes:
@@ -1192,7 +1271,8 @@ def cmd_inventory_import(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    _load_env(Path.cwd())
+    if args.command not in ("web", "web-user"):     # o painel não carrega as senhas; cada coleta lê o .env
+        _load_env(Path.cwd())
     try:
         settings_path, _ = _paths(args)
         pre = load_settings(settings_path) if args.command not in ("list-modules",) else None
@@ -1211,6 +1291,10 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_tag_fix(args)
         if args.command == "identity":
             return cmd_identity(args)
+        if args.command == "web":
+            return cmd_web(args)
+        if args.command == "web-user":
+            return cmd_web_user(args)
         if args.command in ("tag-rename", "tag-remove"):
             return cmd_tag_rename(args)
         if args.command == "keyring-set":
