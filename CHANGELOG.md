@@ -18,6 +18,25 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.63.0] - 2026-12-11
+
+### Adicionado
+- **Menu Backup** no painel (acesso total): gera backup completo em `.tar.gz` (configuração, inventário, `.env`,
+  histórico, usuários/2FA/grupos, `web/config.php`, cópia da auditoria; relatórios opcionais), lista, baixa, apaga e
+  **restaura** (do servidor ou enviando o arquivo). Baixar/restaurar/apagar pedem a senha; restaurar pede `RESTAURAR`.
+- Restauração segura: manifesto com SHA-256 conferido antes de gravar; recusa caminhos absolutos, `..`, links e
+  arquivos fora das pastas da aplicação; backup automático do estado atual antes (`antes-da-restauracao`).
+- Comandos `noc-toolkit backup [--with-reports] [--label]` e `noc-toolkit restore ARQUIVO [--check] [-y]`.
+- **Modelos TXT e CSV** para importação de equipamentos disponíveis para download (Equipamentos e Importar).
+- FAQ 16.7 (backup e restauração em outro servidor).
+
+### Segurança
+- **Auditoria só-acréscimo e encadeada**: cada registro leva o SHA-256 do anterior; o menu Auditoria mostra se o log
+  está íntegro ou onde foi alterado, com busca. Nenhuma função apaga ou edita o log, e a restauração nunca o
+  substitui. Todas as ações de backup (inclusive falhas e senhas incorretas) são registradas, também pela CLI.
+- `scripts/install_web.sh` cria `logs/web-audit.log` (600) e aplica `chattr +a` (só o root remove o atributo).
+- Uploads limitados a 2 MB, exceto a restauração de backup (até 1 GB; `location = /backup` no exemplo do nginx).
+
 ## [0.62.0] - 2026-12-11
 
 ### Adicionado

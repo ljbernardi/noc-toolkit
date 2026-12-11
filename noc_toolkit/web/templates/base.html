@@ -93,6 +93,7 @@ details.pdfx{display:inline-block;vertical-align:top}details.pdfx[open]{display:
     <a href="{{ url_for('identity_page') }}" class="{{ 'on' if ep == 'identity_page' }}">Identificação</a>
     {% if is_admin %}<a href="{{ url_for('users_page') }}" class="{{ 'on' if ep == 'users_page' }}">Usuários</a>
     <a href="{{ url_for('groups_page') }}" class="{{ 'on' if ep == 'groups_page' }}">Grupos</a>
+    <a href="{{ url_for('backup_page') }}" class="{{ 'on' if ep == 'backup_page' }}">Backup</a>
     <a href="{{ url_for('audit_page') }}" class="{{ 'on' if ep == 'audit_page' }}">Auditoria</a>{% endif %}
   </nav>
   <div class="user">

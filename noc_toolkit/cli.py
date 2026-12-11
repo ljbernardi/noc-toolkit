@@ -276,6 +276,20 @@ def build_parser() -> argparse.ArgumentParser:
     wu.add_argument("--password-stdin", action="store_true",
                     help="lê a senha da entrada padrão (para scripts) em vez de perguntar")
 
+    bk = sub.add_parser("backup", parents=common, help="backup completo dos dados da aplicação (tar.gz)",
+                        description="Gera em state/backups um tar.gz com config/, inventory/, .env, state/ (histórico, "
+                                    "usuários do painel), web/config.php e uma cópia do log de auditoria. Contém "
+                                    "senhas: permissão 600. Registrado na auditoria.")
+    bk.add_argument("--with-reports", action="store_true", help="inclui a pasta de relatórios")
+    bk.add_argument("--label", default="", help="identificação no nome do arquivo (ex.: antes-da-migracao)")
+    rs = sub.add_parser("restore", parents=common, help="restaura um backup gerado pelo backup/painel",
+                        description="Confere o backup (manifesto e SHA-256), gera antes um backup do estado atual e "
+                                    "restaura config, inventário, .env, histórico e usuários. Nunca altera o log de "
+                                    "auditoria. Registrado na auditoria.")
+    rs.add_argument("file", help="arquivo noc-toolkit-backup_*.tar.gz")
+    rs.add_argument("-y", "--yes", action="store_true", help="não pergunta a confirmação")
+    rs.add_argument("--check", action="store_true", help="só confere o arquivo, sem restaurar")
+
     sc = sub.add_parser("schedule", parents=common,
                         help="agendamento por marcação (config/schedule.yaml): list, run, crontab",
                         description="Tarefas agendadas por marcação: cada tarefa do schedule.yaml define filtros "
@@ -436,6 +450,66 @@ def cmd_tag_fix(args) -> int:
     print(f"Corrigido: {inventory_path} — {total}.")
     if backup:
         print(f"Backup:    {backup}")
+    return EXIT_OK
+
+
+def cmd_backup(args) -> int:
+    """backup / restore: dados da aplicação, com registro na auditoria."""
+    import getpass
+
+    from . import __version__
+    from .core import audit
+    from .core import backup as bk
+    settings_path, _ = _paths(args)
+    settings = load_settings(settings_path)
+    g = settings["general"]
+    root = Path.cwd()
+
+    def rel(v):
+        q = Path(str(v)).expanduser()
+        return q if q.is_absolute() else root / q
+    state_dir, log_dir, reports = rel(g.get("state_dir", "state")), rel(g.get("log_dir", "logs")), \
+        rel(g.get("output_dir", "reports"))
+    who = getpass.getuser()
+    if args.command == "backup":
+        try:
+            dest = bk.create(root, state_dir, log_dir, reports, who, with_reports=args.with_reports,
+                             label=args.label, version=__version__)
+        except (OSError, bk.BackupError) as exc:
+            audit.write(log_dir, who, "cli", "backup-falhou", "", erro=str(exc)[:200])
+            print(f"ERRO: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        audit.write(log_dir, who, "cli", "backup-gerado", dest.name, tamanho=dest.stat().st_size,
+                    relatorios=args.with_reports)
+        print(f"Backup: {dest.resolve()} ({dest.stat().st_size / 1048576:.1f} MB) — contém senhas, guarde com cuidado")
+        return EXIT_OK
+    src = Path(args.file)
+    try:
+        man = bk.inspect(src)
+    except bk.BackupError as exc:
+        print(f"ERRO: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"Backup de {man.get('created')} por {man.get('user')} (v{man.get('version')}): {len(man['files'])} arquivo(s)")
+    if args.check:
+        print("OK: arquivo conferido (manifesto e caminhos).")
+        return EXIT_OK
+    if not args.yes:
+        if not sys.stdin.isatty() or input("Restaurar sobre a instalação atual? Digite RESTAURAR: ").strip() != "RESTAURAR":
+            print("Cancelado.")
+            return EXIT_ERROR
+    try:
+        pre = bk.create(root, state_dir, log_dir, reports, who, with_reports=bool(man.get("with_reports")),
+                        label="antes-da-restauracao", version=__version__)
+        audit.write(log_dir, who, "cli", "backup-gerado", pre.name, motivo="automático antes da restauração")
+        res = bk.restore(src, root, state_dir, reports)
+    except (OSError, bk.BackupError) as exc:
+        audit.write(log_dir, who, "cli", "backup-restauracao-falhou", src.name, erro=str(exc)[:300])
+        print(f"ERRO: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    audit.write(log_dir, who, "cli", "backup-restaurado", src.name, arquivos=len(res["restored"]),
+                gerado_em=man.get("created"), gerado_por=man.get("user"), copia_anterior=pre.name)
+    print(f"Restaurado: {len(res['restored'])} arquivo(s). Cópia do estado anterior: {pre}")
+    print("O log de auditoria não foi alterado. Reinicie o painel: sudo systemctl restart noc-toolkit-web")
     return EXIT_OK
 
 
@@ -1280,7 +1354,7 @@ def cmd_inventory_import(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command not in ("web", "web-user"):     # o painel não carrega as senhas; cada coleta lê o .env
+    if args.command not in ("web", "web-user", "backup", "restore"):   # não precisam das senhas
         _load_env(Path.cwd())
     try:
         settings_path, _ = _paths(args)
@@ -1302,6 +1376,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_identity(args)
         if args.command == "web":
             return cmd_web(args)
+        if args.command in ("backup", "restore"):
+            return cmd_backup(args)
         if args.command == "web-user":
             return cmd_web_user(args)
         if args.command in ("tag-rename", "tag-remove"):

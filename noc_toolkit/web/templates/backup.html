@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Backup{% endblock %}
+{% block body %}
+<h1>Backup e restauração</h1>
+<div class="card">
+<p class="small muted">O backup completo (<span class="mono">.tar.gz</span>) leva a configuração (<span class="mono">config/</span>), o inventário, o <span class="mono">.env</span> com as senhas dos equipamentos, o histórico, os usuários do painel (com o 2FA) e uma cópia do log de auditoria; os relatórios são opcionais. <b>Contém segredos</b>: fica em <span class="mono">state/backups</span> (permissão 600) e baixar, restaurar ou apagar pede a sua senha. Tudo fica na Auditoria.</p>
+<form method="post" class="row">{{ csrf_field() }}<input type="hidden" name="action" value="gerar">
+  <div><label>Identificação (opcional)</label><input name="label" maxlength="40" placeholder="ex.: antes-da-migracao" style="width:100%"></div>
+  <div style="flex:0;white-space:nowrap"><label><input type="checkbox" name="reports" value="1"> incluir os relatórios</label></div>
+  <div style="flex:0"><button>Gerar backup agora</button></div>
+</form>
+</div>
+<h2>Backups no servidor</h2>
+{% if not rows %}<p class="muted">Nenhum backup ainda.</p>{% else %}
+<div class="tbl"><table><tr><th>Gerado em</th><th>Arquivo</th><th>Tamanho</th><th>Ações (pedem a sua senha)</th></tr>
+{% for b in rows %}<tr><td class="nw">{{ b.mtime.strftime('%d/%m/%Y %H:%M') }}</td><td class="mono small">{{ b.name }}</td>
+<td class="nw">{{ '%.1f'|format(b.size / 1048576) }} MB</td>
+<td><details><summary>baixar / restaurar / apagar</summary>
+<form method="post" action="{{ url_for('backup_download') }}" class="row">{{ csrf_field() }}<input type="hidden" name="name" value="{{ b.name }}">
+  <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
+  <div style="flex:0"><button class="sec">Baixar</button></div></form>
+<form method="post" class="row" data-confirm="Restaurar {{ b.name }}? A configuração, o inventário, as senhas, os usuários e o histórico atuais serão substituídos (uma cópia do estado atual é feita antes).">{{ csrf_field() }}
+  <input type="hidden" name="action" value="restaurar"><input type="hidden" name="name" value="{{ b.name }}">
+  <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
+  <div><label>Digite RESTAURAR</label><input name="confirm" required pattern="[Rr][Ee][Ss][Tt][Aa][Uu][Rr][Aa][Rr]"></div>
+  <div style="flex:0"><button class="danger">Restaurar</button></div></form>
+<form method="post" class="row" data-confirm="Apagar o arquivo de backup {{ b.name }}?">{{ csrf_field() }}
+  <input type="hidden" name="action" value="apagar"><input type="hidden" name="name" value="{{ b.name }}">
+  <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
+  <div style="flex:0"><button class="sec">Apagar backup</button></div></form>
+</details></td></tr>{% endfor %}
+</table></div>{% endif %}
+<h2>Restaurar de um arquivo</h2>
+<form class="card" method="post" enctype="multipart/form-data" data-confirm="Restaurar o backup enviado? O estado atual será substituído (uma cópia dele é feita antes).">{{ csrf_field() }}
+  <input type="hidden" name="action" value="restaurar">
+  <div class="row">
+    <div><label>Arquivo .tar.gz gerado pelo noc-toolkit</label><input type="file" name="file" accept=".gz,.tgz,application/gzip" required></div>
+    <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
+    <div><label>Digite RESTAURAR</label><input name="confirm" required></div>
+    <div style="flex:0"><button class="danger">Restaurar</button></div>
+  </div>
+  <p class="small muted">O arquivo é conferido antes (manifesto e SHA-256 de cada arquivo; caminhos estranhos são recusados). Antes de gravar, o painel gera um backup do estado atual ("antes-da-restauracao"). <b>O log de auditoria nunca é substituído nem apagado</b> — a restauração só acrescenta o registro dela. Depois, reinicie o serviço: <span class="mono">sudo systemctl restart noc-toolkit-web</span>.</p>
+</form>
+{% endblock %}

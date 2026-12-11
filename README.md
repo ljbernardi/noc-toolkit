@@ -816,6 +816,7 @@ remete às seções do README e ao [docs/COMANDOS.md](docs/COMANDOS.md), onde es
 - [16.4 Por que o "Gerar PDF" falha no Ubuntu com "cannot track application process"?](#164-por-que-o-gerar-pdf-falha-no-ubuntu-com-cannot-track-application-process)
 - [16.5 Em uma instalação nova, o check_panel.sh aponta erros no Chromium, na pasta de relatórios, no nginx e no noc-toolkit. Como resolver?](#165-em-uma-instalação-nova-o-check_panelsh-aponta-erros-no-chromium-na-pasta-de-relatórios-no-nginx-e-no-noc-toolkit-como-resolver)
 - [16.6 Perdi o celular com o aplicativo autenticador. Como volto a entrar no painel?](#166-perdi-o-celular-com-o-aplicativo-autenticador-como-volto-a-entrar-no-painel)
+- [16.7 Como faço backup completo e restauro a aplicação em outro servidor?](#167-como-faço-backup-completo-e-restauro-a-aplicação-em-outro-servidor)
 
 ### 16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?
 
@@ -1115,4 +1116,21 @@ autenticador (Google Authenticator, Authy etc.).
 A redefinição encerra as sessões abertas do usuário e fica registrada na auditoria (`logs/web-audit.log`). Trocou de
 celular com o antigo em mãos? Basta exportar as contas no próprio aplicativo (Google Authenticator e Authy têm essa
 opção) — o painel não precisa ser alterado.
+
+### 16.7 Como faço backup completo e restauro a aplicação em outro servidor?
+
+**Backup.** No painel, menu **Backup** (acesso total) → **Gerar backup agora** → **Baixar** (pede a sua senha). Ou no
+servidor: `.venv/bin/noc-toolkit backup`. O `.tar.gz` leva configuração, inventário, `.env` com as senhas, histórico e
+usuários do painel (com o 2FA) — guarde-o como guardaria as senhas.
+
+**Restauração em outro servidor:**
+
+1. Instale a mesma versão (ou mais nova) do toolkit e rode `sudo scripts/install_web.sh` (seção 19 de
+   [docs/COMANDOS.md](docs/COMANDOS.md)).
+2. Entre com o administrador criado na instalação, menu **Backup** → **Restaurar de um arquivo**, envie o `.tar.gz`,
+   digite a senha e `RESTAURAR`. Pela CLI: `.venv/bin/noc-toolkit restore ARQUIVO.tar.gz`.
+3. `sudo systemctl restart noc-toolkit-web` e entre com os usuários **do backup**.
+
+O log de auditoria do servidor novo **não é substituído**: a restauração só acrescenta o registro dela. O histórico de
+auditoria do servidor antigo fica dentro do backup (`logs/web-audit.log`), para consulta.
 
