@@ -1,0 +1,83 @@
+"""scripts/install_panel.sh contra um /etc falso (PHP-FPM, nginx) e uma instalação falsa."""
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "install_panel.sh"
+pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="bash não instalado")
+
+
+def setup(tmp: Path) -> tuple[Path, dict]:
+    (tmp / "php" / "8.5" / "fpm" / "pool.d").mkdir(parents=True)
+    (tmp / "php" / "8.5" / "fpm" / "php.ini").write_text("")
+    for d in ("avail", "sites", "bin"):
+        (tmp / d).mkdir()
+    (tmp / "sites" / "default").write_text("")
+    inst = tmp / "opt" / "sistemas" / "noc-toolkit"
+    (inst / "web").mkdir(parents=True)
+    (inst / "scripts").mkdir()
+    for f in ("web/index.php", "web/config.example.php", "web/nginx.conf.example", "scripts/check_panel.sh",
+              "scripts/install_panel.sh"):
+        shutil.copy2(ROOT / f, inst / f)
+    (inst / "state").mkdir()
+    (inst / "state" / "events.jsonl").write_text("{}\n")
+    for name, body in (("nginx", "exit 0"), ("systemctl", 'echo "stub systemctl $*"')):
+        (tmp / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
+        (tmp / "bin" / name).chmod(0o755)
+    env = dict(os.environ, PHP_ETC=str(tmp / "php"), NGINX_AVAIL=str(tmp / "avail"), NGINX_SITES=str(tmp / "sites"),
+               PATH=f"{tmp / 'bin'}:{os.environ['PATH']}")
+    return inst, env
+
+
+def go(inst: Path, env: dict, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["bash", str(inst / "scripts" / "install_panel.sh"), *args], env=env, capture_output=True,
+                          text=True, timeout=120, stdin=subprocess.DEVNULL)
+
+
+def test_dry_run_changes_nothing(tmp_path):
+    inst, env = setup(tmp_path)
+    r = go(inst, env, "--dry-run", "-n", "painel.teste")
+    out = r.stdout
+    assert r.returncode == 0, r.stderr
+    assert "SIMULAÇÃO" in out and f"+ mkdir -p {inst}/reports" in out
+    assert f"+ cp {inst}/web/config.example.php {inst}/web/config.php" in out
+    assert f"root {inst}/web, server_name painel.teste, php8.5-fpm.sock" in out
+    assert "general.output_dir:" in out and "check_panel.sh --dir" in out
+    assert not (inst / "reports").exists() and not (inst / "web" / "config.php").exists()
+    assert not list((tmp_path / "avail").iterdir())
+
+
+def test_requires_root_and_install(tmp_path):
+    inst, env = setup(tmp_path)
+    if os.geteuid() != 0:
+        r = go(inst, env)
+        assert r.returncode == 2 and "Rode como root" in r.stderr
+    r2 = subprocess.run(["bash", str(SCRIPT), "--dry-run", "--dir", str(tmp_path / "nada")], capture_output=True,
+                        text=True)
+    assert r2.returncode == 2 and "web/index.php não existe" in r2.stderr
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() != 0, reason="precisa de root")
+def test_real_run_as_root(tmp_path):
+    inst, env = setup(tmp_path)
+    if subprocess.run(["id", "www-data"], capture_output=True).returncode != 0:
+        pytest.skip("sem usuário www-data")
+    r = go(inst, env, "-n", "painel.teste")
+    site = (tmp_path / "avail" / "noc-toolkit").read_text()
+    assert f"root {inst}/web;" in site and "server_name painel.teste;" in site
+    assert "unix:/run/php/php8.5-fpm.sock;" in site
+    assert os.path.islink(tmp_path / "sites" / "noc-toolkit") and (tmp_path / "sites" / "default").exists()
+    assert "stub systemctl reload nginx" in r.stdout
+    rep = inst / "reports"
+    assert rep.is_dir() and oct(rep.stat().st_mode)[-4:] == "2750" and rep.group() == "www-data"
+    assert (inst / "web" / "config.php").is_file()
+    assert "7. Conferência" in r.stdout and "Painel web —" in r.stdout
+    # segunda vez: o site existente não é sobrescrito
+    (tmp_path / "sites" / "noc-toolkit").unlink()
+    (tmp_path / "sites" / "noc-toolkit").symlink_to(tmp_path / "avail" / "noc-toolkit")
+    r2 = go(inst, env)
+    assert "já aponta para" in r2.stdout and "OK: já existe (não alterado)" in r2.stdout
