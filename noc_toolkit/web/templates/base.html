@@ -69,6 +69,12 @@ button.link{background:none;border:0;color:var(--accent);padding:0;cursor:pointe
 pre.log{background:var(--code);color:#d6e2f0;padding:12px;border-radius:8px;overflow:auto;max-height:70vh;font-size:12.5px;white-space:pre-wrap}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 details summary{cursor:pointer;color:var(--accent)}
+.tagpick{position:relative;display:flex;gap:6px;align-items:center}.tagpick>input{flex:1;min-width:0}
+.tagdd summary{cursor:pointer;font-size:12px;white-space:nowrap;list-style:none;border:1px solid var(--line);border-radius:6px;padding:6px 8px;color:var(--accent);background:var(--card)}
+.tagdd summary::-webkit-details-marker{display:none}.tagdd summary::after{content:" ▾"}.tagdd[open] summary{border-color:var(--accent)}
+.tagdd-box{position:absolute;z-index:20;right:0;top:calc(100% + 4px);min-width:240px;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.18);padding:8px}
+.tagdd-list{max-height:260px;overflow:auto;margin:4px 0}.tagdd-list label{display:block;padding:2px 4px;font-weight:normal;margin:0;white-space:nowrap;cursor:pointer}
+.tagdd-list label:hover{background:var(--bg)}.tagdd-q{width:100%}
 details.pdfx{display:inline-block;vertical-align:top}details.pdfx[open]{display:block;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:4px;min-width:240px}
 .nw{white-space:nowrap}
 </style>

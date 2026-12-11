@@ -18,7 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.64.0] - 2026-12-11
+## [0.65.0] - 2026-12-11
+
+### Adicionado
+- **Seletor de tags** em Equipamentos: botão **Tags (N)** ao lado do campo de tag (filtro, ação em lote e
+  cadastro/edição) com a lista das tags existentes (equipamentos e grupos) em caixas de seleção, busca quando há
+  mais de 8 e **Limpar**. Marcar/desmarcar atualiza o campo; digitar no campo atualiza as marcações.
+- Filtro de Equipamentos com várias tags (vírgula): mostra os que têm qualquer uma delas.
+- Ação em lote **Adicionar/Remover tag** aceita várias tags de uma vez.
+
+ - 2026-12-11
 
 ### Adicionado
 - **Favicon próprio**: `general.favicon` (PNG, ICO, SVG, JPG, WEBP ou GIF até 64 KB) para o ícone da aba, diferente

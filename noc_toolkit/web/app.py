@@ -81,6 +81,47 @@ document.addEventListener('change', function (e) {
     document.querySelectorAll('input[name=sel]').forEach(function (c) { c.checked = e.target.checked; });
   }
 });
+/* seletor de tags: lista com checkbox ligada ao campo de texto (tags separadas por vírgula) */
+function nocTags(box) {
+  var inp = box.querySelector('input[data-tagpick]');
+  return inp.value.split(/[,;]+/).map(function (t) { return t.trim(); }).filter(Boolean);
+}
+function nocTagSync(box) {
+  var cur = nocTags(box).map(function (t) { return t.toLowerCase(); });
+  var n = 0;
+  box.querySelectorAll('.tagdd-list input[type=checkbox]').forEach(function (c) {
+    c.checked = cur.indexOf(c.value.toLowerCase()) >= 0; if (c.checked) { n++; }
+  });
+  var cnt = box.querySelector('.tagdd-n'); if (cnt) { cnt.textContent = n ? ' · ' + n : ''; }
+}
+document.addEventListener('change', function (e) {
+  var box = e.target.closest && e.target.closest('.tagpick');
+  if (!box || !e.target.matches('.tagdd-list input[type=checkbox]')) { return; }
+  var inp = box.querySelector('input[data-tagpick]'), v = e.target.value;
+  var cur = nocTags(box).filter(function (t) { return t.toLowerCase() !== v.toLowerCase(); });
+  if (e.target.checked) { cur.push(v); }
+  inp.value = cur.join(', ');
+  nocTagSync(box);
+});
+document.addEventListener('input', function (e) {
+  var box = e.target.closest && e.target.closest('.tagpick');
+  if (!box) { return; }
+  if (e.target.matches('input[data-tagpick]')) { nocTagSync(box); }
+  if (e.target.matches('.tagdd-q')) {
+    var q = e.target.value.trim().toLowerCase();
+    box.querySelectorAll('.tagdd-list label').forEach(function (l) {
+      l.style.display = !q || l.textContent.toLowerCase().indexOf(q) >= 0 ? '' : 'none';
+    });
+  }
+});
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('.tagdd-clear');
+  if (b) { var box = b.closest('.tagpick'); box.querySelector('input[data-tagpick]').value = ''; nocTagSync(box); return; }
+  document.querySelectorAll('.tagpick details[open]').forEach(function (d) {   /* clique fora fecha a lista */
+    if (!d.contains(e.target)) { d.removeAttribute('open'); }
+  });
+});
+document.querySelectorAll('.tagpick').forEach(nocTagSync);
 """
 
 
@@ -771,17 +812,24 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         groups = sorted((raw.get("groups") or {}).keys())
         creds = sorted((settings().get("credentials") or {}).keys())
         plats = list(PLATFORMS) + [p for p in SERIES_ALIASES if p not in PLATFORMS]
+        tags = {str(t).lower() for x in (raw.get("devices") or []) if isinstance(x, dict)
+                for t in ([x["tags"]] if isinstance(x.get("tags"), str) else (x.get("tags") or []))}
+        for gv in (raw.get("groups") or {}).values():
+            if isinstance(gv, dict):
+                tags.update(str(t).lower() for t in ([gv["tags"]] if isinstance(gv.get("tags"), str)
+                                                     else (gv.get("tags") or [])))
         return {"groups": groups, "credentials": creds, "platforms": plats, "catalog": CATALOG,
-                "levels": LEVEL_LABEL}
+                "levels": LEVEL_LABEL, "tags": sorted(t for t in tags if t)}
 
     @app.get("/equipamentos")
     def hosts():
         devs, inv_err = devices_safe()
         q = request.args.get("q", "").strip().lower()
         tag = request.args.get("tag", "").strip().lower()
+        want = {t.strip() for t in re.split(r"[,;]+", tag) if t.strip()}       # várias tags: qualquer uma (OU)
         rows = [d for d in devs if (not q or q in " ".join([d.name, d.host, d.platform, d.site, d.role,
                                                               d.credential, *d.tags]).lower())
-                and (not tag or tag in [t.lower() for t in d.tags])]
+                and (not want or want & {t.lower() for t in d.tags})]
         raw = {str(x.get("name")): x for x in (raw_inventory().get("devices") or []) if isinstance(x, dict)}
         return render_template("hosts.html", rows=rows, total=len(devs), q=q, tag=tag, inv_err=inv_err, raw=raw,
                                meta=inv_meta(), inv_path=inventory_path)
@@ -907,10 +955,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if not sel:
             flash("Selecione pelo menos um equipamento.", "error")
             return redirect(url_for("hosts"))
-        tag = normalize_tag(value) if action in ("add_tag", "remove_tag") else ""
-        if action in ("add_tag", "remove_tag") and not tag:
-            flash("Informe a tag.", "error")
-            return redirect(url_for("hosts"))
+        tagset: list[str] = []
+        if action in ("add_tag", "remove_tag"):
+            for t in re.split(r"[,;]+", value):
+                n_ = normalize_tag(t)
+                if n_ and n_ not in tagset:
+                    tagset.append(n_)
+            if not tagset:
+                flash("Informe a tag.", "error")
+                return redirect(url_for("hosts"))
         if action == "set_credential" and value not in (settings().get("credentials") or {}):
             flash("Perfil de credencial inexistente.", "error")
             return redirect(url_for("hosts"))
@@ -931,10 +984,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 else:
                     cur = [str(t) for t in (d.get("tags") or [])] if not isinstance(d.get("tags"), str) \
                         else [d["tags"]]
-                    if action == "add_tag" and tag not in [c.lower() for c in cur]:
-                        cur.append(tag)
-                    elif action == "remove_tag":
-                        cur = [c for c in cur if c.lower() != tag]
+                    if action == "add_tag":
+                        cur += [t for t in tagset if t not in [c.lower() for c in cur]]
+                    else:
+                        cur = [c for c in cur if c.lower() not in tagset]
                     if cur:
                         seq = CommentedSeq(cur)
                         seq.fa.set_flow_style()
@@ -951,7 +1004,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(f"Não gravado: {exc}.", "error")
             return redirect(url_for("hosts"))
         audit("equipamentos-lote", ",".join(sel)[:500], acao=action, valor=value)
-        labels = {"add_tag": f"tag {tag} adicionada", "remove_tag": f"tag {tag} removida",
+        tl = ", ".join(tagset)
+        labels = {"add_tag": f"tag(s) {tl} adicionada(s)", "remove_tag": f"tag(s) {tl} removida(s)",
                   "set_credential": f"credencial {value} aplicada", "delete": "apagados"}
         flash(f"{n} equipamento(s): {labels[action]}. (tags herdadas do grupo continuam valendo)", "ok")
         return redirect(url_for("hosts"))
