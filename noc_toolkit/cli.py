@@ -679,7 +679,8 @@ def cmd_run_module(args) -> int:
 
     store = None
     if not args.demo and not args.no_history:
-        store = HistoryStore(Path(general.get("state_dir", "state")).expanduser() / "history.json")
+        store = HistoryStore(Path(general.get("state_dir", "state")).expanduser() / "history.json",
+                             group=general.get("state_group"))
     state = (store.module_state(module.name) if store else
              module.demo_state(run.started_at) if args.demo else None)
     module.post_run(run, settings, state)

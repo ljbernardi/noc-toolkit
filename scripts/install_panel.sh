@@ -10,8 +10,9 @@
 #   2. pasta de relatórios (reports_dir do web/config.php ou <instalação>/reports): cria, grupo do PHP-FPM,
 #      2750 (setgid); acesso de passagem (x) para o PHP-FPM nas pastas acima da instalação;
 #   3. web/config.php a partir do exemplo (os caminhos já são os da instalação);
-#   4. botão "Gerar relatório executivo": ACL de leitura do state/events.jsonl e do config/settings.yaml e de
-#      gravação na pasta de relatórios para o usuário do PHP-FPM;
+#   4. botão "Gerar relatório executivo": pasta state/ no grupo do PHP-FPM com setgid (2750) e events.jsonl 640
+#      — combina com general.state_group no settings.yaml, sem ACL —, leitura do config/settings.yaml (ACL ou
+#      grupo) e gravação na pasta de relatórios para o usuário do PHP-FPM;
 #   5. site do nginx a partir do web/nginx.conf.example (pasta da instalação, socket do PHP-FPM instalado e
 #      server_name), ativa, "nginx -t" e reload; não sobrescreve um site existente sem --force;
 #   6. navegador do "Gerar PDF": com só o Chromium snap (ou nenhum), pergunta e instala o Google Chrome .deb
@@ -114,7 +115,7 @@ fi
 [ -n "$rdir" ] || rdir="$DIR/reports"
 [ -d "$rdir" ] || run mkdir -p "$rdir"
 if user_ok; then
-  [ "$(stat -c %G "$rdir" 2>/dev/null)" = "$WEBUSER" ] && [ "$(stat -c %a "$rdir" 2>/dev/null)" = "2750" ] \
+  [ "$(stat -c %G "$rdir" 2>/dev/null)" = "$WEBUSER" ] && [ -g "$rdir" ] \
     && info "OK: $rdir com grupo $WEBUSER e 2750" \
     || { run chgrp -R "$WEBUSER" "$rdir"; run chmod 2750 "$rdir"; }
   run chmod 755 "$DIR" "$DIR/web"
@@ -145,18 +146,46 @@ fi
 step "4. Botão \"Gerar relatório executivo\" (leitura do histórico e do settings.yaml)"
 if ! user_ok; then
   info "pulado: usuário $WEBUSER não existe"
-elif ! command -v setfacl >/dev/null 2>&1; then
-  info "pulado: setfacl não instalado (sudo apt install acl) — rode este script de novo depois"
 else
-  for f in "$DIR/state/events.jsonl" "$DIR/config/settings.yaml"; do
-    if [ -e "$f" ]; then
+  # histórico pelo grupo (sem ACL): state/ com o grupo do PHP-FPM e setgid; arquivos novos herdam o grupo
+  sdir="$DIR/state"
+  owner=$(stat -c %U "$DIR")
+  if [ ! -d "$sdir" ]; then
+    run install -d -o "$owner" -g "$WEBUSER" -m 2750 "$sdir"
+  elif [ "$(stat -c %G "$sdir")" != "$WEBUSER" ] || [ ! -g "$sdir" ]; then
+    run chgrp "$WEBUSER" "$sdir"
+    run chmod 2750 "$sdir"
+  else
+    info "OK: $sdir no grupo $WEBUSER com setgid"
+  fi
+  if [ -e "$sdir/events.jsonl" ]; then
+    command -v setfacl >/dev/null 2>&1 && getfacl -cp "$sdir/events.jsonl" 2>/dev/null | grep -q '^user:.' \
+      && run setfacl -b "$sdir/events.jsonl"      # ACL antiga: o grupo:: dela anularia o chmod
+    run chgrp "$WEBUSER" "$sdir/events.jsonl"
+    run chmod 640 "$sdir/events.jsonl"
+  fi
+  sg=$(grep -E '^\s*state_group\s*:' "$DIR/config/settings.yaml" 2>/dev/null | head -1 | sed 's/.*:\s*//; s/\s*#.*//; s/["'"'"']//g')
+  if [ "$sg" = "$WEBUSER" ]; then
+    info "OK: general.state_group: $WEBUSER no config/settings.yaml"
+  else
+    info "no config/settings.yaml, em general:, ponha  state_group: $WEBUSER  (o events.jsonl sai com 640 e esse grupo)"
+  fi
+  # settings.yaml: ACL; sem setfacl, pelo grupo
+  f="$DIR/config/settings.yaml"
+  if [ -e "$f" ]; then
+    if command -v setfacl >/dev/null 2>&1; then
       run setfacl -m "u:$WEBUSER:x" "$(dirname "$f")"
       run setfacl -m "u:$WEBUSER:r" "$f"
     else
-      info "$f ainda não existe — rode de novo depois do primeiro módulo (o executivo sai vazio até lá)"
+      run chgrp "$WEBUSER" "$f"
+      run chmod 640 "$f"
     fi
-  done
-  run setfacl -m "u:$WEBUSER:rwx" "$rdir"     # o executivo gerado pelo botão entra na lista
+  fi
+  if command -v setfacl >/dev/null 2>&1; then
+    run setfacl -m "u:$WEBUSER:rwx" "$rdir"     # o executivo gerado pelo botão entra na lista
+  else
+    info "sem setfacl: o executivo do botão só é exibido, não entra na lista (opcional: sudo apt install acl)"
+  fi
 fi
 
 # ------------------------------------------------------------------ 5. nginx

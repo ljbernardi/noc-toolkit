@@ -73,7 +73,12 @@ def test_real_run_as_root(tmp_path):
     assert os.path.islink(tmp_path / "sites" / "noc-toolkit") and (tmp_path / "sites" / "default").exists()
     assert "stub systemctl reload nginx" in r.stdout
     rep = inst / "reports"
-    assert rep.is_dir() and oct(rep.stat().st_mode)[-4:] == "2750" and rep.group() == "www-data"
+    assert rep.is_dir() and rep.stat().st_mode & 0o2000 and rep.group() == "www-data"   # setgid (ACL muda a máscara)
+    st = inst / "state"
+    assert st.group() == "www-data" and st.stat().st_mode & 0o2000
+    ev = st / "events.jsonl"
+    assert ev.group() == "www-data" and oct(ev.stat().st_mode)[-3:] == "640"
+    assert "state_group: www-data" in r.stdout
     assert (inst / "web" / "config.php").is_file()
     assert "7. Conferência" in r.stdout and "Painel web —" in r.stdout
     # segunda vez: o site existente não é sobrescrito
@@ -81,3 +86,4 @@ def test_real_run_as_root(tmp_path):
     (tmp_path / "sites" / "noc-toolkit").symlink_to(tmp_path / "avail" / "noc-toolkit")
     r2 = go(inst, env)
     assert "já aponta para" in r2.stdout and "OK: já existe (não alterado)" in r2.stdout
+    assert "no grupo www-data com setgid" in r2.stdout

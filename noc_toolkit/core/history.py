@@ -13,6 +13,10 @@ despercebida. O toolkit guarda, por equipamento, o estado e o uptime de cada obj
 Arquivo: <general.state_dir>/history.json (permissão 600). Equipamentos com falha de
 coleta mantêm o histórico anterior.
 
+Com general.state_group (ex.: www-data), o events.jsonl é gravado com permissão 640 e esse grupo, para o
+painel web gerar o relatório executivo sem ACL. O grupo vem da pasta state/ com setgid (sudo chgrp www-data
+state && sudo chmod 2750 state) ou do chgrp do próprio toolkit, quando o usuário é membro do grupo.
+
 Cada mudança também vira um EVENTO em <state_dir>/events.jsonl (uma linha JSON por evento),
 base do relatório executivo (`noc-toolkit executive-report`). Tipos:
   caiu · caiu_e_voltou · novas_quedas (count = N) · desapareceu · recuperado
@@ -21,8 +25,11 @@ base do relatório executivo (`noc-toolkit executive-report`). Tipos:
 """
 from __future__ import annotations
 
+import grp
 import json
+import logging
 import os
+import stat
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -31,15 +38,53 @@ from .models import Finding, RunResult, Severity
 from .utils import format_duration
 
 TOLERANCE_S = 120  # margem para relógio/tempo de coleta
+log = logging.getLogger(__name__)
 
 
 QUEDA_TYPES = ("caiu", "caiu_e_voltou", "novas_quedas", "desapareceu", "inacessivel")
 
 
+def apply_group(path: Path, group: str) -> list[str]:
+    """Deixa o arquivo legível pelo grupo (640 e o grupo informado). Devolve os avisos (também vão para o log).
+
+    Sem permissão para trocar o grupo (o usuário não é membro dele), avisa com o comando que resolve uma vez só.
+    """
+    warns: list[str] = []
+    try:
+        gid = grp.getgrnam(group).gr_gid
+    except KeyError:
+        warns.append(f"general.state_group: o grupo '{group}' não existe neste servidor")
+    else:
+        st = path.stat()
+        if st.st_gid != gid:
+            try:
+                os.chown(path, -1, gid)
+            except OSError:
+                d = path.parent
+                warns.append(f"não consegui pôr {path.name} no grupo {group} (general.state_group) — rode uma vez: "
+                             f"sudo chgrp {group} {d} {path} && sudo chmod 2750 {d} && sudo chmod 640 {path}")
+        mode = stat.S_IMODE(path.stat().st_mode)
+        if not mode & stat.S_IRGRP:
+            try:
+                os.chmod(path, (mode | stat.S_IRGRP) & ~stat.S_IWGRP & ~stat.S_IRWXO)
+            except OSError:
+                warns.append(f"não consegui dar leitura ao grupo em {path} — sudo chmod 640 {path}")
+        dmode = stat.S_IMODE(path.parent.stat().st_mode)
+        if not dmode & stat.S_IXGRP and path.parent.stat().st_gid == gid:
+            try:
+                os.chmod(path.parent, dmode | stat.S_IRGRP | stat.S_IXGRP)
+            except OSError:
+                pass
+    for w in warns:
+        log.warning(w)
+    return warns
+
+
 class HistoryStore:
-    def __init__(self, path: Path, events_path: Path | None = None):
+    def __init__(self, path: Path, events_path: Path | None = None, group: str | None = None):
         self.path = path
         self.events_path = events_path or path.with_name("events.jsonl")
+        self.group = (group or "").strip() or None
         self.events: list[dict[str, Any]] = []
         self.data: dict[str, Any] = {}
         if path.exists():
@@ -98,11 +143,13 @@ class HistoryStore:
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if self.events:
-            fd = os.open(self.events_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            fd = os.open(self.events_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o640 if self.group else 0o600)
             with os.fdopen(fd, "a", encoding="utf-8") as fh:
                 for e in self.events:
                     fh.write(json.dumps(e, ensure_ascii=False) + "\n")
             self.events = []
+        if self.group and self.events_path.exists():
+            apply_group(self.events_path, self.group)
         tmp = self.path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:

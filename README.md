@@ -596,12 +596,17 @@ período (1, 7, 15, 30 ou 90 dias) e o módulo, roda o `noc-toolkit executive-re
 numa aba nova. Ele só lê o histórico (`state/events.jsonl`) e não acessa a rede. Se o PHP puder gravar na pasta de
 relatórios, o arquivo entra na lista do painel; senão, é só exibido. O botão aparece quando o painel acha o toolkit
 em `<instalação>/.venv/bin/noc-toolkit` — a pasta acima de `web/`; senão, a pasta acima da de relatórios (ou `toolkit_dir`/`toolkit_bin` no `web/config.php`;
-`'exec_generate' => false` desliga). O usuário do PHP-FPM (`www-data`) precisa **ler** o histórico e o `settings.yaml`:
+`'exec_generate' => false` desliga). O usuário do PHP-FPM (`www-data`) precisa **ler** o histórico e o `settings.yaml`.
+Para o histórico, o recomendado é o **grupo**, que funciona em qualquer sistema de arquivos e não se perde: ponha
+`state_group: www-data` em `general:` no `config/settings.yaml` (o toolkit grava o `events.jsonl` com permissão 640 e
+esse grupo) e, uma vez, deixe a pasta `state/` no grupo com setgid (o `scripts/install_panel.sh` já faz isso):
 
 ```bash
+sudo chgrp www-data /opt/noc-toolkit/state /opt/noc-toolkit/state/events.jsonl
+sudo chmod 2750 /opt/noc-toolkit/state && sudo chmod 640 /opt/noc-toolkit/state/events.jsonl
 sudo apt install acl                       # setfacl (o Debian não instala por padrão)
-sudo setfacl -m u:www-data:x /opt/noc-toolkit/state /opt/noc-toolkit/config
-sudo setfacl -m u:www-data:r /opt/noc-toolkit/state/events.jsonl /opt/noc-toolkit/config/settings.yaml
+sudo setfacl -m u:www-data:x /opt/noc-toolkit/config
+sudo setfacl -m u:www-data:r /opt/noc-toolkit/config/settings.yaml
 # para o arquivo aparecer na lista, a pasta de relatórios precisa aceitar gravação do www-data (opcional):
 sudo setfacl -m u:www-data:rwx /opt/noc-toolkit/reports
 ```
@@ -638,7 +643,7 @@ sudo /opt/noc-toolkit/scripts/check_panel.sh      # confere PHP-FPM, Chromium, p
 
 Atalho: `sudo scripts/install_panel.sh -n <nome-do-painel>` faz todos os passos acima (pergunta antes de instalar pacotes, baixar o Chrome e desativar o site `default`; `--dry-run` só mostra) e roda o `check_panel.sh` no fim. Veja a pergunta 16.5.
 
-O `scripts/check_panel.sh` aponta, uma linha por item (OK / AVISO / ERRO), o que falta para o painel: `proc_open` bloqueado em `disable_functions` (sem "Gerar PDF"), `open_basedir`, Chromium ausente ou que não abre como `www-data`, pasta de relatórios sem leitura/setgid para o PHP-FPM, `web/config.php`, o site do nginx (sem site, mostra o `sed` que gera um a partir do `nginx.conf.example` com a pasta da instalação e a versão do PHP-FPM instalada) e o `fastcgi_pass` apontando para um socket que não existe ou para outra versão do PHP (mostra a linha certa). No Ubuntu, o `/usr/bin/chromium-browser` só chama o Chromium **snap**, que não roda como `www-data` ("cannot track application process"): o script reconhece e mostra como instalar o Google Chrome `.deb`; o painel e o `--pdf` escolhem sozinhos o navegador `.deb` antes do snap. Para o botão **Gerar relatório executivo**: se o `noc-toolkit` é encontrado, se o `www-data` lê `state/events.jsonl` e `config/settings.yaml` (com o `setfacl` pronto, incluindo `apt install acl` quando falta) e se grava na pasta de relatórios; como root, **gera um executivo de verdade como `www-data`** (`--days 1`, num temporário apagado em seguida) e mostra os avisos dessa execução. Rode como root para os testes como `www-data`; o `update.sh` roda ele sozinho no fim. Em instalação por `git clone`, rode depois do `git pull`.
+O `scripts/check_panel.sh` aponta, uma linha por item (OK / AVISO / ERRO), o que falta para o painel: `proc_open` bloqueado em `disable_functions` (sem "Gerar PDF"), `open_basedir`, Chromium ausente ou que não abre como `www-data`, pasta de relatórios sem leitura/setgid para o PHP-FPM, `web/config.php`, o site do nginx (sem site, mostra o `sed` que gera um a partir do `nginx.conf.example` com a pasta da instalação e a versão do PHP-FPM instalada) e o `fastcgi_pass` apontando para um socket que não existe ou para outra versão do PHP (mostra a linha certa). No Ubuntu, o `/usr/bin/chromium-browser` só chama o Chromium **snap**, que não roda como `www-data` ("cannot track application process"): o script reconhece e mostra como instalar o Google Chrome `.deb`; o painel e o `--pdf` escolhem sozinhos o navegador `.deb` antes do snap. Para o botão **Gerar relatório executivo**: se o `noc-toolkit` é encontrado, se o `www-data` lê `state/events.jsonl` e `config/settings.yaml` (quando falha, mostra o **diagnóstico**: o `namei -l` do caminho e a pasta que bloqueia a passagem, o `getfacl` do arquivo — entrada do `www-data` ausente ou **máscara zerada** por um `chmod` depois do `setfacl` —, sistema de arquivos montado sem ACL, e o comando que resolve, inclusive pelo grupo com `general.state_group`) e se grava na pasta de relatórios; como root, **gera um executivo de verdade como `www-data`** (`--days 1`, num temporário apagado em seguida) e mostra os avisos dessa execução. Rode como root para os testes como `www-data`; o `update.sh` roda ele sozinho no fim. Em instalação por `git clone`, rode depois do `git pull`.
 
 O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>.html`. Qualquer outro caminho (inclusive `/index.php` e `/config.php`) responde 404.
 

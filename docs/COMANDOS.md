@@ -669,7 +669,7 @@ Vale para `bgp` e `ospf-mpls`. Como a execução é manual, uma sessão que cai 
 - **Equipamento inalcançável:** mantém o histórico anterior.
 - **Desligar:** `--no-history` desliga para aquela execução, e `--demo` nunca usa histórico.
 - **Pasta:** `general.state_dir` (padrão `state`).
-- **Log de eventos:** cada queda, retorno, recuperação, equipamento inacessível e cada execução (com totais) é anexada a `state/events.jsonl` (permissão 600, uma linha JSON por evento). É a base do [`executive-report`](#13-executive-report--relatório-executivo-de-quedas). O módulo `system` grava o registro da execução e os equipamentos inacessíveis.
+- **Log de eventos:** cada queda, retorno, recuperação, equipamento inacessível e cada execução (com totais) é anexada a `state/events.jsonl` (permissão 600, uma linha JSON por evento; com `general.state_group: www-data`, permissão 640 e esse grupo, para o botão do executivo no painel ler sem ACL — o grupo vem da pasta `state/` com setgid ou do `chgrp` do próprio toolkit, se o usuário for membro do grupo; sem permissão para trocar, o log mostra o `sudo chgrp ... && sudo chmod 2750 ...` que resolve). É a base do [`executive-report`](#13-executive-report--relatório-executivo-de-quedas). O módulo `system` grava o registro da execução e os equipamentos inacessíveis.
 
 ---
 
