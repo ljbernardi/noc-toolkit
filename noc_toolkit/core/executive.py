@@ -76,6 +76,7 @@ class Executive:
     cpu_peak_limit: float = 90
     cpu_tops: list[dict[str, Any]] = field(default_factory=list)     # consumidores de CPU com uso alto, por equip.
     recurring_bgp: list[dict[str, Any]] = field(default_factory=list)  # peers BGP que caem sempre no mesmo horário
+    nodesc: dict[str, Any] = field(default_factory=dict)  # padronização: peers BGP / interfaces sem descrição
 
 
 TREND_METRICS = (("cpu", "CPU"), ("disk", "Disco"))
@@ -161,6 +162,9 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
         peak_times[r["device"]] += [t["at"] for t in r["times"]]
     ex.recurring_bgp = build_recurring_drops(
         [e for e in period if e.get("type") in QUEDA_TYPES and e.get("module") == "bgp"], peak_times)
+
+    ex.nodesc = build_nodesc([e for e in events if e.get("type") == "metrica"
+                              and (e.get("values") or {}).get("nodesc") is not None], since, until)
 
     span = (until - since).days + 1
     prev_since, prev_until = since - timedelta(days=span), since - timedelta(days=1)
@@ -646,6 +650,79 @@ def build_port_fail(metrics: list[dict[str, Any]], since: date, until: date) -> 
     return out
 
 
+NODESC_KINDS = (("bgp", "Peers BGP sem descrição", "BGP"),
+                ("environment", "Interfaces ativas sem descrição", "Interfaces"))
+NODESC_DEVICES_MAX = 15
+
+
+def build_nodesc(metrics: list[dict[str, Any]], since: date, until: date) -> dict[str, Any]:
+    """Padronização: total de peers BGP e de interfaces ativas sem descrição, dia a dia e semana a semana.
+
+    Cada equipamento conta pelo último valor medido até o dia — quem não rodou naquele dia (execução filtrada
+    por tag, equipamento inacessível) mantém o anterior, para não parecer uma queda. A medição anterior ao
+    período entra como ponto de partida."""
+    days = []
+    d = since
+    while d <= until:
+        days.append(d)
+        d += timedelta(days=1)
+    kinds: list[dict[str, Any]] = []
+    devices: list[dict[str, Any]] = []
+    daily: dict[str, list[int | None]] = {}
+    for mod, label, short in NODESC_KINDS:
+        evs = sorted((e for e in metrics if e.get("module") == mod and _d(e["ts"]) <= until),
+                     key=lambda e: e["ts"])
+        if not any(_d(e["ts"]) >= since for e in evs):
+            continue
+        state: dict[str, int] = {}
+        per_dev: dict[str, list[int | None]] = {}
+        totals: list[int | None] = []
+        i = 0
+        for idx, day in enumerate(days):
+            while i < len(evs) and _d(evs[i]["ts"]) <= day:
+                state[evs[i]["device"]] = int(evs[i]["values"]["nodesc"])
+                i += 1
+            totals.append(sum(state.values()) if state else None)
+            for dev in state:
+                per_dev.setdefault(dev, [None] * idx)   # quem apareceu depois começa com None
+            for dev, series in per_dev.items():
+                series.append(state.get(dev))
+        vals = [v for v in totals if v is not None]
+        first, last = vals[0], vals[-1]
+        delta = last - first
+        kinds.append({"module": mod, "label": label, "short": short, "first": first, "last": last, "delta": delta,
+                      "pct": round(100 * delta / first, 1) if first else None, "series": totals,
+                      "status": "caindo" if delta < 0 else "subindo" if delta > 0 else "estável",
+                      "zeroed": sum(1 for s in per_dev.values()
+                                    if (v := [x for x in s if x is not None]) and v[0] > 0 and v[-1] == 0)})
+        daily[mod] = totals
+        for dev, series in per_dev.items():
+            v = [x for x in series if x is not None]
+            if not v or (v[-1] == 0 and v[0] == 0):
+                continue
+            devices.append({"device": dev, "kind": short, "first": v[0], "last": v[-1], "delta": v[-1] - v[0],
+                            "series": series})
+    weeks: list[dict[str, Any]] = []
+    by_week: dict[date, list[int]] = defaultdict(list)
+    for idx, day in enumerate(days):
+        by_week[day - timedelta(days=day.weekday())].append(idx)
+    prev: dict[str, int | None] = {}
+    for monday in sorted(by_week):
+        idxs = by_week[monday]
+        row: dict[str, Any] = {"label": f"{days[idxs[0]]:%d/%m} a {days[idxs[-1]]:%d/%m}",
+                               "partial": len(idxs) < 7, "values": {}}
+        for mod in daily:
+            v = next((daily[mod][i] for i in reversed(idxs) if daily[mod][i] is not None), None)
+            p = prev.get(mod)
+            row["values"][mod] = {"v": v, "delta": None if v is None or p is None else v - p}
+            if v is not None:
+                prev[mod] = v
+        weeks.append(row)
+    devices.sort(key=lambda x: (-x["last"], x["delta"], x["kind"], x["device"]))
+    return {"kinds": kinds, "weeks": weeks, "devices": devices[:NODESC_DEVICES_MAX],
+            "devices_total": len(devices)} if kinds else {}
+
+
 _RANK = {"esgotado": 0, "crítico": 0, "atenção": 1, "crescendo": 2, "subindo": 2, "estável": 3}
 
 
@@ -916,6 +993,11 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
             events.append({"ts": ts, "module": "cgnat", "device": dev, "type": "metrica", "category": "Métrica",
                            "subject": "", "count": 1, "detail": "",
                            "values": {"nat_sessions": sess + orx.randint(-20000, 20000)}})
+        for mod, dev, n0, n1 in DEMO_NODESC:
+            n = round(n0 + (n1 - n0) * t / max(days - 1, 1))
+            ts = datetime(day.year, day.month, day.day, 8, 30 if mod == "bgp" else 40).isoformat(timespec="seconds")
+            events.append({"ts": ts, "module": mod, "device": dev, "type": "metrica", "category": "Métrica",
+                           "subject": "", "count": 1, "detail": "", "values": {"nodesc": n}})
         if d in (3, 9):
             ts = datetime(day.year, day.month, day.day, 17, 30).isoformat(timespec="seconds")
             events.append({"ts": ts, "module": "ospf-mpls", "device": "AGG-DM-01", "type": "inacessivel",
@@ -965,6 +1047,12 @@ DEMO_SUBS = (   # equipamento, assinantes no início, variação/dia, dia da que
 
 DEMO_V6 = {"BNG-HW-01": (72.0, 0.2), "BNG-HW-02": (70.0, 0.1), "BNG-JN-01": (61.0, 0.1),   # % IPv6, pontos/dia
            "BNG-JN-02": (88.0, -2.2)}     # JN-02: IPv6 caindo (DHCPv6/PD) com o total estável
+
+DEMO_NODESC = (   # módulo, equipamento, sem descrição no início e no fim do período (padronização em andamento)
+    ("bgp", "BORDA-HW-01", 9, 3), ("bgp", "BORDA-JN-01", 4, 4), ("bgp", "PE-CSC-01", 2, 0),
+    ("environment", "CORE-HW-01", 38, 14), ("environment", "AGG-DM-01", 12, 12),
+    ("environment", "CORE-JN-01", 6, 0), ("environment", "BORDA-HW-01", 5, 7),
+)
 
 DEMO_PORT_FAIL = (   # equipamento, NAT e protocolo, % de falhas, pontos por dia
     ("CGN-A10-01", "fixo TCP", 18.0, -0.05), ("CGN-A10-01", "fixo UDP", 2.4, 0.0),

@@ -44,6 +44,7 @@ class BgpHealthModule(BaseModule):
         "report_admin_down": True,
         "discover_disable_after_days": 30,
         "check_descriptions": True,          # peers sem descrição = INFO (Huawei, Juniper, Cisco IOS/XE)
+        "description_commands": True,        # gera <relatório>.descricoes.txt com os comandos sugeridos
         "commands": {},
     }
 
@@ -97,6 +98,7 @@ class BgpHealthModule(BaseModule):
             # depois do evaluate_peers: a descrição do inventário (expected_peers) também vale
             nodesc = [p for p in data["peers"] if not p.ignored and not p.description]
             data["nodesc"] = nodesc
+            data["nodesc_checked"] = True
             if nodesc:
                 v6 = sum(1 for p in nodesc if ":" in p.address)
                 names = ", ".join(f"{p.address} AS{p.remote_as}" for p in nodesc[:NODESC_LIST_MAX])
@@ -139,6 +141,13 @@ class BgpHealthModule(BaseModule):
     @staticmethod
     def history_category(label: str) -> str:
         return "BGP"
+
+    def metrics(self, result) -> dict[str, Any]:
+        """Peers sem descrição (evolução semanal no relatório executivo) — só quando a descrição foi verificada."""
+        if not result.data.get("nodesc_checked"):
+            return {}
+        nodesc = result.data.get("nodesc", [])
+        return {"nodesc": len(nodesc), "nodesc_v6": sum(1 for p in nodesc if ":" in p.address)}
 
     def history_objects(self, result) -> dict[str, tuple[str, Any]]:
         out = {}

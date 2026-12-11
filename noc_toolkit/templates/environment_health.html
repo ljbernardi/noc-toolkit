@@ -96,6 +96,7 @@
 <h2 id="sem-descricao">Interfaces ativas sem descrição</h2>
 {% if summary.if_nodesc %}
 <p class="muted">{{ summary.if_nodesc }} interface(s) ativa(s) (up) em {{ summary.if_nodesc_devices }} equipamento(s) sem descrição. Alerta: descreva o enlace (destino, circuito, cliente) — interfaces lógicas (loopback, Vlanif, gerência, subinterfaces) não entram.</p>
+{% include "_desc_cmds.html" %}
 <div class="panel"><table>
 <thead><tr><th>Equipamento</th><th class="n">Qtd.</th><th>Interfaces</th></tr></thead>
 <tbody>

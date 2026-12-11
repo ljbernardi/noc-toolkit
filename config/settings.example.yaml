@@ -53,6 +53,7 @@ modules:
     flap_threshold_minutes: 60   # sessão estabelecida há menos que isso = ALERTA (possível flap)
     warn_zero_prefixes: true     # sessão Established sem prefixos = ALERTA
     check_descriptions: true     # peers IPv4/IPv6 sem descrição = INFO (Huawei, Juniper, Cisco IOS/XE)
+    description_commands: true   # grava <relatório>.descricoes.txt com os comandos sugeridos (não aplica nada)
     max_out_queue: 100           # OutQ acima disso = ALERTA
     report_admin_down: true      # mostra sessões em shutdown como INFO
     discover_disable_after_days: 30  # bgp-discover: sem conexão há mais que isso = status disabled
@@ -133,6 +134,7 @@ modules:
     error_rate_critical: 1.0e-3
     min_errors: 10                  # abaixo disso a taxa não alarma
     check_descriptions: true        # interfaces ativas (up) sem descrição = ALERTA
+    description_commands: true      # grava <relatório>.descricoes.txt com os comandos sugeridos (não aplica nada)
     # Sobrescreve comandos por plataforma e tipo (power, fans, temperature, optics, errors):
     # commands:
     #   cisco_xr:

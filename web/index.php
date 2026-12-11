@@ -4,7 +4,8 @@
  *
  * Lista os relatórios HTML gerados pelo toolkit (pasta reports/), com data/hora de criação,
  * módulo, status geral (OK / ALERTA / CRÍTICO) e filtros. Também entrega os relatórios
- * (?view=arquivo.html), o PDF (?pdf=arquivo.pdf) e o JSON (?json=arquivo.json), sem expor a pasta.
+ * (?view=arquivo.html), o PDF (?pdf=arquivo.pdf), o JSON (?json=arquivo.json) e os comandos de descrição
+ * sugeridos (?txt=arquivo.descricoes.txt), sem expor a pasta.
  *
  * Configuração (variáveis de ambiente do PHP-FPM, ou web/config.php — veja config.example.php):
  *   NOC_REPORTS_DIR  pasta dos relatórios           (padrão: ../reports, relativo a este arquivo)
@@ -50,7 +51,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.50.0';
+const VERSION = '0.51.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -195,6 +196,8 @@ function list_reports(?string $dir, int $max): array
         $r['json'] = is_file($dir . DIRECTORY_SEPARATOR . $json) ? $json : null;
         $pdf = preg_replace('/\.html$/', '.pdf', $r['name']);
         $r['pdf'] = is_file($dir . DIRECTORY_SEPARATOR . $pdf) ? $pdf : null;
+        $txt = preg_replace('/\.html$/', '.descricoes.txt', $r['name']);
+        $r['desc'] = is_file($dir . DIRECTORY_SEPARATOR . $txt) ? $txt : null;
     }
     return $rows;
 }
@@ -333,11 +336,12 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: SAMEORIGIN');
 
-if (isset($_GET['view']) || isset($_GET['json']) || isset($_GET['pdf'])) {
+if (isset($_GET['view']) || isset($_GET['json']) || isset($_GET['pdf']) || isset($_GET['txt'])) {
     $isJson = isset($_GET['json']);
     $isPdf = !$isJson && isset($_GET['pdf']);
-    $ext = $isJson ? 'json' : ($isPdf ? 'pdf' : 'html');
-    $path = safe_path($dir, (string)($_GET[$isJson ? 'json' : ($isPdf ? 'pdf' : 'view')]), $ext);
+    $isTxt = !$isJson && !$isPdf && isset($_GET['txt']);
+    $ext = $isJson ? 'json' : ($isPdf ? 'pdf' : ($isTxt ? 'descricoes\\.txt' : 'html'));
+    $path = safe_path($dir, (string)($_GET[$isJson ? 'json' : ($isPdf ? 'pdf' : ($isTxt ? 'txt' : 'view'))]), $ext);
     if ($path === null) {
         http_response_code(404);
         header('Content-Type: text/plain; charset=utf-8');
@@ -350,6 +354,9 @@ if (isset($_GET['view']) || isset($_GET['json']) || isset($_GET['pdf'])) {
         header('Content-Disposition: inline; filename="' . basename($path) . '"');
     } elseif ($isPdf) {
         header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="' . basename($path) . '"');
+    } elseif ($isTxt) {
+        header('Content-Type: text/plain; charset=utf-8');
         header('Content-Disposition: inline; filename="' . basename($path) . '"');
     } else {
         // mesma política dos relatórios: sem recursos externos
@@ -914,7 +921,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
       <td><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?><?= filter_chips($r['filters']) ?></td>
       <td class="mono"><?= h($r['name']) ?></td>
       <td class="n"><?= h(size_label($r['size'])) ?></td>
-      <td class="nw"><a href="?view=<?= rawurlencode($r['name']) ?>" target="_blank" rel="noopener">Abrir</a><?php if ($r['pdf']): ?> · <a href="?pdf=<?= rawurlencode($r['pdf']) ?>" target="_blank" rel="noopener">PDF</a><?php endif; ?><?php if ($pdfGen): ?> · <button type="button" class="linkbtn" data-pdfgen="<?= h($r['name']) ?>" data-mod="<?= h($r['module']) ?>" title="Gerar um PDF com nome escolhido (download)">Gerar PDF</button><?php endif; ?><?php if ($r['json']): ?> · <a href="?json=<?= rawurlencode($r['json']) ?>" target="_blank" rel="noopener">JSON</a><?php endif; ?></td>
+      <td class="nw"><a href="?view=<?= rawurlencode($r['name']) ?>" target="_blank" rel="noopener">Abrir</a><?php if ($r['pdf']): ?> · <a href="?pdf=<?= rawurlencode($r['pdf']) ?>" target="_blank" rel="noopener">PDF</a><?php endif; ?><?php if ($pdfGen): ?> · <button type="button" class="linkbtn" data-pdfgen="<?= h($r['name']) ?>" data-mod="<?= h($r['module']) ?>" title="Gerar um PDF com nome escolhido (download)">Gerar PDF</button><?php endif; ?><?php if ($r['json']): ?> · <a href="?json=<?= rawurlencode($r['json']) ?>" target="_blank" rel="noopener">JSON</a><?php endif; ?><?php if ($r['desc']): ?> · <a href="?txt=<?= rawurlencode($r['desc']) ?>" target="_blank" rel="noopener" title="Comandos sugeridos para descrever interfaces/peers (rascunho)">Comandos</a><?php endif; ?></td>
     </tr>
 <?php endforeach; ?>
 <?php if (!$rows): ?>

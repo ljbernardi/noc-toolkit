@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.51.0] - 2026-12-11
+
+### Adicionado
+- **Executivo — padronização de descrições:** seção "Padronização — peers BGP e interfaces sem descrição" com o total atual de cada um, variação no período (caindo/subindo/estável), equipamentos zerados, tabela semana a semana e os equipamentos com mais pendências (mini-gráfico). Cada equipamento conta pela última medição até o dia, para execuções filtradas por tag não parecerem queda. O `bgp` e o `environment` gravam a contagem no histórico (`values.nodesc`) só quando a descrição foi verificada.
+- **Comandos de descrição sugeridos:** com pendências, o `bgp` e o `environment` gravam `<relatório>.descricoes.txt` ao lado do relatório, com os comandos por fabricante (Huawei VRP, Cisco IOS/XE/XR/NX-OS, Juniper, Datacom, Extreme) e `<DESCRICAO>` a preencher — peers agrupados por VRF e família, AS local do próprio equipamento. Rascunho: o toolkit não aplica nada. Link no relatório e no painel ("Comandos"); `description_commands: false` desliga.
+- **Painel:** entrega o arquivo de comandos em `?txt=` (só nomes `*.descricoes.txt` da pasta de relatórios, como texto).
+
+---
+
 ## [0.50.0] - 2026-12-11
 
 ### Adicionado

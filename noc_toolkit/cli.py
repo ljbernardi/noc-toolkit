@@ -692,10 +692,15 @@ def cmd_run_module(args) -> int:
         if n and not args.quiet:
             print(f"Histórico: {n} mudança(s) desde a última verificação", file=sys.stderr)
 
-    html = render_html(module, run, settings, include_raw=args.include_raw)
-    html_path = write_html(html, report_path(output_dir, run, "html"))
+    from .core import descsuggest, savedconfig
+    html_target = report_path(output_dir, run, "html")
+    desc_path = descsuggest.write(module, run, settings, html_target)
+    html = render_html(module, run, settings, include_raw=args.include_raw,
+                       extra={"desc_file": desc_path.name if desc_path else None})
+    html_path = write_html(html, html_target)
     print(f"\nRelatório: {html_path.resolve()}")
-    from .core import savedconfig
+    if desc_path:
+        print(f"Comandos de descrição sugeridos: {desc_path.resolve()}")
     if module.name in savedconfig.REPORT_MODULES:
         unsaved = savedconfig.write_unsaved_report(run, settings, output_dir, source=html_path.name)
         if unsaved:

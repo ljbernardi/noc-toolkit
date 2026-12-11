@@ -81,6 +81,7 @@ class EnvironmentHealthModule(BaseModule):
         "min_errors": 10,                   # abaixo disso a taxa não alarma
         "check_descriptions": True,         # interfaces ativas (up) sem descrição = ALERTA (usa a saída de "errors")
         "description_exclude": DESC_EXCLUDE,  # regex de interfaces que não precisam de descrição
+        "description_commands": True,       # gera <relatório>.descricoes.txt com os comandos sugeridos
         "commands": {},
     }
 
@@ -223,6 +224,7 @@ class EnvironmentHealthModule(BaseModule):
                       and not dx.search(c.interface) and not any(p.search(c.interface) for p in ign_i)]
             data["nodesc_ifs"] = nodesc
             data["desc_known"] = any(c.description is not None for c in data["counters"])
+            data["nodesc_checked"] = data["desc_known"]
             if nodesc:
                 more = f" e mais {len(nodesc) - NODESC_LIST_MAX}" if len(nodesc) > NODESC_LIST_MAX else ""
                 add(Severity.WARNING, "Interfaces sem descrição",
@@ -356,7 +358,10 @@ class EnvironmentHealthModule(BaseModule):
         """Rx de cada óptico com luz (evolução por enlace no relatório executivo)."""
         optics = {o.interface: [o.rx_dbm, o.th.get("rx_low_alarm")] for o in result.data.get("optics", [])
                   if o.rx_dbm is not None and not o.no_light}
-        return {"optics": optics} if optics else {}
+        out: dict[str, Any] = {"optics": optics} if optics else {}
+        if result.data.get("nodesc_checked"):
+            out["nodesc"] = len(result.data.get("nodesc_ifs", []))   # evolução semanal no executivo
+        return out
 
     def summarize(self, run: RunResult) -> dict[str, Any]:
         comps = [c for r in run.results for c in r.data.get("components", [])]

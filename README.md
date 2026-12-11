@@ -316,6 +316,12 @@ IOS-XR e NX-OS não são verificados (aparecem em "Sem verificação de descriç
 sem descrição** (IPv4 · IPv6) e a seção com a lista; o painel mostra um card com a contagem do último `bgp`.
 Desligue com `modules.bgp.check_descriptions: false`.
 
+**Comandos sugeridos:** quando há pendências, o `bgp` e o `environment` gravam ao lado do relatório o arquivo
+`<modulo>_health_<data>.descricoes.txt`, com os comandos para descrever cada peer/interface no formato do fabricante
+(Huawei VRP, Cisco IOS/XE/XR/NX-OS, Juniper, Datacom, Extreme) e `<DESCRICAO>` para preencher. É só um rascunho para a
+janela de manutenção — o toolkit **não aplica nada**. O relatório e o painel ("Comandos", na lista de relatórios) têm o
+link. Desligue com `description_commands: false` no módulo.
+
 ## 5. Descoberta automática de peers (`bgp-discover`)
 
 Conecta no equipamento, coleta **todos** os peers IPv4, IPv6, VPNv4 e VPNv6 (inclusive os de VPN-instance/VRF) e grava em `bgp.expected_peers` do `devices.yaml`:
@@ -553,6 +559,11 @@ entre os maiores consumidores nas medições com CPU alta. A seção **"Peers BG
 as sessões com 3+ quedas e metade ou mais delas no mesmo horário do dia (±45 min), com os dias da semana e se houve
 pico de CPU junto — sem pico, a causa tende a estar do outro lado (janela de manutenção, rotina). A hora da queda do
 BGP vem do "Up/Down" da sessão (hora real), inclusive para as sessões que estão caídas.
+
+Com execuções do `bgp` e do `environment`, a seção **"Padronização — peers BGP e interfaces sem descrição"** mostra o
+total atual de cada um, a variação no período (**caindo** = padronização avançando), a tabela **semana a semana** e os
+equipamentos com mais pendências, com mini-gráfico. Cada equipamento conta pela última medição até o dia, então uma
+execução filtrada por tag não parece queda. Gravado no histórico a partir da v0.51.0.
 
 Com execuções do `environment` e do `gpon`, mostra a **evolução do Rx por enlace** (cada óptico e a mediana de cada PON): variação no período, tendência em dB/dia, margem até o limite e **em quantos dias chega ao alarme**, para pegar fibra ou conector degradando antes de cair.
 

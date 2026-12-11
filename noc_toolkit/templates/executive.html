@@ -474,6 +474,52 @@
 </div>
 {% endif %}
 
+{% if ex.nodesc %}
+{% set nd = ex.nodesc %}
+<h2 id="padronizacao">Padronização — peers BGP e interfaces sem descrição</h2>
+<p class="muted">Total de peers BGP (módulo <code>bgp</code>, informação) e de interfaces ativas (módulo <code>environment</code>, alerta) sem descrição, pela última medição de cada equipamento até o dia — quem não rodou num dia mantém o valor anterior, então uma execução filtrada por tag não parece queda. <b>Caindo</b> = a padronização está avançando. Os comandos para descrever saem a cada execução no arquivo <span class="mono">…descricoes.txt</span> ao lado do relatório.</p>
+<div class="cards">
+{% for k in nd.kinds %}
+  {% set css = {'caindo': 'ok', 'subindo': 'warning', 'estável': 'info'}[k.status] %}
+  <div class="card">
+    <div class="v">{{ k.last }}</div>
+    <div class="l">{{ k.label }} <span class="pill {{ css }}">{{ k.status }}</span><br><span class="muted">no início do período: {{ k.first }}{% if k.zeroed %} · {{ k.zeroed }} equipamento(s) zerado(s){% endif %}</span></div>
+    <div class="delta {{ 'up' if k.delta > 0 else ('down' if k.delta < 0 else '') }}">{% if k.delta > 0 %}▲ +{{ k.delta }}{% elif k.delta < 0 %}▼ {{ k.delta }}{% else %}= 0{% endif %}{% if k.pct is not none %} ({{ '%+.0f'|format(k.pct) }}%){% endif %} no período {{ rxspark(k.series) }}</div>
+  </div>
+{% endfor %}
+</div>
+<div class="panel" style="margin-top:12px">
+<table>
+  <thead><tr><th>Semana</th>{% for k in nd.kinds %}<th class="n">{{ k.short }}</th><th class="n">Δ semana</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for w in nd.weeks %}
+    <tr><td class="nw">{{ w.label }}{% if w.partial %} <span class="muted small">(parcial)</span>{% endif %}</td>
+    {% for k in nd.kinds %}{% set c = w['values'][k.module] %}
+      <td class="n"><b>{{ c.v if c.v is not none else '—' }}</b></td>
+      <td class="n">{% if c.delta is none %}<span class="muted">—</span>{% elif c.delta < 0 %}<span class="delta down">▼ {{ c.delta }}</span>{% elif c.delta > 0 %}<span class="delta up">▲ +{{ c.delta }}</span>{% else %}<span class="muted">= 0</span>{% endif %}</td>
+    {% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if nd.devices %}
+<div class="panel" style="margin-top:12px">
+<table>
+  <thead><tr><th>Equipamento</th><th>Item</th><th class="n">Início</th><th class="n">Atual</th><th class="n">Δ</th><th>Evolução</th></tr></thead>
+  <tbody>
+  {% for x in nd.devices %}
+    <tr><td class="nw">{{ x.device }}</td><td>{{ 'Peers BGP' if x.kind == 'BGP' else 'Interfaces ativas' }}</td>
+      <td class="n">{{ x.first }}</td><td class="n"><b>{{ x.last }}</b></td>
+      <td class="n">{% if x.delta < 0 %}<span class="delta down">▼ {{ x.delta }}</span>{% elif x.delta > 0 %}<span class="delta up">▲ +{{ x.delta }}</span>{% else %}<span class="muted">= 0</span>{% endif %}</td>
+      <td>{{ rxspark(x.series) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if nd.devices_total > nd.devices | length %}<p class="muted small">Mostrando {{ nd.devices | length }} de {{ nd.devices_total }} equipamentos (os com mais pendências).</p>{% endif %}
+</div>
+{% endif %}
+{% endif %}
+
 <h2>Situação na última verificação de cada módulo</h2>
 {% if ex.last_runs %}
 <div class="panel">

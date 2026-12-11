@@ -35,7 +35,8 @@ def report_theme(settings: dict[str, Any]) -> str:
     return t if t in ("auto", "light", "dark") else "auto"
 
 
-def render_html(module, run: RunResult, settings: dict[str, Any], include_raw: bool = False) -> str:
+def render_html(module, run: RunResult, settings: dict[str, Any], include_raw: bool = False,
+                extra: dict[str, Any] | None = None) -> str:
     template = _env().get_template(module.template)
     return template.render(
         run=run,
@@ -45,6 +46,7 @@ def render_html(module, run: RunResult, settings: dict[str, Any], include_raw: b
         theme_default=report_theme(settings),
         include_raw=include_raw,
         **module.report_context(settings),
+        **(extra or {}),
     )
 
 

@@ -41,6 +41,7 @@
 {% set nd_rows = run.results | selectattr("data") | list %}
 {% if summary.nodesc_total %}
 <p class="muted">{{ summary.nodesc_total }} peer(s) em {{ summary.nodesc_devices }} equipamento(s) sem descrição na configuração nem em <span class="mono">expected_peers</span> do inventário — IPv4: {{ summary.nodesc_v4 }} · IPv6: {{ summary.nodesc_v6 }}. Informação: descreva o peer (cliente, trânsito, IX...) para facilitar o diagnóstico.</p>
+{% include "_desc_cmds.html" %}
 <div class="panel"><table>
 <thead><tr><th>Equipamento</th><th>Peer</th><th>Família</th><th>AS</th><th>AFI / VRF</th><th>Estado</th></tr></thead>
 <tbody>
