@@ -18,7 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.67.0] - 2026-12-11
+## [0.67.1] - 2026-12-11
+
+### Corrigido
+- Importação de equipamentos sem a coluna porta (`nome ip plataforma grupo site tags`): as tags caíam na coluna
+  porta e todas as linhas eram recusadas ("porta 'a+b' inválida"). Agora, sem cabeçalho, o 6º valor que não é
+  número e tem letras é lido como tags (porta 22), com um aviso único listando as linhas. Com cabeçalho, o erro
+  continua, com a dica de que a coluna porta vem antes de tags.
+- Texto de ajuda da tela de importação trazia a ordem de colunas errada (com `funcao` no meio); agora mostra
+  `nome; ip; plataforma; grupo; site; porta; tags; credencial` e avisa que tags novas são criadas na hora.
+
+ - 2026-12-11
 
 ### Adicionado
 - **Host keys SSH automáticas com alerta de troca.** Ao importar equipamentos (painel ou `inventory-import`) e ao
