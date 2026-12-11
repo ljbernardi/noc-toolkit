@@ -2014,7 +2014,7 @@ Painel web com **login** e dois perfis:
 
 | Perfil | Pode |
 |---|---|
-| **Leitura** (`leitura`) | Ver relatórios (HTML, PDF, JSON, comandos sugeridos), inventário, tags, o **estado** das credenciais (nunca as senhas), agendas, coletas e identificação |
+| **Leitura** (`leitura`) | Ver relatórios (HTML, PDF, JSON, comandos sugeridos), inventário, tags, o **estado** das credenciais (nunca as senhas), agendas, coletas e identificação; **gerar PDF** de um relatório e **gerar o relatório executivo** (não acessam a rede nem alteram configuração) |
 | **Acesso total** (`admin`) | Exige **verificação em duas etapas** (aplicativo autenticador). Tudo da leitura e mais: cadastrar/editar/apagar equipamentos (um a um, em lote ou importando TXT/CSV), tags (renomear, remover, corrigir juntadas), perfis de credencial e senhas, provedor/setor/logotipo, **executar coletas**, criar/editar agendas e **instalar no crontab**, gerir usuários e ver a auditoria |
 
 ```bash
@@ -2080,6 +2080,7 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
 - **Arquivos YAML** (`devices.yaml`, `settings.yaml`, `schedule.yaml`): cada alteração é validada numa cópia antes de gravar (erro = nada muda), mantém comentários, dono e ACL, e cria `*.bak-<data>`.
 - **Coletas:** `noc-toolkit <módulo>` com os filtros escolhidos (valores validados, sem shell), no máximo 2 ao mesmo tempo, log em `state/web_jobs/` (as últimas 200). Só leitura nos equipamentos, como na linha de comando.
 - **Crontab:** as agendas viram um bloco marcado (`# >>> noc-toolkit (painel web) ...`) no crontab do usuário do serviço; o resto do crontab não é alterado. "Instalar no cron" regrava só esse bloco.
+- **PDF e executivo:** em **Relatórios**, cada relatório tem **Gerar PDF** (ou **Regerar PDF**), com título opcional no topo (até 50 caracteres), opção "só equipamentos com problema" e abertura automática ao terminar — mesmo Chromium/Chrome do `--pdf`. O menu **Executivo** gera o relatório executivo (últimos 24 h/7/15/30/60/90 dias ou intervalo de datas, módulos, PDF com título, JSON) e lista os já gerados; a opção continua também em **Coletas**. A tela da execução mostra botões para abrir o relatório, o PDF e o JSON gerados.
 - **Auditoria:** cada login, falha de login e alteração vai para `logs/web-audit.log` (usuário, IP, ação, alvo — nunca senhas), visível em **Auditoria** para quem tem acesso total.
 
 Configuração opcional no `settings.yaml`:
