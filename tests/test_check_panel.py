@@ -61,6 +61,8 @@ def _toolkit(inst: Path, fail: bool = False) -> None:
     exe = inst / ".venv" / "bin" / "noc-toolkit"
     exe.parent.mkdir(parents=True)
     body = ('echo "AVISO: sem log em arquivo (logs/noc-toolkit.log: Permission denied)" >&2; '
+            'echo "AVISO: não consegui ler /x/.env (Permission denied); seguindo sem ele" >&2; '
+            'echo "AVISO: outra coisa" >&2; '
             + ('echo "PermissionError: [Errno 13] Permission denied: \'/x/state/events.jsonl\'" >&2; exit 1' if fail else
                'for a in "$@"; do [ "$p" = "-o" ] && o="$a"; p="$a"; done; echo "<h1>x</h1>" > "$o/executivo_quedas_1-2_3.html"'))
     exe.write_text("#!/bin/sh\n" + body + "\n")
@@ -90,7 +92,9 @@ def test_exec_button_generates_as_web_user(tmp_path):
     out = r.stdout
     assert "lê " in out and "state/events.jsonl" in out and "config/settings.yaml" in out
     if os.geteuid() == 0:
-        assert "relatório executivo gerado como" in out and "AVISO: sem log em arquivo" in out
+        assert "relatório executivo gerado como" in out and "AVISO: sem log em arquivo" not in out
+        assert "OK     " in out and "não grava o log em arquivo — esperado" in out
+        assert "não lê o .env — esperado" in out and "AVISO  executivo como" in out and "outra coisa" in out
     else:
         assert "rode como root para testar a geração" in out
     assert "grava em" in out and "entra na lista" in out

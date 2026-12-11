@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.54.1] - 2026-12-11
+
+### Alterado
+- **`check_panel.sh`:** na geração de teste do executivo como `www-data`, os avisos esperados — sem leitura do `.env` (as senhas ficam só com o dono) e sem gravação do log em arquivo — aparecem como `OK` com a explicação, alinhados aos demais itens; outros avisos dessa execução continuam como `AVISO`.
+
+---
+
 ## [0.54.0] - 2026-12-11
 
 ### Adicionado

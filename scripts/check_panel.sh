@@ -242,7 +242,14 @@ else
     if as_web env -C "$tdir" HOME="$tmp" PATH=/usr/bin:/bin LANG=C.UTF-8 timeout 120 "$tbin" executive-report --days 1 \
          -o "$tmp" >"$tmp/log" 2>&1 && ls "$tmp"/executivo_quedas_*.html >/dev/null 2>&1; then
       ok "relatório executivo gerado como $WEBUSER (o botão do painel funciona)"
-      grep -h '^AVISO' "$tmp/log" 2>/dev/null | sort -u | while read -r l; do printf '         %s\n' "$l"; done
+      # avisos dessa execução: os esperados (o www-data não lê o .env nem grava o log) viram OK
+      while read -r l; do
+        case "$l" in
+          *"não consegui ler"*".env"*) ok "$WEBUSER não lê o .env — esperado: as senhas ficam só com o dono e o executivo não usa credencial" ;;
+          *"sem log em arquivo"*) ok "$WEBUSER não grava o log em arquivo — esperado: o executivo do botão registra só no console (opcional: sudo setfacl -m u:$WEBUSER:rwx $tdir/logs)" ;;
+          *) warn "executivo como $WEBUSER: ${l#AVISO: }" ;;
+        esac
+      done < <(grep -h '^AVISO' "$tmp/log" 2>/dev/null | sort -u)
     else
       err "o executivo não foi gerado como $WEBUSER: $(grep -v '^\s*$' "$tmp/log" 2>/dev/null | tail -1)"
     fi
