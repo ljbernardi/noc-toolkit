@@ -426,3 +426,18 @@ def test_2fa_pending_expires(inst, monkeypatch):
     monkeypatch.setattr("noc_toolkit.web.app.time.time", lambda: real() + 400)
     r = c.get("/2fa")
     assert r.status_code == 302 and r.headers["Location"].endswith("/login")
+
+
+def test_stale_login_page_renews(inst):
+    _, app = inst
+    c = app.test_client()
+    c.get("/login")
+    r = c.post("/login?next=/", data={"csrf": "token-velho", "user": "admin", "password": ADMIN_PW})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/login?next=/")
+    page = c.get(r.headers["Location"]).get_data(as_text=True)
+    assert "entre de novo" in page and 'name="csrf" value="' in page
+    login(app)                                   # com o token novo, entra normalmente
+    app.config["SESSION_COOKIE_SECURE"] = True
+    c2 = app.test_client()
+    r = c2.post("/login", data={"csrf": "x", "user": "admin", "password": ADMIN_PW}, follow_redirects=True)
+    assert "web.cookie_secure" in r.get_data(as_text=True)
