@@ -44,20 +44,38 @@ def safe_pdf_name(text: str) -> str:
     return s
 
 
+EXTRA_PATHS = ("/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/opt/google/chrome/chrome",
+               "/usr/bin/chromium", "/usr/lib/chromium/chromium", "/snap/bin/chromium")
+
+
 def find_browser(settings: dict[str, Any]) -> str | None:
+    """Chrome/Chromium para o PDF: o pacote .deb primeiro, o snap por último.
+
+    Com general.pdf_browser apontando para um snap e um .deb instalado, usa o .deb (o snap falha em serviço:
+    "cannot track application process", "Fontconfig error", ERR_FILE_NOT_FOUND)."""
     conf = str((settings.get("general") or {}).get("pdf_browser") or "").strip()
+    found: list[str] = []
+    for p in [*map(shutil.which, BROWSERS), *EXTRA_PATHS]:
+        if p and os.path.isfile(p) and os.access(p, os.X_OK) and p not in found:
+            found.append(p)
+    deb = next((p for p in found if not is_snap(p)), None)
     if conf:
-        return shutil.which(conf) or (conf if Path(conf).is_file() else None)
-    found = [p for p in map(shutil.which, BROWSERS) if p]
-    return next((p for p in found if not is_snap(p)), found[0] if found else None)
+        c = shutil.which(conf) or (conf if Path(conf).is_file() else None)
+        if c and is_snap(c) and deb:
+            import logging
+            logging.getLogger(__name__).warning("general.pdf_browser (%s) é o Chromium snap; usando %s", c, deb)
+            return deb
+        return c
+    return deb or (found[0] if found else None)
 
 
 def is_snap(path: str) -> bool:
     """Chromium snap — inclusive o /usr/bin/chromium-browser do Ubuntu, um script que só chama o snap. Fica por
     último na escolha automática: o confinamento do snap falha fora da sessão do usuário (PHP-FPM, cron)."""
     try:
-        if os.path.realpath(path).startswith("/snap/"):
-            return True
+        real = os.path.realpath(path)
+        if path.startswith("/snap/") or real.startswith("/snap/") or os.path.basename(real) == "snap":
+            return True                         # /snap/bin/chromium é um link para /usr/bin/snap
         if os.path.getsize(path) < 65536:
             with open(path, "rb") as fh:
                 head = fh.read(4096)
@@ -101,7 +119,14 @@ def html_to_pdf(html: str, pdf_path: Path, settings: dict[str, Any], timeout: in
         raise PdfError("nenhum Chromium/Chrome encontrado para gerar o PDF — instale (Debian: sudo apt install "
                        "chromium) ou indique o executável em general.pdf_browser no settings.yaml")
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="noc-pdf-") as tmp:
+    tmp_base = None
+    if is_snap(browser):                        # o snap não enxerga o /tmp do sistema: usa a pasta dele no $HOME
+        tmp_base = Path.home() / "snap" / "chromium" / "common"
+        try:
+            tmp_base.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            tmp_base = None
+    with tempfile.TemporaryDirectory(prefix="noc-pdf-", dir=tmp_base) as tmp:
         src = Path(tmp) / "relatorio.html"
         prep = (_ONLY_PROBLEMS if only_problems else "") + (title_banner(title) if title else "") + _PRINT_PREP
         src.write_text(html.replace("</body>", prep + "</body>", 1), encoding="utf-8")

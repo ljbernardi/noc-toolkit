@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.60.0] - 2026-12-11
+
+### Adicionado
+- **Painel web — Início igual ao painel anterior:** cards de relatórios disponíveis (e de demonstração), gerados em 24 h, módulos com relatório, módulos em CRÍTICO/ALERTA; "Última execução de cada módulo" com status, data, "há X", resumo, filtros (`#tag`) e aviso de execução antiga; cards de peers BGP e interfaces ativas sem descrição; gráfico de relatórios por dia (14 dias) com "Ver dados"; coletas recentes.
+- **Painel web — Relatórios com busca por tag:** texto livre também nas tags (dos equipamentos e dos filtros da execução), `#tag` exata, seletor de tag, tags clicáveis em cada linha; período do executivo e marca DEMO na lista.
+
+### Corrigido
+- **PDF com o Chromium snap:** o `/snap/bin/chromium` (link para `/usr/bin/snap`) não era reconhecido como snap e era escolhido antes do Google Chrome (`Fontconfig error ... ERR_FILE_NOT_FOUND`). Agora o snap é reconhecido também por esse caminho, o `.deb` (Chrome/Chromium) tem prioridade — inclusive sobre um `general.pdf_browser` configurado com o snap — e, com só o snap, o arquivo temporário vai para `~/snap/chromium/common`. `check_panel.sh`, `install_panel.sh` e o painel PHP reconhecem o mesmo caso.
+
+---
+
 ## [0.59.0] - 2026-12-11
 
 ### Adicionado

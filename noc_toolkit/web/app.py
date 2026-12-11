@@ -42,6 +42,24 @@ MODULE_LABELS = {"bgp": "BGP", "ospf-mpls": "IGP & MPLS", "system": "System", "e
                  "gpon": "GPON", "bng": "BNG", "cgnat": "CGNAT", "executivo": "Executivo",
                  "config-nao-salva": "Configuração não salva"}
 
+REPORT_MODULES = {"bgp": "BGP Health Check", "ospf-mpls": "IGP & MPLS Health Check", "system": "System Health Check",
+                  "environment": "Environment Health Check", "gpon": "GPON Health Check", "bng": "BNG Health Check",
+                  "cgnat": "CGNAT Health Check", "config-nao-salva": "Configuração não salva (Huawei)",
+                  "executivo": "Relatório Executivo"}
+DESC_CARDS = {"bgp_nodesc": ("bgp", "Peers BGP sem descrição", "info", "INFO"),
+              "if_nodesc": ("environment", "Interfaces ativas sem descrição", "warning", "ALERTA")}
+STATUS_LABEL = {"critical": "CRÍTICO", "warning": "ALERTA", "ok": "OK", "info": "RELATÓRIO"}
+FILTER_LABELS = {"tag": "#", "credential": "senha ", "site": "site ", "role": "função ", "platform": "", "device": ""}
+WEEKDAYS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]       # datetime.weekday()
+
+
+def _stamp(ymd: str, hms: str) -> datetime | None:
+    try:
+        return datetime.strptime(ymd + hms, "%Y%m%d%H%M%S")
+    except ValueError:
+        return None
+
+
 APP_JS = """
 document.addEventListener('submit', function (e) {
   var m = e.target.getAttribute('data-confirm');
@@ -240,6 +258,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             ident = {"header": "NOC Automation Toolkit", "logo": "", "organization": ""}
         from .. import __version__
         return {"csrf": session["csrf"], "me": g.get("user"), "is_admin": is_admin(), "ident": ident,
+                "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,
                 "require_2fa_admin": require_2fa_admin,
                 "version": __version__, "ROLES": ROLES, "MODULE_LABELS": MODULE_LABELS}
 
@@ -423,51 +442,171 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return render_template("account.html")
 
     # ------------------------------------------------------------------ relatórios
+    _meta_cache: dict[tuple[str, float], dict[str, Any]] = {}
+
+    def _read_meta(p: Path, mtime: float) -> dict[str, Any]:
+        key = (p.name, mtime)
+        if key in _meta_cache:
+            return _meta_cache[key]
+        with p.open("rb") as fh:
+            head = fh.read(96 * 1024).decode("utf-8", "replace")
+        m = re.search(r'<div class="banner (critical|warning|ok)">\s*(.*?)\s*</div>', head, re.S)
+        title = re.search(r"<h1>(.*?)</h1>", head, re.S)
+        summary = _html.unescape(re.sub(r"<[^>]+>", "", m.group(2))) if m else ""
+        summary = re.sub(r"^Status geral:\s*(CRÍTICO|ALERTA|OK)?\s*[—-]?\s*", "", " ".join(summary.split()))
+        filters: dict[str, list[str]] = {}
+        fm = re.search(r'<meta name="noc-filters" content="([^"]*)">', head)
+        if fm:
+            for part in _html.unescape(fm.group(1)).split(";"):
+                k, _, v = part.partition("=")
+                if re.fullmatch(r"[a-z]+", k) and v:
+                    filters[k] = [x.strip() for x in v.split(",") if x.strip()]
+        counts: dict[str, int] = {}
+        cm = re.search(r'<meta name="noc-counts" content="([^"]*)">', head)
+        if cm:
+            for part in cm.group(1).split(";"):
+                km = re.fullmatch(r"([a-z0-9_]+)=(\d+)", part.strip())
+                if km:
+                    counts[km.group(1)] = int(km.group(2))
+        tm = re.search(r'<meta name="noc-tags" content="([^"]*)">', head)
+        dtags = [t.strip().lower() for t in _html.unescape(tm.group(1)).split(",") if t.strip()] if tm else []
+        out = {"status": m.group(1) if m else "info", "summary": summary, "filters": filters, "counts": counts,
+               "title": _html.unescape(re.sub(r"<[^>]+>", "", title.group(1))).strip() if title else p.name,
+               "dtags": dtags}
+        if len(_meta_cache) > 5000:
+            _meta_cache.clear()
+        _meta_cache[key] = out
+        return out
+
+    def _parse_name(name: str, mtime: float) -> dict[str, Any]:
+        info: dict[str, Any] = {"module": "outro", "ts": datetime.fromtimestamp(mtime), "demo": "_DEMO" in name,
+                                "period": ""}
+        m = re.match(r"^(.+?)_health_(\d{8})_(\d{6})(?:_DEMO)?\.html$", name)
+        if m:
+            info["module"] = m.group(1)
+            info["ts"] = _stamp(m.group(2), m.group(3)) or info["ts"]
+            return info
+        m = re.match(r"^executivo_quedas_(\d{8})-(\d{8})_(\d{8})_(\d{6})(?:_DEMO)?\.html$", name)
+        if m:
+            info["module"] = "executivo"
+            info["ts"] = _stamp(m.group(3), m.group(4)) or info["ts"]
+            a_, b_ = m.group(1), m.group(2)
+            info["period"] = f"{a_[6:8]}/{a_[4:6]} a {b_[6:8]}/{b_[4:6]}/{b_[0:4]}"
+        return info
+
     def list_reports(limit: int | None = None) -> list[dict[str, Any]]:
         d = reports_dir()
         if not d.is_dir():
             return []
-        out = []
-        files = sorted(d.glob("*.html"), key=lambda p: p.stat().st_mtime, reverse=True)
-        for p in files[:limit] if limit else files:
-            head = p.open("rb").read(96 * 1024).decode("utf-8", "replace")
-            m = re.search(r'<div class="banner (critical|warning|ok)">\s*(.*?)\s*</div>', head, re.S)
-            title = re.search(r"<h1>(.*?)</h1>", head, re.S)
-            summary = _html.unescape(re.sub(r"<[^>]+>", "", m.group(2))) if m else ""
-            summary = re.sub(r"^Status geral:\s*(CRÍTICO|ALERTA|OK)?\s*[—-]?\s*", "", " ".join(summary.split()))
-            mod = p.name.split("_health_")[0] if "_health_" in p.name else p.name.split("_")[0]
-            out.append({"name": p.name, "module": mod, "status": m.group(1) if m else "info",
-                        "title": _html.unescape(re.sub(r"<[^>]+>", "", title.group(1))).strip() if title else p.name,
-                        "summary": summary, "mtime": datetime.fromtimestamp(p.stat().st_mtime),
-                        "pdf": p.with_suffix(".pdf").name if p.with_suffix(".pdf").exists() else None,
-                        "json": p.with_suffix(".json").name if p.with_suffix(".json").exists() else None,
-                        "txt": (p.name[:-5] + ".descricoes.txt")
-                        if (p.parent / (p.name[:-5] + ".descricoes.txt")).exists() else None})
-        return out
+        rows = []
+        for p in d.glob("*.html"):
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            rows.append({"name": p.name, "size": st.st_size, **_parse_name(p.name, st.st_mtime), "_p": p,
+                         "_mt": st.st_mtime})
+        rows.sort(key=lambda r: (r["ts"], r["name"]), reverse=True)
+        rows = rows[:limit] if limit else rows
+        for r in rows:
+            p = r.pop("_p")
+            try:
+                r.update(_read_meta(p, r.pop("_mt")))
+            except OSError:
+                r.update(status="info", summary="", filters={}, counts={}, title=p.name, dtags=[])
+            r["mtime"] = r["ts"]
+            r["tags"] = sorted({*r["dtags"], *[t.lower() for t in r["filters"].get("tag", [])]})
+            r["pdf"] = p.with_suffix(".pdf").name if p.with_suffix(".pdf").exists() else None
+            r["json"] = p.with_suffix(".json").name if p.with_suffix(".json").exists() else None
+            txt = p.name[:-5] + ".descricoes.txt"
+            r["txt"] = txt if (p.parent / txt).exists() else None
+        return rows
+
+    def _ago(ts: datetime, now: datetime) -> str:
+        s = max(0, int((now - ts).total_seconds()))
+        if s < 60:
+            return "agora"
+        if s < 3600:
+            return f"há {s // 60} min"
+        if s < 86400:
+            return f"há {s // 3600}h{(s % 3600) // 60:02d}"
+        d = s // 86400
+        return f"há {d} dia" + ("" if d == 1 else "s")
 
     @app.get("/")
     def index():
-        devs, inv_err = devices_safe()
+        rows = list_reports(2000)
+        now = datetime.now()
+        real = [r for r in rows if not r["demo"]]
         last: dict[str, dict[str, Any]] = {}
-        for r in list_reports(300):
-            last.setdefault(r["module"], r)
-        try:
-            from ..core.schedule import load_schedule
-            from ..modules import REGISTRY
-            sched = load_schedule(schedule_path, REGISTRY) if schedule_path.exists() else []
-        except Exception:  # noqa: BLE001
-            sched = []
-        return render_template("index.html", last=last, ndev=len(devs), inv_err=inv_err, jobs=jobs.list(5),
-                               running=jobs.running(), nsched=len(sched))
+        for r in rows:                                  # mais recente por módulo, preferindo os que não são demo
+            k = r["module"]
+            if k not in last or (last[k]["demo"] and not r["demo"]):
+                last[k] = r
+        order = list(REPORT_MODULES)
+        last = dict(sorted(last.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99))
+        for r in last.values():
+            r["ago"] = _ago(r["ts"], now)
+            r["stale"] = (now - r["ts"]).total_seconds() > 86400 and r["module"] != "executivo"
+        desc = []
+        for key, (dmod, dtitle, dsev, dpill) in DESC_CARDS.items():
+            r = last.get(dmod)
+            if not r or key not in r["counts"]:
+                continue
+            n, c = r["counts"][key], r["counts"]
+            if key == "bgp_nodesc":
+                sub = (f"{n} peer(s) sem descrição — IPv4 {c.get('bgp_nodesc_v4', 0)} · IPv6 "
+                       f"{c.get('bgp_nodesc_v6', 0)} · em {c.get('bgp_nodesc_devices', 0)} equipamento(s).") if n \
+                    else "todos os peers verificados têm descrição."
+            else:
+                sub = (f"{n} interface(s) ativa(s) sem descrição em {c.get('if_nodesc_devices', 0)} equipamento(s).") \
+                    if n else "todas as interfaces ativas verificadas têm descrição."
+            desc.append({"key": key, "title": dtitle, "cls": dsev if n else "ok", "pill": dpill if n else "OK", "n": n,
+                         "sub": sub, "r": r, "mod": dmod})
+        # relatórios por dia (14 dias)
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        days = []
+        for i in range(13, -1, -1):
+            d = today - timedelta(days=i)
+            days.append({"d": d, "n": 0, "critical": 0, "warning": 0, "ok": 0, "info": 0})
+        idx = {x["d"].date(): x for x in days}
+        for r in rows:
+            x = idx.get(r["ts"].date())
+            if x:
+                x["n"] += 1
+                x[r["status"]] = x.get(r["status"], 0) + 1
+        top = max([x["n"] for x in days] + [1])
+        step = next(s for s in (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 10**9) if top / s <= 5)
+        top = -(-top // step) * step
+        chart = {"W": 1100, "H": 200, "L": 36, "B": 34, "T": 10, "top": top, "step": step, "days": days}
+        chart["slot"] = (chart["W"] - chart["L"] - 10) / len(days)
+        chart["bw"] = min(chart["slot"] - 2, 46)
+        return render_template("index.html", rows=rows, real=real, last=last, desc=desc, chart=chart,
+                               count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
+                               crit=sum(1 for r in last.values() if r["status"] == "critical"),
+                               warn=sum(1 for r in last.values() if r["status"] == "warning"),
+                               jobs=jobs.list(5), running=jobs.running(), WEEKDAYS=WEEKDAYS)
 
     @app.get("/relatorios")
     def reports():
         q = request.args.get("q", "").strip().lower()
         mod = request.args.get("modulo", "")
-        rows = [r for r in list_reports() if (not mod or r["module"] == mod)
-                and (not q or q in (r["name"] + r["title"] + r["summary"]).lower())]
-        mods = sorted({r["module"] for r in list_reports()})
-        return render_template("reports.html", rows=rows[:500], total=len(rows), q=q, mod=mod, mods=mods)
+        tag = request.args.get("tag", "").strip().lower().lstrip("#")
+        allrows = list_reports()
+        exact = q.startswith("#") and len(q) > 1
+        def hit(r: dict[str, Any]) -> bool:
+            if mod and r["module"] != mod:
+                return False
+            if tag and tag not in r["tags"]:
+                return False
+            if exact:
+                return q[1:] in r["tags"]
+            return not q or q in " ".join([r["name"], r["title"], r["summary"], *r["tags"]]).lower()
+        rows = [r for r in allrows if hit(r)]
+        mods = sorted({r["module"] for r in allrows}, key=lambda m: (MODULE_LABELS.get(m, m)))
+        tags = sorted({t for r in allrows for t in r["tags"]})
+        return render_template("reports.html", rows=rows[:500], total=len(rows), q=q, mod=mod, mods=mods,
+                               tag=tag, tags=tags)
 
     @app.get("/relatorios/<name>")
     def report_file(name: str):

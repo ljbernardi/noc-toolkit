@@ -1,17 +1,18 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, pdf_form with context %}{% block title %}Relatórios{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pdf_form, chips, status_pill with context %}{% block title %}Relatórios{% endblock %}
 {% block body %}
 <h1>Relatórios</h1>
 <form class="row card" method="get">
-  <div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="nome, título, resumo" style="width:100%"></div>
-  <div><label>Módulo</label><select name="modulo"><option value="">todos</option>{% for m in mods %}<option value="{{ m }}" {{ 'selected' if m == mod }}>{{ MODULE_LABELS.get(m, m) }}</option>{% endfor %}</select></div>
+  <div><label>Buscar (texto livre também procura nas tags; #tag = tag exata)</label><input name="q" value="{{ q }}" placeholder="nome, título, resumo ou #regiao-sul" style="width:100%"></div>
+  <div style="max-width:220px"><label>Tag</label><select name="tag" style="width:100%"><option value="">todas</option>{% for t in tags %}<option value="{{ t }}" {{ 'selected' if t == tag }}>#{{ t }}</option>{% endfor %}</select></div>
+  <div><label>Módulo</label><select name="modulo"><option value="">todos</option>{% for m in mods %}<option value="{{ m }}" {{ 'selected' if m == mod }}>{{ REPORT_MODULES.get(m, m) }}</option>{% endfor %}</select></div>
   <div style="flex:0"><button>Filtrar</button></div>
 </form>
 <p class="muted small">{{ total }} relatório(s){% if total > rows|length %}; mostrando {{ rows|length }}{% endif %}.</p>
 <div class="tbl"><table><tr><th>Data</th><th>Relatório</th><th>Status</th><th>Resumo</th><th>Arquivos</th></tr>
-{% for r in rows %}<tr><td class="nw">{{ r.mtime.strftime('%d/%m/%Y %H:%M') }}</td>
+{% for r in rows %}<tr><td class="nw">{{ r.ts.strftime('%d/%m/%Y %H:%M') }}</td>
 <td><a href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">{{ r.title }}</a><div class="small muted mono">{{ r.name }}</div></td>
-<td><span class="pill {{ r.status }}">{{ {'ok':'OK','warning':'ALERTA','critical':'CRÍTICO'}.get(r.status, 'INFO') }}</span></td>
-<td class="small">{{ r.summary[:200] }}</td>
+<td>{{ status_pill(r.status) }}{% if r.demo %} <span class="pill info">DEMO</span>{% endif %}</td>
+<td class="small">{{ ('Período ' ~ r.period ~ (' · ' ~ r.summary if r.summary else '')) if r.period else r.summary[:200] }}{{ chips(r) }}{% if r.dtags %}<div>{% for t in r.dtags[:12] %}<a class="tag" href="{{ url_for('reports', tag=t) }}">#{{ t }}</a>{% endfor %}{% if r.dtags|length > 12 %} <span class="muted">+{{ r.dtags|length - 12 }}</span>{% endif %}</div>{% endif %}</td>
 <td class="small nw">{% if r.pdf %}<a href="{{ url_for('report_file', name=r.pdf) }}" target="_blank" rel="noopener">PDF</a> {% endif %}{{ pdf_form(r) }} {% if r.json %}<a href="{{ url_for('report_file', name=r.json) }}" target="_blank" rel="noopener">JSON</a> {% endif %}{% if r.txt %}<a href="{{ url_for('report_file', name=r.txt) }}" target="_blank" rel="noopener">Comandos</a>{% endif %}</td></tr>{% endfor %}
 </table></div>
 {% endblock %}
