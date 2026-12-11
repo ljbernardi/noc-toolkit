@@ -23,5 +23,5 @@
   default_admin                      : 2
   bras-empire                        : 0
   debito                             : 0
-  vero-nacional                      : 8703
+  rede-nacional                      : 8703
   ------------------------------------------------------------------------------

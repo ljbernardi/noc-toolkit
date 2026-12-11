@@ -74,6 +74,7 @@ def write_unsaved_report(run, settings: dict[str, Any], output_dir, source: str 
 
     from .. import __version__
     from .report import _env, report_path, report_theme, write_html
+    from .settings import identity
 
     bad = [r for r in run.results if (r.saved_config or {}).get("status") == "unsaved"]
     if not bad:
@@ -81,7 +82,7 @@ def write_unsaved_report(run, settings: dict[str, Any], output_dir, source: str 
     checked = [r for r in run.results if r.saved_config]
     sub = dataclasses.replace(run, module=REPORT_NAME, title="Configuração não salva — Huawei", results=bad)
     html = _env().get_template("config_nao_salva.html").render(
-        run=sub, header=settings["general"].get("report_header", ""), version=__version__,
+        run=sub, header=identity(settings)["header"], org=identity(settings), version=__version__,
         theme_default=report_theme(settings), include_raw=False, skip_common_sections=True,
         checked=len(checked), unknown=sum(1 for r in checked if r.saved_config.get("status") == "unknown"),
         source=source,

@@ -3,7 +3,8 @@
 # NUNCA coloque senhas aqui: o toolkit recusa as chaves password/secret/passphrase.
 
 general:
-  report_header: "CGR — Centro de Gerência de Rede"
+  organization: "Nome do Provedor"   # provedor/empresa: topo dos relatórios, painel web, PDFs e arquivos gerados
+  department: "CGR — Centro de Gerência de Rede"   # setor que roda o toolkit
   keep_days: 90                      # noc-toolkit cleanup: mantém os relatórios dos últimos N dias
   # keep_demo_days: 7                # prazo menor para relatórios de demonstração
   report_theme: auto                 # tema padrão dos relatórios: auto (sistema) | light | dark — o botão no navegador prevalece
@@ -41,7 +42,7 @@ credentials:
     password_env: NOC_JUNIPER_PASSWORD
   # Usuário local do A10 com senha de enable própria (sem a chave, o enable vai em branco):
   # a10_local:
-  #   username: veronoc
+  #   username: noc-leitura
   #   password_env: NOC_A10_PASSWORD
   #   enable_password_env: NOC_A10_ENABLE_PASSWORD   # ou enable_password: login (a mesma do login)
   # Exemplo com chave SSH (recomendado):

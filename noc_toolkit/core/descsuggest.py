@@ -114,7 +114,7 @@ def bgp_commands(platform: str, peers: list, local_as: str | None) -> list[str]:
 
 
 # ---------------------------------------------------------------------------- arquivo
-def build(module_name: str, run, enabled: bool = True) -> str | None:
+def build(module_name: str, run, enabled: bool = True, header: str = "") -> str | None:
     """Texto do arquivo, ou None quando não há nada sem descrição (ou o módulo não se aplica)."""
     if not enabled or module_name not in MODULES:
         return None
@@ -142,7 +142,8 @@ def build(module_name: str, run, enabled: bool = True) -> str | None:
     if not blocks:
         return None
     kind = "peers BGP" if module_name == "bgp" else "interfaces ativas"
-    header = [
+    lines_head = [
+        *([f"# {header}"] if header else []),
         f"# Comandos sugeridos — {kind} sem descrição",
         f"# Execução: {run.started_at:%d/%m/%Y %H:%M} · {total} item(ns) em {len(blocks)} equipamento(s)"
         + (" · DEMONSTRAÇÃO" if run.demo else ""),
@@ -152,15 +153,15 @@ def build(module_name: str, run, enabled: bool = True) -> str | None:
         "# Confira cada bloco antes de aplicar e salve a configuração no final.",
         "",
     ]
-    return "\n".join(header) + "\n" + "\n\n".join(blocks) + "\n"
+    return "\n".join(lines_head) + "\n" + "\n\n".join(blocks) + "\n"
 
 
 def write(module, run, settings: dict[str, Any], html_path: Path) -> Path | None:
     from .report import _secure_write
-    from .settings import module_settings
+    from .settings import identity, module_settings
 
     cfg = module_settings(settings, module.name, getattr(module, "default_settings", {}) or {})
-    text = build(module.name, run, bool(cfg.get("description_commands", True)))
+    text = build(module.name, run, bool(cfg.get("description_commands", True)), identity(settings)["header"])
     if text is None:
         return None
     path = file_for(html_path)

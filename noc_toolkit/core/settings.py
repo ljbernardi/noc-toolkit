@@ -15,7 +15,9 @@ class ConfigError(Exception):
 
 DEFAULTS: dict[str, Any] = {
     "general": {
-        "report_header": "CGR — Centro de Gerência de Rede",
+        "organization": "",          # nome do provedor/empresa (topo dos relatórios, painel, PDFs, arquivos gerados)
+        "department": "",            # setor que roda o toolkit (padrão: DEFAULT_DEPARTMENT)
+        "report_header": "",         # legado: vale como "department" quando este não está preenchido
         "output_dir": "reports",
         "log_dir": "logs",
         "state_dir": "state",        # histórico entre execuções (detecção de quedas/flaps)
@@ -43,6 +45,20 @@ DEFAULTS: dict[str, Any] = {
 }
 
 FORBIDDEN_KEYS = {"password", "secret", "passphrase", "key_passphrase"}
+
+
+DEFAULT_DEPARTMENT = "CGR — Centro de Gerência de Rede"
+
+
+def identity(settings: dict[str, Any]) -> dict[str, str]:
+    """Provedor e setor de general.organization/department — o "header" vai no topo de todos os relatórios.
+
+    report_header (configurações antigas) vale como setor quando department não está preenchido.
+    """
+    g = settings.get("general") or {}
+    org = str(g.get("organization") or "").strip()
+    dept = str(g.get("department") or g.get("report_header") or "").strip() or DEFAULT_DEPARTMENT
+    return {"organization": org, "department": dept, "header": f"{org} · {dept}" if org else dept}
 
 
 def deep_merge(base: dict, override: dict) -> dict:

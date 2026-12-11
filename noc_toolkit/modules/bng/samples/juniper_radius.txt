@@ -1,4 +1,4 @@
-Profile: aaa-vero
+Profile: aaa-rede
 Server address        Port    Status       Retries
 10.10.1.10            1812    DOWN         3
 10.10.1.11            1812    DOWN         3

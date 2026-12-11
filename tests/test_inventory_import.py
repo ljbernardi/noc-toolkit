@@ -235,7 +235,7 @@ def test_import_normalizes_tags_and_merges_by_spelling(tmp_path, capsys):
 
 TAGGED = """# inventário manual
 defaults:
-  tags: [vero]
+  tags: [rede]
 groups:
   borda:
     role: borda
@@ -269,8 +269,8 @@ def test_tag_rename_all_spellings_keeps_comments_and_backup(tmp_path, capsys):
     text = inv.read_text()
     assert "# comentário" in text and "# bloco, não fluxo" in text and "      - sul" in text   # bloco mantido
     devs = {d.name: d for d in load_inventory(inv)}
-    assert devs["A"].tags == ["vero", "borda", "sul", "x"]          # grupo + equipamento, sem repetir 'sul'
-    assert devs["B"].tags == ["vero", "sul", "regiao-norte"] and devs["C"].tags == ["vero"]
+    assert devs["A"].tags == ["rede", "borda", "sul", "x"]          # grupo + equipamento, sem repetir 'sul'
+    assert devs["B"].tags == ["rede", "sul", "regiao-norte"] and devs["C"].tags == ["rede"]
     assert main(["tag-rename", "regiao-sul", "sul", "--inventory", str(inv)]) == 3   # nada mais para trocar
     assert "nada alterado" in capsys.readouterr().out
 
@@ -280,7 +280,7 @@ def test_tag_rename_exact_and_invalid(tmp_path, capsys):
     inv.write_text(TAGGED, encoding="utf-8")
     assert main(["tag-rename", "REGIAO.SUL", "sul", "--exact", "--inventory", str(inv), "--no-backup"]) == 0
     devs = {d.name: d for d in load_inventory(inv)}
-    assert devs["B"].tags == ["vero", "sul", "regiao-norte"] and "regiao-sul" in devs["A"].tags   # só a grafia exata
+    assert devs["B"].tags == ["rede", "sul", "regiao-norte"] and "regiao-sul" in devs["A"].tags   # só a grafia exata
     assert main(["tag-rename", "x", "com espaço", "--inventory", str(inv)]) == 3
     assert "inválida" in capsys.readouterr().err
 
@@ -305,7 +305,7 @@ def test_tag_remove(tmp_path, capsys):
     text = inv.read_text()
     assert "# comentário" in text and "Regiao_Sul" not in text and "REGIAO.SUL" not in text
     devs = {d.name: d for d in load_inventory(inv)}
-    assert devs["A"].tags == ["vero", "borda", "x"] and devs["B"].tags == ["vero", "regiao-norte"]
+    assert devs["A"].tags == ["rede", "borda", "x"] and devs["B"].tags == ["rede", "regiao-norte"]
     assert main(["tag-remove", "x", "--inventory", str(inv), "--no-backup"]) == 0      # lista vazia sai do arquivo
     assert "(sem tags)" in capsys.readouterr().out
     import yaml
@@ -316,7 +316,7 @@ def test_tag_remove(tmp_path, capsys):
 
 JOINED = """# inventário manual
 defaults:
-  tags: vero, padrao        # texto em vez de lista
+  tags: rede, padrao        # texto em vez de lista
 groups:
   acesso:
     tags:
@@ -351,9 +351,9 @@ def test_tag_fix_preview_write_and_idempotent(tmp_path, capsys):
     text = inv.read_text()
     assert "# comentário" in text and "# texto em vez de lista" in text and "      - regiao" in text
     devs = {d.name: d for d in load_inventory(inv)}
-    assert devs["A"].tags == ["vero", "padrao", "acesso", "regiao", "sul", "su-pr-parana", "senha-nova"]
-    assert devs["B"].tags == ["vero", "padrao", "ok", "Regiao_Sul"]          # sem duplicar 'ok'
-    assert devs["C"].tags == ["vero", "padrao", "certa"]
+    assert devs["A"].tags == ["rede", "padrao", "acesso", "regiao", "sul", "su-pr-parana", "senha-nova"]
+    assert devs["B"].tags == ["rede", "padrao", "ok", "Regiao_Sul"]          # sem duplicar 'ok'
+    assert devs["C"].tags == ["rede", "padrao", "certa"]
     assert main(["tag-fix", "--inventory", str(inv)]) == 0
     assert "nada alterado" in capsys.readouterr().out
 
@@ -363,7 +363,7 @@ def test_tag_fix_normalize(tmp_path):
     inv.write_text(JOINED, encoding="utf-8")
     assert main(["tag-fix", "--inventory", str(inv), "--normalize", "--no-backup"]) == 0
     devs = {d.name: d for d in load_inventory(inv)}
-    assert devs["B"].tags == ["vero", "padrao", "ok", "regiao-sul"]
+    assert devs["B"].tags == ["rede", "padrao", "ok", "regiao-sul"]
     assert not list(tmp_path.glob("devices.yaml.bak-*"))
 
 
