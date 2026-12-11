@@ -2081,8 +2081,9 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
 - **Coletas:** `noc-toolkit <módulo>` com os filtros escolhidos (valores validados, sem shell), no máximo 2 ao mesmo tempo, log em `state/web_jobs/` (as últimas 200). Só leitura nos equipamentos, como na linha de comando.
 - **Crontab:** as agendas viram um bloco marcado (`# >>> noc-toolkit (painel web) ...`) no crontab do usuário do serviço; o resto do crontab não é alterado. "Instalar no cron" regrava só esse bloco.
 - **Início:** como o painel anterior — relatórios disponíveis (e quantos de demonstração), gerados nas últimas 24 h, módulos com relatório, módulos em CRÍTICO e em ALERTA na última execução; um card por módulo (status, data, "há X", resumo, filtros da execução como `#tag`, aviso de sem execução há mais de 24 h), os cards de peers BGP e interfaces ativas sem descrição e o gráfico de relatórios por dia (14 dias, com "Ver dados").
+- **Tema e modo TV:** no menu, entre o tipo de acesso e **Sair**: o botão de tema alterna **Automático → Claro → Escuro** e fica salvo para cada usuário (vale em qualquer computador); **📺 modo TV** abre o Início para tela de parede — escuro, fonte maior, relógio, só o essencial (cards, última execução de cada módulo e os 10 últimos relatórios) e recarga automática a cada `web.tv_refresh` segundos (padrão 120; `?refresh=60` e `?theme=light` na URL). A sessão se renova a cada recarga, então a TV não sai do painel.
 - **Relatórios — busca por tag:** o texto livre procura também nas tags dos equipamentos do relatório e nos filtros da execução; `#tag` busca a tag exata; o seletor **Tag** lista todas; as tags aparecem em cada linha (clique filtra).
-- **PDF e executivo:** em **Relatórios**, cada relatório tem **Gerar PDF** (ou **Regerar PDF**), com título opcional no topo (até 50 caracteres), opção "só equipamentos com problema" e abertura automática ao terminar — mesmo Chromium/Chrome do `--pdf`. O menu **Executivo** gera o relatório executivo (últimos 24 h/7/15/30/60/90 dias ou intervalo de datas, módulos, PDF com título, JSON) e lista os já gerados; a opção continua também em **Coletas**. A tela da execução mostra botões para abrir o relatório, o PDF e o JSON gerados.
+- **PDF e executivo:** em **Relatórios**, cada relatório tem **Gerar PDF** (ou **Regerar PDF**), com título opcional no topo (até 50 caracteres), opção "só equipamentos com problema" e abertura do PDF **em nova aba** — mesmo Chromium/Chrome do `--pdf`. O menu **Executivo** gera o relatório executivo (últimos 24 h/7/15/30/60/90 dias ou intervalo de datas, módulos, PDF com título, JSON) e lista os já gerados; a opção continua também em **Coletas**. A tela da execução mostra botões para abrir o relatório, o PDF e o JSON gerados.
 - **Auditoria:** cada login, falha de login e alteração vai para `logs/web-audit.log` (usuário, IP, ação, alvo — nunca senhas), visível em **Auditoria** para quem tem acesso total.
 
 Configuração opcional no `settings.yaml`:
@@ -2093,6 +2094,7 @@ web:
   cookie_secure: false    # true com HTTPS no nginx
   behind_proxy: true      # confia no X-Forwarded-For/Proto do nginx (1 salto)
   require_2fa_admin: true # acesso total exige o aplicativo autenticador
+  tv_refresh: 120         # modo TV: recarrega a cada N segundos (30 a 3600)
 ```
 
 O painel PHP (`web/index.php`, seção 12 do README) continua disponível como visualizador sem login; com o painel

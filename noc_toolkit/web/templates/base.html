@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+{% set theme = tv_theme if tv_theme is defined else ((me.prefs or {}).get('theme', 'auto') if me else 'auto') %}
+<html lang="pt-BR" data-theme="{{ theme }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,9 +10,11 @@
 {% block head %}{% endblock %}
 <style>
 :root{--bg:#f4f6f9;--card:#fff;--fg:#1d2430;--muted:#5f6b7a;--line:#e1e6ee;--accent:#1a73e8;--ok:#1e8e3e;--ok-bg:#e6f4ea;
---warn:#b06000;--warn-bg:#fef3e0;--crit:#c5221f;--crit-bg:#fce8e6;--info:#1967d2;--info-bg:#e8f0fe;--code:#0f1720}
-@media (prefers-color-scheme:dark){:root{--bg:#0f141b;--card:#171e27;--fg:#e4e9f0;--muted:#94a1b2;--line:#263140;--accent:#6ea8fe;
---ok:#57bb6f;--ok-bg:#16301f;--warn:#f0a945;--warn-bg:#33270f;--crit:#f2716c;--crit-bg:#3a1a1a;--info:#7cacf8;--info-bg:#18273f;--code:#0b0f14}}
+--warn:#b06000;--warn-bg:#fef3e0;--crit:#c5221f;--crit-bg:#fce8e6;--info:#1967d2;--info-bg:#e8f0fe;--code:#0f1720;color-scheme:light}
+:root[data-theme=dark]{--bg:#0f141b;--card:#171e27;--fg:#e4e9f0;--muted:#94a1b2;--line:#263140;--accent:#6ea8fe;
+--ok:#57bb6f;--ok-bg:#16301f;--warn:#f0a945;--warn-bg:#33270f;--crit:#f2716c;--crit-bg:#3a1a1a;--info:#7cacf8;--info-bg:#18273f;--code:#0b0f14;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root[data-theme=auto]{--bg:#0f141b;--card:#171e27;--fg:#e4e9f0;--muted:#94a1b2;--line:#263140;--accent:#6ea8fe;
+--ok:#57bb6f;--ok-bg:#16301f;--warn:#f0a945;--warn-bg:#33270f;--crit:#f2716c;--crit-bg:#3a1a1a;--info:#7cacf8;--info-bg:#18273f;--code:#0b0f14;color-scheme:dark}}
 *{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 header.top{display:flex;align-items:center;gap:18px;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -21,7 +24,13 @@ header.top .org{font-size:11px;color:var(--muted);text-transform:uppercase;lette
 header.top .app{font-weight:600}
 nav.main{display:flex;gap:2px;flex-wrap:wrap}nav.main a{padding:5px 8px;font-size:13.5px;border-radius:6px;color:var(--fg)}
 nav.main a.on,nav.main a:hover{background:var(--info-bg);color:var(--info);text-decoration:none}
-.user{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.user{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;flex-wrap:wrap;margin-left:auto}
+.chipbtn{font:inherit;font-size:12.5px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;display:inline-block}
+.chipbtn:hover{border-color:var(--accent);text-decoration:none}
+body.tv{font-size:17px}body.tv main{max-width:none;padding:22px 34px}body.tv .kpi .v{font-size:40px}body.tv .kpi .l{font-size:15px}
+body.tv .mod .t{font-size:19px}body.tv .mod .when{font-size:16px}body.tv .mod .sum{font-size:15px}body.tv h2{font-size:20px}
+body.tv th{font-size:13px}body.tv .pill{font-size:13px}body.tv footer{display:none}
+.clock{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
 main{max-width:1280px;margin:0 auto;padding:20px}
 h1{font-size:20px;margin:0 0 14px}h2{font-size:16px;margin:22px 0 10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
@@ -30,7 +39,7 @@ h1{font-size:20px;margin:0 0 14px}h2{font-size:16px;margin:22px 0 10px}
 .kpi .v.crit{color:var(--crit)}.kpi .v.warn{color:var(--warn)}
 .grid.kpis{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
 .mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
-a.mod{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;border-left:4px solid var(--line);color:inherit;text-decoration:none}
+.mod{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;border-left:4px solid var(--line);color:inherit;text-decoration:none}
 a.mod:hover{border-color:var(--accent)}
 .mod.critical{border-left-color:var(--crit)}.mod.warning{border-left-color:var(--warn)}.mod.ok{border-left-color:var(--ok)}.mod.info{border-left-color:var(--info)}
 .mod .t{font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
@@ -64,8 +73,8 @@ details.pdfx{display:inline-block;vertical-align:top}details.pdfx[open]{display:
 .nw{white-space:nowrap}
 </style>
 </head>
-<body>
-{% if me %}
+<body{% if tv_theme is defined %} class="tv"{% endif %}>
+{% block header %}{% if me %}
 <header class="top">
   <div class="brand">
     {% if ident.logo %}<img class="logo" src="{{ ident.logo }}" alt="">{% endif %}
@@ -87,10 +96,12 @@ details.pdfx{display:inline-block;vertical-align:top}details.pdfx[open]{display:
   </nav>
   <div class="user">
     <a href="{{ url_for('account') }}">{{ me.name }}</a> <span class="pill {{ 'critical' if me.role == 'admin' else 'info' }}">{{ ROLES[me.role] }}</span>
+    <form class="inline" method="post" action="{{ url_for('theme_pref') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request.full_path if request.query_string else request.path }}"><button class="chipbtn" title="Tema: clique para trocar (Automático → Claro → Escuro); fica salvo para o seu usuário">{{ {'auto': '◐ Automático', 'light': '☀ Claro', 'dark': '☾ Escuro'}[theme] }}</button></form>
+    <a class="chipbtn" href="{{ url_for('index', tv=1) }}" title="Painel para tela de parede: escuro, fonte maior, recarrega sozinho">📺 modo TV</a>
     <form class="inline" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Sair</button></form>
   </div>
 </header>
-{% endif %}
+{% endif %}{% endblock %}
 <main>
 {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
 {% block body %}{% endblock %}

@@ -32,6 +32,7 @@ DEFAULTS: dict[str, Any] = {
         "cookie_secure": False,      # true com HTTPS no nginx
         "behind_proxy": True,        # confia no X-Forwarded-For/Proto do nginx (1 salto)
         "require_2fa_admin": True,   # acesso total exige o aplicativo autenticador (TOTP)
+        "tv_refresh": 120,           # modo TV: recarrega a cada N segundos (30 a 3600)
     },
     "ssh": {
         "strict_host_key_checking": True,
