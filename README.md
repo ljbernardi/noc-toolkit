@@ -1048,7 +1048,9 @@ Ou, de uma vez: `sudo scripts/install_panel.sh --chrome`. No Debian, o pacote `c
 (`sudo apt install chromium`).
 
 A partir da v0.52.0, o painel e o `--pdf` escolhem sozinhos o navegador `.deb` antes do snap; não é preciso remover o
-`chromium-browser`. Para fixar o navegador, informe o caminho em `web/config.php`
+`chromium-browser`. A partir da v0.60.0, isso vale também para o `/snap/bin/chromium` (um link para `/usr/bin/snap`) e
+para um `pdf_browser` configurado com o snap quando há um `.deb` instalado; com só o snap, o arquivo temporário vai
+para `~/snap/chromium/common`, a pasta que o snap enxerga. Para fixar o navegador, informe o caminho em `web/config.php`
 (`'pdf_browser' => '/usr/bin/google-chrome-stable',`) e em `config/settings.yaml` (`general.pdf_browser`). Para
 conferir: `sudo scripts/check_panel.sh` deve mostrar `OK  Chromium (/usr/bin/google-chrome) gera PDF como www-data`.
 

@@ -146,6 +146,7 @@ def test_nginx_php_version_mismatch_and_missing_site(tmp_path):
 
 def test_pdf_prefers_deb_over_snap(tmp_path, monkeypatch):
     from noc_toolkit.core import pdf
+    monkeypatch.setattr(pdf, "EXTRA_PATHS", ())
     snap = tmp_path / "chromium-browser"
     snap.write_text('#!/bin/sh\nexec /snap/bin/chromium "$@"\n')
     deb = tmp_path / "google-chrome"

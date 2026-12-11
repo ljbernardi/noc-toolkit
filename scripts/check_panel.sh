@@ -118,7 +118,8 @@ cfg_get() {  # valor de web/config.php (ou vazio)
     "$DIR/web/config.php" "$1" 2>/dev/null || true
 }
 is_snap() {  # snap de verdade ou script que só chama o snap (/usr/bin/chromium-browser do Ubuntu)
-  case "$(readlink -f "$1" 2>/dev/null)" in /snap/*) return 0 ;; esac
+  case "$1" in /snap/*) return 0 ;; esac
+  case "$(readlink -f "$1" 2>/dev/null)" in /snap/*|*/bin/snap) return 0 ;; esac
   [ "$(stat -c %s "$1" 2>/dev/null || echo 999999)" -lt 65536 ] && head -c 4096 "$1" 2>/dev/null | head -1 | grep -q '^#!' \
     && head -c 4096 "$1" 2>/dev/null | grep -q '/snap/'
 }

@@ -508,3 +508,72 @@ def test_executive_menu(inst):
     assert post(c, "/executivo", mode="dates", since="2026-13-01").status_code == 302
     r = post(c, "/executivo", mode="dates", since="2026-12-01", until="2026-12-10", pdf_title="CON")
     assert r.headers["Location"].endswith("/executivo")
+
+
+def _report(rep, name, h1, status="critical", summary="3 ocorrência(s)", tags="", filters="", counts=""):
+    metas = (f'<meta name="noc-tags" content="{tags}">' if tags else "") + \
+            (f'<meta name="noc-filters" content="{filters}">' if filters else "") + \
+            (f'<meta name="noc-counts" content="{counts}">' if counts else "")
+    (rep / name).write_text(f'<html><head>{metas}</head><body><h1>{h1}</h1>'
+                            f'<div class="banner {status}">Status geral: X — {summary}</div></body></html>')
+
+
+def test_dashboard_like_panel(inst):
+    root, app = inst
+    rep = root / "reports"
+    rep.mkdir()
+    from datetime import datetime
+    st = datetime.now().strftime("%Y%m%d_%H%M%S")
+    _report(rep, f"bgp_health_{st}.html", "BGP Health Check", tags="su-pr-parana", filters="tag=su-pr-parana",
+            counts="bgp_nodesc=71;bgp_nodesc_v4=61;bgp_nodesc_v6=10;bgp_nodesc_devices=18")
+    _report(rep, f"environment_health_{st}.html", "Environment Health Check", status="warning",
+            counts="if_nodesc=2;if_nodesc_devices=2")
+    _report(rep, "system_health_20200101_000000_DEMO.html", "System Health Check", status="ok")
+    c = login(app, "leitor", READ_PW)
+    page = c.get("/").get_data(as_text=True)
+    assert "Relatórios disponíveis" in page and "1 de demonstração" in page and "Gerados nas últimas 24h" in page
+    assert "Módulos em CRÍTICO" in page and "Módulos em ALERTA" in page
+    assert "BGP Health Check" in page and "#su-pr-parana" in page and "há " in page or "agora" in page
+    assert "Peers BGP sem descrição" in page and "IPv4 61 · IPv6 10 · em 18 equipamento(s)" in page
+    assert "Interfaces ativas sem descrição" in page and "#sem-descricao" in page
+    assert "Relatórios por dia (últimos 14 dias)" in page and 'class="mark"' in page and "Ver dados" in page
+
+
+def test_reports_tag_search(inst):
+    root, app = inst
+    rep = root / "reports"
+    rep.mkdir()
+    _report(rep, "bgp_health_20261211_100000.html", "BGP Health Check", tags="regiao-sul,borda")
+    _report(rep, "system_health_20261211_100000.html", "System Health Check", filters="tag=Regiao-Norte")
+    _report(rep, "gpon_health_20261211_100000.html", "GPON Health Check", tags="regiao-sul-2")
+    c = login(app, "leitor", READ_PW)
+
+    def names(**q):
+        return re.findall(r"([a-z-]+_health_\d{8}_\d{6}\.html)</div>", c.get("/relatorios", query_string=q)
+                          .get_data(as_text=True))
+    assert sorted(names(q="regiao-sul")) == ["bgp_health_20261211_100000.html", "gpon_health_20261211_100000.html"]
+    assert names(q="#regiao-sul") == ["bgp_health_20261211_100000.html"]               # exata
+    assert names(tag="regiao-norte") == ["system_health_20261211_100000.html"]        # tag do filtro da execução
+    assert names(tag="borda", q="bgp") == ["bgp_health_20261211_100000.html"]
+    assert '<option value="regiao-sul" >#regiao-sul</option>' in c.get("/relatorios").get_data(as_text=True)
+
+
+def test_pdf_browser_skips_snap(tmp_path, monkeypatch):
+    from noc_toolkit.core import pdf
+    (tmp_path / "usr" / "bin").mkdir(parents=True)
+    snapbin = tmp_path / "usr" / "bin" / "snap"
+    snapbin.write_bytes(b"\x7fELF" + b"\0" * 70000)
+    snapbin.chmod(0o755)
+    link = tmp_path / "chromium"
+    link.symlink_to(snapbin)                                   # como /snap/bin/chromium → /usr/bin/snap
+    chrome = tmp_path / "google-chrome"
+    chrome.write_bytes(b"\x7fELF" + b"\0" * 70000)
+    chrome.chmod(0o755)
+    assert pdf.is_snap(str(link)) and pdf.is_snap("/snap/bin/chromium") and not pdf.is_snap(str(chrome))
+    monkeypatch.setattr(pdf, "BROWSERS", ("chromium", "google-chrome"))
+    monkeypatch.setattr(pdf, "EXTRA_PATHS", ())
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert pdf.find_browser({}) == str(chrome)
+    assert pdf.find_browser({"general": {"pdf_browser": str(link)}}) == str(chrome)   # configurado snap → .deb
+    chrome.unlink()
+    assert pdf.find_browser({}) == str(link)

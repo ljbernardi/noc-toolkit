@@ -26,7 +26,20 @@ main{max-width:1280px;margin:0 auto;padding:20px}
 h1{font-size:20px;margin:0 0 14px}h2{font-size:16px;margin:22px 0 10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-.kpi .v{font-size:24px;font-weight:700}.kpi .l{color:var(--muted);font-size:12px}
+.kpi .v{font-size:26px;font-weight:700}.kpi .l{color:var(--muted);font-size:12px;line-height:1.5}
+.kpi .v.crit{color:var(--crit)}.kpi .v.warn{color:var(--warn)}
+.grid.kpis{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+a.mod{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;border-left:4px solid var(--line);color:inherit;text-decoration:none}
+a.mod:hover{border-color:var(--accent)}
+.mod.critical{border-left-color:var(--crit)}.mod.warning{border-left-color:var(--warn)}.mod.ok{border-left-color:var(--ok)}.mod.info{border-left-color:var(--info)}
+.mod .t{font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.mod .when{font-size:13px}.mod .sum{color:var(--muted);font-size:12.5px}.mod.stale .when{color:var(--warn)}
+.mod .big{font-size:20px;font-weight:700}.big.info{color:var(--info)}.big.warning{color:var(--warn)}.big.ok{color:var(--ok)}
+.pill{border:1px solid currentColor}.pill.info.neutral,.pill.neutral{background:transparent;color:var(--muted)}
+.fchip{display:inline-block;border:1px solid var(--info);color:var(--info);border-radius:4px;padding:0 5px;font-size:11.5px;margin:2px 2px 0 0}
+.chart svg{width:100%;height:auto;display:block}.chart .grid{stroke:var(--line);stroke-width:1}.chart .axis{stroke:var(--muted);stroke-width:1}
+.chart .tick{fill:var(--muted);font-size:12px}.chart .mark{fill:var(--accent)}.chart .bar:hover .mark{opacity:.8}
 table{width:100%;border-collapse:collapse;background:var(--card)}th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
 .tbl{border:1px solid var(--line);border-radius:10px;overflow:auto}

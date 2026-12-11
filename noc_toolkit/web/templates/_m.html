@@ -8,3 +8,5 @@
 <label><input type="checkbox" name="open" value="1" checked> Abrir o PDF ao terminar</label>
 <p><button>Gerar PDF</button> <span class="muted small">leva alguns segundos</span></p>
 </form></details>{% endmacro %}
+{% macro chips(r) %}{% for k, vals in r.filters.items() %}{% for v in vals %} <span class="fchip" title="filtro da execução: {{ k }}">{{ FILTER_LABELS.get(k, k ~ ' ') }}{{ v }}</span>{% endfor %}{% endfor %}{% endmacro %}
+{% macro status_pill(st) %}<span class="pill {{ st }}{{ ' neutral' if st == 'info' }}">{{ STATUS_LABEL.get(st, 'INFO') }}</span>{% endmacro %}

@@ -55,7 +55,7 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.59.0';
+const VERSION = '0.60.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -179,8 +179,8 @@ function reports_dir(array $config): ?string
 function is_snap_browser(string $path): bool
 {
     $real = @realpath($path);
-    if ($real !== false && str_starts_with($real, '/snap/')) {
-        return true;
+    if (str_starts_with($path, '/snap/') || ($real !== false && (str_starts_with($real, '/snap/') || basename($real) === 'snap'))) {
+        return true;                       // /snap/bin/chromium é um link para /usr/bin/snap
     }
     $size = @filesize($path);
     if ($size !== false && $size < 65536) {
