@@ -30,10 +30,10 @@ def test_delimiters_and_header(sep):
 
 
 def test_validation_errors():
-    r = parse_txt("A 10.0.0.300 huawei\nB 10.0.0.2 mikrotik\nC 10.0.0.3 huawei g s 0\nD 10.0.0.4 huawei g s abc\n"
+    r = parse_txt("A 10.0.0.300 huawei\nB 10.0.0.2 mikrotik\nC 10.0.0.3 huawei g s 0\nD 10.0.0.4 huawei g s 70000\n"
                   "E 10.0.0.5\nF 10.0.0.6 huawei\nF 10.0.0.7 huawei\n'G H' 10.0.0.8 huawei\nI 10.0.0.6 huawei\n")
     msgs = " | ".join(r.errors)
-    assert "10.0.0.300" in msgs and "mikrotik" in msgs and "'0'" in msgs and "'abc'" in msgs
+    assert "10.0.0.300" in msgs and "mikrotik" in msgs and "'0'" in msgs and "'70000'" in msgs
     assert "obrigatórios" in msgs and "repetido" in msgs and "inválido (use letras" in msgs
     assert [e.name for e in r.entries] == ["F", "I"]
     assert any("10.0.0.6:22" in w for w in r.warnings)                # mesmo IP:porta em dois nomes
@@ -396,3 +396,31 @@ def test_csv_quotes_comma_and_excel_encoding(tmp_path, capsys):
     src.write_bytes("﻿nome;ip;plataforma\nSW-03;10.0.0.3;huawei_s\n".encode("utf-8"))   # UTF-8 com BOM
     assert main(["inventory-import", str(src), "--inventory", str(inv), "--no-backup"]) == 0
     assert "lido como" not in capsys.readouterr().out
+
+
+def test_without_port_column_tags_are_read():
+    """Arquivo sem a coluna porta (nome ip plataforma grupo site tags): antes dava 'porta inválida'."""
+    from noc_toolkit.core.inventory_import import parse_txt
+    txt = ("SW-RS-01 10.1.1.1 huawei_s acesso POA su-rs-capital+su-rs-litoral\n"
+           "SW-RS-02;10.1.1.2;huawei_s;acesso;POA;su-rs-capital+su-rs-litoral;legado\n")
+    r = parse_txt(txt.replace(";", " "))
+    assert not r.errors and len(r.entries) == 2
+    assert all(e.port == 22 and e.tags == ["su-rs-capital", "su-rs-litoral"] for e in r.entries)
+    assert r.entries[1].credential == "legado"
+    assert len(r.warnings) == 1 and "2 linha(s) sem a coluna porta" in r.warnings[0]
+    # com porta numérica nada muda; com cabeçalho explícito o erro continua, com a dica
+    r = parse_txt("SW-1;10.1.1.1;huawei_s;acesso;POA;2222;a+b;legado\n")
+    assert r.entries[0].port == 2222 and r.entries[0].tags == ["a", "b"] and not r.warnings
+    r = parse_txt("nome;ip;plataforma;porta\nSW-1;10.1.1.1;huawei_s;abc\n")
+    assert "parece tag" in r.errors[0]
+
+
+def test_import_creates_new_tags(tmp_path):
+    from noc_toolkit.core.inventory_import import apply_entries, parse_txt
+    from ruamel.yaml import YAML
+    y = YAML()
+    data = y.load("devices:\n  - {name: A, host: 10.0.0.1, platform: huawei, tags: [antiga]}\n")
+    rep = apply_entries(data, parse_txt("B 10.0.0.2 huawei_s acesso POA su-rs-capital+su-rs-litoral\n").entries)
+    assert rep.added == ["B"]
+    b = [d for d in data["devices"] if d["name"] == "B"][0]
+    assert list(b["tags"]) == ["su-rs-capital", "su-rs-litoral"]

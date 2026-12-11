@@ -8,6 +8,9 @@ Formato (uma linha por equipamento; linhas vazias e iniciadas por # são ignorad
 - Cabeçalho opcional: se a 1ª linha tiver os nomes das colunas (nome/name/host, ip, plataforma/platform,
   grupo/group, site/pop, porta/port, tags/marcacao, credencial/credential, funcao/role), a ordem é lida dele.
 - grupo, site, porta, tags e credencial podem ficar vazios ou "-". Porta vazia = --default-port (22).
+- Sem cabeçalho, a coluna porta pode ser omitida (nome ip plataforma grupo site tags [credencial]): 6º valor que não
+  é número e tem letras é lido como tags, com aviso.
+- Tags novas são criadas na hora: não há cadastro prévio de tags.
 - tags: uma ou mais marcações na mesma coluna, separadas por "+", "," ou espaço (ex.: senha-legada+regiao-sul).
   Nos já cadastrados as tags são SOMADAS às que existem (--replace-tags substitui).
 - Só marcar quem já está cadastrado: deixe ip e plataforma vazios ("-") — ou use um cabeçalho só com
@@ -152,6 +155,7 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
     seen_names: dict[str, int] = {}
     seen_addr: dict[tuple[str, int], int] = {}
     first = True
+    no_port: list[int] = []
     for no, raw in enumerate(lines, 1):
         line = raw.strip().lstrip("﻿")
         if not line or line.startswith("#"):
@@ -163,10 +167,17 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
             if hdr:
                 order, res.header = hdr, cells
                 continue
+        where = f"linha {no}"
+        if res.header is None and len(cells) > 5:
+            # sem cabeçalho e sem a coluna porta (nome ip plataforma grupo site tags [credencial]): o 6º valor não é
+            # número de porta e parece tag → a porta ficou de fora; as colunas seguintes andam uma casa
+            p6 = cells[5].strip()
+            if p6 and p6 not in ("-", "--") and not p6.isdigit() and re.search(r"[A-Za-z]", p6):
+                cells = cells[:5] + [""] + cells[5:]
+                no_port.append(no)
         vals = {k: (cells[i].strip() if i < len(cells) else "") for i, k in enumerate(order) if k}
         vals = {k: ("" if v in ("-", "--") else v) for k, v in vals.items()}
         extra = [c for i, c in enumerate(cells) if i >= len(order) and c.strip()]
-        where = f"linha {no}"
         if extra:
             res.warnings.append(f"{where}: colunas a mais ignoradas: {' '.join(extra)}")
         name, host, plat = vals.get("name", ""), vals.get("host", ""), vals.get("platform", "")
@@ -207,7 +218,9 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
         port_s = vals.get("port", "")
         if port_s:
             if not port_s.isdigit() or not 1 <= int(port_s) <= 65535:
-                res.errors.append(f"{where}: porta '{port_s}' inválida (1 a 65535)")
+                hint = (" — parece tag: a coluna porta vem antes de tags (deixe vazia ou '-' para 22)"
+                        if re.search(r"[A-Za-z]", port_s) else "")
+                res.errors.append(f"{where}: porta '{port_s}' inválida (1 a 65535){hint}")
                 continue
             port = int(port_s)
         else:
@@ -223,6 +236,11 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
             seen_addr.setdefault((host, port), no)
         res.entries.append(Entry(no, name, host, plat.strip().lower(), vals.get("group", ""), vals.get("site", ""),
                                  port, vals.get("role", ""), tags, cred))
+    if no_port:
+        lst = ", ".join(map(str, no_port[:10])) + (f" e mais {len(no_port) - 10}" if len(no_port) > 10 else "")
+        res.warnings.insert(0, f"{len(no_port)} linha(s) sem a coluna porta (nome ip plataforma grupo site tags "
+                               f"[credencial]): a 6ª coluna foi lida como tags e a porta ficou {default_port} — "
+                               f"linhas {lst}")
     return res
 
 

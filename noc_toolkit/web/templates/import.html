@@ -11,7 +11,7 @@
   <p><button {{ 'disabled' if not is_admin }}>Ver prévia</button></p>
 </form>
 <p class="small">Modelos para preencher: <a class="btn sec" href="{{ url_for('hosts_template', kind='txt') }}">⬇ Modelo TXT</a> <a class="btn sec" href="{{ url_for('hosts_template', kind='csv') }}">⬇ Modelo CSV</a></p>
-<p class="muted small">Colunas: nome; ip; plataforma; grupo; site; porta; funcao; tags; credencial (só nome, ip e plataforma são obrigatórios; o CSV aceita vírgula ou ponto e vírgula). Linha só com nome e tags marca um equipamento já cadastrado.</p>
+<p class="muted small">Colunas, nesta ordem: <b>nome; ip; plataforma; grupo; site; porta; tags; credencial</b> — ou com cabeçalho na 1ª linha (aí a ordem é a do cabeçalho, e dá para incluir <span class="mono">funcao</span>). Só nome, ip e plataforma são obrigatórios; vazio ou "-" nos outros; porta vazia = 22. Sem a coluna porta (nome ip plataforma grupo site tags), as tags são reconhecidas com aviso. Várias tags na mesma coluna: <span class="mono">regiao-a+regiao-b</span>. <b>Tags novas são criadas automaticamente.</b> Linha só com nome e tags marca um equipamento já cadastrado.</p>
 </div>
 {% else %}
 <div class="card">

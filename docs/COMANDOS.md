@@ -1771,6 +1771,9 @@ OLT-NORTE-01    10.30.0.2      zte_c300          olt      "Filial Norte"
 - **Cabeçalho opcional:** se a 1ª linha tiver os títulos, a ordem vem dele (ex.: `IP;Nome;Porta;Plataforma;Site;Grupo`). Títulos aceitos: `nome`/`name`/`hostname`, `ip`/`host`/`endereco`, `plataforma`/`platform`, `grupo`/`group`, `site`/`pop`, `porta`/`port`/`porta_ssh`, `tags`/`marcacao`, `credencial`/`credential` e `funcao`/`role`.
 - **Separadores:** `;`, tabulação, `|`, `,` ou espaços. Com espaços, valores com espaço vão entre aspas (`"Filial Norte"`). Exportar uma planilha como CSV com `;` funciona direto.
 - **Vazios:** grupo, site, porta, tags e credencial podem ficar vazios ou com `-`.
+- **Sem a coluna porta:** sem cabeçalho, uma linha `nome ip plataforma grupo site tags [credencial]` também é aceita —
+  o 6º valor que não é número e tem letras vira tags, a porta fica a padrão (22) e a prévia avisa quais linhas.
+- **Tags novas** são criadas na hora (não há cadastro prévio de tags); depois aparecem no seletor de tags do painel.
 
 ### Marcar equipamentos já cadastrados (à mão ou por importação anterior)
 
