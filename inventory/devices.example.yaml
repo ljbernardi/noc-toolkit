@@ -124,6 +124,10 @@ devices:
       ignore_components: ["PWR2"]       # fonte única, por projeto
       ignore_interfaces: ["GigabitEthernet0/0/(1|2)[0-9]$"]   # portas de cliente sem fibra
 
+    # criticidade ajustada só neste equipamento (códigos em docs/COMANDOS.md, ou o assunto exato da ocorrência):
+    # severity_overrides:
+    #   mgmt.https: warning
+
   - name: LEAF-QFX-01
     host: 10.255.0.81
     platform: juniper_qfx          # QFX: sem VPLS por padrão

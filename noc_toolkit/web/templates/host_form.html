@@ -20,6 +20,15 @@
   <div><label>Credencial</label><select name="credential" style="width:100%"><option value="">(padrão do inventário)</option>{% for c in meta.credentials %}<option value="{{ c }}" {{ 'selected' if c == d.get('credential') }}>{{ c }}</option>{% endfor %}</select></div>
 </div>
 <label>Tags (separadas por vírgula; as do grupo já valem)</label><input name="tags" value="{{ d.get('tags', '') }}" style="width:100%">
+<h2>Criticidade por item neste equipamento</h2>
+<p class="small muted">Aumente ou reduza a criticidade de um item só neste equipamento. Item: um código do catálogo (ex.: <span class="mono">mgmt.https</span>) ou o <b>assunto exato</b> de uma ocorrência do relatório (interface, peer, "CPU"...). "OK (ignorar)" tira o item da contagem; a mensagem no relatório mostra o ajuste.</p>
+<datalist id="dl-items">{% for k, l in meta.catalog.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</datalist>
+<div class="tbl"><table><tr><th>Item</th><th>Criticidade</th></tr>
+{% for k, lv in ov.items() %}<tr><td><input name="ov_key" value="{{ k }}" list="dl-items" style="width:100%"><div class="small muted">{{ meta.catalog.get(k, 'assunto exato') }}</div></td>
+<td><select name="ov_level"><option value="">— remover ajuste —</option>{% for v, l in meta.levels.items() %}<option value="{{ v }}" {{ 'selected' if v == lv }}>{{ l }}</option>{% endfor %}</select></td></tr>{% endfor %}
+{% for _ in range(3) %}<tr><td><input name="ov_key" list="dl-items" placeholder="ex.: mgmt.https ou GE0/0/1" style="width:100%"></td>
+<td><select name="ov_level"><option value="">—</option>{% for v, l in meta.levels.items() %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></td></tr>{% endfor %}
+</table></div>
 {% if is_admin %}<p><button>Gravar</button> <a class="btn sec" href="{{ url_for('hosts') }}">Cancelar</a></p>{% endif %}
 </fieldset>
 </form>

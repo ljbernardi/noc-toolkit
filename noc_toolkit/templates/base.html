@@ -125,6 +125,28 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 {% if cfg_unk %}<p class="muted">Não verificados ({{ cfg_unk|length }}): {% for r in cfg_unk %}{{ r.device.name }} — {{ r.saved_config.detail }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
 </section>
 {% endif %}
+{% set mg_rows = [] if skip_common_sections else run.results | selectattr("mgmt") | list %}
+{% if mg_rows %}
+{% set mg_ok = mg_rows | selectattr("mgmt.status", "equalto", "ok") | list %}
+<section class="mgmt-plane" id="plano-de-gerencia">
+<h2>Plano de gerência — Telnet, HTTP/HTTPS e ACL de SSH e SNMP</h2>
+<p class="muted">Telnet, HTTP ou HTTPS habilitados = <span class="pill critical">CRÍTICO</span>; SSH/VTY ou SNMP sem ACL de origem = <span class="pill warning">ALERTA</span>. Lido da configuração (comandos só de leitura); as comunidades SNMP nunca entram no relatório.</p>
+<div class="panel"><table>
+<thead><tr><th>Equipamento</th><th>Telnet</th><th>HTTP</th><th>HTTPS</th><th>ACL SSH</th><th>ACL SNMP</th><th>Detalhe</th></tr></thead>
+<tbody>
+{% macro yn(bad, good_txt="não", bad_txt="sim") %}{% if bad %}<span class="pill critical">{{ bad_txt }}</span>{% else %}<span class="pill ok">{{ good_txt }}</span>{% endif %}{% endmacro %}
+{% for r in mg_ok %}{% set m = r.mgmt %}{% set crit = m.telnet or m.http or m.https %}{% set warn = (m.ssh_acl is sameas false) or (m.snmp and m.snmp_acl is sameas false) %}
+<tr class="{{ 'sev-critical' if crit else ('sev-warning' if warn else '') }}"><td class="nw">{{ r.device.name }}</td>
+<td>{{ yn(m.telnet) }}</td><td>{{ yn(m.http) }}</td><td>{{ yn(m.https) }}</td>
+<td>{% if m.ssh_acl %}<span class="pill ok">sim</span>{% else %}<span class="pill warning">não</span>{% endif %}</td>
+<td>{% if not m.snmp %}<span class="muted">sem SNMP</span>{% elif m.snmp_acl %}<span class="pill ok">sim</span>{% else %}<span class="pill warning">não</span>{% endif %}</td>
+<td class="small muted">{% for k, v in (m.evidence or {}).items() if v %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% set mg_unk = mg_rows | rejectattr("mgmt.status", "equalto", "ok") | list %}
+{% if mg_unk %}<p class="muted">Não verificados ({{ mg_unk|length }}): {% for r in mg_unk %}{{ r.device.name }} — {{ r.mgmt.detail }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+</section>
+{% endif %}
 {% set ssh_rows = [] if skip_common_sections else run.results | selectattr("ssh") | list %}
 {% if ssh_rows %}
 {% set ssh_old = ssh_rows | selectattr("ssh_legacy") | list %}

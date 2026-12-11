@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Grupos{% endblock %}
+{% block body %}
+<h1>Grupos de acesso por módulo</h1>
+<p class="muted small">Cada grupo libera módulos para quem tem perfil <b>Leitura</b>: <b>ver</b> (relatórios, PDF, coletas do módulo) ou <b>executar</b> (também roda coletas do módulo; no executivo, gera o relatório). Usuário em vários grupos recebe a soma. Leitura <b>sem grupo</b> continua vendo todos os módulos e gerando o executivo. Acesso total ignora os grupos. A configuração não salva segue o módulo System. Inventário, credenciais e agendas continuam só com acesso total.</p>
+{% for gname, gr in groups.items() %}
+<form class="card" method="post">{{ csrf_field() }}<input type="hidden" name="name" value="{{ gname }}">
+  <div class="row"><div><b style="font-size:16px">{{ gname }}</b> <span class="muted small">— membros: {{ (members.get(gname) or ['nenhum'])|join(', ') }}</span></div>
+  <div><input name="desc" value="{{ gr.desc }}" placeholder="descrição" style="width:100%"></div></div>
+  <div class="tbl" style="margin-top:8px"><table><tr>{% for m in PERM_MODULES %}<th>{{ labels.get(m, m) }}</th>{% endfor %}</tr><tr>
+  {% for m in PERM_MODULES %}<td><select name="perm_{{ m }}">{% for lv in ['nenhum', 'ver', 'executar'] %}<option value="{{ lv }}" {{ 'selected' if (gr.perms or {}).get(m, 'nenhum') == lv }}>{{ lv }}</option>{% endfor %}</select></td>{% endfor %}
+  </tr></table></div>
+  <p><button name="action" value="salvar">Gravar</button> <button class="danger" name="action" value="apagar" formnovalidate>Apagar grupo</button></p>
+</form>
+{% endfor %}
+<h2>Novo grupo</h2>
+<form class="card" method="post">{{ csrf_field() }}<input type="hidden" name="action" value="salvar">
+  <div class="row"><div><label>Nome</label><input name="name" required pattern="[a-z0-9][a-z0-9_.\-]{1,31}" placeholder="ex.: noc-gpon"></div>
+  <div><label>Descrição</label><input name="desc" style="width:100%" placeholder="ex.: equipe de acesso — só GPON e BNG"></div></div>
+  <div class="tbl" style="margin-top:8px"><table><tr>{% for m in PERM_MODULES %}<th>{{ labels.get(m, m) }}</th>{% endfor %}</tr><tr>
+  {% for m in PERM_MODULES %}<td><select name="perm_{{ m }}">{% for lv in ['nenhum', 'ver', 'executar'] %}<option value="{{ lv }}">{{ lv }}</option>{% endfor %}</select></td>{% endfor %}
+  </tr></table></div>
+  <p><button>Criar grupo</button></p>
+</form>
+<p class="small muted">Os membros são definidos em <a href="{{ url_for('users_page') }}">Usuários</a>.</p>
+{% endblock %}

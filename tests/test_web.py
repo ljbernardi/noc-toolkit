@@ -610,3 +610,62 @@ def test_pdf_form_opens_new_tab(inst):
     _report(rep, "bgp_health_20261211_100000.html", "BGP Health Check")
     page = login(app, "leitor", READ_PW).get("/relatorios").get_data(as_text=True)
     assert 'action="/relatorios/bgp_health_20261211_100000.html/pdf" target="_blank"' in page
+
+
+def test_groups_permissions(inst, monkeypatch):
+    root, app = inst
+    rep = root / "reports"
+    rep.mkdir()
+    _report(rep, "bgp_health_20261211_100000.html", "BGP Health Check")
+    _report(rep, "system_health_20261211_100000.html", "System Health Check")
+    _report(rep, "config-nao-salva_health_20261211_100000.html", "Configuração não salva")
+    _report(rep, "gpon_health_20261211_100000.html", "GPON Health Check")
+    adm = login(app)
+    r = post(adm, "/grupos", name="noc-acesso", desc="só GPON e BGP", perm_bgp="ver", perm_gpon="executar",
+             **{"perm_ospf-mpls": "nenhum"})
+    assert r.status_code == 302 and "noc-acesso" in adm.get("/grupos").get_data(as_text=True)
+    post(adm, "/usuarios/grupos", name="leitor", groups="noc-acesso")
+    users = app.extensions["noc"]["users"]
+    assert users.get("leitor")["groups"] == ["noc-acesso"]
+    c = login(app, "leitor", READ_PW)
+    page = c.get("/relatorios").get_data(as_text=True)
+    assert "bgp_health" in page and "gpon_health" in page and "system_health" not in page
+    assert "config-nao-salva" not in page                                 # segue o system
+    assert c.get("/relatorios/system_health_20261211_100000.html").status_code == 403
+    assert post(c, "/relatorios/system_health_20261211_100000.html/pdf").status_code == 403
+    assert c.get("/executivo").status_code == 403 and ">Executivo</a>" not in c.get("/").get_data(as_text=True)
+    started = []
+    monkeypatch.setattr(app.extensions["noc"]["jobs"], "start",
+                        lambda args, user, label: started.append(args) or "20261211-000000-abc123")
+    runs = c.get("/coletas").get_data(as_text=True)
+    assert 'value="gpon"' in runs and 'value="bgp"' not in runs and "executive-report" not in runs
+    assert post(c, "/coletas", module="bgp").status_code == 403
+    assert post(c, "/coletas", module="gpon", tag="olt").status_code == 302 and started == [["gpon", "-t", "olt"]]
+    # sem grupo: volta a ver tudo
+    post(adm, "/usuarios/grupos", name="leitor")
+    c = login(app, "leitor", READ_PW)
+    assert "system_health" in c.get("/relatorios").get_data(as_text=True)
+    post(adm, "/grupos", name="noc-acesso", action="apagar")
+    assert users.groups() == {}
+
+
+def test_host_severity_overrides(inst):
+    root, app = inst
+    inv = root / "inventory" / "devices.yaml"
+    c = login(app)
+    page = c.get("/equipamentos/SW-HW-S-01/editar").get_data(as_text=True)
+    assert "Criticidade por item" in page and 'value="mgmt.https"' in page
+    r = c.post("/equipamentos/SW-HW-S-01/editar", data={
+        "csrf": c.csrf, "name": "SW-HW-S-01", "host": "10.255.0.71", "platform": "huawei_s", "port": "22",
+        "group": "agg", "site": "Matriz", "role": "agregador", "credential": "default", "series": "", "tags": "",
+        "ov_key": ["mgmt.https", "GE0/0/1", "", "x"], "ov_level": ["warning", "critical", "info", ""]})
+    assert r.status_code == 302, r.get_data(as_text=True)[:400]
+    from noc_toolkit.core.inventory import load_inventory
+    d = {x.name: x for x in load_inventory(inv)}["SW-HW-S-01"]
+    assert d.vars["severity_overrides"] == {"GE0/0/1": "critical", "mgmt.https": "warning"}
+    assert "2 ajuste(s)" in c.get("/equipamentos?q=SW-HW-S-01").get_data(as_text=True)
+    r = c.post("/equipamentos/SW-HW-S-01/editar", data={
+        "csrf": c.csrf, "name": "SW-HW-S-01", "host": "10.255.0.71", "platform": "huawei_s", "port": "22",
+        "group": "agg", "site": "Matriz", "role": "agregador", "credential": "default", "series": "", "tags": "",
+        "ov_key": ["mgmt.https"], "ov_level": ["altissimo"]})
+    assert r.status_code == 400 and "ajuste de criticidade inválido" in r.get_data(as_text=True)

@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.62.0] - 2026-12-11
+
+### Adicionado
+- **system — plano de gerência:** Telnet, HTTP e HTTPS habilitados = **CRÍTICO**; acesso SSH/VTY e SNMP sem ACL de origem = ALERTA, em Huawei VRP (não OLT), Cisco IOS/IOS-XE e Juniper. Comandos só de leitura, rodados fora do `raw_outputs` (as comunidades SNMP nunca vão para relatório, JSON ou `--include-raw`); seção "Plano de gerência" no relatório; `modules.system.check_management` desliga. O bloqueio de comandos aceita o filtro `| section` (IOS).
+- **Criticidade por item e por equipamento** (`severity_overrides` no `devices.yaml`, editável em Equipamentos → editar): aumenta ou reduz (critical, warning, info, ok) um item pelo código (`mgmt.telnet`, `mgmt.https`, `mgmt.ssh_acl`, `mgmt.snmp_acl`, `config.nao_salva`, `if.sem_descricao`, `bgp.sem_descricao`...) ou pelo assunto exato da ocorrência, em todos os módulos; a mensagem mostra o ajuste.
+- **Painel web — grupos por módulo:** menu Grupos (acesso total) com permissão **ver**/**executar** por módulo (BGP, IGP/MPLS, System, Environment, GPON, BNG, CGNAT, executivo); membros em Usuários. Relatórios, Início, modo TV, PDF, Coletas e execuções respeitam as permissões; leitura sem grupo continua vendo tudo.
+
+---
+
 ## [0.61.0] - 2026-12-11
 
 ### Adicionado

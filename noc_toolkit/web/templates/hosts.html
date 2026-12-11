@@ -29,7 +29,7 @@
 <td><b>{{ d.name }}</b></td><td class="mono">{{ d.host }}{% if d.port != 22 %}:{{ d.port }}{% endif %}</td>
 <td>{{ d.platform }}{% if d.series %} <span class="muted">{{ d.series }}</span>{% endif %}</td><td>{{ r.get('group', '') }}</td>
 <td>{{ d.site }}</td><td>{{ d.role }}</td><td>{{ d.credential }}</td>
-<td>{% for t in d.tags %}<span class="tag">{{ t }}</span>{% endfor %}</td>
+<td>{% for t in d.tags %}<span class="tag">{{ t }}</span>{% endfor %}{% if d.vars.get('severity_overrides') %} <span class="pill warning" title="criticidade ajustada: {% for k, v in d.vars.severity_overrides.items() %}{{ k }}={{ v }} {% endfor %}">{{ d.vars.severity_overrides|length }} ajuste(s)</span>{% endif %}</td>
 {% if is_admin %}<td><a href="{{ url_for('host_form', name=d.name) }}">editar</a></td>{% endif %}</tr>
 {% endfor %}
 </table></div>

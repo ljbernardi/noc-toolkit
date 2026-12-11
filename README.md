@@ -472,6 +472,7 @@ noc-toolkit system --demo --open                 # exemplo
 | Consumidores de CPU (Huawei) | Com CPU acima do limite de alerta, a ocorrência e o relatório mostram os 5 maiores consumidores do momento (tabela `ServiceName/UseRate` do VRP8 ou `TaskName` do VRP5, sem as tarefas ociosas) |
 | Logs (24h) | Eventos crit/alert/emerg; 20+ erros na janela; eventos de hardware (FAN, POWER, PSU, TEMP...); reinício do equipamento |
 | Alarmes ativos | Critical/Major = crítico; Minor/Warning = alerta; lista `alarm_ignore` para ruído conhecido |
+| Plano de gerência (Huawei, Cisco IOS/XE, Juniper) | Telnet, HTTP ou HTTPS habilitados = **crítico**; SSH/VTY ou SNMP sem ACL de origem = alerta. Comandos só de leitura; a configuração de SNMP não entra no relatório. Criticidade ajustável por equipamento (`severity_overrides`). Detalhes em `docs/COMANDOS.md` |
 
 - **Junos:** o syslog não traz severidade, então ela é deduzida por palavras-chave (marcada com `*` no relatório). No disco, só `/`, `/var`, `/config` e `/tmp` são avaliados (pacotes read-only sempre aparecem com 100%).
 - **Datacom:** comandos e formatos ainda não validados em equipamento real (parser genérico); disco não é verificado. **Valide com `--include-raw` no primeiro uso.**

@@ -105,7 +105,7 @@ class BgpHealthModule(BaseModule):
                 more = f" e mais {len(nodesc) - NODESC_LIST_MAX}" if len(nodesc) > NODESC_LIST_MAX else ""
                 findings.append(Finding(Severity.INFO, device.name, "Peers sem descrição",
                                         f"{len(nodesc)} peer(s) sem descrição (IPv4: {len(nodesc) - v6} · IPv6: {v6}): "
-                                        f"{names}{more}"))
+                                        f"{names}{more}", code="bgp.sem_descricao"))
         return findings
 
     # ------------------------------------------------------------------ resumo

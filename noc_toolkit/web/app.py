@@ -51,6 +51,17 @@ DESC_CARDS = {"bgp_nodesc": ("bgp", "Peers BGP sem descrição", "info", "INFO")
 STATUS_LABEL = {"critical": "CRÍTICO", "warning": "ALERTA", "ok": "OK", "info": "RELATÓRIO"}
 FILTER_LABELS = {"tag": "#", "credential": "senha ", "site": "site ", "role": "função ", "platform": "", "device": ""}
 WEEKDAYS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]       # datetime.weekday()
+# permissões por módulo (grupos): o relatório "config-nao-salva" segue o system
+PERM_MODULES = ["bgp", "ospf-mpls", "system", "environment", "gpon", "bng", "cgnat", "executivo"]
+PERM_ALIAS = {"config-nao-salva": "system", "executive-report": "executivo"}
+
+
+def _report_module(name: str) -> str:
+    base = re.sub(r"(\.descricoes\.txt|\.pdf|\.json)$", ".html", name)
+    m = re.match(r"^(.+?)_health_\d{8}_\d{6}", base)
+    if m:
+        return m.group(1)
+    return "executivo" if base.startswith("executivo_") else "outro"
 
 
 def _stamp(ymd: str, hms: str) -> datetime | None:
@@ -187,6 +198,23 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def is_admin() -> bool:
         return bool(getattr(g, "user", None)) and g.user.get("role") == "admin"
 
+    def perms() -> dict[str, str]:
+        if not getattr(g, "user", None):
+            return {}
+        if "_perms" not in g:
+            g._perms = users.permissions(g.user, PERM_MODULES)
+        return g._perms
+
+    def can_view(module: str) -> bool:
+        m = PERM_ALIAS.get(module, module)
+        p = perms()
+        if m not in p:                                    # módulo fora da lista (ex.: "outro"): quem vê tudo
+            return all(v != "nenhum" for v in p.values())
+        return p[m] in ("ver", "executar")
+
+    def can_exec(module: str) -> bool:
+        return perms().get(PERM_ALIAS.get(module, module)) == "executar"
+
     # ------------------------------------------------------------------ sessão, CSRF, cabeçalhos
     @app.before_request
     def _auth():
@@ -259,7 +287,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from .. import __version__
         return {"csrf": session["csrf"], "me": g.get("user"), "is_admin": is_admin(), "ident": ident,
                 "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,
-                "require_2fa_admin": require_2fa_admin,
+                "require_2fa_admin": require_2fa_admin, "can_view": can_view, "can_exec": can_exec,
+                "PERM_MODULES": PERM_MODULES,
                 "version": __version__, "ROLES": ROLES, "MODULE_LABELS": MODULE_LABELS}
 
     def admin_required(fn):
@@ -506,6 +535,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 continue
             rows.append({"name": p.name, "size": st.st_size, **_parse_name(p.name, st.st_mtime), "_p": p,
                          "_mt": st.st_mtime})
+        if getattr(g, "user", None):                    # grupos: só os módulos liberados para o usuário
+            rows = [r for r in rows if can_view(r["module"])]
         rows.sort(key=lambda r: (r["ts"], r["name"]), reverse=True)
         rows = rows[:limit] if limit else rows
         for r in rows:
@@ -598,7 +629,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
                                crit=sum(1 for r in last.values() if r["status"] == "critical"),
                                warn=sum(1 for r in last.values() if r["status"] == "warning"),
-                               jobs=jobs.list(5), running=jobs.running(), WEEKDAYS=WEEKDAYS)
+                               jobs=visible_jobs(5), running=jobs.running(), WEEKDAYS=WEEKDAYS)
 
     @app.post("/preferencias/tema")
     def theme_pref():
@@ -637,6 +668,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def report_file(name: str):
         if not REPORT_NAME.match(name) or name.startswith("."):
             abort(404)
+        if not can_view(_report_module(name)):
+            abort(403, "seu grupo não tem acesso a este módulo")
         p = reports_dir() / name
         if not p.is_file():
             abort(404)
@@ -657,6 +690,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from ..core.pdf import PdfError, html_to_pdf, safe_pdf_name
         if not REPORT_NAME.match(name) or not name.endswith(".html") or name.startswith("."):
             abort(404)
+        if not can_view(_report_module(name)):
+            abort(403, "seu grupo não tem acesso a este módulo")
         src = reports_dir() / name
         if not src.is_file():
             abort(404)
@@ -681,7 +716,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def executive():
         """Relatório executivo de quedas a partir do histórico (sem acessar a rede) — qualquer perfil."""
         from ..modules import REGISTRY
+        if not can_view("executivo"):
+            abort(403, "seu grupo não tem acesso ao relatório executivo")
         if request.method == "POST":
+            if not can_exec("executivo"):
+                abort(403, "seu grupo pode ver, mas não gerar o relatório executivo")
             f = request.form
             args = ["executive-report"]
             if f.get("mode") == "dates":
@@ -729,11 +768,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     # ------------------------------------------------------------------ equipamentos
     def inv_meta() -> dict[str, Any]:
+        from ..core.overrides import CATALOG, LEVEL_LABEL
         raw = raw_inventory()
         groups = sorted((raw.get("groups") or {}).keys())
         creds = sorted((settings().get("credentials") or {}).keys())
         plats = list(PLATFORMS) + [p for p in SERIES_ALIASES if p not in PLATFORMS]
-        return {"groups": groups, "credentials": creds, "platforms": plats}
+        return {"groups": groups, "credentials": creds, "platforms": plats, "catalog": CATALOG,
+                "levels": LEVEL_LABEL}
 
     @app.get("/equipamentos")
     def hosts():
@@ -767,6 +808,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if v and not FIELD_RE.match(v):
                 raise ValueError(f"{k}: caracteres inválidos")
             out[k] = v
+        ov: dict[str, str] = {}
+        from ..core.overrides import LEVELS
+        for k, lv in zip(f.getlist("ov_key"), f.getlist("ov_level")):
+            k = k.strip()
+            if not k or not lv:
+                continue
+            if not re.fullmatch(r"[\w .:/@\-]{1,64}", k) or lv not in LEVELS:
+                raise ValueError(f"ajuste de criticidade inválido: {k}")
+            ov[k] = lv
+        out["overrides"] = ov
         tags = []
         for t in re.split(r"[,;]+", f.get("tags", "")):
             n = normalize_tag(t)
@@ -793,6 +844,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             node["tags"] = seq
         elif "tags" in node:
             del node["tags"]
+        if form.get("overrides"):
+            from ruamel.yaml.comments import CommentedMap
+            node["severity_overrides"] = CommentedMap(sorted(form["overrides"].items()))
+        elif "severity_overrides" in node:
+            del node["severity_overrides"]
 
     @app.route("/equipamentos/novo", methods=["GET", "POST"])
     @app.route("/equipamentos/<name>/editar", methods=["GET", "POST"])
@@ -807,7 +863,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 form = _device_form()
             except ValueError as exc:
                 flash(f"Não gravado: {exc}.", "error")
-                return render_template("host_form.html", name=name, d=request.form, meta=inv_meta()), 400
+                return render_template("host_form.html", name=name, d=request.form, meta=inv_meta(),
+                                       ov=dict(zip(request.form.getlist("ov_key"), request.form.getlist("ov_level")))), 400
 
             def mutate(data):
                 from ruamel.yaml.comments import CommentedMap, CommentedSeq
@@ -832,14 +889,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 inv_edit(mutate)
             except (InventoryError, ValueError) as exc:
                 flash(f"Não gravado: {exc}.", "error")
-                return render_template("host_form.html", name=name, d=request.form, meta=inv_meta()), 400
+                return render_template("host_form.html", name=name, d=request.form, meta=inv_meta(),
+                                       ov=dict(zip(request.form.getlist("ov_key"), request.form.getlist("ov_level")))), 400
             audit("equipamento-" + ("novo" if name is None else "editado"), form["name"])
             flash(f"Equipamento {form['name']} gravado.", "ok")
             return redirect(url_for("hosts", q=form["name"]))
         d = dict(raw.get(name, {})) if name else {"port": 22}
         if isinstance(d.get("tags"), list):
             d["tags"] = ", ".join(map(str, d["tags"]))
-        return render_template("host_form.html", name=name, d=d, meta=inv_meta())
+        ov = d.get("severity_overrides") if isinstance(d.get("severity_overrides"), dict) else {}
+        return render_template("host_form.html", name=name, d=d, meta=inv_meta(), ov=dict(ov))
 
     @app.post("/equipamentos/lote")
     @admin_required
@@ -1175,11 +1234,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def runs():
         from ..modules import REGISTRY
         if request.method == "POST":
-            if not is_admin():
-                abort(403)
             mod = request.form.get("module", "")
             if mod not in REGISTRY and mod != "executive-report":
                 abort(400)
+            if not can_exec(mod):
+                abort(403, "seu grupo não pode executar este módulo")
             args = [mod]
             label = MODULE_LABELS.get(mod, mod)
             if mod != "executive-report":
@@ -1208,15 +1267,26 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             audit("coleta", " ".join(args), job=jid)
             return redirect(url_for("run_view", jid=jid))
         devs, _ = devices_safe()
-        return render_template("runs.html", modules=[(k, MODULE_LABELS.get(k, k)) for k in REGISTRY],
-                               jobs=jobs.list(50), tags=sorted({t.lower() for d in devs for t in d.tags}),
-                               meta=inv_meta(), running=jobs.running())
+        return render_template("runs.html", modules=[(k, MODULE_LABELS.get(k, k)) for k in REGISTRY if can_exec(k)],
+                               jobs=visible_jobs(50), tags=sorted({t.lower() for d in devs for t in d.tags}),
+                               meta=inv_meta(), running=jobs.running(), exec_exec=can_exec("executivo"))
+
+    def job_visible(meta: dict[str, Any]) -> bool:
+        args = meta.get("args") or [""]
+        if args[0] == "schedule":
+            return is_admin() or all(v != "nenhum" for v in perms().values())
+        return can_view(args[0])
+
+    def visible_jobs(n: int) -> list[dict[str, Any]]:
+        return [m for m in jobs.list(300) if job_visible(m)][:n]
 
     @app.get("/coletas/<jid>")
     def run_view(jid: str):
         meta, log = jobs.get(jid)
         if meta is None:
             abort(404)
+        if not job_visible(meta):
+            abort(403, "seu grupo não tem acesso a este módulo")
         files = []
         for m in re.finditer(r"^(Relatório|PDF|JSON|Comandos de descrição sugeridos)[^:]*:\s*(\S+)\s*$", log, re.M):
             fname = Path(m.group(2)).name
@@ -1407,7 +1477,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.get("/usuarios")
     @admin_required
     def users_page():
-        return render_template("users.html", rows=users.list())
+        return render_template("users.html", rows=users.list(), groups=users.groups())
 
     @app.post("/usuarios/<action>")
     @admin_required
@@ -1427,6 +1497,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             elif action == "perfil":
                 users.set_role(name, request.form.get("role", ""))
                 msg = f"Perfil de {name} alterado."
+            elif action == "grupos":
+                users.set_user_groups(name, request.form.getlist("groups"))
+                msg = f"Grupos de {name} atualizados."
             elif action == "2fa":
                 users.totp_reset(name)
                 msg = (f"2FA de {name} redefinido: no próximo login ele cadastra o aplicativo de novo "
@@ -1451,6 +1524,34 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     return redirect(url_for("login"))
         flash(msg, "ok")
         return redirect(url_for("users_page"))
+
+    @app.route("/grupos", methods=["GET", "POST"])
+    @admin_required
+    def groups_page():
+        if request.method == "POST":
+            action = request.form.get("action", "salvar")
+            name = request.form.get("name", "").strip().lower()
+            try:
+                if action == "apagar":
+                    users.delete_group(name)
+                    msg = f"Grupo {name} apagado."
+                else:
+                    perms_ = {m: request.form.get(f"perm_{m}", "nenhum") for m in PERM_MODULES}
+                    users.set_group(name, request.form.get("desc", ""), perms_, PERM_MODULES)
+                    msg = f"Grupo {name} gravado."
+            except UserError as exc:
+                flash(f"Não alterado: {exc}.", "error")
+                return redirect(url_for("groups_page"))
+            audit("grupo-" + action, name, perms={m: request.form.get(f"perm_{m}") for m in PERM_MODULES
+                                                  if request.form.get(f"perm_{m}") not in (None, "nenhum")})
+            flash(msg, "ok")
+            return redirect(url_for("groups_page"))
+        members: dict[str, list[str]] = {}
+        for u in users.list():
+            for gname in u.get("groups") or []:
+                members.setdefault(gname, []).append(u["name"])
+        return render_template("groups.html", groups=users.groups(), members=members,
+                               labels={**REPORT_MODULES, "executivo": "Relatório executivo"})
 
     @app.get("/auditoria")
     @admin_required

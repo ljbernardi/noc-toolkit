@@ -57,7 +57,7 @@ def finding(device: Device, info: dict[str, Any]) -> Finding | None:
     if info.get("status") == "unsaved":
         return Finding(Severity.CRITICAL, device.name, SUBJECT,
                        f"Configuração não salva: running ≠ startup ({info['detail']}). Um reboot perde as "
-                       f"alterações — confira e rode 'save'.")
+                       f"alterações — confira e rode 'save'.", code="config.nao_salva")
     if info.get("status") == "unknown":
         return Finding(Severity.INFO, device.name, SUBJECT,
                        f"Não foi possível verificar com '{COMMAND}' ({info['detail']})")

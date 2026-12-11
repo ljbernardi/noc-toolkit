@@ -54,6 +54,9 @@ def _demo_session_factory(outputs: dict[str, dict[str, str]], unreachable: set[s
             assert_read_only(split_partition(command)[1])        # "[partition P] show ..." (A10)
             if command == savedconfig.COMMAND and command not in outputs[self.device.name]:
                 return savedconfig.demo_output(self.device)
+            from .core import mgmtplane
+            if command not in outputs[self.device.name] and command in mgmtplane.commands(self.device):
+                return mgmtplane.demo_output(self.device, command)
             return outputs[self.device.name][command]
 
     return ReplaySession
