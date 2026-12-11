@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.58.2] - 2026-12-11
+
+### Corrigido
+- **Painel web — login sempre recusado ("A página estava aberta havia muito tempo"):** o pedido automático do navegador por `/favicon.ico` (sem login) limpava a sessão inteira, trocando o token do formulário que estava na tela; o login falhava mesmo em guia privada. Agora um pedido sem login tira só os dados de login da sessão (o token fica) e o `/favicon.ico` responde sem exigir login (com o logotipo, se houver).
+
+---
+
 ## [0.58.1] - 2026-12-11
 
 ### Corrigido

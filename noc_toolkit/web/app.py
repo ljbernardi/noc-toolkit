@@ -171,7 +171,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.before_request
     def _auth():
         g.user = None
-        if request.endpoint in ("login", "app_js", "health", "mfa"):
+        if request.endpoint in ("login", "app_js", "health", "mfa", "favicon"):
             if request.method == "POST" and not _csrf_ok():
                 # página de login aberta antes de reiniciar o serviço, ou o cookie não voltou: renova e explica
                 session.clear()
@@ -186,7 +186,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if g.user is None:
             if session.get("pending") and request.method == "GET":   # senha certa, falta o código
                 return redirect(url_for("mfa"))
-            session.clear()
+            # tira só o login: o token do formulário (csrf) fica — senão um pedido paralelo do navegador
+            # (ex.: /favicon.ico) troca o token e o login que está na tela falha
+            for k in ("user", "rev", "mfa"):
+                session.pop(k, None)
             if request.method == "GET":
                 return redirect(url_for("login", next=request.full_path if request.query_string else request.path))
             abort(401)
@@ -261,6 +264,21 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.get("/static/app.js")
     def app_js():
         return Response(APP_JS, mimetype="application/javascript")
+
+    @app.get("/favicon.ico")
+    def favicon():
+        """O navegador pede o ícone sozinho, inclusive na tela de login."""
+        try:
+            logo = identity(settings(), with_logo=True).get("logo", "")
+        except Exception:  # noqa: BLE001
+            logo = ""
+        if logo.startswith("data:") and ";base64," in logo:
+            import base64
+            mime, b64 = logo[5:].split(";base64,", 1)
+            resp = Response(base64.b64decode(b64), mimetype=mime)
+            resp.headers["Cache-Control"] = "max-age=3600"
+            return resp
+        return Response(status=204)
 
     @app.get("/health")
     def health():
