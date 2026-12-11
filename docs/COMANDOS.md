@@ -26,7 +26,7 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 13. [`executive-report` — relatório executivo de quedas](#13-executive-report--relatório-executivo-de-quedas)
 14. [`inventory-import` — gerar o inventário a partir de um TXT](#14-inventory-import--gerar-o-inventário-a-partir-de-um-txt) (inclui `tag-rename`)
 15. [`cleanup` — apagar relatórios antigos](#15-cleanup--apagar-relatórios-antigos)
-16. [`check-config` — validar configuração](#16-check-config--validar-configuração)
+16. [`check-config` — validar configuração](#16-check-config--validar-configuração) (inclui `identity`)
 17. [`keyring-set` — gravar senha no cofre](#17-keyring-set--gravar-senha-no-cofre)
 18. [`list-modules` e `list-devices` — listar módulos e equipamentos](#18-list-modules-e-list-devices--listar-módulos-e-equipamentos)
 19. [Variáveis de ambiente](#19-variáveis-de-ambiente)
@@ -56,6 +56,7 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `bng` | Verifica BNGs Huawei e Juniper MX: assinantes, pools de IP, RADIUS, licenças e CGNAT (opcional) | Sim (só leitura) | Relatórios e `state/` (assinantes e sessões NAT por execução) |
 | `executive-report` | Relatório executivo de quedas por período, a partir do log de eventos | Não | Só o relatório |
 | `check-config` | Valida settings, inventário, credenciais, tags e known_hosts | Não | Não (só o `--write-missing`) |
+| `identity` | Mostra ou grava provedor, setor e logotipo do topo dos relatórios e do painel | Não | **Sim**: `settings.yaml` (com backup), só com `-o`/`-d`/`--logo` |
 | `keyring-set` | Grava a senha de um perfil no keyring do sistema | Não | Não (grava no cofre do SO) |
 | `list-modules` | Lista os módulos de verificação disponíveis | Não | Não |
 | `list-devices` | Lista os equipamentos do inventário com tags e credencial (aceita os filtros) | Não | Não |
@@ -1910,6 +1911,36 @@ Verifica:
 | Host keys | Verificação ligada, `known_hosts` existente e **lista dos equipamentos do inventário sem host key** (no `~/.ssh/known_hosts` ou no `ssh.known_hosts_file`; entende entradas com hash e `[ip]:porta`) — esses falhariam com "Host key desconhecida" |
 | paramiko | Versão instalada; aviso se for 5 ou mais nova (sem os algoritmos SHA-1) |
 | `.env` | Aviso se estiver legível por outros usuários |
+| Identificação | Provedor · setor do topo dos relatórios (sem `general.organization`, sugere o `identity -i`) e o logotipo (`general.logo`: existe, tipo e tamanho) |
+
+### `identity` — provedor, setor e logotipo
+
+Mostra ou grava `general.organization` (provedor), `general.department` (setor) e `general.logo` no
+`config/settings.yaml`. O texto "Provedor · Setor" e o logotipo vão no topo de todos os relatórios, nos PDFs gerados a
+partir deles e no painel web. Grava **no próprio arquivo** (mantém comentários, dono, grupo e a ACL que o painel usa
+para ler) e cria `settings.yaml.bak-<data>`. Alterar o setor remove o `report_header` antigo.
+
+```bash
+noc-toolkit identity                                          # mostra
+noc-toolkit identity -i                                       # pergunta provedor e setor (Enter mantém)
+noc-toolkit identity -o "Nome do Provedor" -d "NOC — Núcleo de Operações"
+noc-toolkit identity --logo config/logo.png                   # logotipo (relativo à instalação)
+noc-toolkit identity --no-logo --dry-run                      # prévia, sem gravar
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `-o`, `--organization NOME` | Nome do provedor/empresa (até 120 caracteres) | — |
+| `-d`, `--department SETOR` | Setor que roda o toolkit | `CGR — Centro de Gerência de Rede` |
+| `--logo ARQUIVO` | PNG, JPG, SVG, WEBP ou GIF de até 256 KB, embutido em cada relatório (o HTML continua um arquivo só); caminho relativo à instalação (a pasta acima de `config/`) | sem logotipo |
+| `--no-logo` | Remove o logotipo | — |
+| `-i`, `--interactive` | Pergunta provedor e setor no terminal | — |
+| `--dry-run` | Mostra o que mudaria, sem gravar | — |
+| `--no-backup` | Não cria o `settings.yaml.bak-<data>` | com backup |
+
+Para o painel mostrar o logotipo, o `www-data` precisa ler o arquivo (o `scripts/install_panel.sh` libera; deixe o
+logotipo em `config/`). O `scripts/install_panel.sh` pergunta o provedor e o setor quando `general.organization` está
+vazio (ou recebe `--org`/`--dept`).
 
 ---
 

@@ -55,7 +55,7 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.55.0';
+const VERSION = '0.56.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -87,29 +87,62 @@ function h(?string $s): string
     return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+/** Chaves simples de "general:" do config/settings.yaml (sem biblioteca YAML): texto, sem aspas e comentário. */
+function settings_general(string $file): array
+{
+    static $cache = [];
+    if (isset($cache[$file])) {
+        return $cache[$file];
+    }
+    $v = [];
+    $text = @file_get_contents($file);
+    if (is_string($text) && preg_match('/^general:[^\n]*\n((?:(?:[ \t]+[^\n]*|[ \t]*#[^\n]*|[ \t]*)\n)*)/m', $text . "\n", $m)) {
+        if (preg_match_all('/^[ \t]+([a-z_]+)[ \t]*:[ \t]*(.*)$/m', $m[1], $all, PREG_SET_ORDER)) {
+            foreach ($all as [, $k, $s]) {
+                $s = trim($s);
+                if ($s !== '' && ($s[0] === '"' || $s[0] === "'")) {
+                    $end = strpos($s, $s[0], 1);
+                    $s = $end === false ? substr($s, 1) : substr($s, 1, $end - 1);
+                } else {
+                    $s = trim((string)preg_replace('/\s+#.*$/', '', $s));
+                }
+                $v[$k] ??= $s;
+            }
+        }
+    }
+    return $cache[$file] = $v;
+}
+
+/** Logotipo como data: URI (PNG/JPG/SVG/WEBP/GIF até 256 KB; caminho relativo à instalação), ou ''. */
+function logo_data_uri(string $path): string
+{
+    $types = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'svg' => 'image/svg+xml',
+              'webp' => 'image/webp', 'gif' => 'image/gif'];
+    if ($path === '') {
+        return '';
+    }
+    if ($path[0] === '~') {
+        return '';
+    }
+    $full = $path[0] === '/' ? $path : INSTALL_DIR . '/' . $path;
+    $ext = strtolower(pathinfo($full, PATHINFO_EXTENSION));
+    $size = @filesize($full);
+    if (!isset($types[$ext]) || $size === false || $size > 256 * 1024 || !is_readable($full)) {
+        return '';
+    }
+    $data = @file_get_contents($full);
+    return is_string($data) ? 'data:' . $types[$ext] . ';base64,' . base64_encode($data) : '';
+}
+
 /**
  * Provedor e setor do config/settings.yaml (general.organization e general.department; report_header antigo vale
- * como setor) — o mesmo texto do topo dos relatórios. Leitura simples das chaves de "general:", sem biblioteca YAML.
+ * como setor) — o mesmo texto do topo dos relatórios.
  */
 function settings_identity(string $file): ?string
 {
-    $text = @file_get_contents($file);
-    if (!is_string($text) || !preg_match('/^general:[^\n]*\n((?:(?:[ \t]+[^\n]*|[ \t]*#[^\n]*|[ \t]*)\n)*)/m', $text . "\n", $m)) {
+    $v = settings_general($file);
+    if (!$v) {
         return null;
-    }
-    $v = [];
-    foreach (['organization', 'department', 'report_header'] as $k) {
-        if (preg_match('/^[ \t]+' . $k . '[ \t]*:[ \t]*(.*)$/m', $m[1], $x)) {
-            $s = trim($x[1]);
-            if ($s !== '' && ($s[0] === '"' || $s[0] === "'")) {
-                $q = $s[0];
-                $end = strpos($s, $q, 1);
-                $s = $end === false ? substr($s, 1) : substr($s, 1, $end - 1);
-            } else {
-                $s = trim((string)preg_replace('/\s+#.*$/', '', $s));
-            }
-            $v[$k] = $s;
-        }
     }
     $org = $v['organization'] ?? '';
     $dept = ($v['department'] ?? '') !== '' ? $v['department'] : ($v['report_header'] ?? '');
@@ -406,6 +439,9 @@ function module_label(string $m): string
 
 // --------------------------------------------------------------------------- entrega de arquivos
 $dir = reports_dir($config);
+// logotipo: 'logo' no web/config.php ou general.logo do settings.yaml (o mesmo dos relatórios)
+$logoUri = logo_data_uri((string)($config['logo'] ?? '') !== '' ? (string)$config['logo']
+    : (settings_general(__DIR__ . '/../config/settings.yaml')['logo'] ?? ''));
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: SAMEORIGIN');
@@ -753,6 +789,8 @@ $dark = '--bg:#0f141b; --panel:#171d26; --text:#e4e8ee; --muted:#93a0b1; --borde
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif}
 a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
 header.top{background:var(--panel);border-bottom:1px solid var(--border);padding:18px 28px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+header.top .brand{display:flex;align-items:center;gap:14px}
+header.top .logo{max-height:46px;max-width:180px;object-fit:contain;display:block}
 header.top .org{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 header.top h1{margin:2px 0 0;font-size:22px}
 header.top .meta{color:var(--muted);font-size:12.5px;text-align:right}
@@ -844,9 +882,12 @@ body.tv footer{display:none}
 </head>
 <body<?= $tv ? ' class="tv"' : '' ?>>
 <header class="top">
-  <div>
-    <div class="org"><?= h($config['title']) ?></div>
-    <h1>Relatórios</h1>
+  <div class="brand">
+    <?php if ($logoUri !== ''): ?><img class="logo" src="<?= h($logoUri) ?>" alt=""><?php endif; ?>
+    <div>
+      <div class="org"><?= h($config['title']) ?></div>
+      <h1>Relatórios</h1>
+    </div>
   </div>
   <div class="meta">
 <?php if ($tv): ?>

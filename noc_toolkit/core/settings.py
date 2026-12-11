@@ -18,6 +18,7 @@ DEFAULTS: dict[str, Any] = {
         "organization": "",          # nome do provedor/empresa (topo dos relatórios, painel, PDFs, arquivos gerados)
         "department": "",            # setor que roda o toolkit (padrão: DEFAULT_DEPARTMENT)
         "report_header": "",         # legado: vale como "department" quando este não está preenchido
+        "logo": "",                  # PNG/JPG/SVG até 256 KB, relativo à instalação (ex.: config/logo.png)
         "output_dir": "reports",
         "log_dir": "logs",
         "state_dir": "state",        # histórico entre execuções (detecção de quedas/flaps)
@@ -50,15 +51,71 @@ FORBIDDEN_KEYS = {"password", "secret", "passphrase", "key_passphrase"}
 DEFAULT_DEPARTMENT = "CGR — Centro de Gerência de Rede"
 
 
-def identity(settings: dict[str, Any]) -> dict[str, str]:
+LOGO_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml",
+              ".webp": "image/webp", ".gif": "image/gif"}
+LOGO_MAX_BYTES = 256 * 1024
+
+
+def install_dir(settings: dict[str, Any]) -> Path:
+    """Pasta da instalação: a acima de config/ (onde está o settings.yaml); sem arquivo, a pasta atual."""
+    src = Path(str(settings.get("_source") or ""))
+    return src.resolve().parent.parent if src.is_file() else Path.cwd()
+
+
+def logo_path(settings: dict[str, Any]) -> Path | None:
+    raw = str((settings.get("general") or {}).get("logo") or "").strip()
+    if not raw:
+        return None
+    p = Path(raw).expanduser()
+    return p if p.is_absolute() else install_dir(settings) / p
+
+
+def logo_check(path: Path) -> str | None:
+    """Motivo para não usar o arquivo como logotipo, ou None se está ok."""
+    if path.suffix.lower() not in LOGO_TYPES:
+        return f"general.logo: {path.name} — use PNG, JPG, SVG, WEBP ou GIF"
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        return f"general.logo: {path} não pode ser lido ({exc.strerror})"
+    if size > LOGO_MAX_BYTES:
+        return f"general.logo: {path.name} tem {size // 1024} KB — o limite é {LOGO_MAX_BYTES // 1024} KB (vai embutido em cada relatório)"
+    return None
+
+
+def logo_data_uri(settings: dict[str, Any]) -> tuple[str, str | None]:
+    """(data: URI do logotipo, aviso). Embutido no HTML: o relatório continua um arquivo só, sem recurso externo."""
+    import base64
+
+    p = logo_path(settings)
+    if p is None:
+        return "", None
+    why = logo_check(p)
+    if why:
+        return "", why
+    try:
+        data = p.read_bytes()
+    except OSError as exc:
+        return "", f"general.logo: {p} não pode ser lido ({exc.strerror})"
+    return f"data:{LOGO_TYPES[p.suffix.lower()]};base64,{base64.b64encode(data).decode()}", None
+
+
+def identity(settings: dict[str, Any], with_logo: bool = False) -> dict[str, str]:
     """Provedor e setor de general.organization/department — o "header" vai no topo de todos os relatórios.
 
-    report_header (configurações antigas) vale como setor quando department não está preenchido.
+    report_header (configurações antigas) vale como setor quando department não está preenchido. with_logo=True
+    inclui o logotipo (general.logo) como data: URI em "logo".
     """
     g = settings.get("general") or {}
     org = str(g.get("organization") or "").strip()
     dept = str(g.get("department") or g.get("report_header") or "").strip() or DEFAULT_DEPARTMENT
-    return {"organization": org, "department": dept, "header": f"{org} · {dept}" if org else dept}
+    out = {"organization": org, "department": dept, "header": f"{org} · {dept}" if org else dept, "logo": ""}
+    if with_logo:
+        out["logo"], warn = logo_data_uri(settings)
+        if warn:
+            import logging
+            logging.getLogger(__name__).warning(warn)
+    return out
 
 
 def deep_merge(base: dict, override: dict) -> dict:

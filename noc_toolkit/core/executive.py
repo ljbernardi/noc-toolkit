@@ -1099,7 +1099,7 @@ def render(ex: Executive, settings: dict[str, Any], events_path: Path, has_event
                     filters={"período": [f"{ex.since:%d/%m/%Y} a {ex.until:%d/%m/%Y}"]})
     step, top = y_axis(max((v for _, _, v in ex.by_day), default=0))
     return env.get_template("executive.html").render(
-        run=run, ex=ex, header=identity(settings)["header"], org=identity(settings), version=__version__,
+        run=run, ex=ex, header=identity(settings)["header"], org=identity(settings, with_logo=True), version=__version__,
         theme_default=report_theme(settings),
         type_label=TYPE_LABEL, events_path=str(events_path), has_events=has_events, demo=demo,
         y_step=step, y_top=top, rx=rx_chart(ex.rx_chart),

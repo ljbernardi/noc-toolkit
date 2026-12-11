@@ -117,8 +117,12 @@ def merge_list(device_node, section: str, list_key: str, entries: list[dict], ke
 
 
 def edit_inventory(path: Path, mutate: Callable[[Any], Any], backup: bool = True,
-                   dry_run: bool = False) -> tuple[Any, Path | None, str]:
-    """Carrega, aplica `mutate(data)`, grava (atômico + backup). Retorna (resultado do mutate, backup, texto)."""
+                   dry_run: bool = False, in_place: bool = False) -> tuple[Any, Path | None, str]:
+    """Carrega, aplica `mutate(data)`, grava (atômico + backup). Retorna (resultado do mutate, backup, texto).
+
+    in_place=True regrava o próprio arquivo (mesmo inode): mantém dono, grupo e ACL — usado no settings.yaml,
+    que o painel web lê pela ACL do www-data.
+    """
     y = yaml_rt()
     with path.open(encoding="utf-8") as fh:
         data = y.load(fh)
@@ -132,6 +136,11 @@ def edit_inventory(path: Path, mutate: Callable[[Any], Any], backup: bool = True
     if backup:
         backup_path = path.with_name(f"{path.name}.bak-{datetime.now():%Y%m%d_%H%M%S}")
         shutil.copy2(path, backup_path)
+    if in_place:
+        with path.open("r+", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.truncate()
+        return result, backup_path, text
     mode = path.stat().st_mode & 0o777
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".devices-", suffix=".yaml")
     with os.fdopen(fd, "w", encoding="utf-8") as fh:

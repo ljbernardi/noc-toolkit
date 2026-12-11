@@ -72,3 +72,83 @@ def test_panel_reads_identity(tmp_path):
     assert '<div class="org">Título fixo' in page({"NOC_TITLE": "Título fixo"})
     cfg.unlink()
     assert '<div class="org">NOC Automation Toolkit' in page()
+
+
+SETTINGS_TXT = """# comentário do topo
+general:
+  report_header: "CGR antigo"   # legado
+  keep_days: 90                 # mantém
+ssh:
+  conn_timeout: 15
+"""
+
+
+def _cli(*args, cwd: Path):
+    import sys
+    return subprocess.run([sys.executable, "-m", "noc_toolkit", *args], cwd=cwd, capture_output=True, text=True,
+                          env={**__import__("os").environ, "PYTHONPATH": str(ROOT)}, timeout=60)
+
+
+def test_identity_command_writes_in_place(tmp_path):
+    import os
+    (tmp_path / "config").mkdir()
+    cfg = tmp_path / "config" / "settings.yaml"
+    cfg.write_text(SETTINGS_TXT)
+    os.chmod(cfg, 0o640)
+    ino = cfg.stat().st_ino
+    r = _cli("identity", "-o", "Provedor Y", "-d", "NOC Oeste", "--dry-run", cwd=tmp_path)
+    assert "general.organization  (vazio)  →  Provedor Y" in r.stdout and "report_header" in r.stdout
+    assert cfg.read_text() == SETTINGS_TXT
+    r = _cli("identity", "-o", "Provedor Y", "-d", "NOC Oeste", cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    txt = cfg.read_text()
+    assert "organization: Provedor Y" in txt and "department: NOC Oeste" in txt and "report_header" not in txt
+    assert "# comentário do topo" in txt and "keep_days: 90                 # mantém" in txt and "conn_timeout: 15" in txt
+    assert cfg.stat().st_ino == ino and oct(cfg.stat().st_mode)[-3:] == "640"       # mesmo arquivo: dono/ACL ficam
+    assert list((tmp_path / "config").glob("settings.yaml.bak-*"))
+    assert "Cabeçalho: Provedor Y · NOC Oeste" in r.stdout
+    r = _cli("identity", cwd=tmp_path)
+    assert "Provedor:   Provedor Y" in r.stdout and "Logotipo:   (nenhum" in r.stdout
+    assert _cli("identity", "-o", "Provedor Y", cwd=tmp_path).stdout.strip() == "Nada a alterar."
+
+
+def test_identity_logo(tmp_path):
+    (tmp_path / "config").mkdir()
+    cfg = tmp_path / "config" / "settings.yaml"
+    cfg.write_text(SETTINGS_TXT)
+    (tmp_path / "config" / "logo.bmp").write_bytes(b"BM")
+    (tmp_path / "config" / "grande.png").write_bytes(b"\x89PNG" + b"0" * (300 * 1024))
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>'
+    (tmp_path / "config" / "logo.svg").write_bytes(svg)
+    assert "use PNG, JPG, SVG" in _cli("identity", "--logo", "config/logo.bmp", cwd=tmp_path).stderr
+    assert "o limite é 256 KB" in _cli("identity", "--logo", "config/grande.png", cwd=tmp_path).stderr
+    assert "não existe" in _cli("identity", "--logo", "config/nada.png", cwd=tmp_path).stderr
+    assert _cli("identity", "--logo", "config/logo.svg", cwd=tmp_path).returncode == 0
+    assert "logo: config/logo.svg" in cfg.read_text()
+    s = load_settings(cfg)
+    ident = identity(s, with_logo=True)
+    import base64
+    assert ident["logo"] == "data:image/svg+xml;base64," + base64.b64encode(svg).decode()
+    run = RunResult(module="environment", title="Env", started_at=datetime(2026, 12, 11, 10),
+                    finished_at=datetime(2026, 12, 11, 10))
+    html = render_html(EnvironmentHealthModule(), run, s)
+    assert '<img class="logo" src="data:image/svg+xml;base64,' in html
+    assert "[OK]  logotipo:" in _cli("check-config", cwd=tmp_path).stdout
+    _cli("identity", "--no-logo", cwd=tmp_path)
+    assert "logo:" not in cfg.read_text()
+    assert 'class="logo"' not in render_html(EnvironmentHealthModule(), run, load_settings(cfg))
+
+
+@pytest.mark.skipif(shutil.which("php") is None, reason="php-cli não instalado")
+def test_panel_logo(tmp_path):
+    web = tmp_path / "inst" / "web"
+    web.mkdir(parents=True)
+    (tmp_path / "inst" / "reports").mkdir()
+    (tmp_path / "inst" / "config").mkdir()
+    shutil.copy2(ROOT / "web" / "index.php", web / "index.php")
+    (tmp_path / "inst" / "config" / "logo.png").write_bytes(b"\x89PNG\r\n")
+    (tmp_path / "inst" / "config" / "settings.yaml").write_text("general:\n  organization: P\n  logo: config/logo.png\n")
+    import os
+    env = {k: v for k, v in os.environ.items() if k not in ("NOC_TITLE", "NOC_REPORTS_DIR")}
+    out = subprocess.run(["php", str(web / "index.php")], capture_output=True, text=True, env=env, cwd=web).stdout
+    assert '<img class="logo" src="data:image/png;base64,iVBORw0K"' in out

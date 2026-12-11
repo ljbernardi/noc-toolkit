@@ -87,3 +87,20 @@ def test_real_run_as_root(tmp_path):
     r2 = go(inst, env)
     assert "já aponta para" in r2.stdout and "OK: já existe (não alterado)" in r2.stdout
     assert "no grupo www-data com setgid" in r2.stdout
+
+
+def test_identity_step(tmp_path):
+    inst, env = setup(tmp_path)
+    (inst / "config").mkdir()
+    (inst / "config" / "settings.yaml").write_text("general:\n  organization: \"\"\n  department: CGR\n  logo: config/l.png\n")
+    (inst / "config" / "l.png").write_bytes(b"\x89PNG")
+    tk = inst / ".venv" / "bin" / "noc-toolkit"
+    tk.parent.mkdir(parents=True)
+    tk.write_text("#!/bin/sh\necho \"identity $*\"\n")
+    tk.chmod(0o755)
+    out = go(inst, env, "--dry-run").stdout
+    assert "general.organization está vazio — depois: noc-toolkit identity" in out      # sem terminal: não pergunta
+    out = go(inst, env, "--dry-run", "--org", "Provedor Z", "--dept", "NOC").stdout
+    assert f"-- env -C {inst} {tk} identity -o Provedor Z -d NOC" in out
+    (inst / "config" / "settings.yaml").write_text("general:\n  organization: 'Provedor Z'  # x\n  department: NOC\n")
+    assert "OK: identificação: Provedor Z · NOC" in go(inst, env, "--dry-run").stdout
