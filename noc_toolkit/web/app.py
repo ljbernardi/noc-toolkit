@@ -172,8 +172,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def _auth():
         g.user = None
         if request.endpoint in ("login", "app_js", "health", "mfa"):
-            if request.method == "POST":
-                _check_csrf()
+            if request.method == "POST" and not _csrf_ok():
+                # página de login aberta antes de reiniciar o serviço, ou o cookie não voltou: renova e explica
+                session.clear()
+                flash(_cookie_hint(), "error")
+                return redirect(request.full_path if request.query_string else request.path)
             return None
         name = session.get("user")
         if name:
@@ -195,10 +198,22 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             abort(403, "ative o login em dois fatores antes de continuar")
         return None
 
-    def _check_csrf() -> None:
+    def _csrf_ok() -> bool:
         tok = session.get("csrf")
         sent = request.form.get("csrf", "")
-        if not tok or not hmac.compare_digest(str(tok), str(sent)):
+        return bool(tok) and hmac.compare_digest(str(tok), str(sent))
+
+    def _cookie_hint() -> str:
+        if app.config["SESSION_COOKIE_SECURE"] and request.scheme != "https":
+            return ("O navegador não guardou o cookie da sessão: web.cookie_secure está ligado e o acesso é por "
+                    "HTTP. Use HTTPS ou ponha web.cookie_secure: false no config/settings.yaml e reinicie o serviço.")
+        if not request.cookies.get(app.config["SESSION_COOKIE_NAME"]):
+            return ("Sessão renovada: entre de novo. Se repetir, o navegador está bloqueando o cookie deste "
+                    "endereço — libere cookies para ele.")
+        return "A página estava aberta havia muito tempo (ou o serviço reiniciou): entre de novo."
+
+    def _check_csrf() -> None:
+        if not _csrf_ok():
             abort(400, "sessão expirada ou formulário inválido — recarregue a página")
 
     @app.after_request

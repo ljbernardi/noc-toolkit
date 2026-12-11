@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.58.1] - 2026-12-11
+
+### Corrigido
+- **Painel web — "Erro 400" no login:** a tela de login aberta antes de o serviço reiniciar (ou com o cookie da sessão bloqueado) dava "sessão expirada ou formulário inválido". Agora o login (e a etapa do código 2FA) renova a sessão e volta para a tela de login com a explicação: entrar de novo, cookie bloqueado pelo navegador ou `web.cookie_secure` ligado com acesso por HTTP.
+
+---
+
 ## [0.58.0] - 2026-12-11
 
 ### Adicionado
