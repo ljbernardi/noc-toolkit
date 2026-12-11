@@ -237,6 +237,23 @@ def test_identity_page(inst):
     assert "Provedor W" in txt and "logo: config/logo.svg" in txt
     page = c.get("/").get_data(as_text=True)
     assert "Provedor W · NOC" in page and 'src="data:image/svg+xml;base64,' in page
+    assert '<link rel="icon" href="data:image/svg+xml' in page             # sem favicon: o logotipo
+    assert c.get("/favicon.ico").mimetype == "image/svg+xml"
+    png = b"\x89PNG\r\n\x1a\nfav"
+    r = c.post("/identificacao", data={"csrf": c.csrf, "organization": "Provedor W", "department": "NOC",
+                                      "favicon": (BytesIO(png), "icone.png")}, content_type="multipart/form-data")
+    assert "favicon: config/favicon.png" in (root / "config" / "settings.yaml").read_text()
+    page = c.get("/").get_data(as_text=True)
+    assert '<link rel="icon" href="data:image/png;base64,' in page and 'src="data:image/svg+xml;base64,' in page
+    r = c.get("/favicon.ico")
+    assert r.mimetype == "image/png" and r.data == png
+    r = c.post("/identificacao", data={"csrf": c.csrf, "organization": "Provedor W", "department": "NOC",
+                                      "favicon": (BytesIO(b"x" * (65 * 1024)), "g.png")},
+               content_type="multipart/form-data", follow_redirects=True)
+    assert "até 64 KB" in r.get_data(as_text=True)
+    post(c, "/identificacao", organization="Provedor W", department="NOC", remove_favicon="1")
+    assert "\n  favicon: config" not in (root / "config" / "settings.yaml").read_text()
+    assert c.get("/favicon.ico").mimetype == "image/svg+xml"
 
 
 # ---------------------------------------------------------------------------- agendas e coletas

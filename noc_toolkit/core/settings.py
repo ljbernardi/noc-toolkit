@@ -19,6 +19,7 @@ DEFAULTS: dict[str, Any] = {
         "department": "",            # setor que roda o toolkit (padrão: DEFAULT_DEPARTMENT)
         "report_header": "",         # legado: vale como "department" quando este não está preenchido
         "logo": "",                  # PNG/JPG/SVG até 256 KB, relativo à instalação (ex.: config/logo.png)
+        "favicon": "",               # ícone da aba (PNG/ICO/SVG até 64 KB); vazio = usa o logotipo
         "output_dir": "reports",
         "log_dir": "logs",
         "state_dir": "state",        # histórico entre execuções (detecção de quedas/flaps)
@@ -61,6 +62,10 @@ DEFAULT_DEPARTMENT = "CGR — Centro de Gerência de Rede"
 LOGO_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml",
               ".webp": "image/webp", ".gif": "image/gif"}
 LOGO_MAX_BYTES = 256 * 1024
+FAVICON_TYPES = {**LOGO_TYPES, ".ico": "image/x-icon"}
+FAVICON_MAX_BYTES = 64 * 1024
+_IMAGES = {"logo": (LOGO_TYPES, LOGO_MAX_BYTES, "PNG, JPG, SVG, WEBP ou GIF"),
+           "favicon": (FAVICON_TYPES, FAVICON_MAX_BYTES, "PNG, ICO, SVG, JPG, WEBP ou GIF")}
 
 
 def install_dir(settings: dict[str, Any]) -> Path:
@@ -69,59 +74,67 @@ def install_dir(settings: dict[str, Any]) -> Path:
     return src.resolve().parent.parent if src.is_file() else Path.cwd()
 
 
-def logo_path(settings: dict[str, Any]) -> Path | None:
-    raw = str((settings.get("general") or {}).get("logo") or "").strip()
+def logo_path(settings: dict[str, Any], key: str = "logo") -> Path | None:
+    """Caminho de general.logo (ou general.favicon com key="favicon"), relativo à instalação."""
+    raw = str((settings.get("general") or {}).get(key) or "").strip()
     if not raw:
         return None
     p = Path(raw).expanduser()
     return p if p.is_absolute() else install_dir(settings) / p
 
 
-def logo_check(path: Path) -> str | None:
-    """Motivo para não usar o arquivo como logotipo, ou None se está ok."""
-    if path.suffix.lower() not in LOGO_TYPES:
-        return f"general.logo: {path.name} — use PNG, JPG, SVG, WEBP ou GIF"
+def logo_check(path: Path, key: str = "logo") -> str | None:
+    """Motivo para não usar o arquivo como logotipo (ou favicon), ou None se está ok."""
+    types, limit, names = _IMAGES[key]
+    if path.suffix.lower() not in types:
+        return f"general.{key}: {path.name} — use {names}"
     try:
         size = path.stat().st_size
     except OSError as exc:
-        return f"general.logo: {path} não pode ser lido ({exc.strerror})"
-    if size > LOGO_MAX_BYTES:
-        return f"general.logo: {path.name} tem {size // 1024} KB — o limite é {LOGO_MAX_BYTES // 1024} KB (vai embutido em cada relatório)"
+        return f"general.{key}: {path} não pode ser lido ({exc.strerror})"
+    if size > limit:
+        return (f"general.{key}: {path.name} tem {size // 1024} KB — o limite é {limit // 1024} KB "
+                "(vai embutido em cada relatório)")
     return None
 
 
-def logo_data_uri(settings: dict[str, Any]) -> tuple[str, str | None]:
-    """(data: URI do logotipo, aviso). Embutido no HTML: o relatório continua um arquivo só, sem recurso externo."""
+def logo_data_uri(settings: dict[str, Any], key: str = "logo") -> tuple[str, str | None]:
+    """(data: URI do logotipo/favicon, aviso). Embutido no HTML: o relatório continua um arquivo só."""
     import base64
 
-    p = logo_path(settings)
+    p = logo_path(settings, key)
     if p is None:
         return "", None
-    why = logo_check(p)
+    why = logo_check(p, key)
     if why:
         return "", why
     try:
         data = p.read_bytes()
     except OSError as exc:
-        return "", f"general.logo: {p} não pode ser lido ({exc.strerror})"
-    return f"data:{LOGO_TYPES[p.suffix.lower()]};base64,{base64.b64encode(data).decode()}", None
+        return "", f"general.{key}: {p} não pode ser lido ({exc.strerror})"
+    return f"data:{_IMAGES[key][0][p.suffix.lower()]};base64,{base64.b64encode(data).decode()}", None
 
 
 def identity(settings: dict[str, Any], with_logo: bool = False) -> dict[str, str]:
     """Provedor e setor de general.organization/department — o "header" vai no topo de todos os relatórios.
 
     report_header (configurações antigas) vale como setor quando department não está preenchido. with_logo=True
-    inclui o logotipo (general.logo) como data: URI em "logo".
+    inclui o logotipo (general.logo) como data: URI em "logo" e o ícone da aba em "favicon" (general.favicon; sem
+    ele, o próprio logotipo).
     """
     g = settings.get("general") or {}
     org = str(g.get("organization") or "").strip()
     dept = str(g.get("department") or g.get("report_header") or "").strip() or DEFAULT_DEPARTMENT
-    out = {"organization": org, "department": dept, "header": f"{org} · {dept}" if org else dept, "logo": ""}
+    out = {"organization": org, "department": dept, "header": f"{org} · {dept}" if org else dept, "logo": "",
+           "favicon": ""}
     if with_logo:
+        import logging
         out["logo"], warn = logo_data_uri(settings)
-        if warn:
-            import logging
-            logging.getLogger(__name__).warning(warn)
+        fav, fwarn = logo_data_uri(settings, "favicon")
+        out["favicon"] = fav or out["logo"]
+        for w in (warn, fwarn):
+            if w:
+                logging.getLogger(__name__).warning(w)
     return out
 
 
@@ -176,7 +189,7 @@ def module_settings(settings: dict[str, Any], name: str, defaults: dict[str, Any
     return deep_merge(defaults, settings.get("modules", {}).get(name, {}) or {})
 
 def identity_mutator(want: dict[str, str | None]):
-    """mutate() do yamledit para general.organization/department/logo (None remove); devolve as mudanças."""
+    """mutate() do yamledit para general.organization/department/logo/favicon (None remove); devolve as mudanças."""
     def mutate(data):
         from ruamel.yaml.comments import CommentedMap
         if data is None or "general" not in data or data["general"] is None:

@@ -1958,10 +1958,10 @@ Verifica:
 | `.env` | Aviso se estiver legível por outros usuários |
 | Identificação | Provedor · setor do topo dos relatórios (sem `general.organization`, sugere o `identity -i`) e o logotipo (`general.logo`: existe, tipo e tamanho) |
 
-### `identity` — provedor, setor e logotipo
+### `identity` — provedor, setor, logotipo e favicon
 
-Mostra ou grava `general.organization` (provedor), `general.department` (setor) e `general.logo` no
-`config/settings.yaml`. O texto "Provedor · Setor" e o logotipo vão no topo de todos os relatórios, nos PDFs gerados a
+Mostra ou grava `general.organization` (provedor), `general.department` (setor), `general.logo` e
+`general.favicon` no `config/settings.yaml`. O texto "Provedor · Setor" e o logotipo vão no topo de todos os relatórios, nos PDFs gerados a
 partir deles e no painel web. Grava **no próprio arquivo** (mantém comentários, dono, grupo e a ACL que o painel usa
 para ler) e cria `settings.yaml.bak-<data>`. Alterar o setor remove o `report_header` antigo.
 
@@ -1970,6 +1970,7 @@ noc-toolkit identity                                          # mostra
 noc-toolkit identity -i                                       # pergunta provedor e setor (Enter mantém)
 noc-toolkit identity -o "Nome do Provedor" -d "NOC — Núcleo de Operações"
 noc-toolkit identity --logo config/logo.png                   # logotipo (relativo à instalação)
+noc-toolkit identity --favicon config/favicon.ico             # ícone da aba diferente do logotipo
 noc-toolkit identity --no-logo --dry-run                      # prévia, sem gravar
 ```
 
@@ -1979,9 +1980,14 @@ noc-toolkit identity --no-logo --dry-run                      # prévia, sem gra
 | `-d`, `--department SETOR` | Setor que roda o toolkit | `CGR — Centro de Gerência de Rede` |
 | `--logo ARQUIVO` | PNG, JPG, SVG, WEBP ou GIF de até 256 KB, embutido em cada relatório (o HTML continua um arquivo só); caminho relativo à instalação (a pasta acima de `config/`) | sem logotipo |
 | `--no-logo` | Remove o logotipo | — |
+| `--favicon ARQUIVO` | Ícone da aba do navegador (relatórios, painel web e painel PHP): PNG, ICO, SVG, JPG, WEBP ou GIF de até 64 KB, de preferência quadrado (32×32 a 256×256) | o logotipo |
+| `--no-favicon` | Remove o ícone próprio (a aba volta a usar o logotipo) | — |
 | `-i`, `--interactive` | Pergunta provedor e setor no terminal | — |
 | `--dry-run` | Mostra o que mudaria, sem gravar | — |
 | `--no-backup` | Não cria o `settings.yaml.bak-<data>` | com backup |
+
+No painel web, o menu **Identificação** envia o logotipo e o favicon (gravados como `config/logo.<ext>` e
+`config/favicon.<ext>`). No painel PHP, `'favicon'` no `web/config.php` tem prioridade sobre `general.favicon`.
 
 Para o painel mostrar o logotipo, o `www-data` precisa ler o arquivo (o `scripts/install_panel.sh` libera; deixe o
 logotipo em `config/`). O `scripts/install_panel.sh` pergunta o provedor e o setor quando `general.organization` está

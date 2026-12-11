@@ -55,7 +55,7 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.63.0';
+const VERSION = '0.64.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -113,11 +113,12 @@ function settings_general(string $file): array
     return $cache[$file] = $v;
 }
 
-/** Logotipo como data: URI (PNG/JPG/SVG/WEBP/GIF até 256 KB; caminho relativo à instalação), ou ''. */
-function logo_data_uri(string $path): string
+/** Logotipo como data: URI (PNG/JPG/SVG/WEBP/GIF até 256 KB; caminho relativo à instalação), ou ''.
+ *  Com $max = 64 KB serve para o favicon (aceita também ICO). */
+function logo_data_uri(string $path, int $max = 262144): string
 {
     $types = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'svg' => 'image/svg+xml',
-              'webp' => 'image/webp', 'gif' => 'image/gif'];
+              'webp' => 'image/webp', 'gif' => 'image/gif', 'ico' => 'image/x-icon'];
     if ($path === '') {
         return '';
     }
@@ -127,7 +128,7 @@ function logo_data_uri(string $path): string
     $full = $path[0] === '/' ? $path : INSTALL_DIR . '/' . $path;
     $ext = strtolower(pathinfo($full, PATHINFO_EXTENSION));
     $size = @filesize($full);
-    if (!isset($types[$ext]) || $size === false || $size > 256 * 1024 || !is_readable($full)) {
+    if (!isset($types[$ext]) || $size === false || $size > $max || !is_readable($full)) {
         return '';
     }
     $data = @file_get_contents($full);
@@ -442,6 +443,10 @@ $dir = reports_dir($config);
 // logotipo: 'logo' no web/config.php ou general.logo do settings.yaml (o mesmo dos relatórios)
 $logoUri = logo_data_uri((string)($config['logo'] ?? '') !== '' ? (string)$config['logo']
     : (settings_general(__DIR__ . '/../config/settings.yaml')['logo'] ?? ''));
+// favicon: 'favicon' no web/config.php ou general.favicon do settings.yaml (até 64 KB); sem ele, o logotipo
+$faviconUri = logo_data_uri((string)($config['favicon'] ?? '') !== '' ? (string)$config['favicon']
+    : (settings_general(__DIR__ . '/../config/settings.yaml')['favicon'] ?? ''), 65536);
+$faviconUri = $faviconUri !== '' ? $faviconUri : $logoUri;
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: SAMEORIGIN');
@@ -758,6 +763,7 @@ ksort($tagsPresent);
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<?php if ($faviconUri !== ''): ?><link rel="icon" href="<?= h($faviconUri) ?>"><?php endif; ?>
 <?php if ($tv): ?>
 <script>document.documentElement.setAttribute('data-theme', <?= json_encode($tvTheme) ?>);</script>
 <?php else: ?>

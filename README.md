@@ -96,6 +96,7 @@ general:
   organization: "Nome do Provedor"                 # provedor/empresa
   department: "CGR — Centro de Gerência de Rede"   # setor que roda o toolkit
   logo: config/logo.png                            # opcional: PNG/JPG/SVG até 256 KB
+  favicon: config/favicon.png                      # opcional: ícone da aba (PNG/ICO/SVG até 64 KB); vazio = o logo
 ```
 
 Ou pelo comando, que grava no próprio `settings.yaml` (mantém comentários, dono e ACL; com backup):
@@ -104,11 +105,14 @@ Ou pelo comando, que grava no próprio `settings.yaml` (mantém comentários, do
 noc-toolkit identity -i                                       # pergunta provedor e setor
 noc-toolkit identity -o "Nome do Provedor" -d "CGR — Centro de Gerência de Rede"
 noc-toolkit identity --logo config/logo.png
+noc-toolkit identity --favicon config/favicon.png             # ícone da aba diferente do logotipo
 ```
 
 O `scripts/install_panel.sh` pergunta o provedor e o setor quando `organization` está vazio (ou recebe `--org` e
 `--dept`) e libera a leitura do logotipo para o painel. O logotipo vai **embutido** em cada relatório (o HTML continua
-um arquivo só, sem recurso externo) e aparece ao lado do nome no topo dos relatórios, dos PDFs e do painel.
+um arquivo só, sem recurso externo) e aparece ao lado do nome no topo dos relatórios, dos PDFs e do painel. O ícone
+da aba do navegador é o `favicon`; sem ele, é o próprio logotipo (um logo largo costuma ficar ilegível em 16×16 —
+use uma imagem quadrada).
 
 O texto "Provedor · Setor" aparece no topo, no título da aba e no rodapé de **todos os relatórios** (módulos,
 executivo, configuração não salva e os PDFs gerados a partir deles), no **painel web** (título e rodapé, lido do
