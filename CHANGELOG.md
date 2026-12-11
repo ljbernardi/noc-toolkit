@@ -18,7 +18,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.63.0] - 2026-12-11
+## [0.64.0] - 2026-12-11
+
+### Adicionado
+- **Favicon próprio**: `general.favicon` (PNG, ICO, SVG, JPG, WEBP ou GIF até 64 KB) para o ícone da aba, diferente
+  do logotipo. Vale para os relatórios (embutido, inclusive os abertos direto do disco), o painel web (`/favicon.ico`
+  e todas as páginas, inclusive o login) e o painel PHP (`'favicon'` no `web/config.php` ou `general.favicon`). Sem
+  ele, a aba continua usando o logotipo.
+- Envio e remoção do favicon no menu **Identificação**; `noc-toolkit identity --favicon ARQUIVO` / `--no-favicon`;
+  `check-config` confere o arquivo.
+
+### Corrigido
+- Trocar o logotipo por outro formato no painel não deixa mais o arquivo antigo (`config/logo.png` após enviar um
+  `.svg`) para trás.
+
+ - 2026-12-11
 
 ### Adicionado
 - **Menu Backup** no painel (acesso total): gera backup completo em `.tar.gz` (configuração, inventário, `.env`,

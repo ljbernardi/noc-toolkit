@@ -6,6 +6,7 @@ return [
     // 'reports_dir' => '/opt/noc-toolkit/reports', // padrão: <instalação>/reports (mesma de general.output_dir)
     // 'title'     => 'Provedor — CGR',               // padrão: general.organization · general.department do settings.yaml
     // 'logo'      => 'config/logo.png',              // padrão: general.logo do settings.yaml (relativo à instalação)
+    // 'favicon'   => 'config/favicon.png',           // ícone da aba; padrão: general.favicon, senão o logotipo
     'timezone'    => 'America/Sao_Paulo',
     'max_files'   => 3000,                           // relatórios listados (os mais recentes)
     'theme'       => 'auto',                         // tema padrão: auto (sistema) | light | dark — o botão prevalece

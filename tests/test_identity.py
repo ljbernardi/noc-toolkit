@@ -152,3 +152,52 @@ def test_panel_logo(tmp_path):
     env = {k: v for k, v in os.environ.items() if k not in ("NOC_TITLE", "NOC_REPORTS_DIR")}
     out = subprocess.run(["php", str(web / "index.php")], capture_output=True, text=True, env=env, cwd=web).stdout
     assert '<img class="logo" src="data:image/png;base64,iVBORw0K"' in out
+
+
+def test_identity_favicon(tmp_path):
+    import base64
+    (tmp_path / "config").mkdir()
+    cfg = tmp_path / "config" / "settings.yaml"
+    cfg.write_text(SETTINGS_TXT)
+    logo = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="4"/>'
+    (tmp_path / "config" / "logo.svg").write_bytes(logo)
+    ico = b"\x00\x00\x01\x00" + b"0" * 60
+    (tmp_path / "config" / "favicon.ico").write_bytes(ico)
+    (tmp_path / "config" / "grande.png").write_bytes(b"\x89PNG" + b"0" * (70 * 1024))
+    assert _cli("identity", "--logo", "config/logo.svg", cwd=tmp_path).returncode == 0
+    s = load_settings(cfg)
+    assert identity(s, with_logo=True)["favicon"] == identity(s, with_logo=True)["logo"]   # sem favicon: o logo
+    assert "o limite é 64 KB" in _cli("identity", "--favicon", "config/grande.png", cwd=tmp_path).stderr
+    assert _cli("identity", "--favicon", "config/favicon.ico", cwd=tmp_path).returncode == 0
+    s = load_settings(cfg)
+    ident = identity(s, with_logo=True)
+    assert ident["favicon"] == "data:image/x-icon;base64," + base64.b64encode(ico).decode()
+    assert ident["logo"].startswith("data:image/svg+xml")
+    run = RunResult(module="environment", title="Env", started_at=datetime(2026, 12, 11, 10),
+                    finished_at=datetime(2026, 12, 11, 10))
+    html = render_html(EnvironmentHealthModule(), run, s)
+    assert '<link rel="icon" href="data:image/x-icon;base64,' in html and '<img class="logo" src="data:image/svg' in html
+    assert "Favicon:    " in _cli("identity", cwd=tmp_path).stdout
+    assert "[OK]  favicon:" in _cli("check-config", cwd=tmp_path).stdout
+    _cli("identity", "--no-favicon", cwd=tmp_path)
+    assert "\n  favicon: config" not in cfg.read_text() and "\n  logo: config" in cfg.read_text()
+
+
+@pytest.mark.skipif(shutil.which("php") is None, reason="php-cli não instalado")
+def test_panel_favicon(tmp_path):
+    import os
+    web = tmp_path / "inst" / "web"
+    web.mkdir(parents=True)
+    (tmp_path / "inst" / "reports").mkdir()
+    (tmp_path / "inst" / "config").mkdir()
+    shutil.copy2(ROOT / "web" / "index.php", web / "index.php")
+    (tmp_path / "inst" / "config" / "logo.png").write_bytes(b"\x89PNG\r\n")
+    (tmp_path / "inst" / "config" / "fav.ico").write_bytes(b"\x00\x00\x01\x00")
+    st = tmp_path / "inst" / "config" / "settings.yaml"
+    env = {k: v for k, v in os.environ.items() if k not in ("NOC_TITLE", "NOC_REPORTS_DIR")}
+    st.write_text("general:\n  logo: config/logo.png\n")
+    out = subprocess.run(["php", str(web / "index.php")], capture_output=True, text=True, env=env, cwd=web).stdout
+    assert '<link rel="icon" href="data:image/png;base64,' in out
+    st.write_text("general:\n  logo: config/logo.png\n  favicon: config/fav.ico\n")
+    out = subprocess.run(["php", str(web / "index.php")], capture_output=True, text=True, env=env, cwd=web).stdout
+    assert '<link rel="icon" href="data:image/x-icon;base64,AAABAA=="' in out and 'class="logo" src="data:image/png' in out

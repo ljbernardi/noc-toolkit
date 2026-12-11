@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{% if run.results is defined %}{% set dev_tags = run.results | map(attribute="device") | map(attribute="tags") | sum(start=[]) | map("lower") | unique | sort | list %}{% if dev_tags %}<meta name="noc-tags" content="{{ dev_tags | join(',') }}">
+{% if org is defined and org and org.favicon %}<link rel="icon" href="{{ org.favicon }}">
+{% endif %}{% if run.results is defined %}{% set dev_tags = run.results | map(attribute="device") | map(attribute="tags") | sum(start=[]) | map("lower") | unique | sort | list %}{% if dev_tags %}<meta name="noc-tags" content="{{ dev_tags | join(',') }}">
 {% endif %}{% endif %}{% if summary is defined and summary and summary.noc_counts %}<meta name="noc-counts" content="{% for k, v in summary.noc_counts.items() %}{{ k }}={{ v }}{% if not loop.last %};{% endif %}{% endfor %}">
 {% endif %}{% if run.filters %}<meta name="noc-filters" content="{% for k, v in run.filters.items() %}{{ k }}={{ v|join(',') }}{% if not loop.last %};{% endif %}{% endfor %}">
 {% endif %}<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">

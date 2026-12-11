@@ -23,7 +23,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
                    url_for)
 
 from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inventory, normalize_tag
-from ..core.settings import (LOGO_MAX_BYTES, LOGO_TYPES, identity, identity_mutator, load_settings, logo_check,
+from ..core.settings import (FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, identity, identity_mutator, load_settings, logo_check,
                              logo_path)
 from ..core.yamledit import edit_inventory
 from . import cronblock, envfile
@@ -281,7 +281,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             ident = identity(settings(), with_logo=True)
         except Exception:  # noqa: BLE001 — o painel abre mesmo com o settings.yaml quebrado
-            ident = {"header": "NOC Automation Toolkit", "logo": "", "organization": ""}
+            ident = {"header": "NOC Automation Toolkit", "logo": "", "favicon": "", "organization": ""}
         from .. import __version__
         return {"csrf": session["csrf"], "me": g.get("user"), "is_admin": is_admin(), "ident": ident,
                 "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,
@@ -317,7 +317,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def favicon():
         """O navegador pede o ícone sozinho, inclusive na tela de login."""
         try:
-            logo = identity(settings(), with_logo=True).get("logo", "")
+            logo = identity(settings(), with_logo=True).get("favicon", "")
         except Exception:  # noqa: BLE001
             logo = ""
         if logo.startswith("data:") and ";base64," in logo:
@@ -1213,33 +1213,40 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     flash(f"{k}: até 120 caracteres, sem quebra de linha.", "error")
                     return redirect(url_for("identity_page"))
                 want[k] = v or None
-            up = request.files.get("logo")
-            if up and up.filename:
-                ext = Path(up.filename).suffix.lower()
-                data = up.read()
-                if ext not in LOGO_TYPES:
-                    flash("Logotipo: use PNG, JPG, SVG, WEBP ou GIF.", "error")
-                    return redirect(url_for("identity_page"))
-                if len(data) > LOGO_MAX_BYTES:
-                    flash(f"Logotipo: até {LOGO_MAX_BYTES // 1024} KB.", "error")
-                    return redirect(url_for("identity_page"))
-                dest = settings_path.parent / f"logo{ext}"
-                tmp = dest.with_name(".logo-upload" + ext)
-                tmp.write_bytes(data)
-                os.chmod(tmp, 0o644)
-                os.replace(tmp, dest)
-                want["logo"] = str(dest.relative_to(root)) if dest.is_relative_to(root) else str(dest)
-            elif request.form.get("remove_logo") == "1":
-                want["logo"] = None
+            for key, label, types, limit in (("logo", "Logotipo", LOGO_TYPES, LOGO_MAX_BYTES),
+                                             ("favicon", "Ícone da aba", FAVICON_TYPES, FAVICON_MAX_BYTES)):
+                up = request.files.get(key)
+                if up and up.filename:
+                    ext = Path(up.filename).suffix.lower()
+                    data = up.read()
+                    if ext not in types:
+                        flash(f"{label}: use {', '.join(t[1:].upper() for t in types)}.", "error")
+                        return redirect(url_for("identity_page"))
+                    if len(data) > limit:
+                        flash(f"{label}: até {limit // 1024} KB.", "error")
+                        return redirect(url_for("identity_page"))
+                    for old in settings_path.parent.glob(f"{key}.*"):     # troca de formato: não deixa sobra
+                        if old.suffix.lower() in types and old.suffix.lower() != ext:
+                            old.unlink(missing_ok=True)
+                    dest = settings_path.parent / f"{key}{ext}"
+                    tmp = dest.with_name(f".{key}-upload{ext}")
+                    tmp.write_bytes(data)
+                    os.chmod(tmp, 0o644)
+                    os.replace(tmp, dest)
+                    want[key] = str(dest.relative_to(root)) if dest.is_relative_to(root) else str(dest)
+                elif request.form.get(f"remove_{key}") == "1":
+                    want[key] = None
             ch = settings_edit(identity_mutator(want))
-            audit("identificacao", org, department=dept, logo="logo" in want)
+            audit("identificacao", org, department=dept, logo="logo" in want, favicon="favicon" in want)
             flash("Identificação gravada (vale para os próximos relatórios)." if ch else "Nada a alterar.", "ok")
             return redirect(url_for("identity_page"))
-        lp = logo_path(s)
+        lp, fp = logo_path(s), logo_path(s, "favicon")
         warn = (logo_check(lp) if lp.is_file() else f"{lp} não existe") if lp else None
+        fwarn = (logo_check(fp, "favicon") if fp.is_file() else f"{fp} não existe") if fp else None
         g_ = s.get("general") or {}
         return render_template("identity.html", org=g_.get("organization") or "",
-                               dept=g_.get("department") or g_.get("report_header") or "", logo=lp, warn=warn)
+                               dept=g_.get("department") or g_.get("report_header") or "", logo=lp, warn=warn,
+                               favicon=fp, fwarn=fwarn)
 
     # ------------------------------------------------------------------ coletas
     @app.route("/coletas", methods=["GET", "POST"])

@@ -249,6 +249,9 @@ def build_parser() -> argparse.ArgumentParser:
     idn.add_argument("--logo", metavar="ARQUIVO",
                      help="PNG/JPG/SVG/WEBP/GIF até 256 KB; relativo à instalação (ex.: config/logo.png)")
     idn.add_argument("--no-logo", action="store_true", help="remove o logotipo")
+    idn.add_argument("--favicon", metavar="ARQUIVO",
+                     help="ícone da aba (PNG/ICO/SVG/JPG/WEBP/GIF até 64 KB); sem ele, usa o logotipo")
+    idn.add_argument("--no-favicon", action="store_true", help="remove o ícone próprio (volta a usar o logotipo)")
     idn.add_argument("-i", "--interactive", action="store_true",
                      help="pergunta provedor e setor (Enter mantém o valor atual)")
     idn.add_argument("--dry-run", action="store_true", help="mostra o que mudaria, sem gravar")
@@ -635,6 +638,16 @@ def cmd_identity(args) -> int:
         want["logo"] = args.logo
     if args.no_logo:
         want["logo"] = None
+    if args.favicon:
+        p = Path(args.favicon).expanduser()
+        full = p if p.is_absolute() else install_dir(settings) / p
+        why = logo_check(full, "favicon") if full.is_file() else f"general.favicon: {full} não existe"
+        if why:
+            print(f"ERRO: {why}", file=sys.stderr)
+            return EXIT_ERROR
+        want["favicon"] = args.favicon
+    if args.no_favicon:
+        want["favicon"] = None
 
     if not want:
         lp = logo_path(settings)
@@ -646,6 +659,12 @@ def cmd_identity(args) -> int:
         else:
             why = logo_check(lp) if lp.is_file() else f"{lp} não existe"
             print(f"Logotipo:   {lp}" + (f"  [AVISO] {why}" if why else ""))
+        fp = logo_path(settings, "favicon")
+        if fp is None:
+            print("Favicon:    (o logotipo — general.favicon)")
+        else:
+            why = logo_check(fp, "favicon") if fp.is_file() else f"{fp} não existe"
+            print(f"Favicon:    {fp}" + (f"  [AVISO] {why}" if why else ""))
         print(f"Arquivo:    {settings['_source']}")
         return EXIT_OK
     if not settings_path.is_file():
@@ -828,6 +847,10 @@ def cmd_check_config(args) -> int:
     if lp is not None:
         why = logo_check(lp) if lp.is_file() else f"general.logo: {lp} não existe"
         print(f"[AVISO] {why} — os relatórios saem sem logotipo" if why else f"[OK]  logotipo: {lp}")
+    fp = logo_path(settings, "favicon")
+    if fp is not None:
+        why = logo_check(fp, "favicon") if fp.is_file() else f"general.favicon: {fp} não existe"
+        print(f"[AVISO] {why} — a aba usa o logotipo" if why else f"[OK]  favicon: {fp}")
     import paramiko
     if int(paramiko.__version__.split(".")[0]) >= 5:
         print(f"[AVISO] paramiko {paramiko.__version__}: sem os algoritmos SSH com SHA-1 que equipamentos antigos "

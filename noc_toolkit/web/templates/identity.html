@@ -12,6 +12,12 @@
   {% if warn %}<p class="flash error">{{ warn }}</p>{% endif %}
   <input type="file" name="logo" accept=".png,.jpg,.jpeg,.svg,.webp,.gif">
   {% if logo %}<label><input type="checkbox" name="remove_logo" value="1"> Remover o logotipo</label>{% endif %}
+  <label>Ícone da aba do navegador (favicon: PNG, ICO, SVG, JPG, WEBP ou GIF até 64 KB; de preferência quadrado, 32×32 a 256×256)</label>
+  {% if ident.favicon %}<p><img src="{{ ident.favicon }}" alt="" style="width:32px;height:32px;object-fit:contain;vertical-align:middle">
+    <span class="small muted">{{ 'imagem própria' if favicon else 'usando o logotipo (nenhum ícone próprio)' }}</span></p>{% endif %}
+  {% if fwarn %}<p class="flash error">{{ fwarn }}</p>{% endif %}
+  <input type="file" name="favicon" accept=".png,.ico,.svg,.jpg,.jpeg,.webp,.gif">
+  {% if favicon %}<label><input type="checkbox" name="remove_favicon" value="1"> Remover o ícone próprio (volta a usar o logotipo)</label>{% endif %}
   {% if is_admin %}<p><button>Gravar</button></p>{% endif %}
 </fieldset>
 </form>
