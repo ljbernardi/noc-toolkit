@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# Prepara o painel web (web/index.php) no servidor: aplica o que o scripts/check_panel.sh aponta.
+#
+#   sudo scripts/install_panel.sh                       # instalação = a pasta acima deste script
+#   sudo scripts/install_panel.sh -n noc.exemplo.local  # server_name do site do nginx
+#   sudo scripts/install_panel.sh --dry-run             # só mostra o que faria
+#
+# Passos (cada um é pulado quando já está certo):
+#   1. pacotes nginx, php-fpm e acl (pergunta antes de instalar);
+#   2. pasta de relatórios (reports_dir do web/config.php ou <instalação>/reports): cria, grupo do PHP-FPM,
+#      2750 (setgid); acesso de passagem (x) para o PHP-FPM nas pastas acima da instalação;
+#   3. web/config.php a partir do exemplo (os caminhos já são os da instalação);
+#   4. botão "Gerar relatório executivo": ACL de leitura do state/events.jsonl e do config/settings.yaml e de
+#      gravação na pasta de relatórios para o usuário do PHP-FPM;
+#   5. site do nginx a partir do web/nginx.conf.example (pasta da instalação, socket do PHP-FPM instalado e
+#      server_name), ativa, "nginx -t" e reload; não sobrescreve um site existente sem --force;
+#   6. navegador do "Gerar PDF": com só o Chromium snap (ou nenhum), pergunta e instala o Google Chrome .deb
+#      (Ubuntu) ou o pacote chromium (Debian);
+#   7. roda o scripts/check_panel.sh.
+# Opções: --dir PASTA, --user www-data, -n/--server-name NOME, -y/--yes (sim para as perguntas), --chrome
+# (instala o navegador sem perguntar), --force (sobrescreve o site do nginx), --dry-run.
+# Não mexe nos equipamentos nem no config/settings.yaml; precisa de root (exceto --dry-run).
+set -uo pipefail
+
+DIR=""
+WEBUSER=www-data
+SERVER_NAME=""
+YES=0
+CHROME=0
+FORCE=0
+DRY=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dir) DIR=$2; shift 2 ;;
+    --user) WEBUSER=$2; shift 2 ;;
+    -n|--server-name) SERVER_NAME=$2; shift 2 ;;
+    -y|--yes) YES=1; shift ;;
+    --chrome) CHROME=1; shift ;;
+    --force) FORCE=1; shift ;;
+    --dry-run) DRY=1; shift ;;
+    -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "opção desconhecida: $1" >&2; exit 2 ;;
+  esac
+done
+[ -n "$DIR" ] || DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+DIR=${DIR%/}
+PHP_ETC=${PHP_ETC:-/etc/php}
+NGINX_AVAIL=${NGINX_AVAIL:-/etc/nginx/sites-available}
+NGINX_SITES=${NGINX_SITES:-/etc/nginx/sites-enabled}
+SITE_NAME=${SITE_NAME:-noc-toolkit}
+
+if [ "$DRY" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then
+  echo "Rode como root: sudo $0 $*   (ou --dry-run para só ver o que seria feito)" >&2
+  exit 2
+fi
+if [ ! -f "$DIR/web/index.php" ]; then
+  echo "ERRO: $DIR/web/index.php não existe — indique a instalação com --dir" >&2
+  exit 2
+fi
+
+step() { printf '\n== %s\n' "$*"; }
+info() { printf '  %s\n' "$*"; }
+run() {  # executa (ou só mostra, no --dry-run)
+  printf '  + %s\n' "$*"
+  [ "$DRY" -eq 1 ] || "$@"
+}
+ask() {  # pergunta s/N; -y responde sim; sem terminal, não
+  [ "$YES" -eq 1 ] && return 0
+  if [ ! -t 0 ]; then info "(sem terminal para perguntar: pulei — use -y)"; return 1; fi
+  local r
+  read -r -p "  $* [s/N] " r
+  case "$r" in s|S|sim|Sim|y|Y) return 0 ;; *) return 1 ;; esac
+}
+user_ok() { id "$WEBUSER" >/dev/null 2>&1; }
+as_web_test() { user_ok && [ "$(id -u)" -eq 0 ] && runuser -u "$WEBUSER" -- test "$@"; }
+cfg_get() {
+  [ -f "$DIR/web/config.php" ] && command -v php >/dev/null 2>&1 || return 0
+  php -r '$c = @include $argv[1]; if (is_array($c) && isset($c[$argv[2]]) && is_string($c[$argv[2]])) echo $c[$argv[2]];' \
+    "$DIR/web/config.php" "$1" 2>/dev/null || true
+}
+fpm_versions() { ls -1d "$PHP_ETC"/*/fpm 2>/dev/null | awk -F/ '{print $(NF-1)}' | sort -V; }
+is_snap() {
+  case "$(readlink -f "$1" 2>/dev/null)" in /snap/*) return 0 ;; esac
+  [ "$(stat -c %s "$1" 2>/dev/null || echo 999999)" -lt 65536 ] && head -c 4096 "$1" 2>/dev/null | head -1 | grep -q '^#!' \
+    && head -c 4096 "$1" 2>/dev/null | grep -q '/snap/'
+}
+
+echo "Painel web — instalação: $DIR · usuário do PHP-FPM: $WEBUSER$([ "$DRY" -eq 1 ] && echo ' · SIMULAÇÃO (--dry-run)')"
+
+# ------------------------------------------------------------------ 1. pacotes
+step "1. Pacotes (nginx, php-fpm, acl)"
+pkgs=""
+command -v nginx >/dev/null 2>&1 || [ -d /etc/nginx ] || pkgs="$pkgs nginx"
+[ -n "$(fpm_versions)" ] || pkgs="$pkgs php-fpm"
+command -v setfacl >/dev/null 2>&1 || pkgs="$pkgs acl"
+if [ -z "$pkgs" ]; then
+  info "OK: já instalados"
+elif ! command -v apt-get >/dev/null 2>&1; then
+  info "faltam:$pkgs — instale pelo gerenciador de pacotes da distribuição e rode de novo"
+elif ask "Instalar$pkgs (apt-get install)?"; then
+  run apt-get update -q
+  run apt-get install -y $pkgs
+else
+  info "pulado — instale depois: sudo apt install$pkgs"
+fi
+
+# ------------------------------------------------------------------ 2. pasta de relatórios
+step "2. Pasta de relatórios"
+rdir=$(cfg_get reports_dir)
+if [ -n "$rdir" ] && [ ! -d "$rdir" ]; then
+  info "reports_dir do web/config.php ($rdir) não existe — usando $DIR/reports (corrija ou remova a linha reports_dir)"
+  rdir=""
+fi
+[ -n "$rdir" ] || rdir="$DIR/reports"
+[ -d "$rdir" ] || run mkdir -p "$rdir"
+if user_ok; then
+  [ "$(stat -c %G "$rdir" 2>/dev/null)" = "$WEBUSER" ] && [ "$(stat -c %a "$rdir" 2>/dev/null)" = "2750" ] \
+    && info "OK: $rdir com grupo $WEBUSER e 2750" \
+    || { run chgrp -R "$WEBUSER" "$rdir"; run chmod 2750 "$rdir"; }
+  run chmod 755 "$DIR" "$DIR/web"
+  # o PHP-FPM precisa atravessar as pastas acima da instalação (ex.: /opt/sistemas)
+  p=$(dirname "$DIR")
+  while [ "$p" != "/" ] && [ -n "$p" ]; do
+    if [ "$(id -u)" -eq 0 ] && ! as_web_test -x "$p"; then
+      if command -v setfacl >/dev/null 2>&1; then run setfacl -m "u:$WEBUSER:x" "$p"
+      else run chmod o+x "$p"; fi
+    fi
+    p=$(dirname "$p")
+  done
+else
+  info "usuário $WEBUSER não existe (PHP-FPM instalado?) — permissões puladas; indique outro com --user"
+fi
+info "no config/settings.yaml, use a mesma pasta: general.output_dir: $rdir"
+
+# ------------------------------------------------------------------ 3. web/config.php
+step "3. web/config.php"
+if [ -f "$DIR/web/config.php" ]; then
+  info "OK: já existe (não alterado)"
+else
+  run cp "$DIR/web/config.example.php" "$DIR/web/config.php"
+  info "edite o 'title' no web/config.php se quiser; os caminhos já são os da instalação"
+fi
+
+# ------------------------------------------------------------------ 4. botão do executivo
+step "4. Botão \"Gerar relatório executivo\" (leitura do histórico e do settings.yaml)"
+if ! user_ok; then
+  info "pulado: usuário $WEBUSER não existe"
+elif ! command -v setfacl >/dev/null 2>&1; then
+  info "pulado: setfacl não instalado (sudo apt install acl) — rode este script de novo depois"
+else
+  for f in "$DIR/state/events.jsonl" "$DIR/config/settings.yaml"; do
+    if [ -e "$f" ]; then
+      run setfacl -m "u:$WEBUSER:x" "$(dirname "$f")"
+      run setfacl -m "u:$WEBUSER:r" "$f"
+    else
+      info "$f ainda não existe — rode de novo depois do primeiro módulo (o executivo sai vazio até lá)"
+    fi
+  done
+  run setfacl -m "u:$WEBUSER:rwx" "$rdir"     # o executivo gerado pelo botão entra na lista
+fi
+
+# ------------------------------------------------------------------ 5. nginx
+step "5. Site do nginx"
+site=$(grep -lsF "$DIR/web" "$NGINX_SITES"/* 2>/dev/null | head -1)
+ver=$(fpm_versions | tail -1)
+if [ -n "$site" ] && [ "$FORCE" -eq 0 ]; then
+  info "OK: $site já aponta para $DIR/web (não alterado; --force recria)"
+elif [ ! -d "$NGINX_AVAIL" ]; then
+  info "pulado: $NGINX_AVAIL não existe (nginx instalado?)"
+else
+  target="$NGINX_AVAIL/$SITE_NAME"
+  if [ -e "$target" ] && [ "$FORCE" -eq 0 ] && ! grep -qF "$DIR/web" "$target"; then
+    info "pulado: $target já existe e é de outro site — use --force para sobrescrever"
+  else
+    [ -n "$SERVER_NAME" ] || SERVER_NAME=$(hostname -f 2>/dev/null || hostname)
+    sedx=(-e "s#root /opt/noc-toolkit/web;#root $DIR/web;#" -e "s#server_name noc-relatorios.local;#server_name $SERVER_NAME;#")
+    [ -n "$ver" ] && sedx+=(-e "s#unix:/run/php/php[0-9.]*-fpm.sock#unix:/run/php/php$ver-fpm.sock#")
+    printf '  + sed (root %s/web, server_name %s, php%s-fpm.sock) web/nginx.conf.example > %s\n' "$DIR" "$SERVER_NAME" "${ver:-?}" "$target"
+    [ "$DRY" -eq 1 ] || sed "${sedx[@]}" "$DIR/web/nginx.conf.example" > "$target"
+    [ -e "$NGINX_SITES/$SITE_NAME" ] || run ln -s "$target" "$NGINX_SITES/$SITE_NAME"
+    if [ -e "$NGINX_SITES/default" ]; then
+      info "o site 'default' do nginx responde a quem acessa pelo IP; o painel responde por $SERVER_NAME"
+      if ask "Desativar o site 'default' (remove só o link em $NGINX_SITES; o arquivo fica em $NGINX_AVAIL)?"; then
+        run rm -f "$NGINX_SITES/default"
+      fi
+    fi
+    if [ "$DRY" -eq 1 ]; then
+      info "+ nginx -t && systemctl reload nginx"
+    elif command -v nginx >/dev/null 2>&1 && nginx -t >/dev/null 2>&1; then
+      run systemctl reload nginx
+      info "painel em http://$SERVER_NAME/ — restrinja o acesso (allow/deny ou auth_basic) no $target"
+    else
+      info "ERRO: nginx -t falhou — o site foi desativado; veja: sudo nginx -t"
+      rm -f "$NGINX_SITES/$SITE_NAME"
+    fi
+  fi
+fi
+
+# ------------------------------------------------------------------ 6. navegador do "Gerar PDF"
+step "6. Navegador do \"Gerar PDF\""
+deb="" snapb=""
+for c in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome /usr/bin/google-chrome-stable /snap/bin/chromium; do
+  [ -x "$c" ] || continue
+  if is_snap "$c"; then [ -n "$snapb" ] || snapb=$c; else deb=$c; break; fi
+done
+if [ -n "$deb" ]; then
+  info "OK: $deb (pacote .deb)"
+else
+  [ -n "$snapb" ] && info "só o Chromium snap ($snapb): ele não roda como $WEBUSER (\"cannot track application process\")" \
+    || info "nenhum Chromium/Chrome instalado"
+  . /etc/os-release 2>/dev/null || true
+  if [ "${ID:-}" = "ubuntu" ] || [ -n "$snapb" ]; then
+    arch=$(dpkg --print-architecture 2>/dev/null || echo "?")
+    if [ "$arch" != "amd64" ]; then
+      info "o Google Chrome .deb só existe para amd64 (este é $arch) — sem \"Gerar PDF\" por enquanto"
+    elif [ "$CHROME" -eq 1 ] || ask "Baixar e instalar o Google Chrome .deb (dl.google.com)?"; then
+      tmp=$(mktemp -d)
+      url=https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+      if command -v wget >/dev/null 2>&1; then run wget -q -O "$tmp/chrome.deb" "$url"; else run curl -fsSL -o "$tmp/chrome.deb" "$url"; fi
+      run apt-get install -y "$tmp/chrome.deb"
+      rm -rf "$tmp"
+    else
+      info "pulado — depois: sudo $0 --chrome"
+    fi
+  elif [ "$CHROME" -eq 1 ] || ask "Instalar o chromium (apt-get install chromium)?"; then
+    run apt-get install -y chromium
+  else
+    info "pulado — depois: sudo apt install chromium"
+  fi
+fi
+
+# ------------------------------------------------------------------ 7. conferência
+step "7. Conferência (check_panel.sh)"
+if [ "$DRY" -eq 1 ]; then
+  info "+ $DIR/scripts/check_panel.sh --dir $DIR --user $WEBUSER"
+else
+  "$DIR/scripts/check_panel.sh" --dir "$DIR" --user "$WEBUSER"
+fi

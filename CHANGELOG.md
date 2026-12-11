@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.53.0] - 2026-12-11
+
+### Adicionado
+- **`scripts/install_panel.sh`:** prepara o painel aplicando o que o `check_panel.sh` aponta — pacotes `nginx`/`php-fpm`/`acl`, pasta de relatórios com grupo do PHP-FPM e setgid (e passagem pelas pastas acima da instalação), `web/config.php`, ACLs do botão do executivo, site do nginx gerado do `nginx.conf.example` (root, socket do PHP-FPM instalado, `server_name`; `nginx -t` e reload) e navegador `.deb` no lugar do Chromium snap. Pula o que já está certo, não sobrescreve site existente sem `--force`, pergunta antes de instalar/baixar/desativar o `default` (`-y`), `--dry-run` só mostra; roda o `check_panel.sh` no fim.
+- **README — FAQ:** 16.4 (Gerar PDF no Ubuntu: "cannot track application process", Chromium snap) e 16.5 (instalação nova com erros de Chromium, pasta de relatórios, nginx e noc-toolkit no `check_panel.sh`).
+
+---
+
 ## [0.52.0] - 2026-12-11
 
 ### Adicionado

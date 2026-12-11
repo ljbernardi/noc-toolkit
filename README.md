@@ -636,6 +636,8 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo /opt/noc-toolkit/scripts/check_panel.sh      # confere PHP-FPM, Chromium, permissões e nginx (só lê)
 ```
 
+Atalho: `sudo scripts/install_panel.sh -n <nome-do-painel>` faz todos os passos acima (pergunta antes de instalar pacotes, baixar o Chrome e desativar o site `default`; `--dry-run` só mostra) e roda o `check_panel.sh` no fim. Veja a pergunta 16.5.
+
 O `scripts/check_panel.sh` aponta, uma linha por item (OK / AVISO / ERRO), o que falta para o painel: `proc_open` bloqueado em `disable_functions` (sem "Gerar PDF"), `open_basedir`, Chromium ausente ou que não abre como `www-data`, pasta de relatórios sem leitura/setgid para o PHP-FPM, `web/config.php`, o site do nginx (sem site, mostra o `sed` que gera um a partir do `nginx.conf.example` com a pasta da instalação e a versão do PHP-FPM instalada) e o `fastcgi_pass` apontando para um socket que não existe ou para outra versão do PHP (mostra a linha certa). No Ubuntu, o `/usr/bin/chromium-browser` só chama o Chromium **snap**, que não roda como `www-data` ("cannot track application process"): o script reconhece e mostra como instalar o Google Chrome `.deb`; o painel e o `--pdf` escolhem sozinhos o navegador `.deb` antes do snap. Para o botão **Gerar relatório executivo**: se o `noc-toolkit` é encontrado, se o `www-data` lê `state/events.jsonl` e `config/settings.yaml` (com o `setfacl` pronto, incluindo `apt install acl` quando falta) e se grava na pasta de relatórios; como root, **gera um executivo de verdade como `www-data`** (`--days 1`, num temporário apagado em seguida) e mostra os avisos dessa execução. Rode como root para os testes como `www-data`; o `update.sh` roda ele sozinho no fim. Em instalação por `git clone`, rode depois do `git pull`.
 
 O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>.html`. Qualquer outro caminho (inclusive `/index.php` e `/config.php`) responde 404.
@@ -758,6 +760,8 @@ remete às seções do README e ao [docs/COMANDOS.md](docs/COMANDOS.md), onde es
 - [16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?](#161-em-qual-arquivo-a-credencial-de-acesso-aos-equipamentos-é-cadastrada)
 - [16.2 Em qual grupo e com qual plataforma as OLTs devem ser cadastradas?](#162-em-qual-grupo-e-com-qual-plataforma-as-olts-devem-ser-cadastradas)
 - [16.3 Qual role usar para cada tipo de equipamento e o que ela muda?](#163-qual-role-usar-para-cada-tipo-de-equipamento-e-o-que-ela-muda)
+- [16.4 Por que o "Gerar PDF" falha no Ubuntu com "cannot track application process"?](#164-por-que-o-gerar-pdf-falha-no-ubuntu-com-cannot-track-application-process)
+- [16.5 Em uma instalação nova, o check_panel.sh aponta erros no Chromium, na pasta de relatórios, no nginx e no noc-toolkit. Como resolver?](#165-em-uma-instalação-nova-o-check_panelsh-aponta-erros-no-chromium-na-pasta-de-relatórios-no-nginx-e-no-noc-toolkit-como-resolver)
 
 ### 16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?
 
@@ -964,3 +968,74 @@ BNG.SC-SNX-PPS.HW-NE40.01;172.24.250.254;huawei_ne;bng
 noc-toolkit list-devices -r bng          # equipamentos com a role bng
 noc-toolkit bng --dry-run                # BNGs que o módulo vai consultar; os demais aparecem em "Ignorados"
 ```
+
+### 16.4 Por que o "Gerar PDF" falha no Ubuntu com "cannot track application process"?
+
+**Sintoma.** O `scripts/check_panel.sh` (ou o pop-up do "Gerar PDF") mostra:
+
+```
+ERRO   Chromium (/usr/bin/chromium-browser) não gerou PDF como www-data: internal error, please report:
+       running "chromium" failed: cannot track application process
+```
+
+**Causa.** No Ubuntu, o pacote `chromium-browser` do `apt` não instala o navegador: o `/usr/bin/chromium-browser` é um
+script que apenas chama o Chromium **snap**. O confinamento do snap exige uma sessão de usuário e não funciona para
+processos de serviço, como o PHP-FPM (`www-data`) ou o `cron`. Por isso o mesmo comando pode funcionar no terminal e
+falhar no painel.
+
+**Solução.** Instalar um navegador em pacote `.deb`. No Ubuntu, use o Google Chrome (amd64):
+
+```bash
+cd /tmp
+wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+sudo apt install ./google-chrome-stable_current_amd64.deb
+```
+
+Ou, de uma vez: `sudo scripts/install_panel.sh --chrome`. No Debian, o pacote `chromium` já é `.deb`
+(`sudo apt install chromium`).
+
+A partir da v0.52.0, o painel e o `--pdf` escolhem sozinhos o navegador `.deb` antes do snap; não é preciso remover o
+`chromium-browser`. Para fixar o navegador, informe o caminho em `web/config.php`
+(`'pdf_browser' => '/usr/bin/google-chrome-stable',`) e em `config/settings.yaml` (`general.pdf_browser`). Para
+conferir: `sudo scripts/check_panel.sh` deve mostrar `OK  Chromium (/usr/bin/google-chrome) gera PDF como www-data`.
+
+### 16.5 Em uma instalação nova, o check_panel.sh aponta erros no Chromium, na pasta de relatórios, no nginx e no noc-toolkit. Como resolver?
+
+**Sintoma.** Em um servidor novo, principalmente com o toolkit instalado fora de `/opt/noc-toolkit` (por exemplo,
+`/opt/sistemas/noc-toolkit`), o `check_panel.sh` mostra algo como:
+
+```
+ERRO   Chromium (/usr/bin/chromium-browser) não gerou PDF como www-data: ... cannot track application process
+ERRO   pasta de relatórios não existe: /opt/noc-toolkit/reports (ajuste reports_dir em web/config.php)
+AVISO  nenhum site do nginx em /etc/nginx/sites-enabled aponta para /opt/sistemas/noc-toolkit/web
+AVISO  noc-toolkit não encontrado em /opt/noc-toolkit/.venv/bin/noc-toolkit — o botão "Gerar relatório executivo" não aparece
+```
+
+**Causas e soluções.**
+
+| Mensagem | Causa | Solução |
+|---|---|---|
+| Chromium não gerou PDF ... `cannot track application process` | Chromium snap (ver 16.4) | Google Chrome `.deb` (Ubuntu) ou `chromium` (Debian) |
+| pasta de relatórios não existe: `/opt/noc-toolkit/reports` | `web/config.php` copiado com o caminho de outra instalação; pasta `reports/` ainda não criada | Criar `<instalação>/reports` e remover a linha `reports_dir` do `web/config.php` (desde a v0.52.0 o padrão é a pasta da instalação); usar a mesma pasta em `general.output_dir` do `config/settings.yaml` |
+| nenhum site do nginx aponta para `<instalação>/web` | Site do nginx não criado ou com o `root` de outra instalação | Gerar o site a partir do `web/nginx.conf.example` com o `root` da instalação, o socket do PHP-FPM instalado (`ls /run/php/`) e o `server_name` |
+| noc-toolkit não encontrado em `/opt/noc-toolkit/.venv/...` | `toolkit_dir`/`toolkit_bin` apontando para outra instalação | Remover essas linhas do `web/config.php` (desde a v0.52.0 o padrão é a pasta da instalação, se ela tiver o `.venv`) |
+
+**Forma recomendada.** O `scripts/install_panel.sh` aplica todos esses ajustes. Ele é idempotente: o que já está certo
+é pulado, e site do nginx existente não é sobrescrito sem `--force`.
+
+```bash
+cd /opt/sistemas/noc-toolkit && git pull && pip install -c requirements.lock -e .
+sudo scripts/install_panel.sh --dry-run -n noc.exemplo.local    # só mostra o que faria
+sudo scripts/install_panel.sh -n noc.exemplo.local              # aplica e roda o check_panel.sh no fim
+```
+
+Ele instala `nginx`, `php-fpm` e `acl` se faltarem; cria a pasta de relatórios com o grupo do PHP-FPM e setgid (2750)
+e libera a passagem pelas pastas acima da instalação; cria o `web/config.php`; aplica as ACLs de leitura do
+`state/events.jsonl` e do `config/settings.yaml` para o botão do executivo; gera e ativa o site do nginx (`nginx -t` e
+reload); e, com só o Chromium snap, instala o navegador `.deb`. Antes de instalar pacotes, de baixar o Chrome e de
+desativar o site `default` do nginx, ele pergunta (`-y` responde sim). Ele não altera o `config/settings.yaml`: ajuste
+`general.output_dir` para a pasta de relatórios indicada no passo 2.
+
+Se o `state/events.jsonl` ainda não existir (nenhum módulo rodou), rode o script de novo depois da primeira execução
+para aplicar a ACL do histórico.
+
