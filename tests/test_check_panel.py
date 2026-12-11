@@ -11,7 +11,8 @@ SCRIPT = ROOT / "scripts" / "check_panel.sh"
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="bash não instalado")
 
 
-def run(tmp: Path, ini: str, pool: str = "", sock: str | None = None, user: str = "www-data"):
+def run(tmp: Path, ini: str, pool: str = "", sock: str | None = None, user: str = "www-data",
+        config: str | None = None, site: bool = True):
     php = tmp / "php" / "8.4" / "fpm"
     (php / "pool.d").mkdir(parents=True)
     (php / "php.ini").write_text(ini)
@@ -23,7 +24,10 @@ def run(tmp: Path, ini: str, pool: str = "", sock: str | None = None, user: str 
     sites = tmp / "sites"
     sites.mkdir()
     s = sock or str(tmp / "nao-existe.sock")
-    (sites / "noc").write_text(f"server {{ root {inst}/web; location ~ \\.php$ {{ fastcgi_pass unix:{s}; }} }}\n")
+    if site:
+        (sites / "noc").write_text(f"server {{ root {inst}/web; location ~ \\.php$ {{ fastcgi_pass unix:{s}; }} }}\n")
+    if config is not None:
+        (inst / "web" / "config.php").write_text(config)
     env = dict(os.environ, PHP_ETC=str(tmp / "php"), NGINX_SITES=str(sites))
     return subprocess.run(["bash", str(SCRIPT), "--dir", str(inst), "--user", user], env=env, capture_output=True, text=True,
                           timeout=120)
@@ -100,3 +104,53 @@ def test_exec_button_failure_and_missing_toolkit(tmp_path):
         assert "Permission denied: '/x/state/events.jsonl'" in r.stdout
     r2 = run(tmp_path / "b", "disable_functions =\n")
     assert "noc-toolkit não encontrado em" in r2.stdout and "não aparece" in r2.stdout
+
+
+needs_php = pytest.mark.skipif(shutil.which("php") is None, reason="php-cli não instalado")
+
+
+@needs_php
+def test_snap_wrapper_and_reports_fallback(tmp_path):
+    wrapper = tmp_path / "chromium-browser"     # como o /usr/bin/chromium-browser do Ubuntu
+    wrapper.write_text('#!/bin/sh\nexec /snap/bin/chromium "$@"\n')
+    wrapper.chmod(0o755)
+    r = run(tmp_path, "disable_functions =\n", user="nobody-x",
+            config=f"<?php return ['pdf_browser' => '{wrapper}', 'reports_dir' => '/opt/nao-existe/reports'];\n")
+    assert f"{wrapper} é o Chromium snap" in r.stdout and "google-chrome-stable_current_amd64.deb" in r.stdout
+    assert "reports_dir do web/config.php (/opt/nao-existe/reports) não existe — o painel usa" in r.stdout
+    assert "pasta de relatórios não existe" not in r.stdout
+
+
+def test_reports_missing_hint(tmp_path):
+    inst = tmp_path / "inst"
+    r = run(tmp_path, "disable_functions =\n", user="nobody-x")
+    shutil.rmtree(inst / "reports")
+    r = subprocess.run(["bash", str(SCRIPT), "--dir", str(inst), "--user", "nobody-x"], capture_output=True, text=True,
+                       env=dict(os.environ, PHP_ETC=str(tmp_path / "php"), NGINX_SITES=str(tmp_path / "sites")))
+    assert f"mkdir -p {inst}/reports" in r.stdout and "general.output_dir" in r.stdout
+
+
+def test_nginx_php_version_mismatch_and_missing_site(tmp_path):
+    r = run(tmp_path, "disable_functions =\n", sock="/run/php/php8.5-fpm.sock", user="nobody-x")
+    assert "usa o PHP 8.5 (/run/php/php8.5-fpm.sock), mas o PHP-FPM instalado é 8.4" in r.stdout
+    assert "fastcgi_pass unix:/run/php/php8.4-fpm.sock;" in r.stdout and r.returncode == 1
+    r2 = run(tmp_path / "b", "disable_functions =\n", site=False, user="nobody-x")
+    inst = tmp_path / "b" / "inst"
+    assert f"s#/opt/noc-toolkit/web#{inst}/web#" in r2.stdout and "php8.4-fpm.sock" in r2.stdout
+    assert "sudo nginx -t" in r2.stdout
+
+
+def test_pdf_prefers_deb_over_snap(tmp_path, monkeypatch):
+    from noc_toolkit.core import pdf
+    snap = tmp_path / "chromium-browser"
+    snap.write_text('#!/bin/sh\nexec /snap/bin/chromium "$@"\n')
+    deb = tmp_path / "google-chrome"
+    deb.write_bytes(b"\x7fELF" + b"\0" * 100)
+    for f in (snap, deb):
+        f.chmod(0o755)
+    monkeypatch.setattr(pdf, "BROWSERS", ("chromium-browser", "google-chrome"))
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert pdf.is_snap(str(snap)) and not pdf.is_snap(str(deb))
+    assert pdf.find_browser({}) == str(deb)
+    deb.unlink()
+    assert pdf.find_browser({}) == str(snap)       # só o snap: usa (fora do PHP-FPM pode funcionar)

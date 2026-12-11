@@ -59,9 +59,28 @@ def test_view_and_traversal(tmp_path):
     assert js.strip() == "{}"
 
 
+def _install(tmp_path: Path, with_reports: bool) -> Path:
+    """Cópia do painel numa instalação falsa (o padrão de reports_dir é <instalação>/reports)."""
+    web = tmp_path / "inst" / "web"
+    web.mkdir(parents=True)
+    (web / "index.php").write_text(INDEX.read_text(encoding="utf-8"), encoding="utf-8")
+    if with_reports:
+        (tmp_path / "inst" / "reports").mkdir()
+        make_reports(tmp_path / "inst" / "reports")
+    return web / "index.php"
+
+
 def test_missing_dir(tmp_path):
-    out = php('include "web/index.php";', tmp_path / "nao-existe")
+    idx = _install(tmp_path, False)
+    out = php(f'include "{idx}";', tmp_path / "nao-existe")
     assert "Pasta de relatórios não encontrada" in out
+
+
+def test_reports_dir_falls_back_to_install(tmp_path):
+    idx = _install(tmp_path, True)
+    out = php(f'include "{idx}";', Path("/opt/nao-existe/reports"))
+    assert "/opt/nao-existe/reports</span> (reports_dir do" in out and "usando" in out
+    assert "bgp_health_20261206_083000.html" in out and "Pasta de relatórios não encontrada" not in out
 
 
 def test_php_lint():

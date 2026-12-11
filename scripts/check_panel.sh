@@ -7,10 +7,12 @@
 # Confere:
 #   1. PHP-FPM instalado e se `proc_open` está bloqueado (disable_functions) — sem ele não há "Gerar PDF";
 #      `open_basedir` (pode esconder o Chromium e a pasta de relatórios);
-#   2. Chromium/Chrome para o "Gerar PDF" e, rodando como root, se ele abre como o usuário do PHP-FPM;
-#   3. pasta de relatórios (web/config.php → reports_dir): existe, o usuário do PHP-FPM lê, setgid no grupo,
-#      relatórios com outro grupo;
-#   4. web/config.php e o site do nginx (fastcgi_pass apontando para um socket do PHP-FPM que existe);
+#   2. Chromium/Chrome para o "Gerar PDF" (o .deb antes do snap — inclusive o chromium-browser do Ubuntu, que só
+#      chama o snap) e, rodando como root, se ele abre como o usuário do PHP-FPM;
+#   3. pasta de relatórios (web/config.php → reports_dir; padrão <instalação>/reports): existe, o usuário do
+#      PHP-FPM lê, setgid no grupo, relatórios com outro grupo;
+#   4. web/config.php e o site do nginx (fastcgi_pass apontando para o socket da versão do PHP-FPM instalada;
+#      sem site, mostra o comando que gera um a partir do web/nginx.conf.example);
 #   5. botão "Gerar relatório executivo": noc-toolkit encontrado, leitura do histórico e do settings.yaml pelo
 #      usuário do PHP-FPM e, rodando como root, uma geração real como ele (executive-report --days 1, num
 #      temporário apagado em seguida; só lê o histórico, não acessa a rede).
@@ -24,7 +26,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --dir) DIR=$2; shift 2 ;;
     --user) WEBUSER=$2; shift 2 ;;
-    -h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "opção desconhecida: $1" >&2; exit 2 ;;
   esac
 done
@@ -33,6 +35,7 @@ PHP_ETC=${PHP_ETC:-/etc/php}
 NGINX_SITES=${NGINX_SITES:-/etc/nginx/sites-enabled}
 
 errors=0
+fpm_vers=""
 ok()   { printf '  OK     %s\n' "$*"; }
 warn() { printf '  AVISO  %s\n' "$*"; }
 err()  { printf '  ERRO   %s\n' "$*"; errors=$((errors + 1)); }
@@ -51,6 +54,7 @@ if [ -z "$inis" ]; then
 else
   for ini in $inis; do
     ver=$(basename "$(dirname "$(dirname "$ini")")")
+    fpm_vers="$fpm_vers $ver"
     pools=$(ls -1 "$(dirname "$ini")"/pool.d/*.conf 2>/dev/null || true)
     df=$(grep -hE '^\s*disable_functions\s*=' "$ini" 2>/dev/null | tail -1 | cut -d= -f2-)
     pdf=$(grep -hE '^\s*php_(admin_)?value\[disable_functions\]' $pools 2>/dev/null | tail -1 | cut -d= -f2-)
@@ -74,19 +78,32 @@ cfg_get() {  # valor de web/config.php (ou vazio)
   php -r '$c = @include $argv[1]; if (is_array($c) && isset($c[$argv[2]])) echo is_bool($c[$argv[2]]) ? ($c[$argv[2]] ? "1" : "0") : $c[$argv[2]];' \
     "$DIR/web/config.php" "$1" 2>/dev/null || true
 }
+is_snap() {  # snap de verdade ou script que só chama o snap (/usr/bin/chromium-browser do Ubuntu)
+  case "$(readlink -f "$1" 2>/dev/null)" in /snap/*) return 0 ;; esac
+  [ "$(stat -c %s "$1" 2>/dev/null || echo 999999)" -lt 65536 ] && head -c 4096 "$1" 2>/dev/null | head -1 | grep -q '^#!' \
+    && head -c 4096 "$1" 2>/dev/null | grep -q '/snap/'
+}
+CHROME_DEB="cd /tmp && wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && sudo apt install ./google-chrome-stable_current_amd64.deb; depois, no web/config.php: 'pdf_browser' => '/usr/bin/google-chrome-stable', (e general.pdf_browser no config/settings.yaml)"
 browser=$(cfg_get pdf_browser)
 gen=$(cfg_get pdf_generate)
 if [ -z "$browser" ]; then
+  snapb=""
   for c in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome /usr/bin/google-chrome-stable /snap/bin/chromium; do
-    [ -x "$c" ] && { browser=$c; break; }
+    [ -x "$c" ] || continue
+    if is_snap "$c"; then [ -n "$snapb" ] || snapb=$c; else browser=$c; break; fi
   done
+  [ -n "$browser" ] || browser=$snapb
 fi
 if [ "$gen" = "0" ]; then
   ok "\"Gerar PDF\" desligado em web/config.php (pdf_generate => false)"
 elif [ -z "$browser" ] || [ ! -x "$browser" ]; then
   warn "Chromium não encontrado — sem \"Gerar PDF\" no painel e sem --pdf (instale: sudo apt install chromium)"
 else
-  case "$browser" in /snap/*) warn "$browser é snap: o confinamento costuma impedir o acesso ao /tmp do PHP-FPM; prefira o pacote .deb";; esac
+  snap=0
+  if is_snap "$browser"; then
+    snap=1
+    warn "$browser é o Chromium snap: o confinamento não deixa ele rodar como $WEBUSER. Instale o Chrome .deb: $CHROME_DEB"
+  fi
   if is_root && id "$WEBUSER" >/dev/null 2>&1; then
     tmp=$(mktemp -d); chown "$WEBUSER" "$tmp"
     if as_web env HOME="$tmp" timeout 60 "$browser" --headless=new --disable-gpu --no-first-run \
@@ -94,6 +111,7 @@ else
       ok "Chromium ($browser) gera PDF como $WEBUSER"
     else
       err "Chromium ($browser) não gerou PDF como $WEBUSER: $(tail -1 "$tmp/log" 2>/dev/null)"
+      [ "$snap" -eq 1 ] && printf '         %s\n' "solução: instale o Chrome .deb (veja o AVISO acima) e indique o caminho no pdf_browser"
     fi
     rm -rf "$tmp"
   else
@@ -103,9 +121,13 @@ fi
 
 # ------------------------------------------------------------------ 3. pasta de relatórios
 rdir=$(cfg_get reports_dir)
+if [ -n "$rdir" ] && [ ! -d "$rdir" ] && [ -d "$DIR/reports" ]; then
+  warn "reports_dir do web/config.php ($rdir) não existe — o painel usa $DIR/reports; corrija ou remova a linha reports_dir"
+  rdir="$DIR/reports"
+fi
 [ -n "$rdir" ] || rdir="$DIR/reports"
 if [ ! -d "$rdir" ]; then
-  err "pasta de relatórios não existe: $rdir (ajuste reports_dir em web/config.php)"
+  err "pasta de relatórios não existe: $rdir — crie (mkdir -p $rdir) e use a mesma em general.output_dir do config/settings.yaml, ou ajuste reports_dir em web/config.php"
 else
   if as_web test -r "$rdir" -a -x "$rdir"; then ok "${AS%% *} lê a pasta $rdir"
   else err "$WEBUSER não lê $rdir — sudo chgrp -R $WEBUSER $rdir && sudo chmod 2750 $rdir"; fi
@@ -127,11 +149,18 @@ fi
 [ -f "$DIR/web/config.php" ] && ok "web/config.php presente" \
   || warn "sem web/config.php — usando os padrões (cp web/config.example.php web/config.php)"
 site=$(grep -lsF "$DIR/web" "$NGINX_SITES"/* 2>/dev/null | head -1)
+last_ver=$(printf '%s\n' $fpm_vers | sort -V | tail -1)
 if [ -z "$site" ]; then
-  warn "nenhum site do nginx em $NGINX_SITES aponta para $DIR/web (veja web/nginx.conf.example)"
+  warn "nenhum site do nginx em $NGINX_SITES aponta para $DIR/web — para criar a partir do modelo:"
+  printf '         %s\n' "sudo sed -e 's#/opt/noc-toolkit/web#$DIR/web#'${last_ver:+ -e \"s#php[0-9.]*-fpm.sock#php$last_ver-fpm.sock#\"} $DIR/web/nginx.conf.example | sudo tee /etc/nginx/sites-available/noc-toolkit >/dev/null" \
+    "sudo ln -s /etc/nginx/sites-available/noc-toolkit /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx" \
+    "(ajuste o server_name no arquivo)"
 else
   sock=$(grep -oE 'fastcgi_pass\s+unix:[^;]+' "$site" | head -1 | sed 's/.*unix://')
-  if [ -n "$sock" ] && [ ! -S "$sock" ]; then
+  sver=$(printf '%s' "$sock" | grep -oE 'php[0-9]+\.[0-9]+' | head -1 | sed 's/php//')
+  if [ -n "$sver" ] && [ -n "$fpm_vers" ] && ! printf '%s\n' $fpm_vers | grep -qx "$sver"; then
+    err "nginx ($site) usa o PHP $sver ($sock), mas o PHP-FPM instalado é$fpm_vers — troque para: fastcgi_pass unix:/run/php/php$last_ver-fpm.sock;"
+  elif [ -n "$sock" ] && [ ! -S "$sock" ]; then
     err "nginx ($site) usa $sock, que não existe — ajuste fastcgi_pass (ls /run/php/)"
   else
     ok "nginx: $site${sock:+ → $sock}"
@@ -141,7 +170,9 @@ fi
 # ------------------------------------------------------------------ 5. "Gerar relatório executivo"
 egen=$(cfg_get exec_generate)
 tdir=$(cfg_get toolkit_dir)
-[ -n "$tdir" ] || tdir=$(dirname "$rdir")
+if [ -z "$tdir" ]; then  # padrão do painel: a instalação (se tem o .venv), senão a pasta acima da de relatórios
+  if [ -x "$DIR/.venv/bin/noc-toolkit" ]; then tdir=$DIR; else tdir=$(dirname "$rdir"); fi
+fi
 tbin=$(cfg_get toolkit_bin)
 [ -n "$tbin" ] || tbin="$tdir/.venv/bin/noc-toolkit"
 acl_hint() { command -v setfacl >/dev/null 2>&1 && echo "" || echo "sudo apt install acl && "; }
