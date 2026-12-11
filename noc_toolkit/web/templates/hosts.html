@@ -8,6 +8,7 @@
   <div style="flex:0"><button>Filtrar</button></div>
   {% if is_admin %}<div style="flex:0"><a class="btn" href="{{ url_for('host_form') }}">+ Novo</a></div>
   <div style="flex:0"><a class="btn sec" href="{{ url_for('hosts_import') }}">Importar TXT/CSV</a></div>{% endif %}
+  <div style="flex:0;white-space:nowrap" class="small">Modelos: <a href="{{ url_for('hosts_template', kind='txt') }}">TXT</a> · <a href="{{ url_for('hosts_template', kind='csv') }}">CSV</a></div>
 </form>
 {{ readonly_note() }}
 <p class="muted small">{{ rows|length }} de {{ total }} equipamento(s) · arquivo <span class="mono">{{ inv_path }}</span> · tags e credencial já somam o que vem do grupo e dos padrões.</p>

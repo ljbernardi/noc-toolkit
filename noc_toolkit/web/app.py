@@ -127,7 +127,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         SESSION_COOKIE_NAME="noc_session", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
         SESSION_COOKIE_SECURE=bool(web_cfg.get("cookie_secure", False)),
         PERMANENT_SESSION_LIFETIME=timedelta(hours=float(web_cfg.get("session_hours", 8))),
-        MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+        MAX_CONTENT_LENGTH=1024 * 1024 * 1024,        # 1 GB: só a restauração de backup; o resto é limitado a 2 MB
     )
     if web_cfg.get("behind_proxy", True):
         from werkzeug.middleware.proxy_fix import ProxyFix
@@ -152,13 +152,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return rel(settings()["general"].get("output_dir", "reports"))
 
     def audit(action: str, target: str = "", **extra: Any) -> None:
-        log_dir.mkdir(parents=True, exist_ok=True)
-        rec = {"ts": datetime.now().isoformat(timespec="seconds"), "user": (getattr(g, "user", None) or {}).get("name"),
-               "ip": request.remote_addr, "action": action, "target": target, **extra}
-        p = log_dir / "web-audit.log"
-        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        with os.fdopen(fd, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        from ..core import audit as _audit
+        _audit.write(log_dir, (getattr(g, "user", None) or {}).get("name"), request.remote_addr, action, target,
+                     **extra)
 
     def devices_safe() -> tuple[list[Any], str | None]:
         try:
@@ -219,6 +215,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.before_request
     def _auth():
         g.user = None
+        if (request.content_length or 0) > 2 * 1024 * 1024 and request.path != "/backup":
+            abort(413)
         if request.endpoint in ("login", "app_js", "health", "mfa", "favicon"):
             if request.method == "POST" and not _csrf_ok():
                 # página de login aberta antes de reiniciar o serviço, ou o cookie não voltou: renova e explica
@@ -973,6 +971,20 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(f"Equipamento {name} apagado (há backup do devices.yaml).", "ok")
         return redirect(url_for("hosts"))
 
+    @app.get("/equipamentos/modelo/<kind>")
+    def hosts_template(kind: str):
+        """Modelos de importação (TXT e CSV) para baixar."""
+        src = {"txt": root / "inventory" / "devices.example.txt", "csv": root / "inventory" / "devices.example.csv"}
+        if kind not in src:
+            abort(404)
+        f = src[kind]
+        if not f.is_file():
+            f = Path(__file__).resolve().parents[2] / "inventory" / f.name
+        if not f.is_file():
+            abort(404, "modelo não encontrado na instalação (inventory/devices.example.*)")
+        return send_file(f, mimetype="text/csv" if kind == "csv" else "text/plain", as_attachment=True,
+                         download_name=f"modelo-equipamentos.{kind}", max_age=0)
+
     @app.route("/equipamentos/importar", methods=["GET", "POST"])
     def hosts_import():
         if request.method == "POST":
@@ -1556,16 +1568,102 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.get("/auditoria")
     @admin_required
     def audit_page():
-        p = log_dir / "web-audit.log"
-        rows = []
-        try:
-            for line in p.read_text(encoding="utf-8").splitlines()[-300:]:
+        from ..core import audit as _audit
+        rows, check = _audit.read(log_dir)
+        q = request.args.get("q", "").strip().lower()
+        if q:
+            rows = [r for r in rows if q in json.dumps(r, ensure_ascii=False).lower()]
+        return render_template("audit.html", rows=list(reversed(rows[-500:])), check=check, q=q,
+                               total=len(rows), path=log_dir / _audit.FILE)
+
+    # ------------------------------------------------------------------ backup e restauração
+    def _confirm_password() -> bool:
+        return bool(users.verify(g.user["name"], request.form.get("password", "")))
+
+    @app.route("/backup", methods=["GET", "POST"])
+    @admin_required
+    def backup_page():
+        from .. import __version__
+        from ..core import backup as bk
+        if request.method == "POST":
+            action = request.form.get("action", "")
+            if action == "gerar":
                 try:
-                    rows.append(json.loads(line))
-                except ValueError:
-                    continue
-        except OSError:
-            pass
-        return render_template("audit.html", rows=list(reversed(rows)))
+                    dest = bk.create(root, state_dir, log_dir, reports_dir(), g.user["name"],
+                                     with_reports=request.form.get("reports") == "1",
+                                     label=request.form.get("label", ""), version=__version__)
+                except (OSError, bk.BackupError) as exc:
+                    audit("backup-falhou", "", erro=str(exc)[:200])
+                    flash(f"Backup não gerado: {exc}", "error")
+                    return redirect(url_for("backup_page"))
+                audit("backup-gerado", dest.name, tamanho=dest.stat().st_size,
+                      relatorios=request.form.get("reports") == "1")
+                flash(f"Backup gerado: {dest.name}.", "ok")
+                return redirect(url_for("backup_page"))
+            if not _confirm_password():
+                audit("backup-senha-incorreta", request.form.get("name", ""), acao=action)
+                flash("Senha incorreta — confirme com a sua senha do painel.", "error")
+                return redirect(url_for("backup_page"))
+            if action == "apagar":
+                name = request.form.get("name", "")
+                f = bk.backup_dir(state_dir) / name
+                if not bk.NAME_RE.match(name) or not f.is_file():
+                    abort(404)
+                f.unlink()
+                audit("backup-apagado", name)
+                flash(f"Backup {name} apagado.", "ok")
+                return redirect(url_for("backup_page"))
+            if action == "restaurar":
+                if request.form.get("confirm", "").strip().upper() != "RESTAURAR":
+                    flash("Digite RESTAURAR para confirmar.", "error")
+                    return redirect(url_for("backup_page"))
+                up = request.files.get("file")
+                if up and up.filename:
+                    src = bk.backup_dir(state_dir) / ("noc-toolkit-backup_" + datetime.now().strftime("%Y%m%d_%H%M%S")
+                                                      + "_enviado.tar.gz")
+                    fd = os.open(src, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                    with os.fdopen(fd, "wb") as fh:
+                        up.save(fh)
+                    audit("backup-enviado", src.name, arquivo_original=up.filename[:200])
+                else:
+                    name = request.form.get("name", "")
+                    src = bk.backup_dir(state_dir) / name
+                    if not bk.NAME_RE.match(name) or not src.is_file():
+                        abort(404)
+                try:
+                    man = bk.inspect(src)
+                    pre = bk.create(root, state_dir, log_dir, reports_dir(), g.user["name"],
+                                    with_reports=bool(man.get("with_reports")), label="antes-da-restauracao",
+                                    version=__version__)
+                    audit("backup-gerado", pre.name, motivo="automático antes da restauração")
+                    res = bk.restore(src, root, state_dir, reports_dir())
+                except (OSError, bk.BackupError, ValueError) as exc:
+                    audit("backup-restauracao-falhou", src.name, erro=str(exc)[:300])
+                    flash(f"Restauração não feita: {exc}", "error")
+                    return redirect(url_for("backup_page"))
+                audit("backup-restaurado", src.name, arquivos=len(res["restored"]),
+                      gerado_em=res["manifest"].get("created"), gerado_por=res["manifest"].get("user"),
+                      versao=res["manifest"].get("version"), copia_anterior=pre.name)
+                flash(f"Backup {src.name} restaurado: {len(res['restored'])} arquivo(s). Cópia do estado anterior: "
+                      f"{pre.name}. O log de auditoria não foi alterado. Reinicie o serviço "
+                      "(sudo systemctl restart noc-toolkit-web) para recarregar usuários e chave de sessão.", "ok")
+                return redirect(url_for("backup_page"))
+            abort(400)
+        return render_template("backup.html", rows=bk.list_backups(state_dir))
+
+    @app.post("/backup/baixar")
+    @admin_required
+    def backup_download():
+        from ..core import backup as bk
+        name = request.form.get("name", "")
+        f = bk.backup_dir(state_dir) / name
+        if not bk.NAME_RE.match(name) or not f.is_file():
+            abort(404)
+        if not _confirm_password():
+            audit("backup-senha-incorreta", name, acao="baixar")
+            flash("Senha incorreta — confirme com a sua senha do painel.", "error")
+            return redirect(url_for("backup_page"))
+        audit("backup-baixado", name)
+        return send_file(f, mimetype="application/gzip", as_attachment=True, download_name=name, max_age=0)
 
     return app

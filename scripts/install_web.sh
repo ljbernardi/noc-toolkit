@@ -12,7 +12,9 @@
 #   3. primeiro administrador (pergunta a senha) quando ainda não há usuários;
 #   4. site do nginx gerado do web/nginx-web.conf.example (server_name e porta), ativado; pergunta antes de
 #      desativar o painel PHP antigo e o site "default"; "nginx -t" e reload (desfaz se falhar);
-#   5. confere se o painel responde e mostra o endereço.
+#   5. log de auditoria só-acréscimo: logs/web-audit.log com "chattr +a" (nem o dono do arquivo consegue apagar
+#      ou reescrever; só o root, tirando o atributo);
+#   6. confere se o painel responde e mostra o endereço.
 # No primeiro login, quem tem acesso total cadastra o aplicativo autenticador (2FA: Google Authenticator, Authy).
 # Opções: --dir PASTA, --user USUARIO (dono do serviço; padrão: dono da pasta), -n/--server-name NOME,
 # --port 8088, --admin NOME (padrão admin), -y/--yes, --force (recria serviço e site), --dry-run.
@@ -36,7 +38,7 @@ while [ $# -gt 0 ]; do
     -y|--yes) YES=1; shift ;;
     --force) FORCE=1; shift ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "opção desconhecida: $1" >&2; exit 2 ;;
   esac
 done
@@ -182,8 +184,26 @@ else
   fi
 fi
 
-# ------------------------------------------------------------------ 5. conferência
-step "5. Conferência"
+# ------------------------------------------------------------------ 5. log de auditoria só-acréscimo
+step "5. Log de auditoria (só acréscimo)"
+alog="$DIR/logs/web-audit.log"
+if [ ! -f "$alog" ]; then
+  [ -d "$DIR/logs" ] || run install -d -o "$SVC_USER" -g "$SVC_GROUP" -m 750 "$DIR/logs"
+  run install -o "$SVC_USER" -g "$SVC_GROUP" -m 600 /dev/null "$alog"
+fi
+if ! command -v chattr >/dev/null 2>&1; then
+  info "chattr não encontrado (pacote e2fsprogs) — sem a proteção extra do arquivo"
+elif lsattr -d "$alog" 2>/dev/null | awk '{print $1}' | grep -q a; then
+  info "OK: $alog já é só-acréscimo (chattr +a)"
+else
+  printf '  + chattr +a %s\n' "$alog"
+  if [ "$DRY" -eq 0 ] && ! chattr +a "$alog" 2>/dev/null; then
+    info "AVISO: o sistema de arquivos não aceita 'chattr +a' — o painel continua sem apagar o log, mas sem a proteção do sistema"
+  fi
+fi
+
+# ------------------------------------------------------------------ 6. conferência
+step "6. Conferência"
 if [ "$DRY" -eq 1 ]; then
   info "+ aguardar http://127.0.0.1:$PORT/health"
 else

@@ -669,3 +669,58 @@ def test_host_severity_overrides(inst):
         "group": "agg", "site": "Matriz", "role": "agregador", "credential": "default", "series": "", "tags": "",
         "ov_key": ["mgmt.https"], "ov_level": ["altissimo"]})
     assert r.status_code == 400 and "ajuste de criticidade inválido" in r.get_data(as_text=True)
+
+
+def test_import_models_download(inst):
+    _, app = inst
+    c = login(app, "leitor", READ_PW)
+    for kind in ("txt", "csv"):
+        r = c.get(f"/equipamentos/modelo/{kind}")
+        assert r.status_code == 200 and f"modelo-equipamentos.{kind}" in r.headers["Content-Disposition"]
+        assert len(r.data) > 50
+    assert c.get("/equipamentos/modelo/yaml").status_code == 404
+    page = login(app).get("/equipamentos/importar").get_data(as_text=True)
+    assert "Modelo TXT" in page and "Modelo CSV" in page
+
+
+def test_backup_menu(inst):
+    root, app = inst
+    c = login(app)
+    assert "Backup e restauração" in c.get("/backup").get_data(as_text=True)
+    assert login(app, "leitor", READ_PW).get("/backup").status_code == 403
+    r = post(c, "/backup", action="gerar", label="teste")
+    assert r.status_code == 302
+    name = next((root / "state" / "backups").glob("*_teste.tar.gz")).name
+    # baixar pede a senha
+    r = post(c, "/backup/baixar", name=name, password="errada")
+    assert r.status_code == 302
+    r = post(c, "/backup/baixar", name=name, password=ADMIN_PW)
+    assert r.status_code == 200 and r.data[:2] == b"\x1f\x8b"
+    # restaurar: confirmação e senha
+    inv = root / "inventory" / "devices.yaml"
+    original = inv.read_text()
+    inv.write_text("devices: []\n")
+    post(c, "/backup", action="restaurar", name=name, password=ADMIN_PW, confirm="nao")
+    assert inv.read_text() == "devices: []\n"
+    r = post(c, "/backup", action="restaurar", name=name, password=ADMIN_PW, confirm="restaurar")
+    assert r.status_code == 302 and inv.read_text() == original
+    assert any("antes-da-restauracao" in p.name for p in (root / "state" / "backups").iterdir())
+    # upload
+    from io import BytesIO
+    data = (root / "state" / "backups" / name).read_bytes()
+    r = c.post("/backup", data={"csrf": c.csrf, "action": "restaurar", "password": ADMIN_PW, "confirm": "RESTAURAR",
+                                "file": (BytesIO(data), "meu.tar.gz")}, content_type="multipart/form-data")
+    assert r.status_code == 302
+    r = c.post("/backup", data={"csrf": c.csrf, "action": "restaurar", "password": ADMIN_PW, "confirm": "RESTAURAR",
+                                "file": (BytesIO(b"lixo"), "x.tar.gz")}, content_type="multipart/form-data",
+               follow_redirects=True)
+    assert "Restauração não feita" in r.get_data(as_text=True)
+    post(c, "/backup", action="apagar", name=name, password=ADMIN_PW)
+    assert not (root / "state" / "backups" / name).exists()
+    # auditoria: tudo registrado e íntegro
+    page = c.get("/auditoria").get_data(as_text=True)
+    for act in ("backup-gerado", "backup-baixado", "backup-senha-incorreta", "backup-restaurado",
+                "backup-enviado", "backup-restauracao-falhou", "backup-apagado"):
+        assert act in page, act
+    assert "Log íntegro" in page
+    assert "backup-gerado" in c.get("/auditoria?q=backup-gerado").get_data(as_text=True)

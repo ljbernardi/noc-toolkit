@@ -2144,6 +2144,51 @@ web:
 O painel PHP (`web/index.php`, seção 12 do README) continua disponível como visualizador sem login; com o painel
 web, ele pode ser desativado.
 
+
+### `backup` e `restore` — backup completo dos dados
+
+Backup completo da aplicação em `.tar.gz`, pelo menu **Backup** do painel (acesso total) ou pela linha de comando:
+
+```bash
+noc-toolkit backup                                   # state/backups/noc-toolkit-backup_AAAAMMDD_HHMMSS.tar.gz
+noc-toolkit backup --with-reports --label antes-da-migracao
+noc-toolkit restore state/backups/noc-toolkit-backup_20261211_101500.tar.gz --check   # só confere
+noc-toolkit restore state/backups/noc-toolkit-backup_20261211_101500.tar.gz           # pede "RESTAURAR"
+noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `--with-reports` (`backup`) | Inclui a pasta de relatórios (pode ficar grande) | não |
+| `--label TEXTO` (`backup`) | Identificação no nome do arquivo | — |
+| `--check` (`restore`) | Só confere o arquivo (manifesto, caminhos), sem restaurar | — |
+| `-y`, `--yes` (`restore`) | Não pergunta a confirmação | — |
+
+| Vai no backup | Não vai |
+|---|---|
+| `config/`, `inventory/`, `.env` (senhas), `state/` (histórico, usuários do painel com 2FA, grupos), `web/config.php`, cópia do `logs/web-audit.log`; relatórios só com `--with-reports` | `state/backups/` (outros backups), saídas de coletas do painel (`state/web_jobs/`), o `.venv` e o código |
+
+- O arquivo tem um `MANIFEST.json` com o SHA-256 de cada arquivo. A restauração **confere tudo antes de gravar**
+  (recusa caminhos absolutos, `..`, links e qualquer coisa fora das pastas acima) e **gera antes um backup do estado
+  atual** (`..._antes-da-restauracao.tar.gz`).
+- Arquivos existentes são reescritos no lugar (mantêm dono e ACL); `.env` e `state/` novos ficam com 600.
+- Os backups **contêm as senhas**: `state/backups` tem permissão 700 e os arquivos 600. No painel, baixar, restaurar e
+  apagar pedem a senha do usuário (restaurar pede também digitar `RESTAURAR`).
+- Depois de restaurar, reinicie o painel: `sudo systemctl restart noc-toolkit-web`.
+
+**Auditoria só-acréscimo.** Gerar, baixar, enviar, restaurar e apagar backup (e as falhas e senhas incorretas) ficam
+no menu **Auditoria**; pela linha de comando, com o usuário do sistema e IP `cli`. O log `logs/web-audit.log` não tem
+função de apagar ou editar no painel nem na CLI, e **a restauração nunca o substitui** (a cópia do backup é só para
+consulta). Cada linha leva o SHA-256 da anterior (`prev`): o menu Auditoria mostra "Log íntegro" ou a linha onde o
+encadeamento quebra, se alguém mexer no arquivo por fora. O `scripts/install_web.sh` aplica `chattr +a` ao arquivo —
+nem o dono consegue apagar ou reescrever; só o root, tirando o atributo (`sudo chattr -a`). Em instalação já feita:
+
+```bash
+sudo chattr +a /opt/sistemas/noc-toolkit/logs/web-audit.log && lsattr /opt/sistemas/noc-toolkit/logs/web-audit.log
+```
+
+O `cleanup` não mexe nesse arquivo; se usar `logrotate` na pasta `logs/`, deixe-o de fora (com `+a` a rotação falha).
+
 ---
 
 ## 20. Variáveis de ambiente

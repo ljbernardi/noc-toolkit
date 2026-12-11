@@ -10,7 +10,8 @@
   <label><input type="checkbox" name="replace_tags" value="1"> Substituir as tags (padrão: somar)</label>
   <p><button {{ 'disabled' if not is_admin }}>Ver prévia</button></p>
 </form>
-<p class="muted small">Exemplos: inventory/equipamentos.example.txt e inventory/devices.example.csv.</p>
+<p class="small">Modelos para preencher: <a class="btn sec" href="{{ url_for('hosts_template', kind='txt') }}">⬇ Modelo TXT</a> <a class="btn sec" href="{{ url_for('hosts_template', kind='csv') }}">⬇ Modelo CSV</a></p>
+<p class="muted small">Colunas: nome; ip; plataforma; grupo; site; porta; funcao; tags; credencial (só nome, ip e plataforma são obrigatórios; o CSV aceita vírgula ou ponto e vírgula). Linha só com nome e tags marca um equipamento já cadastrado.</p>
 </div>
 {% else %}
 <div class="card">

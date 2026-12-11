@@ -13,6 +13,17 @@ server {
 
     client_max_body_size 3m;          # importação de TXT/CSV e logotipo (o painel aceita até 2 MB)
 
+    # restauração de backup (upload do tar.gz): limite maior só aqui
+    location = /backup {
+        client_max_body_size 1g;
+        proxy_pass http://127.0.0.1:8088;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_read_timeout 600s;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:8088;
         proxy_set_header Host $host;
