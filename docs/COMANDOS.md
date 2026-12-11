@@ -2077,10 +2077,13 @@ echo 'senha-longa-aqui' | noc-toolkit web-user add bot --password-stdin
 noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd (abaixo)
 ```
 
-Em **Equipamentos**, os campos de tag (filtro, ação em lote e cadastro/edição) têm o botão **Tags (N)**: lista as
-tags já usadas no inventário (dos equipamentos e dos grupos) com caixas de seleção — marcar ou desmarcar põe ou tira
-a tag do campo, que continua aceitando digitação (vírgula entre as tags). No filtro, várias tags mostram os
-equipamentos com **qualquer uma** delas; na ação em lote, todas as marcadas são adicionadas ou removidas.
+Os campos de tag de **Equipamentos** (filtro, ação em lote e cadastro/edição), **Coletas** e **Agendas** têm o
+botão **Tags (N)**: lista as tags já usadas no inventário (dos equipamentos e dos grupos) com caixas de seleção —
+marcar ou desmarcar põe ou tira a tag do campo, que continua aceitando digitação (vírgula entre as tags). Ao lado de
+cada tag, **quantos equipamentos a usam** (incluindo os que herdam do grupo; 0 = só declarada no grupo, sem
+equipamento). Tags que diferem só por hífen, sublinhado ou espaço (`regiao-sul` × `regiaosul`) ficam destacadas com
+**≈** — junte-as em **Tags** (renomear). No filtro, nas coletas e nas agendas, várias tags valem para os equipamentos
+com **qualquer uma** delas; na ação em lote, todas as marcadas são adicionadas ou removidas.
 
 | Opção (`web`) | Descrição | Padrão |
 |---|---|---|

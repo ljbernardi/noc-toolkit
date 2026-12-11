@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}{{ name or 'Nova agenda' }}{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, tag_picker with context %}{% block title %}{{ name or 'Nova agenda' }}{% endblock %}
 {% block body %}
 <h1>{{ 'Editar agenda ' ~ name if name else 'Nova agenda' }}</h1>
 <div class="card">
@@ -11,7 +11,7 @@
 <label>Módulos * (rodam em sequência)</label>
 <div>{% for m in modules %}<label style="display:inline-block;margin-right:14px"><input type="checkbox" name="modules" value="{{ m }}" {{ 'checked' if m in lst(r.get('modules')) }}> {{ MODULE_LABELS.get(m, m) }}</label>{% endfor %}</div>
 <div class="row">
-  <div><label>Tags</label><input name="tags" value="{{ lst(r.get('tags'))|join(', ') }}" style="width:100%"></div>
+  <div><label>Tags (várias: qualquer uma)</label>{{ tag_picker('tags', lst(r.get('tags'))|join(', '), meta, 'ex.: regiao-sul, olt') }}</div>
   <div><label>Credencial</label><input name="credential" value="{{ lst(r.get('credential'))|join(', ') }}" style="width:100%"></div>
   <div><label>Site</label><input name="site" value="{{ lst(r.get('site'))|join(', ') }}" style="width:100%"></div>
 </div>

@@ -18,7 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.65.0] - 2026-12-11
+## [0.66.0] - 2026-12-11
+
+### Adicionado
+- Seletor de tags também em **Coletas** e **Agendas** (nova/editar).
+- A lista do seletor mostra **quantos equipamentos usam cada tag** (inclui as herdadas do grupo) e destaca com **≈**
+  as tags parecidas (diferem só por hífen, sublinhado ou espaço, ex.: `regiao-sul` × `regiaosul`).
+
+ - 2026-12-11
 
 ### Adicionado
 - **Seletor de tags** em Equipamentos: botão **Tags (N)** ao lado do campo de tag (filtro, ação em lote e

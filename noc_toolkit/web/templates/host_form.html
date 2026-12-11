@@ -19,7 +19,7 @@
   <div><label>Função (role)</label><input name="role" value="{{ d.get('role', '') }}" placeholder="borda, core, pe, agregador, acesso, olt, bng" style="width:100%"></div>
   <div><label>Credencial</label><select name="credential" style="width:100%"><option value="">(padrão do inventário)</option>{% for c in meta.credentials %}<option value="{{ c }}" {{ 'selected' if c == d.get('credential') }}>{{ c }}</option>{% endfor %}</select></div>
 </div>
-<label>Tags (separadas por vírgula; as do grupo já valem)</label>{{ tag_picker('tags', d.get('tags', ''), meta.tags, 'ex.: regiao-sul, olt') }}
+<label>Tags (separadas por vírgula; as do grupo já valem)</label>{{ tag_picker('tags', d.get('tags', ''), meta, 'ex.: regiao-sul, olt') }}
 <h2>Criticidade por item neste equipamento</h2>
 <p class="small muted">Aumente ou reduza a criticidade de um item só neste equipamento. Item: um código do catálogo (ex.: <span class="mono">mgmt.https</span>) ou o <b>assunto exato</b> de uma ocorrência do relatório (interface, peer, "CPU"...). "OK (ignorar)" tira o item da contagem; a mensagem no relatório mostra o ajuste.</p>
 <datalist id="dl-items">{% for k, l in meta.catalog.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</datalist>

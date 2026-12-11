@@ -4,7 +4,7 @@
 {% if inv_err %}<div class="flash error">Inventário com erro: {{ inv_err }}</div>{% endif %}
 <form class="row card" method="get">
   <div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="nome, IP, plataforma, site, função, credencial, tag" style="width:100%"></div>
-  <div><label>Tag (várias: qualquer uma)</label>{{ tag_picker('tag', tag, meta.tags, 'ex.: regiao-sul, olt') }}</div>
+  <div><label>Tag (várias: qualquer uma)</label>{{ tag_picker('tag', tag, meta, 'ex.: regiao-sul, olt') }}</div>
   <div style="flex:0"><button>Filtrar</button></div>
   {% if is_admin %}<div style="flex:0"><a class="btn" href="{{ url_for('host_form') }}">+ Novo</a></div>
   <div style="flex:0"><a class="btn sec" href="{{ url_for('hosts_import') }}">Importar TXT/CSV</a></div>{% endif %}
@@ -18,7 +18,7 @@
   <div><label>Ação com os selecionados</label><select name="action">
     <option value="add_tag">Adicionar tag</option><option value="remove_tag">Remover tag</option>
     <option value="set_credential">Trocar credencial</option><option value="delete">Apagar</option></select></div>
-  <div><label>Tag(s) ou perfil</label>{{ tag_picker('value', '', meta.tags, 'ex.: regiao-sul ou default', list='dl-creds') }}</div>
+  <div><label>Tag(s) ou perfil</label>{{ tag_picker('value', '', meta, 'ex.: regiao-sul ou default', list='dl-creds') }}</div>
   <datalist id="dl-creds">{% for c in meta.credentials %}<option value="{{ c }}">{% endfor %}</datalist>
   <div style="flex:0"><button>Aplicar</button></div>
 </div>
