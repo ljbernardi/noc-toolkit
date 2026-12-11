@@ -50,7 +50,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.49.0';
+const VERSION = '0.50.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -71,6 +71,11 @@ const STATUS = [
     'info'     => ['RELATÓRIO', 0],
 ];
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+// cards de "sem descrição": contagem gravada no relatório mais recente do módulo (<meta name="noc-counts">)
+const DESC_CARDS = [
+    'bgp_nodesc' => ['bgp', 'Peers BGP sem descrição', 'info', 'INFO'],
+    'if_nodesc' => ['environment', 'Interfaces ativas sem descrição', 'warning', 'ALERTA'],
+];
 
 function h(?string $s): string
 {
@@ -143,6 +148,15 @@ function read_meta(string $path): array
             $kv = explode('=', $part, 2);
             if (count($kv) === 2 && preg_match('/^[a-z]+$/', $kv[0])) {
                 $meta['filters'][$kv[0]] = array_values(array_filter(array_map('trim', explode(',', $kv[1])), 'strlen'));
+            }
+        }
+    }
+    // contagens para os cards do painel (peers BGP e interfaces sem descrição): <meta name="noc-counts" content="k=n;...">
+    $meta['counts'] = [];
+    if (preg_match('/<meta name="noc-counts" content="([^"]*)">/', $head, $m)) {
+        foreach (explode(';', $m[1]) as $part) {
+            if (preg_match('/^([a-z0-9_]+)=(\d+)$/', trim($part), $kv)) {
+                $meta['counts'][$kv[1]] = (int)$kv[2];
             }
         }
     }
@@ -672,6 +686,8 @@ h2{font-size:16px;margin:28px 0 10px}
 .mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .mod{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;border-left:4px solid var(--border)}
 .mod.critical{border-left-color:var(--critical)} .mod.warning{border-left-color:var(--warning)} .mod.ok{border-left-color:var(--ok)}
+.mod.info{border-left-color:var(--info)}
+.desc-card .big{font-size:20px;font-weight:700} .desc-card .big.info{color:var(--info)} .desc-card .big.warning{color:var(--warning)} .desc-card .big.ok{color:var(--ok)}
 .mod .t{font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:center}
 .mod .when{font-size:13px} .mod .sum{color:var(--muted);font-size:12.5px;min-height:18px}
 .mod.stale .when{color:var(--warning)}
@@ -784,6 +800,27 @@ body.tv footer{display:none}
     <div class="t"><span><?= h(module_label($mod)) ?></span><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(STATUS[$r['status']][0]) ?></span></div>
     <div class="when"><b><?= h(date('d/m/Y H:i', $r['ts'])) ?></b> · <?= h(ago($r['ts'], $now)) ?><?= $r['demo'] ? ' · <span class="pill demo">DEMO</span>' : '' ?><?= $stale ? ' · sem execução nas últimas 24h' : '' ?></div>
     <div class="sum"><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?><?= filter_chips($r['filters']) ?></div>
+  </a>
+<?php endforeach; ?>
+<?php foreach (DESC_CARDS as $key => [$dmod, $dtitle, $dsev, $dpill]):
+    $r = $last[$dmod] ?? null;
+    if ($r === null || !isset($r['counts'][$key])) {
+        continue;
+    }
+    $n = $r['counts'][$key];
+    $cls = $n ? $dsev : 'ok';
+    if ($key === 'bgp_nodesc') {
+        $sub = $n ? "$n peer(s) sem descrição — IPv4 " . ($r['counts']['bgp_nodesc_v4'] ?? 0) . ' · IPv6 '
+            . ($r['counts']['bgp_nodesc_v6'] ?? 0) . ' · em ' . ($r['counts']['bgp_nodesc_devices'] ?? 0) . ' equipamento(s).'
+            : 'todos os peers verificados têm descrição.';
+    } else {
+        $sub = $n ? "$n interface(s) ativa(s) sem descrição em " . ($r['counts']['if_nodesc_devices'] ?? 0) . ' equipamento(s).'
+            : 'todas as interfaces ativas verificadas têm descrição.';
+    } ?>
+  <a class="mod desc-card <?= h($cls) ?>" href="?view=<?= rawurlencode($r['name']) ?>#sem-descricao" target="_blank" rel="noopener" style="color:inherit;text-decoration:none" data-card="<?= h($key) ?>">
+    <div class="t"><span><?= h($dtitle) ?></span><span class="pill <?= h($cls) ?>"><?= h($n ? $dpill : 'OK') ?></span></div>
+    <div class="when"><span class="big <?= h($cls) ?>"><?= $n ?></span> · <?= h(module_label($dmod)) ?> de <?= h(date('d/m H:i', $r['ts'])) ?></div>
+    <div class="sum"><?= h($sub) ?><?= filter_chips($r['filters']) ?></div>
   </a>
 <?php endforeach; ?>
 </div>

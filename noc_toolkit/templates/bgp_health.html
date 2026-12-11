@@ -15,6 +15,7 @@
   <div class="card {{ 'critical' if summary.peers_down else 'ok' }}"><div class="v">{{ summary.peers_down }}</div><div class="l">Sessões down</div></div>
   <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
   <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
+  <a class="card {{ 'info' if summary.nodesc_total else 'ok' }}" href="#sem-descricao" style="text-decoration:none;color:inherit"><div class="v">{{ summary.nodesc_total }}</div><div class="l">Peers sem descrição<br><span class="muted small">IPv4 {{ summary.nodesc_v4 }} · IPv6 {{ summary.nodesc_v6 }}</span></div></a>
 </div>
 
 <h2>Ocorrências</h2>
@@ -35,6 +36,22 @@
 {% else %}
 <p class="muted">Nenhuma ocorrência crítica ou de alerta.</p>
 {% endif %}
+
+<h2 id="sem-descricao">Peers sem descrição</h2>
+{% set nd_rows = run.results | selectattr("data") | list %}
+{% if summary.nodesc_total %}
+<p class="muted">{{ summary.nodesc_total }} peer(s) em {{ summary.nodesc_devices }} equipamento(s) sem descrição na configuração nem em <span class="mono">expected_peers</span> do inventário — IPv4: {{ summary.nodesc_v4 }} · IPv6: {{ summary.nodesc_v6 }}. Informação: descreva o peer (cliente, trânsito, IX...) para facilitar o diagnóstico.</p>
+<div class="panel"><table>
+<thead><tr><th>Equipamento</th><th>Peer</th><th>Família</th><th>AS</th><th>AFI / VRF</th><th>Estado</th></tr></thead>
+<tbody>
+{% for r in nd_rows %}{% for p in r.data.get("nodesc", []) %}
+<tr><td class="nw">{{ r.device.name }}</td><td class="mono">{{ p.address }}</td><td>{{ 'IPv6' if ':' in p.address else 'IPv4' }}</td><td class="mono">{{ p.remote_as }}</td><td>{{ p.afi }}{% if p.vrf != 'default' %} · {{ p.vrf }}{% endif %}</td><td>{{ p.state }}</td></tr>
+{% endfor %}{% endfor %}
+</tbody></table></div>
+{% else %}
+<p class="muted"><span class="pill ok">OK</span> Todos os peers verificados têm descrição.</p>
+{% endif %}
+{% if summary.nodesc_unknown %}<p class="muted small">Sem verificação de descrição (plataforma sem a descrição no resumo ou comando sem resposta): {{ summary.nodesc_unknown | join(", ") }}.</p>{% endif %}
 
 <h2>Detalhe por equipamento</h2>
 <div class="toolbar">
