@@ -7,6 +7,7 @@ nunca exibidas; as alterações de YAML mantêm comentários, criam backup e sã
 from __future__ import annotations
 
 import hmac
+import html as _html
 import json
 import os
 import re
@@ -38,7 +39,8 @@ PANEL_CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src '
              "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 REPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
 MODULE_LABELS = {"bgp": "BGP", "ospf-mpls": "IGP & MPLS", "system": "System", "environment": "Environment",
-                 "gpon": "GPON", "bng": "BNG", "cgnat": "CGNAT", "executivo": "Executivo"}
+                 "gpon": "GPON", "bng": "BNG", "cgnat": "CGNAT", "executivo": "Executivo",
+                 "config-nao-salva": "Configuração não salva"}
 
 APP_JS = """
 document.addEventListener('submit', function (e) {
@@ -431,11 +433,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             head = p.open("rb").read(96 * 1024).decode("utf-8", "replace")
             m = re.search(r'<div class="banner (critical|warning|ok)">\s*(.*?)\s*</div>', head, re.S)
             title = re.search(r"<h1>(.*?)</h1>", head, re.S)
-            summary = re.sub(r"<[^>]+>", "", m.group(2)) if m else ""
+            summary = _html.unescape(re.sub(r"<[^>]+>", "", m.group(2))) if m else ""
             summary = re.sub(r"^Status geral:\s*(CRÍTICO|ALERTA|OK)?\s*[—-]?\s*", "", " ".join(summary.split()))
             mod = p.name.split("_health_")[0] if "_health_" in p.name else p.name.split("_")[0]
             out.append({"name": p.name, "module": mod, "status": m.group(1) if m else "info",
-                        "title": re.sub(r"<[^>]+>", "", title.group(1)).strip() if title else p.name,
+                        "title": _html.unescape(re.sub(r"<[^>]+>", "", title.group(1))).strip() if title else p.name,
                         "summary": summary, "mtime": datetime.fromtimestamp(p.stat().st_mtime),
                         "pdf": p.with_suffix(".pdf").name if p.with_suffix(".pdf").exists() else None,
                         "json": p.with_suffix(".json").name if p.with_suffix(".json").exists() else None,
@@ -484,6 +486,82 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if ext in ("txt", "json"):
             resp.headers["Content-Type"] = f"{mime}; charset=utf-8"
         return resp
+
+    @app.post("/relatorios/<name>/pdf")
+    def report_pdf(name: str):
+        """Gera (ou regera) o PDF de um relatório HTML — qualquer perfil: não acessa equipamento nem configuração."""
+        from ..core.pdf import PdfError, html_to_pdf, safe_pdf_name
+        if not REPORT_NAME.match(name) or not name.endswith(".html") or name.startswith("."):
+            abort(404)
+        src = reports_dir() / name
+        if not src.is_file():
+            abort(404)
+        title = request.form.get("title", "").strip()
+        try:
+            title = safe_pdf_name(title) if title else ""
+            pdf = html_to_pdf(src.read_text(encoding="utf-8"), src.with_suffix(".pdf"), settings(),
+                              only_problems=request.form.get("only_problems") == "1", title=title or None)
+        except PdfError as exc:
+            flash(f"PDF não gerado: {exc}", "error")
+            return redirect(request.referrer if (request.referrer or "").startswith(request.host_url)
+                            else url_for("reports"))
+        audit("pdf", name, titulo=title, so_problemas=request.form.get("only_problems") == "1")
+        if request.form.get("open") == "1":
+            return redirect(url_for("report_file", name=pdf.name))
+        flash(f"PDF gerado: {pdf.name}.", "ok")
+        back = request.form.get("back", "")
+        return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("reports"))
+
+    # ------------------------------------------------------------------ relatório executivo
+    @app.route("/executivo", methods=["GET", "POST"])
+    def executive():
+        """Relatório executivo de quedas a partir do histórico (sem acessar a rede) — qualquer perfil."""
+        from ..modules import REGISTRY
+        if request.method == "POST":
+            f = request.form
+            args = ["executive-report"]
+            if f.get("mode") == "dates":
+                for key, opt in (("since", "--since"), ("until", "--until")):
+                    v = f.get(key, "").strip()
+                    if v:
+                        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+                            flash("Data inválida (use o calendário).", "error")
+                            return redirect(url_for("executive"))
+                        args += [opt, v]
+                if "--since" not in args:
+                    flash("Informe a data de início.", "error")
+                    return redirect(url_for("executive"))
+            else:
+                days = f.get("days", "7").strip()
+                if not days.isdigit() or not 1 <= int(days) <= 366:
+                    flash("Período: 1 a 366 dias.", "error")
+                    return redirect(url_for("executive"))
+                args += ["--days", days]
+            for m in f.getlist("modules"):
+                if m in REGISTRY:
+                    args += ["-m", m]
+            if f.get("json") == "1":
+                args.append("--json")
+            title = f.get("pdf_title", "").strip()
+            if title:
+                from ..core.pdf import PdfError, safe_pdf_name
+                try:
+                    args += ["--pdf-title", safe_pdf_name(title)]
+                except PdfError as exc:
+                    flash(str(exc), "error")
+                    return redirect(url_for("executive"))
+            elif f.get("pdf") == "1":
+                args.append("--pdf")
+            try:
+                jid = jobs.start(args, g.user["name"], "Relatório executivo (" + " ".join(args[1:]) + ")")
+            except RuntimeError as exc:
+                flash(str(exc), "error")
+                return redirect(url_for("executive"))
+            audit("executivo", " ".join(args[1:]), job=jid)
+            return redirect(url_for("run_view", jid=jid))
+        rows = [r for r in list_reports() if r["module"] == "executivo"][:50]
+        return render_template("executive.html", rows=rows, modules=[(k, MODULE_LABELS.get(k, k)) for k in REGISTRY],
+                               today=datetime.now().strftime("%Y-%m-%d"))
 
     # ------------------------------------------------------------------ equipamentos
     def inv_meta() -> dict[str, Any]:
@@ -975,7 +1053,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         meta, log = jobs.get(jid)
         if meta is None:
             abort(404)
-        return render_template("run.html", job=meta, log=log)
+        files = []
+        for m in re.finditer(r"^(Relatório|PDF|JSON|Comandos de descrição sugeridos)[^:]*:\s*(\S+)\s*$", log, re.M):
+            fname = Path(m.group(2)).name
+            if REPORT_NAME.match(fname) and fname not in [x[1] for x in files] and (reports_dir() / fname).is_file():
+                files.append((m.group(1), fname))
+        return render_template("run.html", job=meta, log=log, files=files)
 
     # ------------------------------------------------------------------ agendas
     def sched_load() -> tuple[list[Any], str | None]:

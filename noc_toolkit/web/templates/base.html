@@ -47,6 +47,8 @@ button.link{background:none;border:0;color:var(--accent);padding:0;cursor:pointe
 pre.log{background:var(--code);color:#d6e2f0;padding:12px;border-radius:8px;overflow:auto;max-height:70vh;font-size:12.5px;white-space:pre-wrap}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 details summary{cursor:pointer;color:var(--accent)}
+details.pdfx{display:inline-block;vertical-align:top}details.pdfx[open]{display:block;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:4px;min-width:240px}
+.nw{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -60,6 +62,7 @@ details summary{cursor:pointer;color:var(--accent)}
   <nav class="main">
     <a href="{{ url_for('index') }}" class="{{ 'on' if ep == 'index' }}">Início</a>
     <a href="{{ url_for('reports') }}" class="{{ 'on' if ep.startswith('report') }}">Relatórios</a>
+    <a href="{{ url_for('executive') }}" class="{{ 'on' if ep == 'executive' }}">Executivo</a>
     <a href="{{ url_for('hosts') }}" class="{{ 'on' if ep.startswith('host') }}">Equipamentos</a>
     <a href="{{ url_for('tags') }}" class="{{ 'on' if ep.startswith('tags') }}">Tags</a>
     <a href="{{ url_for('credentials') }}" class="{{ 'on' if ep.startswith('credential') }}">Credenciais</a>

@@ -453,3 +453,58 @@ def test_parallel_favicon_does_not_break_login(inst):
     r = c.post("/login?next=/", data={"csrf": t, "user": "leitor", "password": READ_PW})
     assert r.status_code == 302 and r.headers["Location"] == "/"
     assert c.get("/equipamentos").status_code == 200
+
+
+def test_report_pdf_and_titles(inst, monkeypatch):
+    root, app = inst
+    rep = root / "reports"
+    rep.mkdir()
+    (rep / "ospf-mpls_health_20261211_120045.html").write_text(
+        '<html><body><main><h1>IGP &amp; MPLS Health Check</h1><div class="banner critical">Status geral: CRÍTICO — '
+        '3 ocorrência(s)</div></main></body></html>')
+    calls = []
+
+    def fake_pdf(html, pdf_path, settings, timeout=120, only_problems=False, title=None):
+        calls.append((pdf_path.name, only_problems, title))
+        pdf_path.write_bytes(b"%PDF-1.4 teste")
+        return pdf_path
+    monkeypatch.setattr("noc_toolkit.core.pdf.html_to_pdf", fake_pdf)
+    c = login(app, "leitor", READ_PW)                          # leitura também gera PDF (não mexe em nada)
+    page = c.get("/relatorios").get_data(as_text=True)
+    assert "IGP &amp; MPLS Health Check" in page and "&amp;amp;" not in page and "Gerar PDF" in page
+    r = post(c, "/relatorios/ospf-mpls_health_20261211_120045.html/pdf", title="Chamado 123", only_problems="1",
+             open="1")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/relatorios/ospf-mpls_health_20261211_120045.pdf")
+    assert calls == [("ospf-mpls_health_20261211_120045.pdf", True, "Chamado 123")]
+    assert c.get(r.headers["Location"]).data.startswith(b"%PDF")
+    assert "Regerar PDF" in c.get("/relatorios").get_data(as_text=True)
+    assert post(c, "/relatorios/..%2Fx.html/pdf").status_code == 404
+    assert post(c, "/relatorios/nao-existe.html/pdf").status_code == 404
+    r = post(c, "/relatorios/ospf-mpls_health_20261211_120045.html/pdf", title="CON", back="/relatorios")
+    assert len(calls) == 1 and "nome inválido" in c.get("/relatorios").get_data(as_text=True)
+    assert '"action": "pdf"' in (root / "logs" / "web-audit.log").read_text()
+
+
+def test_executive_menu(inst):
+    root, app = inst
+    c = login(app, "leitor", READ_PW)
+    page = c.get("/executivo").get_data(as_text=True)
+    assert "Gerar relatório executivo" in page and ">Executivo</a>" in page
+    assert "Relatório executivo" in login(app).get("/coletas").get_data(as_text=True)   # continua em Coletas
+    r = post(c, "/executivo", mode="days", days="30", modules="bgp", json="1")
+    assert r.status_code == 302
+    jid = r.headers["Location"].rsplit("/", 1)[1]
+    jobs = app.extensions["noc"]["jobs"]
+    for _ in range(100):
+        meta, log = jobs.get(jid)
+        if meta["status"] != "rodando":
+            break
+        time.sleep(0.2)
+    assert meta["args"] == ["executive-report", "--days", "30", "-m", "bgp", "--json"], meta
+    page = c.get(f"/coletas/{jid}").get_data(as_text=True)
+    assert "Abrir Relatório" in page and "executivo_" in page
+    assert "executivo_" in c.get("/executivo").get_data(as_text=True)
+    assert post(c, "/executivo", mode="days", days="999").status_code == 302
+    assert post(c, "/executivo", mode="dates", since="2026-13-01").status_code == 302
+    r = post(c, "/executivo", mode="dates", since="2026-12-01", until="2026-12-10", pdf_title="CON")
+    assert r.headers["Location"].endswith("/executivo")

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}Relatórios{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pdf_form with context %}{% block title %}Relatórios{% endblock %}
 {% block body %}
 <h1>Relatórios</h1>
 <form class="row card" method="get">
@@ -12,6 +12,6 @@
 <td><a href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">{{ r.title }}</a><div class="small muted mono">{{ r.name }}</div></td>
 <td><span class="pill {{ r.status }}">{{ {'ok':'OK','warning':'ALERTA','critical':'CRÍTICO'}.get(r.status, 'INFO') }}</span></td>
 <td class="small">{{ r.summary[:200] }}</td>
-<td class="small">{% if r.pdf %}<a href="{{ url_for('report_file', name=r.pdf) }}" target="_blank" rel="noopener">PDF</a> {% endif %}{% if r.json %}<a href="{{ url_for('report_file', name=r.json) }}" target="_blank" rel="noopener">JSON</a> {% endif %}{% if r.txt %}<a href="{{ url_for('report_file', name=r.txt) }}" target="_blank" rel="noopener">Comandos</a>{% endif %}</td></tr>{% endfor %}
+<td class="small nw">{% if r.pdf %}<a href="{{ url_for('report_file', name=r.pdf) }}" target="_blank" rel="noopener">PDF</a> {% endif %}{{ pdf_form(r) }} {% if r.json %}<a href="{{ url_for('report_file', name=r.json) }}" target="_blank" rel="noopener">JSON</a> {% endif %}{% if r.txt %}<a href="{{ url_for('report_file', name=r.txt) }}" target="_blank" rel="noopener">Comandos</a>{% endif %}</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

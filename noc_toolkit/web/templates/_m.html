@@ -1,2 +1,10 @@
 {% macro csrf_field() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
 {% macro readonly_note() %}{% if not is_admin %}<p class="muted small">Seu perfil é de leitura: alterações e execuções ficam com quem tem acesso total.</p>{% endif %}{% endmacro %}
+{% macro pdf_form(r) %}<details class="pdfx"><summary>{{ 'Regerar PDF' if r.pdf else 'Gerar PDF' }}</summary>
+<form method="post" action="{{ url_for('report_pdf', name=r.name) }}">{{ csrf_field() }}
+<input type="hidden" name="back" value="{{ request.full_path if request.query_string else request.path }}">
+<label>Título no topo (opcional, até 50)</label><input name="title" maxlength="50" placeholder="ex.: Chamado 12345">
+<label><input type="checkbox" name="only_problems" value="1"> Só equipamentos com problema</label>
+<label><input type="checkbox" name="open" value="1" checked> Abrir o PDF ao terminar</label>
+<p><button>Gerar PDF</button> <span class="muted small">leva alguns segundos</span></p>
+</form></details>{% endmacro %}

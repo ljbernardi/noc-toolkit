@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.59.0] - 2026-12-11
+
+### Adicionado
+- **Painel web — Gerar PDF:** em Relatórios (e no menu Executivo), cada relatório tem "Gerar PDF"/"Regerar PDF", com título opcional no topo, "só equipamentos com problema" e abertura ao terminar. Disponível também para o perfil leitura (não acessa a rede nem altera configuração); registrado na auditoria.
+- **Painel web — menu Executivo:** gera o relatório executivo (24 h a 90 dias ou intervalo de datas, filtro de módulos, PDF com título, JSON) e lista os já gerados; a opção continua em Coletas. Disponível também para leitura.
+- Tela da execução com botões para abrir o relatório, o PDF, o JSON e os comandos sugeridos gerados.
+
+### Corrigido
+- Títulos com `&` apareciam como `&amp;` na lista de relatórios (ex.: "IGP & MPLS Health Check").
+
+---
+
 ## [0.58.2] - 2026-12-11
 
 ### Corrigido

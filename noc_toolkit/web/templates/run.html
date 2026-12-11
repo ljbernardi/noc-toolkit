@@ -9,6 +9,7 @@
   <div class="small muted mono">noc-toolkit {{ job.args|join(' ') }}</div>
   {% if job.status == 'rodando' %}<div class="small muted">Atualiza a cada 4 s.</div>{% endif %}
 </div>
+{% if files %}<div class="card">{% for kind, f in files %}<a class="btn {{ '' if loop.first else 'sec' }}" href="{{ url_for('report_file', name=f) }}" target="_blank" rel="noopener">Abrir {{ kind if kind != 'Comandos de descrição sugeridos' else 'comandos sugeridos' }}</a> {% endfor %}</div>{% endif %}
 <pre class="log">{{ log or '(sem saída ainda)' }}</pre>
 <p><a href="{{ url_for('runs') }}">← Coletas</a> · <a href="{{ url_for('reports') }}">Relatórios</a></p>
 {% endblock %}

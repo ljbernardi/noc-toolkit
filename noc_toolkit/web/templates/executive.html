@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pdf_form with context %}{% block title %}Relatório executivo{% endblock %}
+{% block body %}
+<h1>Relatório executivo</h1>
+<div class="card">
+<p class="small muted">Quedas, retornos, picos de CPU, padronização de descrições e demais indicadores do período, a partir do histórico (<span class="mono">state/events.jsonl</span>). Não acessa a rede.</p>
+<form method="post">{{ csrf_field() }}
+<div class="row">
+  <div><label><input type="radio" name="mode" value="days" checked> Últimos dias</label>
+    <select name="days" style="width:100%">{% for d, l in [(1,'24 horas'),(7,'7 dias'),(15,'15 dias'),(30,'30 dias'),(60,'60 dias'),(90,'90 dias')] %}<option value="{{ d }}" {{ 'selected' if d == 7 }}>{{ l }}</option>{% endfor %}</select></div>
+  <div><label><input type="radio" name="mode" value="dates"> Intervalo de datas</label>
+    <div class="row"><div><input type="date" name="since" max="{{ today }}" style="width:100%"></div><div><input type="date" name="until" max="{{ today }}" style="width:100%"></div></div></div>
+</div>
+<label>Módulos (nenhum marcado = todos)</label>
+<div>{% for k, l in modules %}<label style="display:inline-block;margin-right:14px"><input type="checkbox" name="modules" value="{{ k }}"> {{ l }}</label>{% endfor %}</div>
+<div class="row">
+  <div><label><input type="checkbox" name="pdf" value="1"> Gerar também o PDF</label></div>
+  <div><label>Título no topo do PDF (opcional; implica PDF)</label><input name="pdf_title" maxlength="50" placeholder="ex.: Reunião semanal" style="width:100%"></div>
+  <div style="flex:0"><label><input type="checkbox" name="json" value="1"> JSON</label></div>
+</div>
+<p><button>📊 Gerar relatório executivo</button></p>
+</form>
+</div>
+<h2>Relatórios executivos gerados</h2>
+{% if not rows %}<p class="muted">Nenhum ainda.</p>{% else %}
+<div class="tbl"><table><tr><th>Gerado em</th><th>Relatório</th><th>Arquivos</th></tr>
+{% for r in rows %}<tr><td class="nw">{{ r.mtime.strftime('%d/%m/%Y %H:%M') }}</td>
+<td><a href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">{{ r.title }}</a><div class="small muted mono">{{ r.name }}</div></td>
+<td class="small nw">{% if r.pdf %}<a href="{{ url_for('report_file', name=r.pdf) }}" target="_blank" rel="noopener">PDF</a> {% endif %}{% if r.json %}<a href="{{ url_for('report_file', name=r.json) }}" target="_blank" rel="noopener">JSON</a> {% endif %}{{ pdf_form(r) }}</td></tr>{% endfor %}
+</table></div>{% endif %}
+{% endblock %}
