@@ -577,3 +577,36 @@ def test_pdf_browser_skips_snap(tmp_path, monkeypatch):
     assert pdf.find_browser({"general": {"pdf_browser": str(link)}}) == str(chrome)   # configurado snap → .deb
     chrome.unlink()
     assert pdf.find_browser({}) == str(link)
+
+
+def test_theme_per_user_and_tv(inst):
+    _, app = inst
+    c = login(app, "leitor", READ_PW)
+    page = c.get("/relatorios").get_data(as_text=True)
+    assert 'data-theme="auto"' in page and "◐ Automático" in page and "modo TV" in page
+    # ordem no menu: tipo de acesso → tema → modo TV → Sair
+    i_role, i_theme, i_tv, i_out = (page.index(">Leitura</span>"), page.index("◐ Automático"),
+                                    page.index("modo TV</a>"), page.index(">Sair</button>"))
+    assert i_role < i_theme < i_tv < i_out
+    r = post(c, "/preferencias/tema", back="/relatorios")
+    assert r.headers["Location"].endswith("/relatorios")
+    assert 'data-theme="light"' in c.get("/relatorios").get_data(as_text=True)
+    post(c, "/preferencias/tema")
+    assert "☾ Escuro" in c.get("/").get_data(as_text=True)
+    assert 'data-theme="dark"' in login(app, "leitor", READ_PW).get("/").get_data(as_text=True)   # outro login
+    assert 'data-theme="auto"' in login(app).get("/").get_data(as_text=True)                      # outro usuário
+    assert post(c, "/preferencias/tema", theme="roxo").status_code == 400
+    tv = c.get("/?tv=1&refresh=45").get_data(as_text=True)
+    assert 'class="tv"' in tv and 'content="45"' in tv and "sair do modo TV" in tv and "Últimos relatórios" in tv
+    assert 'data-theme="dark"' in tv and 'nav class="main"' not in tv
+    assert 'data-theme="light"' in c.get("/?tv=1&theme=light").get_data(as_text=True)
+    assert 'content="30"' in c.get("/?tv=1&refresh=5").get_data(as_text=True)
+
+
+def test_pdf_form_opens_new_tab(inst):
+    root, app = inst
+    rep = root / "reports"
+    rep.mkdir()
+    _report(rep, "bgp_health_20261211_100000.html", "BGP Health Check")
+    page = login(app, "leitor", READ_PW).get("/relatorios").get_data(as_text=True)
+    assert 'action="/relatorios/bgp_health_20261211_100000.html/pdf" target="_blank"' in page

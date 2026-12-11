@@ -96,6 +96,18 @@ class UserStore:
                 return None
             return _public(name, u)
 
+    def set_pref(self, name: str, key: str, value: str) -> None:
+        """Preferência do usuário no painel (ex.: theme = auto|light|dark) — vale em qualquer computador."""
+        if key not in ("theme",) or value not in ("auto", "light", "dark"):
+            raise UserError("preferência inválida")
+        with self._lock:
+            data = self._load()
+            u = data["users"].get(name)
+            if u is None:
+                raise UserError(f"usuário '{name}' não existe")
+            u.setdefault("prefs", {})[key] = value
+            self._save(data)
+
     def touch_login(self, name: str) -> None:
         with self._lock:
             data = self._load()

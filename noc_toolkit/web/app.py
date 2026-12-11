@@ -535,6 +535,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     @app.get("/")
     def index():
+        tv = request.args.get("tv", "0") not in ("", "0")
         rows = list_reports(2000)
         now = datetime.now()
         real = [r for r in rows if not r["demo"]]
@@ -581,11 +582,35 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         chart = {"W": 1100, "H": 200, "L": 36, "B": 34, "T": 10, "top": top, "step": step, "days": days}
         chart["slot"] = (chart["W"] - chart["L"] - 10) / len(days)
         chart["bw"] = min(chart["slot"] - 2, 46)
+        if tv:
+            try:
+                refresh = max(30, min(3600, int(request.args.get("refresh", web_cfg.get("tv_refresh", 120)))))
+            except ValueError:
+                refresh = 120
+            tv_theme = "light" if request.args.get("theme") == "light" else "dark"
+            return render_template("index_tv.html", rows=rows, real=real, last=last, desc=desc, now=now,
+                                   recent=[dict(r, ago=_ago(r["ts"], now)) for r in (real or rows)[:10]],
+                                   count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
+                                   crit=sum(1 for r in last.values() if r["status"] == "critical"),
+                                   warn=sum(1 for r in last.values() if r["status"] == "warning"),
+                                   refresh=refresh, tv_theme=tv_theme, running=jobs.running())
         return render_template("index.html", rows=rows, real=real, last=last, desc=desc, chart=chart,
                                count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
                                crit=sum(1 for r in last.values() if r["status"] == "critical"),
                                warn=sum(1 for r in last.values() if r["status"] == "warning"),
                                jobs=jobs.list(5), running=jobs.running(), WEEKDAYS=WEEKDAYS)
+
+    @app.post("/preferencias/tema")
+    def theme_pref():
+        """Automático → Claro → Escuro → Automático (cada usuário o seu, guardado no servidor)."""
+        cur = (g.user.get("prefs") or {}).get("theme", "auto")
+        nxt = request.form.get("theme") or {"auto": "light", "light": "dark", "dark": "auto"}.get(cur, "auto")
+        try:
+            users.set_pref(g.user["name"], "theme", nxt)
+        except UserError:
+            abort(400)
+        back = request.form.get("back", "")
+        return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("index"))
 
     @app.get("/relatorios")
     def reports():
@@ -645,7 +670,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return redirect(request.referrer if (request.referrer or "").startswith(request.host_url)
                             else url_for("reports"))
         audit("pdf", name, titulo=title, so_problemas=request.form.get("only_problems") == "1")
-        if request.form.get("open") == "1":
+        if request.form.get("open", "1") == "1":       # o formulário abre em nova aba: vai direto ao PDF
             return redirect(url_for("report_file", name=pdf.name))
         flash(f"PDF gerado: {pdf.name}.", "ok")
         back = request.form.get("back", "")

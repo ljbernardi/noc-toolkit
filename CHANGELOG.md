@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.61.0] - 2026-12-11
+
+### Adicionado
+- **Painel web — tema por usuário:** botão Automático → Claro → Escuro no menu (entre o tipo de acesso e Sair), salvo no usuário e aplicado em qualquer computador.
+- **Painel web — modo TV:** Início para tela de parede (escuro, fonte maior, relógio, cards, última execução de cada módulo, últimos 10 relatórios), recarga automática (`web.tv_refresh`, padrão 120 s; `?refresh=` e `?theme=light`), link no menu.
+
+### Alterado
+- **Gerar PDF** abre o PDF numa nova aba (a lista de relatórios continua aberta).
+
+---
+
 ## [0.60.0] - 2026-12-11
 
 ### Adicionado
