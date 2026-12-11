@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.58.0] - 2026-12-11
+
+### Adicionado
+- **Verificação em duas etapas (TOTP)** no painel web: obrigatória para o perfil de acesso total (`web.require_2fa_admin: true`), opcional para leitura (Minha conta). Compatível com Google Authenticator, Authy, Microsoft Authenticator e FreeOTP (RFC 6238: SHA-1, 6 dígitos, 30 s). Cadastro com QR code (ou chave para digitar) no primeiro login, 8 códigos de recuperação de uso único (guardados só como hash), código nunca aceito duas vezes, folga de ±30 s no relógio, bloqueio após 5 códigos errados e etapa do código que expira em 5 min. Administrador redefine o 2FA de quem perdeu o celular (Usuários) ou `noc-toolkit web-user reset-2fa NOME`; a coluna 2FA aparece em Usuários e no `web-user list`.
+- **`scripts/install_web.sh`:** instala o painel web num comando — dependências no `.venv`, serviço systemd com o dono da instalação (nunca root), grupo, pasta e porta; `enable --now`/`restart`; primeiro administrador; site do nginx com `server_name` e porta (pergunta antes de desativar o painel PHP antigo e o `default`; `nginx -t` com desfazer) e conferência do `/health`. Idempotente, `--force`, `-y`, `--dry-run`.
+- README — FAQ 16.6 (perdi o celular com o autenticador).
+
+---
+
 ## [0.57.0] - 2026-12-11
 
 ### Adicionado

@@ -1,6 +1,7 @@
 """Usuários do painel web: arquivo JSON (600) com hash scrypt, dois perfis e bloqueio por tentativas."""
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -21,8 +22,18 @@ LOCK_SECONDS = 15 * 60
 _DUMMY = generate_password_hash("noc-toolkit-dummy-password", method="scrypt")
 
 
+SECRET_FIELDS = {"hash", "totp_secret", "totp_pending", "recovery"}
+
+
 class UserError(ValueError):
     pass
+
+
+def _public(name: str, u: dict[str, Any]) -> dict[str, Any]:
+    out = {"name": name, **{k: v for k, v in u.items() if k not in SECRET_FIELDS}}
+    out["totp_enabled"] = bool(u.get("totp_secret"))
+    out["recovery_left"] = len(u.get("recovery") or [])
+    return out
 
 
 def check_password_policy(password: str, username: str = "") -> None:
@@ -65,11 +76,11 @@ class UserStore:
     # ------------------------------------------------------------------ consulta
     def list(self) -> list[dict[str, Any]]:
         users = self._load()["users"]
-        return [{"name": n, **{k: v for k, v in u.items() if k != "hash"}} for n, u in sorted(users.items())]
+        return [_public(n, u) for n, u in sorted(users.items())]
 
     def get(self, name: str) -> dict[str, Any] | None:
         u = self._load()["users"].get(name)
-        return None if u is None else {"name": name, **{k: v for k, v in u.items() if k != "hash"}}
+        return None if u is None else _public(name, u)
 
     def count_admins(self) -> int:
         return sum(1 for u in self._load()["users"].values() if u.get("role") == "admin")
@@ -83,9 +94,80 @@ class UserStore:
                 return None
             if not check_password_hash(u["hash"], password):
                 return None
-            u["last_login"] = datetime.now().isoformat(timespec="seconds")
+            return _public(name, u)
+
+    def touch_login(self, name: str) -> None:
+        with self._lock:
+            data = self._load()
+            if name in data["users"]:
+                data["users"][name]["last_login"] = datetime.now().isoformat(timespec="seconds")
+                self._save(data)
+
+    # ------------------------------------------------------------------ dois fatores (TOTP)
+    def totp_begin(self, name: str) -> str:
+        """Gera (ou reaproveita) o segredo pendente; só vale depois do totp_confirm com um código certo."""
+        from .totp import new_secret
+        with self._lock:
+            data = self._load()
+            u = data["users"].get(name)
+            if u is None:
+                raise UserError(f"usuário '{name}' não existe")
+            if not u.get("totp_pending"):
+                u["totp_pending"] = new_secret()
+                self._save(data)
+            return u["totp_pending"]
+
+    def totp_confirm(self, name: str, code: str) -> list[str]:
+        """Ativa o 2FA se o código bater com o segredo pendente; devolve os códigos de recuperação (só agora)."""
+        from .totp import hash_recovery, new_recovery_codes, verify
+        with self._lock:
+            data = self._load()
+            u = data["users"].get(name)
+            if u is None or not u.get("totp_pending"):
+                raise UserError("comece a ativação de novo")
+            step = verify(u["totp_pending"], code)
+            if step is None:
+                raise UserError("código incorreto — confira a hora do celular e digite o código atual")
+            codes = new_recovery_codes()
+            u["totp_secret"] = u.pop("totp_pending")
+            u["totp_last_step"] = step
+            u["recovery"] = [hash_recovery(c) for c in codes]
+            u["totp_since"] = datetime.now().isoformat(timespec="seconds")
             self._save(data)
-            return {"name": name, **{k: v for k, v in u.items() if k != "hash"}}
+            return codes
+
+    def totp_check(self, name: str, code: str) -> str | None:
+        """'totp' ou 'recuperacao' se o código vale (cada um só uma vez), senão None."""
+        from .totp import hash_recovery, verify
+        with self._lock:
+            data = self._load()
+            u = data["users"].get(name)
+            if u is None or not u.get("totp_secret"):
+                return None
+            step = verify(u["totp_secret"], code, int(u.get("totp_last_step", -1)))
+            if step is not None:
+                u["totp_last_step"] = step
+                self._save(data)
+                return "totp"
+            h = hash_recovery(code)
+            rec = u.get("recovery") or []
+            if any(hmac.compare_digest(h, x) for x in rec) and "-" in code:
+                u["recovery"] = [x for x in rec if not hmac.compare_digest(h, x)]
+                self._save(data)
+                return "recuperacao"
+            return None
+
+    def totp_reset(self, name: str) -> None:
+        """Desliga o 2FA (perdeu o celular): no próximo login, quem tem acesso total cadastra de novo."""
+        with self._lock:
+            data = self._load()
+            u = data["users"].get(name)
+            if u is None:
+                raise UserError(f"usuário '{name}' não existe")
+            for k in ("totp_secret", "totp_pending", "totp_last_step", "recovery", "totp_since"):
+                u.pop(k, None)
+            u["rev"] = int(u.get("rev", 1)) + 1
+            self._save(data)
 
     # ------------------------------------------------------------------ alteração
     def add(self, name: str, password: str, role: str) -> None:

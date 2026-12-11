@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "noc-toolkit"
-version = "0.57.0"
+version = "0.58.0"
 description = "NOC Automation Toolkit - verificações de rede via SSH (BGP, IGP, MPLS, L2VPN) com relatórios HTML"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -22,6 +22,7 @@ dependencies = [
     # painel web com login (noc-toolkit web)
     "Flask>=3.0",
     "waitress>=3.0",
+    "segno>=1.6",          # QR code do cadastro do 2FA (TOTP)
 ]
 
 [project.urls]

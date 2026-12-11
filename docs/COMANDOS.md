@@ -65,7 +65,7 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `tag-remove` | Tira uma tag de todo o inventário | Não | **Sim**: `devices.yaml` (com backup) |
 | `tag-fix` | Separa tags juntadas no `devices.yaml` (`[a+b]`, `a, b`, `[a b]` → `[a, b]`) | Não | **Sim**: `devices.yaml` (com backup) |
 | `web` | Painel web com login (leitura e acesso total): relatórios, inventário, credenciais, tags, identificação, coletas e agendas | Só pelas coletas que disparar | **Sim** (admin): inventário, `settings.yaml`, `.env`, `schedule.yaml` e crontab — com backup e auditoria |
-| `web-user` | Usuários do painel web: `add`, `passwd`, `role`, `del`, `list` | Não | `state/web_users.json` (600) |
+| `web-user` | Usuários do painel web: `add`, `passwd`, `role`, `reset-2fa`, `del`, `list` | Não | `state/web_users.json` (600) |
 | `schedule` | Agendamento por marcação (`config/schedule.yaml`): `list`, `run`, `crontab` | `run`: sim (só leitura) | Relatórios, como os módulos |
 
 As opções globais podem vir **antes ou depois** do comando. As três formas abaixo são equivalentes:
@@ -2015,7 +2015,7 @@ Painel web com **login** e dois perfis:
 | Perfil | Pode |
 |---|---|
 | **Leitura** (`leitura`) | Ver relatórios (HTML, PDF, JSON, comandos sugeridos), inventário, tags, o **estado** das credenciais (nunca as senhas), agendas, coletas e identificação |
-| **Acesso total** (`admin`) | Tudo da leitura e mais: cadastrar/editar/apagar equipamentos (um a um, em lote ou importando TXT/CSV), tags (renomear, remover, corrigir juntadas), perfis de credencial e senhas, provedor/setor/logotipo, **executar coletas**, criar/editar agendas e **instalar no crontab**, gerir usuários e ver a auditoria |
+| **Acesso total** (`admin`) | Exige **verificação em duas etapas** (aplicativo autenticador). Tudo da leitura e mais: cadastrar/editar/apagar equipamentos (um a um, em lote ou importando TXT/CSV), tags (renomear, remover, corrigir juntadas), perfis de credencial e senhas, provedor/setor/logotipo, **executar coletas**, criar/editar agendas e **instalar no crontab**, gerir usuários e ver a auditoria |
 
 ```bash
 noc-toolkit web-user add admin --role admin          # primeiro administrador (pede a senha)
@@ -2023,6 +2023,7 @@ noc-toolkit web-user add operador                    # perfil leitura (padrão)
 noc-toolkit web-user list
 noc-toolkit web-user passwd operador                 # redefine (encerra as sessões abertas dele)
 noc-toolkit web-user role operador --role admin
+noc-toolkit web-user reset-2fa operador             # perdeu o celular: cadastra o autenticador de novo
 noc-toolkit web-user del operador
 echo 'senha-longa-aqui' | noc-toolkit web-user add bot --password-stdin
 noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd (abaixo)
@@ -2037,12 +2038,27 @@ noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd 
 
 | Opção (`web-user`) | Descrição | Padrão |
 |---|---|---|
-| `action` | `add`, `passwd`, `role`, `del` ou `list` | — |
+| `action` | `add`, `passwd`, `role`, `reset-2fa`, `del` ou `list` | — |
 | `name` | Usuário (2 a 32 caracteres: minúsculas, números, `.`, `-`, `_`) | — |
 | `--role` | `admin` (acesso total) ou `leitura` | `leitura` no `add` |
 | `--password-stdin` | Lê a senha da entrada padrão (scripts) em vez de perguntar | pergunta |
 
-**Instalação** (como serviço do dono do toolkit, atrás do nginx):
+**Instalação** (como serviço do dono do toolkit, atrás do nginx) — num comando:
+
+```bash
+cd /opt/noc-toolkit && git pull && pip install -c requirements.lock -e .
+sudo scripts/install_web.sh --dry-run -n 172.16.1.11     # mostra o que faria
+sudo scripts/install_web.sh -n 172.16.1.11               # aplica
+```
+
+O `scripts/install_web.sh` gera o `/etc/systemd/system/noc-toolkit-web.service` com o **dono da instalação** (nunca
+root), o grupo dele, a pasta e a porta (`--port`, padrão 8088), faz `enable --now` (ou `restart` se já roda), cria o
+primeiro administrador (`--admin`, padrão `admin`; pergunta a senha) quando ainda não há usuários, gera e ativa o site
+do nginx (`server_name` = `-n`; padrão o IP do servidor), pergunta antes de desativar o painel PHP antigo e o site
+`default`, roda `nginx -t` (desfaz se falhar) e confere se o painel responde. Pula o que já está certo; serviço ou site
+existentes com outro conteúdo só são recriados com `--force`. `-y` responde sim às perguntas.
+
+Ou passo a passo:
 
 ```bash
 cd /opt/noc-toolkit && git pull && pip install -c requirements.lock -e .
@@ -2056,6 +2072,7 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
 
 **Segurança:**
 
+- **Verificação em duas etapas (TOTP):** obrigatória para quem tem acesso total (`web.require_2fa_admin: true`) e opcional para leitura (em **Minha conta**). No primeiro login, o painel mostra o QR code para o **Google Authenticator, Authy**, Microsoft Authenticator ou FreeOTP (ou a chave para digitar) e, ao confirmar o primeiro código, **8 códigos de recuperação** de uso único, mostrados uma vez. Depois, cada login pede senha e o código de 6 dígitos (aceita o código anterior/seguinte — 30 s de folga no relógio — e nunca o mesmo código duas vezes). Perdeu o celular: um administrador usa **Redefinir 2FA** em Usuários, ou no servidor `noc-toolkit web-user reset-2fa NOME`; o usuário cadastra de novo no próximo login. 5 códigos errados bloqueiam por 15 min; a etapa do código expira em 5 min.
 - **Senhas dos usuários:** hash scrypt em `state/web_users.json` (600); mínimo de 10 caracteres, sem conter o nome do usuário. 5 erros seguidos (por usuário ou por IP) bloqueiam o login por 15 min.
 - **Sessão:** cookie `HttpOnly`, `SameSite=Strict`, assinado com `state/web_secret.key` (600, gerado na primeira vez); expira em `web.session_hours` (8 h). Trocar a senha ou o perfil de um usuário encerra as sessões dele. Com HTTPS, `web.cookie_secure: true`.
 - **Formulários:** token CSRF em todo POST; Content-Security-Policy sem recursos externos; `X-Frame-Options: DENY`.
@@ -2072,6 +2089,7 @@ web:
   session_hours: 8        # duração da sessão
   cookie_secure: false    # true com HTTPS no nginx
   behind_proxy: true      # confia no X-Forwarded-For/Proto do nginx (1 salto)
+  require_2fa_admin: true # acesso total exige o aplicativo autenticador
 ```
 
 O painel PHP (`web/index.php`, seção 12 do README) continua disponível como visualizador sem login; com o painel

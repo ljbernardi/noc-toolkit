@@ -31,6 +31,7 @@ DEFAULTS: dict[str, Any] = {
         "session_hours": 8,
         "cookie_secure": False,      # true com HTTPS no nginx
         "behind_proxy": True,        # confia no X-Forwarded-For/Proto do nginx (1 salto)
+        "require_2fa_admin": True,   # acesso total exige o aplicativo autenticador (TOTP)
     },
     "ssh": {
         "strict_host_key_checking": True,

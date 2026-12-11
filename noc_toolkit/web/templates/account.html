@@ -10,4 +10,20 @@
     <p><button>Trocar senha</button></p>
   </form>
 </div>
+<h2>Verificação em duas etapas (aplicativo autenticador)</h2>
+<div class="card" style="max-width:460px">
+  {% if me.totp_enabled %}
+  <p><span class="pill ok">ativa</span> desde {{ (me.totp_since or '').replace('T', ' ') }} · códigos de recuperação restantes: <b>{{ me.recovery_left }}</b></p>
+  {% if me.role == 'admin' and require_2fa_admin %}<p class="small muted">Obrigatória para quem tem acesso total. Trocou de celular? Peça a outro administrador para redefinir o 2FA em Usuários.</p>
+  {% else %}
+  <form method="post" action="{{ url_for('mfa_disable') }}" data-confirm="Desativar a verificação em duas etapas?">{{ csrf_field() }}
+    <label>Senha</label><input type="password" name="password" autocomplete="current-password" required style="width:100%">
+    <label>Código do aplicativo</label><input name="code" inputmode="numeric" autocomplete="one-time-code" required style="width:100%">
+    <p><button class="danger">Desativar</button></p>
+  </form>{% endif %}
+  {% else %}
+  <p><span class="pill warning">desativada</span>{% if me.role == 'admin' and require_2fa_admin %} — obrigatória para acesso total{% endif %}</p>
+  <p><a class="btn" href="{{ url_for('mfa_setup') }}">Ativar</a></p>
+  {% endif %}
+</div>
 {% endblock %}
