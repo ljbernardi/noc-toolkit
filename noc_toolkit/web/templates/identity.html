@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Identificação{% endblock %}
+{% block body %}
+<h1>Identificação</h1>
+{{ readonly_note() }}
+<div class="card" style="max-width:640px">
+<form method="post" enctype="multipart/form-data">{{ csrf_field() }}
+<fieldset {{ 'disabled' if not is_admin }} style="border:0;padding:0;margin:0">
+  <label>Provedor / empresa</label><input name="organization" value="{{ org }}" maxlength="120" style="width:100%">
+  <label>Setor</label><input name="department" value="{{ dept }}" maxlength="120" placeholder="CGR — Centro de Gerência de Rede" style="width:100%">
+  <label>Logotipo (PNG, JPG, SVG, WEBP ou GIF até 256 KB; vai embutido nos relatórios)</label>
+  {% if ident.logo %}<p><img src="{{ ident.logo }}" alt="" style="max-height:60px;max-width:220px"></p>{% endif %}
+  {% if warn %}<p class="flash error">{{ warn }}</p>{% endif %}
+  <input type="file" name="logo" accept=".png,.jpg,.jpeg,.svg,.webp,.gif">
+  {% if logo %}<label><input type="checkbox" name="remove_logo" value="1"> Remover o logotipo</label>{% endif %}
+  {% if is_admin %}<p><button>Gravar</button></p>{% endif %}
+</fieldset>
+</form>
+<p class="muted small">Cabeçalho atual: <b>{{ ident.header }}</b>. Vale para os próximos relatórios, PDFs e este painel.</p>
+</div>
+{% endblock %}

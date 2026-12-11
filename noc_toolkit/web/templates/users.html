@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Usuários{% endblock %}
+{% block body %}
+<h1>Usuários do painel</h1>
+<p class="muted small"><b>Leitura</b>: vê relatórios, inventário, credenciais (só o estado), agendas e coletas. <b>Acesso total</b>: tudo, inclusive alterar, executar e gerir usuários.</p>
+<div class="tbl"><table><tr><th>Usuário</th><th>Perfil</th><th>Criado</th><th>Último acesso</th><th>Alterar</th></tr>
+{% for u in rows %}<tr><td><b>{{ u.name }}</b>{% if u.name == me.name %} <span class="muted small">(você)</span>{% endif %}</td>
+<td><form class="inline" method="post" action="{{ url_for('users_action', action='perfil') }}">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}">
+<select name="role">{% for k, l in ROLES.items() %}<option value="{{ k }}" {{ 'selected' if k == u.role }}>{{ l }}</option>{% endfor %}</select> <button class="sec">ok</button></form></td>
+<td class="small">{{ (u.created or '').replace('T', ' ') }}</td><td class="small">{{ (u.last_login or '—').replace('T', ' ') }}</td>
+<td><details><summary>senha / apagar</summary>
+<form method="post" action="{{ url_for('users_action', action='senha') }}" class="row">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}">
+  <div><label>Senha nova</label><input type="password" name="password" minlength="10" autocomplete="new-password" required></div>
+  <div><label>Confirme</label><input type="password" name="confirm" autocomplete="new-password" required></div>
+  <div style="flex:0"><button>Redefinir</button></div></form>
+{% if u.name != me.name %}<form method="post" action="{{ url_for('users_action', action='apagar') }}" data-confirm="Apagar o usuário {{ u.name }}?" style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}"><button class="danger">Apagar</button></form>{% endif %}
+</details></td></tr>{% endfor %}
+</table></div>
+<h2>Novo usuário</h2>
+<form class="row card" method="post" action="{{ url_for('users_action', action='novo') }}">{{ csrf_field() }}
+  <div><label>Usuário</label><input name="name" required pattern="[a-z0-9][a-z0-9_.\-]{1,31}" autocomplete="off"></div>
+  <div><label>Perfil</label><select name="role">{% for k, l in ROLES.items() %}<option value="{{ k }}" {{ 'selected' if k == 'leitura' }}>{{ l }}</option>{% endfor %}</select></div>
+  <div><label>Senha (mín. 10)</label><input type="password" name="password" minlength="10" autocomplete="new-password" required></div>
+  <div><label>Confirme</label><input type="password" name="confirm" autocomplete="new-password" required></div>
+  <div style="flex:0"><button>Criar</button></div>
+</form>
+{% endblock %}

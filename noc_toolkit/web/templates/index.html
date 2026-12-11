@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Início{% endblock %}
+{% block body %}
+<h1>Início</h1>
+{% if inv_err %}<div class="flash error">Inventário com erro: {{ inv_err }}</div>{% endif %}
+<div class="grid">
+  <a class="card kpi" href="{{ url_for('hosts') }}"><div class="v">{{ ndev }}</div><div class="l">equipamentos no inventário</div></a>
+  <a class="card kpi" href="{{ url_for('runs') }}"><div class="v">{{ running }}</div><div class="l">coletas rodando agora</div></a>
+  <a class="card kpi" href="{{ url_for('schedules') }}"><div class="v">{{ nsched }}</div><div class="l">agendas no schedule.yaml</div></a>
+</div>
+<h2>Última execução de cada módulo</h2>
+{% if not last %}<p class="muted">Nenhum relatório ainda. {% if is_admin %}<a href="{{ url_for('runs') }}">Rode uma coleta</a>.{% endif %}</p>{% endif %}
+<div class="grid">
+{% for mod, r in last.items() %}
+  <a class="card" href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">
+    <div class="row"><b>{{ MODULE_LABELS.get(mod, mod) }}</b><span class="pill {{ r.status }}">{{ {'ok':'OK','warning':'ALERTA','critical':'CRÍTICO'}.get(r.status, 'INFO') }}</span></div>
+    <div class="small muted">{{ r.mtime.strftime('%d/%m/%Y %H:%M') }}</div>
+    <div class="small">{{ r.summary[:160] }}</div>
+  </a>
+{% endfor %}
+</div>
+<h2>Coletas recentes</h2>
+{% include "_jobs.html" %}
+{% endblock %}

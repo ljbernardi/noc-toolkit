@@ -18,6 +18,24 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.57.0] - 2026-12-11
+
+### Adicionado
+- **Painel web com login (`noc-toolkit web`):** serviço Python (Flask + waitress) que roda como o dono do toolkit em `127.0.0.1:8088`, atrás do nginx, com dois perfis — **leitura** e **acesso total** (`admin`). Faz pelo navegador:
+  - relatórios (HTML, PDF, JSON, comandos sugeridos) com busca e a última execução de cada módulo;
+  - **equipamentos**: cadastrar, editar, apagar, ações em lote (adicionar/remover tag, trocar credencial, apagar) e importar TXT/CSV com prévia;
+  - **tags**: contagem, grafias parecidas, renomear, remover e corrigir juntadas;
+  - **credenciais**: criar/apagar perfis, usuário SSH e senha — a senha vai só para o `.env` (600) e nunca é exibida;
+  - **identificação**: provedor, setor e upload do logotipo;
+  - **coletas** sob demanda (qualquer módulo com filtros, ou o executivo) com log ao vivo — no máximo 2 ao mesmo tempo;
+  - **agendas**: criar/editar/apagar no `schedule.yaml`, rodar agora e **instalar no crontab** do usuário (bloco marcado, o resto do crontab fica como está);
+  - **usuários** (criar, redefinir senha, perfil, apagar) e **auditoria** (`logs/web-audit.log`).
+- **`noc-toolkit web-user`** (`add`, `passwd`, `role`, `del`, `list`): usuários do painel em `state/web_users.json` (600, hash scrypt).
+- Segurança do painel: sessão `HttpOnly`/`SameSite=Strict` com expiração (`web.session_hours`), CSRF em todo POST, CSP sem recursos externos, bloqueio após 5 erros de login por usuário ou IP, troca de senha/perfil encerra as sessões, cada alteração de YAML validada numa cópia antes de gravar (com backup, comentários e ACL mantidos), o painel não carrega o `.env`.
+- `web/noc-toolkit-web.service.example` (systemd) e `web/nginx-web.conf.example`; seção `web:` no `settings.yaml`.
+
+---
+
 ## [0.56.0] - 2026-12-11
 
 ### Adicionado

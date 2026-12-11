@@ -28,7 +28,7 @@ configurado em `general.organization` e `general.department` (ver seção 3).
 
 ---
 
-> **Instalar sem clonar:** cada [release](https://github.com/ljbernardi/noc-toolkit/releases) traz o pacote `.whl` e o `noc-toolkit-X.Y.Z-arquivos.tar.gz`. Depois da primeira instalação, atualizar é um comando: `/opt/noc-toolkit/scripts/update.sh` (veja `docs/COMANDOS.md`, seção 23).
+> **Instalar sem clonar:** cada [release](https://github.com/ljbernardi/noc-toolkit/releases) traz o pacote `.whl` e o `noc-toolkit-X.Y.Z-arquivos.tar.gz`. Depois da primeira instalação, atualizar é um comando: `/opt/noc-toolkit/scripts/update.sh` (veja `docs/COMANDOS.md`, seção 24).
 
 ## 1. Requisitos
 
@@ -685,6 +685,24 @@ O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>
 **Segurança:** os relatórios mostram IPs, nomes e topologia da rede. No `nginx.conf.example` há `allow`/`deny` por rede e `auth_basic` comentados: **ative pelo menos um** antes de expor o painel. O `general.output_dir` deve apontar para uma pasta absoluta (ex.: `/opt/noc-toolkit/reports`), para que relatórios gerados de qualquer diretório apareçam no painel.
 
 **Validar sem nginx:** `NOC_REPORTS_DIR=reports php -S 127.0.0.1:8080 -t web` e abra `http://127.0.0.1:8080`.
+
+### Painel web com login (`noc-toolkit web`)
+
+Além do visualizador PHP, o toolkit tem um **painel com login** e dois perfis — **leitura** e **acesso total** — que
+faz pelo navegador o que a linha de comando faz: cadastro de equipamentos (um a um, em lote ou importando TXT/CSV),
+tags, perfis de credencial e senhas (gravadas só no `.env`, nunca exibidas), provedor/setor/logotipo, coletas sob
+demanda com log ao vivo, agendas instaladas no crontab e gestão de usuários, com auditoria de cada alteração. Roda como
+o dono do toolkit (systemd) em `127.0.0.1:8088`, atrás do nginx:
+
+```bash
+noc-toolkit web-user add admin --role admin
+sudo cp web/noc-toolkit-web.service.example /etc/systemd/system/noc-toolkit-web.service   # ajuste User e caminhos
+sudo systemctl daemon-reload && sudo systemctl enable --now noc-toolkit-web
+sudo cp web/nginx-web.conf.example /etc/nginx/sites-available/noc-toolkit-web            # ajuste server_name
+sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx
+```
+
+Detalhes, perfis e segurança: `docs/COMANDOS.md`, seção 19.
 
 ## 13. Usuário somente leitura nos equipamentos (recomendado)
 

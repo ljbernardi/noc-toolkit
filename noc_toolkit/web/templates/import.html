@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Importar equipamentos{% endblock %}
+{% block body %}
+<h1>Importar equipamentos (TXT/CSV)</h1>
+{% if not preview %}
+<div class="card">
+<form method="post" enctype="multipart/form-data">{{ csrf_field() }}
+  <label>Arquivo (mesmo formato do inventory-import: nome;ip;plataforma;grupo;site;porta;funcao;tags;credencial)</label>
+  <input type="file" name="file" accept=".txt,.csv" required>
+  <label><input type="checkbox" name="only_new" value="1"> Só adicionar novos (não altera os existentes)</label>
+  <label><input type="checkbox" name="replace_tags" value="1"> Substituir as tags (padrão: somar)</label>
+  <p><button {{ 'disabled' if not is_admin }}>Ver prévia</button></p>
+</form>
+<p class="muted small">Exemplos: inventory/equipamentos.example.txt e inventory/devices.example.csv.</p>
+</div>
+{% else %}
+<div class="card">
+  <p><b>{{ res.entries|length }}</b> linha(s) válidas{% if res.errors %}, <b>{{ res.errors|length }}</b> com erro{% endif %}.</p>
+  {% if res.errors %}<details open><summary>Erros (ignorados)</summary><ul>{% for e in res.errors[:50] %}<li class="small">{{ e }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if res.warnings %}<details><summary>Avisos</summary><ul>{% for e in res.warnings[:50] %}<li class="small">{{ e }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if rep %}<p>Novos: <b>{{ rep.added|length }}</b> · atualizados: <b>{{ rep.updated|length }}</b> · sem mudança: {{ rep.unchanged|length }} · grupos novos: {{ rep.groups_created|length }}{% if rep.not_found %} · não encontrados: {{ rep.not_found|length }}{% endif %}</p>
+  {% if rep.added %}<p class="small">Novos: {{ rep.added[:60]|join(', ') }}{% if rep.added|length > 60 %}…{% endif %}</p>{% endif %}
+  {% if rep.updated %}<p class="small">Atualizados: {% for n, f in rep.updated[:60] %}{{ n }} ({{ f|join(', ') }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}{% endif %}
+  <form method="post" enctype="multipart/form-data">{{ csrf_field() }}
+    <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="fname" value="{{ fname }}"><input type="hidden" name="apply" value="1">
+    {% if only_new %}<input type="hidden" name="only_new" value="1">{% endif %}{% if replace %}<input type="hidden" name="replace_tags" value="1">{% endif %}
+    <button>Importar agora</button> <a class="btn sec" href="{{ url_for('hosts_import') }}">Cancelar</a>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

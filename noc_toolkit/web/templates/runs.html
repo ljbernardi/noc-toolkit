@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Coletas{% endblock %}
+{% block body %}
+<h1>Coletas</h1>
+{{ readonly_note() }}
+{% if is_admin %}
+<div class="card">
+<form method="post">{{ csrf_field() }}
+<div class="row">
+  <div><label>Módulo</label><select name="module" style="width:100%">{% for k, l in modules %}<option value="{{ k }}">{{ l }} ({{ k }})</option>{% endfor %}<option value="executive-report">Relatório executivo</option></select></div>
+  <div><label>Tags (vírgula; repetidas = OU)</label><input name="tag" list="dl-tags" style="width:100%"></div>
+  <div><label>Credencial</label><input name="credential" list="dl-creds" style="width:100%"></div>
+</div>
+<div class="row">
+  <div><label>Equipamentos (nomes)</label><input name="device" style="width:100%"></div>
+  <div><label>Site</label><input name="site" style="width:100%"></div>
+  <div><label>Função</label><input name="role" style="width:100%"></div>
+  <div><label>Plataforma</label><input name="platform" style="width:100%"></div>
+  <div style="max-width:120px"><label>Dias (executivo)</label><input name="days" value="7" style="width:100%"></div>
+</div>
+<label><input type="checkbox" name="json" value="1"> Gerar JSON</label>
+<label><input type="checkbox" name="pdf" value="1"> Gerar PDF</label>
+<p><button>Executar</button> <span class="muted small">{{ running }} rodando agora (máximo 2). Sem filtro = inventário inteiro. Só leitura nos equipamentos.</span></p>
+<datalist id="dl-tags">{% for t in tags %}<option value="{{ t }}">{% endfor %}</datalist>
+<datalist id="dl-creds">{% for c in meta.credentials %}<option value="{{ c }}">{% endfor %}</datalist>
+</form>
+</div>
+{% endif %}
+<h2>Histórico</h2>
+{% include "_jobs.html" %}
+{% endblock %}

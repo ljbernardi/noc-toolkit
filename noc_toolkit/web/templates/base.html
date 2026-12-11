@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{% block title %}Painel{% endblock %} — {{ ident.header }}</title>
+{% if ident.logo %}<link rel="icon" href="{{ ident.logo }}">{% endif %}
+{% block head %}{% endblock %}
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--fg:#1d2430;--muted:#5f6b7a;--line:#e1e6ee;--accent:#1a73e8;--ok:#1e8e3e;--ok-bg:#e6f4ea;
+--warn:#b06000;--warn-bg:#fef3e0;--crit:#c5221f;--crit-bg:#fce8e6;--info:#1967d2;--info-bg:#e8f0fe;--code:#0f1720}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141b;--card:#171e27;--fg:#e4e9f0;--muted:#94a1b2;--line:#263140;--accent:#6ea8fe;
+--ok:#57bb6f;--ok-bg:#16301f;--warn:#f0a945;--warn-bg:#33270f;--crit:#f2716c;--crit-bg:#3a1a1a;--info:#7cacf8;--info-bg:#18273f;--code:#0b0f14}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+header.top{display:flex;align-items:center;gap:18px;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header.top .brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+header.top .logo{max-height:38px;max-width:150px;object-fit:contain}
+header.top .org{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+header.top .app{font-weight:600}
+nav.main{display:flex;gap:2px;flex-wrap:wrap}nav.main a{padding:5px 8px;font-size:13.5px;border-radius:6px;color:var(--fg)}
+nav.main a.on,nav.main a:hover{background:var(--info-bg);color:var(--info);text-decoration:none}
+.user{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+main{max-width:1280px;margin:0 auto;padding:20px}
+h1{font-size:20px;margin:0 0 14px}h2{font-size:16px;margin:22px 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.kpi .v{font-size:24px;font-weight:700}.kpi .l{color:var(--muted);font-size:12px}
+table{width:100%;border-collapse:collapse;background:var(--card)}th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.tbl{border:1px solid var(--line);border-radius:10px;overflow:auto}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.warning,.pill.alerta{background:var(--warn-bg);color:var(--warn)}
+.pill.critical,.pill.crítico,.pill.erro,.pill.interrompida{background:var(--crit-bg);color:var(--crit)}.pill.info,.pill.rodando{background:var(--info-bg);color:var(--info)}
+.tag{display:inline-block;background:var(--info-bg);color:var(--info);border-radius:4px;padding:0 6px;margin:1px;font-size:12px}
+.muted{color:var(--muted)}.small{font-size:12px}.mono{font-family:ui-monospace,Consolas,monospace}
+.flash{padding:10px 14px;border-radius:8px;margin-bottom:12px}.flash.ok{background:var(--ok-bg);color:var(--ok)}.flash.error{background:var(--crit-bg);color:var(--crit)}
+form.inline{display:inline}
+input,select,textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+input[type=checkbox]{width:auto}
+label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.row>div{flex:1;min-width:160px}
+button,.btn{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;display:inline-block}
+button.sec,.btn.sec{background:transparent;color:var(--accent)}button.danger{background:var(--crit);border-color:var(--crit)}
+button.link{background:none;border:0;color:var(--accent);padding:0;cursor:pointer}
+pre.log{background:var(--code);color:#d6e2f0;padding:12px;border-radius:8px;overflow:auto;max-height:70vh;font-size:12.5px;white-space:pre-wrap}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
+details summary{cursor:pointer;color:var(--accent)}
+</style>
+</head>
+<body>
+{% if me %}
+<header class="top">
+  <div class="brand">
+    {% if ident.logo %}<img class="logo" src="{{ ident.logo }}" alt="">{% endif %}
+    <div><div class="org">{{ ident.header }}</div><div class="app">NOC Automation Toolkit</div></div>
+  </div>
+  {% set ep = request.endpoint or '' %}
+  <nav class="main">
+    <a href="{{ url_for('index') }}" class="{{ 'on' if ep == 'index' }}">Início</a>
+    <a href="{{ url_for('reports') }}" class="{{ 'on' if ep.startswith('report') }}">Relatórios</a>
+    <a href="{{ url_for('hosts') }}" class="{{ 'on' if ep.startswith('host') }}">Equipamentos</a>
+    <a href="{{ url_for('tags') }}" class="{{ 'on' if ep.startswith('tags') }}">Tags</a>
+    <a href="{{ url_for('credentials') }}" class="{{ 'on' if ep.startswith('credential') }}">Credenciais</a>
+    <a href="{{ url_for('runs') }}" class="{{ 'on' if ep.startswith('run') }}">Coletas</a>
+    <a href="{{ url_for('schedules') }}" class="{{ 'on' if ep.startswith('schedule') }}">Agendas</a>
+    <a href="{{ url_for('identity_page') }}" class="{{ 'on' if ep == 'identity_page' }}">Identificação</a>
+    {% if is_admin %}<a href="{{ url_for('users_page') }}" class="{{ 'on' if ep == 'users_page' }}">Usuários</a>
+    <a href="{{ url_for('audit_page') }}" class="{{ 'on' if ep == 'audit_page' }}">Auditoria</a>{% endif %}
+  </nav>
+  <div class="user">
+    <a href="{{ url_for('account') }}">{{ me.name }}</a> <span class="pill {{ 'critical' if me.role == 'admin' else 'info' }}">{{ ROLES[me.role] }}</span>
+    <form class="inline" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Sair</button></form>
+  </div>
+</header>
+{% endif %}
+<main>
+{% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
+{% block body %}{% endblock %}
+</main>
+<footer>{{ ident.header }} · NOC Automation Toolkit v{{ version }} · <a href="https://bernardi.inf.br" rel="noopener" target="_blank">bernardi.inf.br</a></footer>
+<script src="{{ url_for('app_js') }}"></script>
+</body>
+</html>

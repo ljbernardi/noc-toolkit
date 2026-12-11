@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}Entrar{% endblock %}
+{% block body %}
+<div class="card" style="max-width:380px;margin:60px auto">
+  {% if ident.logo %}<p><img src="{{ ident.logo }}" alt="" style="max-height:50px"></p>{% endif %}
+  <div class="muted small">{{ ident.header }}</div>
+  <h1>NOC Automation Toolkit</h1>
+  {% if first %}
+  <p>Nenhum usuário cadastrado. No servidor, como o dono do toolkit, crie o primeiro administrador:</p>
+  <pre class="log">noc-toolkit web-user add admin --role admin</pre>
+  {% else %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="u">Usuário</label><input id="u" name="user" autocomplete="username" required autofocus style="width:100%">
+    <label for="p">Senha</label><input id="p" name="password" type="password" autocomplete="current-password" required style="width:100%">
+    <p><button style="width:100%">Entrar</button></p>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

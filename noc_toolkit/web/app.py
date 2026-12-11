@@ -1,0 +1,1090 @@
+"""Painel web com login: relatórios, inventário, credenciais, tags, identificação, coletas e agendas.
+
+Dois perfis: "leitura" (vê tudo, não altera nem executa) e "admin" (acesso total, inclusive usuários). Roda como o
+dono do toolkit (systemd) em 127.0.0.1, atrás do nginx. As senhas dos equipamentos só são gravadas no .env (600),
+nunca exibidas; as alterações de YAML mantêm comentários, criam backup e são validadas antes de gravar.
+"""
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import re
+import secrets
+import tempfile
+from datetime import datetime, timedelta
+from functools import wraps
+from pathlib import Path
+from typing import Any, Callable
+
+from flask import (Flask, Response, abort, flash, g, redirect, render_template, request, send_file, session,
+                   url_for)
+
+from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inventory, normalize_tag
+from ..core.settings import (LOGO_MAX_BYTES, LOGO_TYPES, identity, identity_mutator, load_settings, logo_check,
+                             logo_path)
+from ..core.yamledit import edit_inventory
+from . import cronblock, envfile
+from .auth import ROLES, Throttle, UserError, UserStore
+from .jobs import JobManager
+
+REPORT_NAME = re.compile(r"^[A-Za-z0-9_.\-]{1,200}\.(html|json|pdf|txt)$")
+PROFILE_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,31}$")
+DEVICE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}$")
+HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-:]{0,252}$")
+FIELD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.\-/]{0,63}$")
+PANEL_CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; "
+             "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+REPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+MODULE_LABELS = {"bgp": "BGP", "ospf-mpls": "IGP & MPLS", "system": "System", "environment": "Environment",
+                 "gpon": "GPON", "bng": "BNG", "cgnat": "CGNAT", "executivo": "Executivo"}
+
+APP_JS = """
+document.addEventListener('submit', function (e) {
+  var m = e.target.getAttribute('data-confirm');
+  if (m && !window.confirm(m)) { e.preventDefault(); }
+});
+document.addEventListener('change', function (e) {
+  if (e.target.id === 'sel-all') {
+    document.querySelectorAll('input[name=sel]').forEach(function (c) { c.checked = e.target.checked; });
+  }
+});
+"""
+
+
+def _secret_key(path: Path) -> bytes:
+    try:
+        key = path.read_bytes()
+        if len(key) >= 32:
+            return key
+    except OSError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    key = secrets.token_bytes(48)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(key)
+    return key
+
+
+def _split_list(text: str) -> list[str]:
+    return [x for x in re.split(r"[,\s;]+", text or "") if x]
+
+
+def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_path: Path | None = None,
+               global_args: list[str] | None = None) -> Flask:
+    root = root.resolve()
+    settings_path = settings_path if settings_path.is_absolute() else root / settings_path
+    inventory_path = inventory_path if inventory_path.is_absolute() else root / inventory_path
+    schedule_path = schedule_path or root / "config" / "schedule.yaml"
+    boot = load_settings(settings_path)
+    gen = boot["general"]
+    web_cfg = boot.get("web") or {}
+
+    def rel(p: str) -> Path:
+        q = Path(str(p)).expanduser()
+        return q if q.is_absolute() else root / q
+
+    state_dir = rel(gen.get("state_dir", "state"))
+    log_dir = rel(gen.get("log_dir", "logs"))
+    env_path = root / ".env"
+
+    app = Flask(__name__, template_folder=str(Path(__file__).with_name("templates")), static_folder=None)
+    app.secret_key = _secret_key(state_dir / "web_secret.key")
+    app.config.update(
+        SESSION_COOKIE_NAME="noc_session", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
+        SESSION_COOKIE_SECURE=bool(web_cfg.get("cookie_secure", False)),
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=float(web_cfg.get("session_hours", 8))),
+        MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+    )
+    if web_cfg.get("behind_proxy", True):
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # type: ignore[method-assign]
+
+    users = UserStore(state_dir / "web_users.json")
+    throttle = Throttle()
+    base_args = list(global_args or [])
+    jobs = JobManager(root, state_dir / "web_jobs", base_args)
+    app.extensions["noc"] = {"users": users, "jobs": jobs, "root": root}
+
+    # ------------------------------------------------------------------ utilidades
+    def settings() -> dict[str, Any]:
+        return load_settings(settings_path)
+
+    def reports_dir() -> Path:
+        return rel(settings()["general"].get("output_dir", "reports"))
+
+    def audit(action: str, target: str = "", **extra: Any) -> None:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        rec = {"ts": datetime.now().isoformat(timespec="seconds"), "user": (getattr(g, "user", None) or {}).get("name"),
+               "ip": request.remote_addr, "action": action, "target": target, **extra}
+        p = log_dir / "web-audit.log"
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+    def devices_safe() -> tuple[list[Any], str | None]:
+        try:
+            return load_inventory(inventory_path), None
+        except InventoryError as exc:
+            return [], str(exc)
+
+    def yaml_edit(path: Path, mutate: Callable[[Any], Any], validate: Callable[[Path], Any] | None) -> Any:
+        """Prévia → valida uma cópia → grava no próprio arquivo (com backup). Erro de validação não grava nada."""
+        result, _, text = edit_inventory(path, mutate, dry_run=True)
+        if validate is not None:
+            fd, tmp = tempfile.mkstemp(prefix=".web-check-", suffix=".yaml", dir=path.parent)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                validate(Path(tmp))
+            finally:
+                os.unlink(tmp)
+        edit_inventory(path, mutate, backup=True, in_place=True)
+        return result
+
+    def inv_edit(mutate: Callable[[Any], Any]) -> Any:
+        from ..core.inventory_import import ensure_inventory
+        ensure_inventory(inventory_path)
+        return yaml_edit(inventory_path, mutate, load_inventory)
+
+    def settings_edit(mutate: Callable[[Any], Any]) -> Any:
+        return yaml_edit(settings_path, mutate, load_settings)
+
+    def raw_inventory() -> dict[str, Any]:
+        import yaml
+        try:
+            return yaml.safe_load(inventory_path.read_text(encoding="utf-8")) or {}
+        except OSError:
+            return {}
+
+    def is_admin() -> bool:
+        return bool(getattr(g, "user", None)) and g.user.get("role") == "admin"
+
+    # ------------------------------------------------------------------ sessão, CSRF, cabeçalhos
+    @app.before_request
+    def _auth():
+        g.user = None
+        if request.endpoint in ("login", "app_js", "health"):
+            if request.method == "POST":
+                _check_csrf()
+            return None
+        name = session.get("user")
+        if name:
+            u = users.get(name)
+            if u and u.get("rev") == session.get("rev"):
+                g.user = u
+        if g.user is None:
+            session.clear()
+            if request.method == "GET":
+                return redirect(url_for("login", next=request.full_path if request.query_string else request.path))
+            abort(401)
+        if request.method == "POST":
+            _check_csrf()
+        return None
+
+    def _check_csrf() -> None:
+        tok = session.get("csrf")
+        sent = request.form.get("csrf", "")
+        if not tok or not hmac.compare_digest(str(tok), str(sent)):
+            abort(400, "sessão expirada ou formulário inválido — recarregue a página")
+
+    @app.after_request
+    def _headers(resp: Response) -> Response:
+        resp.headers.setdefault("Content-Security-Policy", PANEL_CSP)
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["X-Frame-Options"] = "DENY"
+        resp.headers["Referrer-Policy"] = "no-referrer"
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    @app.context_processor
+    def _ctx() -> dict[str, Any]:
+        if "csrf" not in session:
+            session["csrf"] = secrets.token_urlsafe(32)
+        try:
+            ident = identity(settings(), with_logo=True)
+        except Exception:  # noqa: BLE001 — o painel abre mesmo com o settings.yaml quebrado
+            ident = {"header": "NOC Automation Toolkit", "logo": "", "organization": ""}
+        from .. import __version__
+        return {"csrf": session["csrf"], "me": g.get("user"), "is_admin": is_admin(), "ident": ident,
+                "version": __version__, "ROLES": ROLES, "MODULE_LABELS": MODULE_LABELS}
+
+    def admin_required(fn):
+        @wraps(fn)
+        def wrapper(*a, **kw):
+            if not is_admin():
+                abort(403, "somente usuários com acesso total")
+            return fn(*a, **kw)
+        return wrapper
+
+    @app.errorhandler(400)
+    @app.errorhandler(401)
+    @app.errorhandler(403)
+    @app.errorhandler(404)
+    @app.errorhandler(413)
+    def _err(exc):
+        code = getattr(exc, "code", 500)
+        msg = getattr(exc, "description", "") or "erro"
+        if code == 413:
+            msg = "arquivo grande demais (limite 2 MB)"
+        return render_template("error.html", code=code, msg=msg), code
+
+    @app.get("/static/app.js")
+    def app_js():
+        return Response(APP_JS, mimetype="application/javascript")
+
+    @app.get("/health")
+    def health():
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ login
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        if "csrf" not in session:
+            session["csrf"] = secrets.token_urlsafe(32)
+        first = not users.list()
+        if request.method == "POST" and not first:
+            name = request.form.get("user", "").strip().lower()[:64]
+            pw = request.form.get("password", "")
+            ip = request.remote_addr or "?"
+            wait = throttle.locked(f"u:{name}", f"ip:{ip}")
+            if wait:
+                flash(f"Muitas tentativas. Tente de novo em {wait // 60 + 1} min.", "error")
+                return render_template("login.html", first=first), 429
+            u = users.verify(name, pw)
+            if not u:
+                throttle.fail(f"u:{name}", f"ip:{ip}")
+                g.user = {"name": name}
+                audit("login-falhou", name)
+                flash("Usuário ou senha inválidos.", "error")
+                return render_template("login.html", first=first), 401
+            throttle.ok(f"u:{name}", f"ip:{ip}")
+            session.clear()
+            session.permanent = True
+            session.update(user=u["name"], rev=u["rev"], csrf=secrets.token_urlsafe(32))
+            g.user = u
+            audit("login")
+            nxt = request.args.get("next", "")
+            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index"))
+        return render_template("login.html", first=first)
+
+    @app.post("/logout")
+    def logout():
+        audit("logout")
+        session.clear()
+        return redirect(url_for("login"))
+
+    @app.route("/conta", methods=["GET", "POST"])
+    def account():
+        if request.method == "POST":
+            if not users.verify(g.user["name"], request.form.get("current", "")):
+                flash("Senha atual incorreta.", "error")
+            elif request.form.get("new") != request.form.get("confirm"):
+                flash("A confirmação não confere com a senha nova.", "error")
+            else:
+                try:
+                    users.set_password(g.user["name"], request.form.get("new", ""))
+                except UserError as exc:
+                    flash(f"Senha não alterada: {exc}.", "error")
+                else:
+                    audit("senha-propria")
+                    session["rev"] = users.get(g.user["name"])["rev"]
+                    flash("Senha alterada.", "ok")
+                    return redirect(url_for("account"))
+        return render_template("account.html")
+
+    # ------------------------------------------------------------------ relatórios
+    def list_reports(limit: int | None = None) -> list[dict[str, Any]]:
+        d = reports_dir()
+        if not d.is_dir():
+            return []
+        out = []
+        files = sorted(d.glob("*.html"), key=lambda p: p.stat().st_mtime, reverse=True)
+        for p in files[:limit] if limit else files:
+            head = p.open("rb").read(96 * 1024).decode("utf-8", "replace")
+            m = re.search(r'<div class="banner (critical|warning|ok)">\s*(.*?)\s*</div>', head, re.S)
+            title = re.search(r"<h1>(.*?)</h1>", head, re.S)
+            summary = re.sub(r"<[^>]+>", "", m.group(2)) if m else ""
+            summary = re.sub(r"^Status geral:\s*(CRÍTICO|ALERTA|OK)?\s*[—-]?\s*", "", " ".join(summary.split()))
+            mod = p.name.split("_health_")[0] if "_health_" in p.name else p.name.split("_")[0]
+            out.append({"name": p.name, "module": mod, "status": m.group(1) if m else "info",
+                        "title": re.sub(r"<[^>]+>", "", title.group(1)).strip() if title else p.name,
+                        "summary": summary, "mtime": datetime.fromtimestamp(p.stat().st_mtime),
+                        "pdf": p.with_suffix(".pdf").name if p.with_suffix(".pdf").exists() else None,
+                        "json": p.with_suffix(".json").name if p.with_suffix(".json").exists() else None,
+                        "txt": (p.name[:-5] + ".descricoes.txt")
+                        if (p.parent / (p.name[:-5] + ".descricoes.txt")).exists() else None})
+        return out
+
+    @app.get("/")
+    def index():
+        devs, inv_err = devices_safe()
+        last: dict[str, dict[str, Any]] = {}
+        for r in list_reports(300):
+            last.setdefault(r["module"], r)
+        try:
+            from ..core.schedule import load_schedule
+            from ..modules import REGISTRY
+            sched = load_schedule(schedule_path, REGISTRY) if schedule_path.exists() else []
+        except Exception:  # noqa: BLE001
+            sched = []
+        return render_template("index.html", last=last, ndev=len(devs), inv_err=inv_err, jobs=jobs.list(5),
+                               running=jobs.running(), nsched=len(sched))
+
+    @app.get("/relatorios")
+    def reports():
+        q = request.args.get("q", "").strip().lower()
+        mod = request.args.get("modulo", "")
+        rows = [r for r in list_reports() if (not mod or r["module"] == mod)
+                and (not q or q in (r["name"] + r["title"] + r["summary"]).lower())]
+        mods = sorted({r["module"] for r in list_reports()})
+        return render_template("reports.html", rows=rows[:500], total=len(rows), q=q, mod=mod, mods=mods)
+
+    @app.get("/relatorios/<name>")
+    def report_file(name: str):
+        if not REPORT_NAME.match(name) or name.startswith("."):
+            abort(404)
+        p = reports_dir() / name
+        if not p.is_file():
+            abort(404)
+        ext = name.rsplit(".", 1)[1]
+        mime = {"html": "text/html", "json": "application/json", "pdf": "application/pdf",
+                "txt": "text/plain"}[ext]
+        resp = send_file(p, mimetype=mime, as_attachment=request.args.get("baixar") == "1", download_name=name,
+                         max_age=0)
+        if ext == "html":
+            resp.headers["Content-Security-Policy"] = REPORT_CSP
+        if ext in ("txt", "json"):
+            resp.headers["Content-Type"] = f"{mime}; charset=utf-8"
+        return resp
+
+    # ------------------------------------------------------------------ equipamentos
+    def inv_meta() -> dict[str, Any]:
+        raw = raw_inventory()
+        groups = sorted((raw.get("groups") or {}).keys())
+        creds = sorted((settings().get("credentials") or {}).keys())
+        plats = list(PLATFORMS) + [p for p in SERIES_ALIASES if p not in PLATFORMS]
+        return {"groups": groups, "credentials": creds, "platforms": plats}
+
+    @app.get("/equipamentos")
+    def hosts():
+        devs, inv_err = devices_safe()
+        q = request.args.get("q", "").strip().lower()
+        tag = request.args.get("tag", "").strip().lower()
+        rows = [d for d in devs if (not q or q in " ".join([d.name, d.host, d.platform, d.site, d.role,
+                                                              d.credential, *d.tags]).lower())
+                and (not tag or tag in [t.lower() for t in d.tags])]
+        raw = {str(x.get("name")): x for x in (raw_inventory().get("devices") or []) if isinstance(x, dict)}
+        return render_template("hosts.html", rows=rows, total=len(devs), q=q, tag=tag, inv_err=inv_err, raw=raw,
+                               meta=inv_meta(), inv_path=inventory_path)
+
+    def _device_form() -> dict[str, Any]:
+        f = request.form
+        name = f.get("name", "").strip()
+        host = f.get("host", "").strip()
+        if not DEVICE_NAME_RE.match(name):
+            raise ValueError("nome: letras, números, ponto, -, _ ou : (até 64)")
+        if not HOST_RE.match(host):
+            raise ValueError("host: IP ou nome DNS válido")
+        plat = f.get("platform", "").strip()
+        if plat not in PLATFORMS and plat not in SERIES_ALIASES:
+            raise ValueError("plataforma inválida")
+        port = f.get("port", "").strip() or "22"
+        if not port.isdigit() or not 1 <= int(port) <= 65535:
+            raise ValueError("porta inválida")
+        out: dict[str, Any] = {"name": name, "host": host, "platform": plat, "port": int(port)}
+        for k in ("group", "site", "role", "credential", "series"):
+            v = f.get(k, "").strip()
+            if v and not FIELD_RE.match(v):
+                raise ValueError(f"{k}: caracteres inválidos")
+            out[k] = v
+        tags = []
+        for t in re.split(r"[,;]+", f.get("tags", "")):
+            n = normalize_tag(t)
+            if n and n not in tags:
+                tags.append(n)
+        out["tags"] = tags
+        return out
+
+    def _apply_device(node, form: dict[str, Any], defaults_port: int = 22) -> None:
+        from ruamel.yaml.comments import CommentedSeq
+        node["name"] = form["name"]
+        node["host"] = form["host"]
+        node["platform"] = form["platform"]
+        if form["port"] != defaults_port or "port" in node:
+            node["port"] = form["port"]
+        for k in ("group", "site", "role", "credential", "series"):
+            if form[k]:
+                node[k] = form[k]
+            elif k in node:
+                del node[k]
+        if form["tags"]:
+            seq = CommentedSeq(form["tags"])
+            seq.fa.set_flow_style()
+            node["tags"] = seq
+        elif "tags" in node:
+            del node["tags"]
+
+    @app.route("/equipamentos/novo", methods=["GET", "POST"])
+    @app.route("/equipamentos/<name>/editar", methods=["GET", "POST"])
+    def host_form(name: str | None = None):
+        raw = {str(x.get("name")): x for x in (raw_inventory().get("devices") or []) if isinstance(x, dict)}
+        if name is not None and name not in raw:
+            abort(404)
+        if request.method == "POST":
+            if not is_admin():
+                abort(403)
+            try:
+                form = _device_form()
+            except ValueError as exc:
+                flash(f"Não gravado: {exc}.", "error")
+                return render_template("host_form.html", name=name, d=request.form, meta=inv_meta()), 400
+
+            def mutate(data):
+                from ruamel.yaml.comments import CommentedMap, CommentedSeq
+                if data.get("devices") is None:
+                    data["devices"] = CommentedSeq()
+                if form["group"] and form["group"] not in (data.get("groups") or {}):
+                    raise InventoryError(f"grupo '{form['group']}' não existe no inventário")
+                devs = data["devices"]
+                names = {str(d.get("name")).lower(): d for d in devs if isinstance(d, dict)}
+                if form["name"].lower() in names and (name is None or form["name"].lower() != name.lower()):
+                    raise InventoryError(f"já existe um equipamento '{form['name']}'")
+                dport = int((data.get("defaults") or {}).get("port", 22) or 22)
+                if name is None:
+                    node = CommentedMap()
+                    devs.append(node)
+                else:
+                    node = names[name.lower()]
+                _apply_device(node, form, dport)
+                return form["name"]
+
+            try:
+                inv_edit(mutate)
+            except (InventoryError, ValueError) as exc:
+                flash(f"Não gravado: {exc}.", "error")
+                return render_template("host_form.html", name=name, d=request.form, meta=inv_meta()), 400
+            audit("equipamento-" + ("novo" if name is None else "editado"), form["name"])
+            flash(f"Equipamento {form['name']} gravado.", "ok")
+            return redirect(url_for("hosts", q=form["name"]))
+        d = dict(raw.get(name, {})) if name else {"port": 22}
+        if isinstance(d.get("tags"), list):
+            d["tags"] = ", ".join(map(str, d["tags"]))
+        return render_template("host_form.html", name=name, d=d, meta=inv_meta())
+
+    @app.post("/equipamentos/lote")
+    @admin_required
+    def hosts_bulk():
+        sel = [s for s in request.form.getlist("sel") if s]
+        action = request.form.get("action", "")
+        value = request.form.get("value", "").strip()
+        if not sel:
+            flash("Selecione pelo menos um equipamento.", "error")
+            return redirect(url_for("hosts"))
+        tag = normalize_tag(value) if action in ("add_tag", "remove_tag") else ""
+        if action in ("add_tag", "remove_tag") and not tag:
+            flash("Informe a tag.", "error")
+            return redirect(url_for("hosts"))
+        if action == "set_credential" and value not in (settings().get("credentials") or {}):
+            flash("Perfil de credencial inexistente.", "error")
+            return redirect(url_for("hosts"))
+        wanted = {s.lower() for s in sel}
+
+        def mutate(data):
+            from ruamel.yaml.comments import CommentedSeq
+            devs = data.get("devices") or []
+            n = 0
+            for d in list(devs):
+                if not isinstance(d, dict) or str(d.get("name", "")).lower() not in wanted:
+                    continue
+                n += 1
+                if action == "delete":
+                    devs.remove(d)
+                elif action == "set_credential":
+                    d["credential"] = value
+                else:
+                    cur = [str(t) for t in (d.get("tags") or [])] if not isinstance(d.get("tags"), str) \
+                        else [d["tags"]]
+                    if action == "add_tag" and tag not in [c.lower() for c in cur]:
+                        cur.append(tag)
+                    elif action == "remove_tag":
+                        cur = [c for c in cur if c.lower() != tag]
+                    if cur:
+                        seq = CommentedSeq(cur)
+                        seq.fa.set_flow_style()
+                        d["tags"] = seq
+                    elif "tags" in d:
+                        del d["tags"]
+            return n
+
+        if action not in ("add_tag", "remove_tag", "set_credential", "delete"):
+            abort(400)
+        try:
+            n = inv_edit(mutate)
+        except (InventoryError, ValueError) as exc:
+            flash(f"Não gravado: {exc}.", "error")
+            return redirect(url_for("hosts"))
+        audit("equipamentos-lote", ",".join(sel)[:500], acao=action, valor=value)
+        labels = {"add_tag": f"tag {tag} adicionada", "remove_tag": f"tag {tag} removida",
+                  "set_credential": f"credencial {value} aplicada", "delete": "apagados"}
+        flash(f"{n} equipamento(s): {labels[action]}. (tags herdadas do grupo continuam valendo)", "ok")
+        return redirect(url_for("hosts"))
+
+    @app.post("/equipamentos/<name>/apagar")
+    @admin_required
+    def host_delete(name: str):
+        def mutate(data):
+            devs = data.get("devices") or []
+            for d in list(devs):
+                if isinstance(d, dict) and str(d.get("name")) == name:
+                    devs.remove(d)
+                    return True
+            return False
+        if inv_edit(mutate):
+            audit("equipamento-apagado", name)
+            flash(f"Equipamento {name} apagado (há backup do devices.yaml).", "ok")
+        return redirect(url_for("hosts"))
+
+    @app.route("/equipamentos/importar", methods=["GET", "POST"])
+    def hosts_import():
+        if request.method == "POST":
+            if not is_admin():
+                abort(403)
+            from ..core.inventory_import import ImportFileError, apply_entries, parse_txt
+            imp_dir = state_dir / "web_import"
+            imp_dir.mkdir(parents=True, exist_ok=True)
+            os.chmod(imp_dir, 0o700)
+            up = request.files.get("file")
+            token = request.form.get("token", "")
+            if up and up.filename:
+                data = up.read()
+                try:
+                    text = data.decode("utf-8-sig")
+                except UnicodeDecodeError:
+                    text = data.decode("cp1252", "replace")
+                token = secrets.token_hex(16)
+                fd = os.open(imp_dir / f"{token}.txt", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                fname = up.filename
+            elif re.fullmatch(r"[0-9a-f]{32}", token) and (imp_dir / f"{token}.txt").is_file():
+                text = (imp_dir / f"{token}.txt").read_text(encoding="utf-8")
+                fname = request.form.get("fname", "")[:200]
+            else:
+                flash("Escolha o arquivo TXT ou CSV.", "error")
+                return redirect(url_for("hosts_import"))
+            try:
+                res = parse_txt(text)
+            except ImportFileError as exc:
+                flash(f"Arquivo não aceito: {exc}.", "error")
+                return redirect(url_for("hosts_import"))
+            only_new = request.form.get("only_new") == "1"
+            replace = request.form.get("replace_tags") == "1"
+            preview = request.form.get("apply") != "1"
+            if preview:
+                rep, _, _ = edit_inventory(inventory_path, lambda d: apply_entries(d, res.entries, only_new, replace),
+                                           dry_run=True) if inventory_path.exists() else (None, None, None)
+                return render_template("import.html", res=res, rep=rep, only_new=only_new, replace=replace,
+                                       preview=True, token=token, fname=fname)
+            try:
+                rep = inv_edit(lambda d: apply_entries(d, res.entries, only_new, replace))
+            except (InventoryError, ValueError) as exc:
+                flash(f"Não importado: {exc}.", "error")
+                return redirect(url_for("hosts_import"))
+            (imp_dir / f"{token}.txt").unlink(missing_ok=True)
+            audit("importacao", fname, added=len(rep.added), updated=len(rep.updated))
+            flash(f"Importado: {len(rep.added)} novo(s), {len(rep.updated)} atualizado(s), "
+                  f"{len(rep.unchanged)} sem mudança.", "ok")
+            return redirect(url_for("hosts"))
+        return render_template("import.html", preview=False)
+
+    # ------------------------------------------------------------------ tags
+    @app.get("/tags")
+    def tags():
+        devs, inv_err = devices_safe()
+        count: dict[str, int] = {}
+        for d in devs:
+            for t in d.tags:
+                count[t.lower()] = count.get(t.lower(), 0) + 1
+        similar: dict[str, list[str]] = {}
+        for t in count:
+            similar.setdefault(normalize_tag(t), []).append(t)
+        dupes = {k: v for k, v in similar.items() if len(v) > 1}
+        return render_template("tags.html", count=sorted(count.items()), dupes=dupes, inv_err=inv_err,
+                               untagged=sum(1 for d in devs if not d.tags))
+
+    @app.post("/tags/<action>")
+    @admin_required
+    def tags_action(action: str):
+        from ..core.inventory_import import fix_tags, rename_tag
+        old = request.form.get("old", "").strip()
+        new = request.form.get("new", "").strip()
+        if action == "renomear":
+            if not old or not normalize_tag(new):
+                flash("Informe a tag atual e a nova.", "error")
+                return redirect(url_for("tags"))
+            ch = inv_edit(lambda d: rename_tag(d, old, normalize_tag(new)))
+        elif action == "remover":
+            if not old:
+                abort(400)
+            ch = inv_edit(lambda d: rename_tag(d, old, None))
+        elif action == "corrigir":
+            ch = inv_edit(lambda d: fix_tags(d, normalize=True))
+        else:
+            abort(404)
+        audit("tags-" + action, old, new=new)
+        flash(f"{len(ch)} lugar(es) alterado(s) no inventário.", "ok")
+        return redirect(url_for("tags"))
+
+    # ------------------------------------------------------------------ credenciais
+    @app.get("/credenciais")
+    def credentials():
+        s = settings()
+        devs, _ = devices_safe()
+        have = envfile.defined(env_path)
+        rows = []
+        for name, cfg in sorted((s.get("credentials") or {}).items()):
+            cfg = cfg or {}
+            pw_env = cfg.get("password_env", "")
+            rows.append({"name": name, "username": cfg.get("username") or (f"${cfg['username_env']}"
+                                                                          if cfg.get("username_env") else ""),
+                         "user_env": cfg.get("username_env", ""), "user_ok": bool(cfg.get("username")) or
+                         cfg.get("username_env", "") in have, "pw_env": pw_env, "pw_ok": pw_env in have,
+                         "key": cfg.get("key_file", ""), "used": sum(1 for d in devs if d.credential == name)})
+        return render_template("credentials.html", rows=rows, env_path=env_path)
+
+    def _profile(name: str) -> dict[str, Any]:
+        cfg = (settings().get("credentials") or {}).get(name)
+        if cfg is None:
+            abort(404)
+        return cfg or {}
+
+    @app.post("/credenciais/novo")
+    @admin_required
+    def credential_new():
+        name = request.form.get("name", "").strip().lower()
+        user = request.form.get("username", "").strip()
+        pw = request.form.get("password", "")
+        if not PROFILE_RE.match(name):
+            flash("Nome do perfil: letras minúsculas, números, - ou _ (até 32).", "error")
+            return redirect(url_for("credentials"))
+        if not user or len(user) > 64 or any(c in user for c in " \r\n\t:"):
+            flash("Usuário SSH inválido.", "error")
+            return redirect(url_for("credentials"))
+        var = "NOC_" + re.sub(r"[^A-Z0-9]", "_", name.upper()) + "_PASSWORD"
+
+        def mutate(data):
+            from ruamel.yaml.comments import CommentedMap
+            if data.get("credentials") is None:
+                data["credentials"] = CommentedMap()
+            if name in data["credentials"]:
+                raise ValueError(f"o perfil '{name}' já existe")
+            data["credentials"][name] = CommentedMap([("username", user), ("password_env", var)])
+            return name
+        try:
+            settings_edit(mutate)
+        except (ValueError, Exception) as exc:  # noqa: BLE001
+            flash(f"Não gravado: {exc}.", "error")
+            return redirect(url_for("credentials"))
+        if pw:
+            envfile.set_var(env_path, var, pw)
+        audit("credencial-nova", name, senha=bool(pw))
+        flash(f"Perfil {name} criado" + (" com senha no .env." if pw else "; defina a senha."), "ok")
+        return redirect(url_for("credentials"))
+
+    @app.post("/credenciais/<name>/senha")
+    @admin_required
+    def credential_password(name: str):
+        cfg = _profile(name)
+        var = cfg.get("password_env")
+        pw = request.form.get("password", "")
+        if not var:
+            def mutate(data):
+                data["credentials"][name]["password_env"] = v
+            v = "NOC_" + re.sub(r"[^A-Z0-9]", "_", name.upper()) + "_PASSWORD"
+            settings_edit(mutate)
+            var = v
+        if request.form.get("clear") == "1":
+            envfile.set_var(env_path, var, None)
+            audit("credencial-senha-removida", name)
+            flash(f"Senha do perfil {name} removida do .env.", "ok")
+        elif not pw or pw != request.form.get("confirm", ""):
+            flash("Senha vazia ou a confirmação não confere.", "error")
+        else:
+            try:
+                envfile.set_var(env_path, var, pw)
+            except ValueError as exc:
+                flash(f"Não gravado: {exc}.", "error")
+                return redirect(url_for("credentials"))
+            audit("credencial-senha", name)
+            flash(f"Senha do perfil {name} gravada no .env (vale para as próximas coletas).", "ok")
+        return redirect(url_for("credentials"))
+
+    @app.post("/credenciais/<name>/usuario")
+    @admin_required
+    def credential_user(name: str):
+        _profile(name)
+        user = request.form.get("username", "").strip()
+        if not user or len(user) > 64 or any(c in user for c in " \r\n\t:"):
+            flash("Usuário SSH inválido.", "error")
+            return redirect(url_for("credentials"))
+
+        def mutate(data):
+            p = data["credentials"][name]
+            p["username"] = user
+            if "username_env" in p:
+                del p["username_env"]
+        settings_edit(mutate)
+        audit("credencial-usuario", name)
+        flash(f"Usuário do perfil {name} alterado.", "ok")
+        return redirect(url_for("credentials"))
+
+    @app.post("/credenciais/<name>/apagar")
+    @admin_required
+    def credential_delete(name: str):
+        cfg = _profile(name)
+        devs, _ = devices_safe()
+        used = [d.name for d in devs if d.credential == name]
+        if used:
+            flash(f"O perfil {name} é usado por {len(used)} equipamento(s); troque a credencial deles antes.", "error")
+            return redirect(url_for("credentials"))
+
+        def mutate(data):
+            del data["credentials"][name]
+        settings_edit(mutate)
+        if cfg.get("password_env"):
+            envfile.set_var(env_path, cfg["password_env"], None)
+        audit("credencial-apagada", name)
+        flash(f"Perfil {name} apagado (e a senha removida do .env).", "ok")
+        return redirect(url_for("credentials"))
+
+    # ------------------------------------------------------------------ identificação
+    @app.route("/identificacao", methods=["GET", "POST"])
+    def identity_page():
+        s = settings()
+        if request.method == "POST":
+            if not is_admin():
+                abort(403)
+            want: dict[str, str | None] = {}
+            org = request.form.get("organization", "").strip()
+            dept = request.form.get("department", "").strip()
+            for k, v in (("organization", org), ("department", dept)):
+                if len(v) > 120 or any(c in v for c in "\r\n"):
+                    flash(f"{k}: até 120 caracteres, sem quebra de linha.", "error")
+                    return redirect(url_for("identity_page"))
+                want[k] = v or None
+            up = request.files.get("logo")
+            if up and up.filename:
+                ext = Path(up.filename).suffix.lower()
+                data = up.read()
+                if ext not in LOGO_TYPES:
+                    flash("Logotipo: use PNG, JPG, SVG, WEBP ou GIF.", "error")
+                    return redirect(url_for("identity_page"))
+                if len(data) > LOGO_MAX_BYTES:
+                    flash(f"Logotipo: até {LOGO_MAX_BYTES // 1024} KB.", "error")
+                    return redirect(url_for("identity_page"))
+                dest = settings_path.parent / f"logo{ext}"
+                tmp = dest.with_name(".logo-upload" + ext)
+                tmp.write_bytes(data)
+                os.chmod(tmp, 0o644)
+                os.replace(tmp, dest)
+                want["logo"] = str(dest.relative_to(root)) if dest.is_relative_to(root) else str(dest)
+            elif request.form.get("remove_logo") == "1":
+                want["logo"] = None
+            ch = settings_edit(identity_mutator(want))
+            audit("identificacao", org, department=dept, logo="logo" in want)
+            flash("Identificação gravada (vale para os próximos relatórios)." if ch else "Nada a alterar.", "ok")
+            return redirect(url_for("identity_page"))
+        lp = logo_path(s)
+        warn = (logo_check(lp) if lp.is_file() else f"{lp} não existe") if lp else None
+        g_ = s.get("general") or {}
+        return render_template("identity.html", org=g_.get("organization") or "",
+                               dept=g_.get("department") or g_.get("report_header") or "", logo=lp, warn=warn)
+
+    # ------------------------------------------------------------------ coletas
+    @app.route("/coletas", methods=["GET", "POST"])
+    def runs():
+        from ..modules import REGISTRY
+        if request.method == "POST":
+            if not is_admin():
+                abort(403)
+            mod = request.form.get("module", "")
+            if mod not in REGISTRY and mod != "executive-report":
+                abort(400)
+            args = [mod]
+            label = MODULE_LABELS.get(mod, mod)
+            if mod != "executive-report":
+                for field_, opt in (("device", "-d"), ("site", "-s"), ("role", "-r"), ("tag", "-t"),
+                                    ("platform", "-p"), ("credential", "-c")):
+                    for v in _split_list(request.form.get(field_, "")):
+                        if not FIELD_RE.match(v) or " " in v:
+                            flash(f"Filtro inválido: {v}", "error")
+                            return redirect(url_for("runs"))
+                        args += [opt, v]
+                for flag in ("json", "pdf"):
+                    if request.form.get(flag) == "1":
+                        args.append(f"--{flag}")
+            else:
+                days = request.form.get("days", "7").strip()
+                if not days.isdigit() or not 1 <= int(days) <= 366:
+                    abort(400)
+                args += ["--days", days]
+            if len(args) > 1:
+                label += " (" + " ".join(args[1:]) + ")"
+            try:
+                jid = jobs.start(args, g.user["name"], label)
+            except RuntimeError as exc:
+                flash(str(exc), "error")
+                return redirect(url_for("runs"))
+            audit("coleta", " ".join(args), job=jid)
+            return redirect(url_for("run_view", jid=jid))
+        devs, _ = devices_safe()
+        return render_template("runs.html", modules=[(k, MODULE_LABELS.get(k, k)) for k in REGISTRY],
+                               jobs=jobs.list(50), tags=sorted({t.lower() for d in devs for t in d.tags}),
+                               meta=inv_meta(), running=jobs.running())
+
+    @app.get("/coletas/<jid>")
+    def run_view(jid: str):
+        meta, log = jobs.get(jid)
+        if meta is None:
+            abort(404)
+        return render_template("run.html", job=meta, log=log)
+
+    # ------------------------------------------------------------------ agendas
+    def sched_load() -> tuple[list[Any], str | None]:
+        from ..core.schedule import ScheduleError, load_schedule
+        from ..modules import REGISTRY
+        if not schedule_path.exists() or not sched_raw():
+            return [], None
+        try:
+            return load_schedule(schedule_path, REGISTRY), None
+        except ScheduleError as exc:
+            return [], str(exc)
+
+    def sched_raw(path: Path | None = None) -> list[dict[str, Any]]:
+        import yaml
+        try:
+            data = yaml.safe_load((path or schedule_path).read_text(encoding="utf-8")) or {}
+        except OSError:
+            return []
+        jl = data.get("jobs") if isinstance(data, dict) else None
+        return [j for j in jl if isinstance(j, dict)] if isinstance(jl, list) else []
+
+    def sched_validate(p: Path) -> None:
+        from ..core.schedule import load_schedule
+        from ..modules import REGISTRY
+        if sched_raw(p):                  # sem nenhuma agenda também vale (o cron fica sem linhas)
+            load_schedule(p, REGISTRY)
+
+    def cron_text(jl: list[Any]) -> str:
+        import shutil
+        import sys
+        from ..core.schedule import crontab
+        exe = str(Path(sys.executable).with_name("noc-toolkit"))
+        if not Path(exe).exists():
+            exe = shutil.which("noc-toolkit") or exe
+        logrel = str(log_dir / "schedule.log")
+        return crontab(jl, root, exe, schedule_path.resolve(), logrel, base_args)
+
+    @app.get("/agendas")
+    def schedules():
+        jl, err = sched_load()
+        try:
+            installed = cronblock.current_block(cronblock.read_crontab())
+            cron_err = None
+        except (RuntimeError, OSError) as exc:
+            installed, cron_err = None, str(exc)
+        expected = cron_text(jl).strip("\n") if jl else ""
+        return render_template("schedules.html", jobs=jl, err=err, installed=installed, cron_err=cron_err,
+                               in_sync=(installed or "") == expected, expected=expected, path=schedule_path)
+
+    def _sched_form() -> dict[str, Any]:
+        from ..modules import REGISTRY
+        f = request.form
+        job: dict[str, Any] = {"name": f.get("name", "").strip()}
+        if f.get("description", "").strip():
+            job["description"] = f.get("description", "").strip()[:120]
+        mods = [m for m in f.getlist("modules") if m in REGISTRY]
+        if not mods:
+            raise ValueError("escolha pelo menos um módulo")
+        job["modules"] = mods
+        for k in ("tags", "credential", "site", "role", "platform", "device"):
+            vals = _split_list(f.get(k, ""))
+            if vals:
+                job[k] = vals
+        if f.get("mode") == "cron":
+            job["cron"] = " ".join(f.get("cron", "").split())
+        else:
+            job["at"] = _split_list(f.get("at", ""))
+            days = f.get("days", "").strip()
+            if days:
+                job["days"] = _split_list(days)
+        for flag in ("json", "pdf", "pdf_only_problems"):
+            if f.get(flag) == "1":
+                job[flag] = True
+        if f.get("enabled") != "1":
+            job["enabled"] = False
+        return job
+
+    @app.route("/agendas/nova", methods=["GET", "POST"])
+    @app.route("/agendas/<name>/editar", methods=["GET", "POST"])
+    def schedule_form(name: str | None = None):
+        from ..modules import REGISTRY
+        cur = next((j for j in sched_raw() if str(j.get("name")) == name), None) if name else None
+        if name and cur is None:
+            abort(404)
+        if request.method == "POST":
+            if not is_admin():
+                abort(403)
+            try:
+                job = _sched_form()
+            except ValueError as exc:
+                flash(f"Não gravado: {exc}.", "error")
+                return redirect(request.path)
+            if not schedule_path.exists():
+                schedule_path.parent.mkdir(parents=True, exist_ok=True)
+                schedule_path.write_text("# Agendas do NOC Automation Toolkit (editadas pelo painel web)\njobs:\n",
+                                         encoding="utf-8")
+
+            def mutate(data):
+                from ruamel.yaml.comments import CommentedMap, CommentedSeq
+                if data.get("jobs") is None:
+                    data["jobs"] = CommentedSeq()
+                items = data["jobs"]
+                names = [str(j.get("name")) if isinstance(j, dict) else "" for j in items]
+                if job["name"] in names and job["name"] != name:
+                    raise ValueError(f"já existe a agenda '{job['name']}'")
+                from ruamel.yaml.scalarstring import DoubleQuotedScalarString as Q
+                node = CommentedMap()
+                for k, v in job.items():
+                    if k in ("at", "cron"):           # "18:00" sem aspas vira número (base 60) no YAML
+                        v = [Q(x) for x in v] if isinstance(v, list) else Q(v)
+                    if isinstance(v, list):
+                        seq = CommentedSeq(v)
+                        seq.fa.set_flow_style()
+                        v = seq
+                    node[k] = v
+                if name is None:
+                    items.append(node)
+                else:
+                    old = items[names.index(name)]
+                    for k in ("workers", "include_raw"):      # campos que o formulário não mostra
+                        if k in old and k not in node:
+                            node[k] = old[k]
+                    items[names.index(name)] = node
+            try:
+                yaml_edit(schedule_path, mutate, sched_validate)
+            except Exception as exc:  # noqa: BLE001 — ScheduleError, ValueError: mostra e não grava
+                flash(f"Não gravado: {exc}.", "error")
+                return redirect(request.path)
+            audit("agenda-" + ("nova" if name is None else "editada"), job["name"])
+            flash(f"Agenda {job['name']} gravada. Instale no cron para valer.", "ok")
+            return redirect(url_for("schedules"))
+        def lst(v):
+            return [] if v is None else [str(x) for x in v] if isinstance(v, list) else [str(v)]
+        return render_template("schedule_form.html", name=name, r=cur or {}, lst=lst, modules=list(REGISTRY),
+                               meta=inv_meta())
+
+    @app.post("/agendas/<name>/apagar")
+    @admin_required
+    def schedule_delete(name: str):
+        def mutate(data):
+            items = data.get("jobs") or []
+            for j in list(items):
+                if isinstance(j, dict) and str(j.get("name")) == name:
+                    items.remove(j)
+        yaml_edit(schedule_path, mutate, sched_validate)
+        audit("agenda-apagada", name)
+        flash(f"Agenda {name} apagada. Reinstale no cron para remover a linha.", "ok")
+        return redirect(url_for("schedules"))
+
+    @app.post("/agendas/instalar")
+    @admin_required
+    def schedule_install():
+        jl, err = sched_load()
+        if err:
+            flash(f"schedule.yaml com erro: {err}", "error")
+            return redirect(url_for("schedules"))
+        try:
+            cronblock.install(cron_text(jl) if jl else None)
+        except (RuntimeError, OSError) as exc:
+            flash(f"crontab não atualizado: {exc}", "error")
+            return redirect(url_for("schedules"))
+        audit("cron-instalado", f"{len(jl)} agenda(s)")
+        flash(f"Crontab atualizado com {len(jl)} agenda(s).", "ok")
+        return redirect(url_for("schedules"))
+
+    @app.post("/agendas/<name>/rodar")
+    @admin_required
+    def schedule_run(name: str):
+        jl, _ = sched_load()
+        if name not in [j.name for j in jl]:
+            abort(404)
+        try:
+            jid = jobs.start(["schedule", "run", "--file", str(schedule_path), name], g.user["name"],
+                             f"Agenda {name}")
+        except RuntimeError as exc:
+            flash(str(exc), "error")
+            return redirect(url_for("schedules"))
+        audit("agenda-rodada", name, job=jid)
+        return redirect(url_for("run_view", jid=jid))
+
+    # ------------------------------------------------------------------ usuários
+    @app.get("/usuarios")
+    @admin_required
+    def users_page():
+        return render_template("users.html", rows=users.list())
+
+    @app.post("/usuarios/<action>")
+    @admin_required
+    def users_action(action: str):
+        name = request.form.get("name", "").strip().lower()
+        try:
+            if action == "novo":
+                if request.form.get("password") != request.form.get("confirm"):
+                    raise UserError("a confirmação não confere com a senha")
+                users.add(name, request.form.get("password", ""), request.form.get("role", "leitura"))
+                msg = f"Usuário {name} criado."
+            elif action == "senha":
+                if request.form.get("password") != request.form.get("confirm"):
+                    raise UserError("a confirmação não confere com a senha")
+                users.set_password(name, request.form.get("password", ""))
+                msg = f"Senha de {name} redefinida (sessões abertas dele foram encerradas)."
+            elif action == "perfil":
+                users.set_role(name, request.form.get("role", ""))
+                msg = f"Perfil de {name} alterado."
+            elif action == "apagar":
+                if name == g.user["name"]:
+                    raise UserError("você não pode apagar o próprio usuário")
+                users.delete(name)
+                msg = f"Usuário {name} apagado."
+            else:
+                abort(404)
+        except UserError as exc:
+            flash(f"Não alterado: {exc}.", "error")
+            return redirect(url_for("users_page"))
+        audit("usuario-" + action, name, role=request.form.get("role"))
+        if name == g.user["name"]:
+            u = users.get(name)
+            if u:
+                session["rev"] = u["rev"]
+        flash(msg, "ok")
+        return redirect(url_for("users_page"))
+
+    @app.get("/auditoria")
+    @admin_required
+    def audit_page():
+        p = log_dir / "web-audit.log"
+        rows = []
+        try:
+            for line in p.read_text(encoding="utf-8").splitlines()[-300:]:
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    continue
+        except OSError:
+            pass
+        return render_template("audit.html", rows=list(reversed(rows)))
+
+    return app

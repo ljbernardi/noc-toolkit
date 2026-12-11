@@ -1,14 +1,18 @@
 # Versões exatas das dependências do noc-toolkit (todas as plataformas, Python >= 3.10).
-# Gerado por scripts/lock_deps.sh em 2026-12-09 — não editar à mão.
+# Gerado por scripts/lock_deps.sh em 2026-12-11 — não editar à mão.
 # Uso: pip install -c requirements.lock -e .     (ou o .whl da release no lugar de -e .)
 backports-tarfile==1.2.0 ; python_full_version < '3.12'
 bcrypt==5.1.0
+blinker==1.9.0
 cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+click==8.5.1
 cryptography==51.0.1
 defusedxml==0.7.1
+flask==3.1.3
 importlib-metadata==9.0.1 ; python_full_version < '3.11'
 importlib-metadata==10.2.0 ; python_full_version == '3.11.*'
 invoke==3.0.3
+itsdangerous==2.2.0
 jaraco-classes==3.4.0
 jaraco-context==6.1.2
 jaraco-functools==4.6.0
@@ -36,6 +40,8 @@ rich==15.0.0
 ruamel-yaml==0.19.1
 scp==0.16.2
 secretstorage==3.5.0 ; sys_platform == 'linux'
-textfsm==2.1.1
+textfsm==2.1.2
 typing-extensions==4.16.0 ; python_full_version < '3.11'
+waitress==3.0.2
+werkzeug==3.1.9
 zipp==4.1.2 ; python_full_version < '3.12'

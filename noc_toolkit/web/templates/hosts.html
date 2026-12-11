@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Equipamentos{% endblock %}
+{% block body %}
+<h1>Equipamentos</h1>
+{% if inv_err %}<div class="flash error">Inventário com erro: {{ inv_err }}</div>{% endif %}
+<form class="row card" method="get">
+  <div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="nome, IP, plataforma, site, função, credencial, tag" style="width:100%"></div>
+  <div><label>Tag</label><input name="tag" value="{{ tag }}"></div>
+  <div style="flex:0"><button>Filtrar</button></div>
+  {% if is_admin %}<div style="flex:0"><a class="btn" href="{{ url_for('host_form') }}">+ Novo</a></div>
+  <div style="flex:0"><a class="btn sec" href="{{ url_for('hosts_import') }}">Importar TXT/CSV</a></div>{% endif %}
+</form>
+{{ readonly_note() }}
+<p class="muted small">{{ rows|length }} de {{ total }} equipamento(s) · arquivo <span class="mono">{{ inv_path }}</span> · tags e credencial já somam o que vem do grupo e dos padrões.</p>
+<form method="post" action="{{ url_for('hosts_bulk') }}" data-confirm="Aplicar a ação aos equipamentos selecionados?">{{ csrf_field() }}
+{% if is_admin %}
+<div class="row card">
+  <div><label>Ação com os selecionados</label><select name="action">
+    <option value="add_tag">Adicionar tag</option><option value="remove_tag">Remover tag</option>
+    <option value="set_credential">Trocar credencial</option><option value="delete">Apagar</option></select></div>
+  <div><label>Tag ou perfil</label><input name="value" list="dl-creds" placeholder="ex.: regiao-sul ou default"></div>
+  <div style="flex:0"><button>Aplicar</button></div>
+  <datalist id="dl-creds">{% for c in meta.credentials %}<option value="{{ c }}">{% endfor %}</datalist>
+</div>
+{% endif %}
+<div class="tbl"><table>
+<tr>{% if is_admin %}<th><input type="checkbox" id="sel-all" title="todos"></th>{% endif %}<th>Nome</th><th>Host</th><th>Plataforma</th><th>Grupo</th><th>Site</th><th>Função</th><th>Credencial</th><th>Tags</th>{% if is_admin %}<th></th>{% endif %}</tr>
+{% for d in rows %}{% set r = raw.get(d.name, {}) %}
+<tr>{% if is_admin %}<td><input type="checkbox" name="sel" value="{{ d.name }}"></td>{% endif %}
+<td><b>{{ d.name }}</b></td><td class="mono">{{ d.host }}{% if d.port != 22 %}:{{ d.port }}{% endif %}</td>
+<td>{{ d.platform }}{% if d.series %} <span class="muted">{{ d.series }}</span>{% endif %}</td><td>{{ r.get('group', '') }}</td>
+<td>{{ d.site }}</td><td>{{ d.role }}</td><td>{{ d.credential }}</td>
+<td>{% for t in d.tags %}<span class="tag">{{ t }}</span>{% endfor %}</td>
+{% if is_admin %}<td><a href="{{ url_for('host_form', name=d.name) }}">editar</a></td>{% endif %}</tr>
+{% endfor %}
+</table></div>
+</form>
+{% endblock %}

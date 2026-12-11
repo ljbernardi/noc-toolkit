@@ -34,6 +34,12 @@ ssh:
 
 # Perfis de credencial. Cada equipamento do inventário aponta para um perfil (campo "credential").
 # A senha é buscada em: variável de ambiente -> keyring -> prompt interativo.
+# Painel web com login (noc-toolkit web) — opcional
+# web:
+#   session_hours: 8
+#   cookie_secure: false        # true com HTTPS no nginx
+#   behind_proxy: true
+
 credentials:
   default:
     username_env: NOC_SSH_USER

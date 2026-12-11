@@ -29,11 +29,12 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 16. [`check-config` — validar configuração](#16-check-config--validar-configuração) (inclui `identity`)
 17. [`keyring-set` — gravar senha no cofre](#17-keyring-set--gravar-senha-no-cofre)
 18. [`list-modules` e `list-devices` — listar módulos e equipamentos](#18-list-modules-e-list-devices--listar-módulos-e-equipamentos)
-19. [Variáveis de ambiente](#19-variáveis-de-ambiente)
-20. [Códigos de saída](#20-códigos-de-saída)
-21. [Arquivos gerados](#21-arquivos-gerados)
-22. [Receitas do dia a dia](#22-receitas-do-dia-a-dia) (inclui `schedule` — agendamento por marcação)
-23. [Manutenção desta documentação](#23-manutenção-desta-documentação)
+19. [`web` e `web-user` — painel web com login](#19-web-e-web-user--painel-web-com-login)
+20. [Variáveis de ambiente](#20-variáveis-de-ambiente)
+21. [Códigos de saída](#21-códigos-de-saída)
+22. [Arquivos gerados](#22-arquivos-gerados)
+23. [Receitas do dia a dia](#23-receitas-do-dia-a-dia) (inclui `schedule` — agendamento por marcação)
+24. [Manutenção desta documentação](#24-manutenção-desta-documentação)
 
 ---
 
@@ -63,6 +64,8 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `tag-rename` | Troca uma tag por outra em todo o inventário (corrige grafias parecidas) | Não | **Sim**: `devices.yaml` (com backup) |
 | `tag-remove` | Tira uma tag de todo o inventário | Não | **Sim**: `devices.yaml` (com backup) |
 | `tag-fix` | Separa tags juntadas no `devices.yaml` (`[a+b]`, `a, b`, `[a b]` → `[a, b]`) | Não | **Sim**: `devices.yaml` (com backup) |
+| `web` | Painel web com login (leitura e acesso total): relatórios, inventário, credenciais, tags, identificação, coletas e agendas | Só pelas coletas que disparar | **Sim** (admin): inventário, `settings.yaml`, `.env`, `schedule.yaml` e crontab — com backup e auditoria |
+| `web-user` | Usuários do painel web: `add`, `passwd`, `role`, `del`, `list` | Não | `state/web_users.json` (600) |
 | `schedule` | Agendamento por marcação (`config/schedule.yaml`): `list`, `run`, `crontab` | `run`: sim (só leitura) | Relatórios, como os módulos |
 
 As opções globais podem vir **antes ou depois** do comando. As três formas abaixo são equivalentes:
@@ -2005,7 +2008,78 @@ Com filtro e nenhum equipamento encontrado, sai com código 3.
 
 ---
 
-## 19. Variáveis de ambiente
+## 19. `web` e `web-user` — painel web com login
+
+Painel web com **login** e dois perfis:
+
+| Perfil | Pode |
+|---|---|
+| **Leitura** (`leitura`) | Ver relatórios (HTML, PDF, JSON, comandos sugeridos), inventário, tags, o **estado** das credenciais (nunca as senhas), agendas, coletas e identificação |
+| **Acesso total** (`admin`) | Tudo da leitura e mais: cadastrar/editar/apagar equipamentos (um a um, em lote ou importando TXT/CSV), tags (renomear, remover, corrigir juntadas), perfis de credencial e senhas, provedor/setor/logotipo, **executar coletas**, criar/editar agendas e **instalar no crontab**, gerir usuários e ver a auditoria |
+
+```bash
+noc-toolkit web-user add admin --role admin          # primeiro administrador (pede a senha)
+noc-toolkit web-user add operador                    # perfil leitura (padrão)
+noc-toolkit web-user list
+noc-toolkit web-user passwd operador                 # redefine (encerra as sessões abertas dele)
+noc-toolkit web-user role operador --role admin
+noc-toolkit web-user del operador
+echo 'senha-longa-aqui' | noc-toolkit web-user add bot --password-stdin
+noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd (abaixo)
+```
+
+| Opção (`web`) | Descrição | Padrão |
+|---|---|---|
+| `--host` | Endereço de escuta; fora de `127.0.0.1` mostra aviso (use o nginx na frente) | `127.0.0.1` |
+| `--port` | Porta | `8088` |
+| `--threads` | Threads do servidor (waitress) | `8` |
+| `--schedule-file ARQ` | Agendas editadas pelo painel | `config/schedule.yaml` |
+
+| Opção (`web-user`) | Descrição | Padrão |
+|---|---|---|
+| `action` | `add`, `passwd`, `role`, `del` ou `list` | — |
+| `name` | Usuário (2 a 32 caracteres: minúsculas, números, `.`, `-`, `_`) | — |
+| `--role` | `admin` (acesso total) ou `leitura` | `leitura` no `add` |
+| `--password-stdin` | Lê a senha da entrada padrão (scripts) em vez de perguntar | pergunta |
+
+**Instalação** (como serviço do dono do toolkit, atrás do nginx):
+
+```bash
+cd /opt/noc-toolkit && git pull && pip install -c requirements.lock -e .
+noc-toolkit web-user add admin --role admin
+sudo cp web/noc-toolkit-web.service.example /etc/systemd/system/noc-toolkit-web.service
+sudo nano /etc/systemd/system/noc-toolkit-web.service     # User/Group = dono da instalação; caminhos
+sudo systemctl daemon-reload && sudo systemctl enable --now noc-toolkit-web
+sudo cp web/nginx-web.conf.example /etc/nginx/sites-available/noc-toolkit-web   # server_name, allow/deny
+sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx
+```
+
+**Segurança:**
+
+- **Senhas dos usuários:** hash scrypt em `state/web_users.json` (600); mínimo de 10 caracteres, sem conter o nome do usuário. 5 erros seguidos (por usuário ou por IP) bloqueiam o login por 15 min.
+- **Sessão:** cookie `HttpOnly`, `SameSite=Strict`, assinado com `state/web_secret.key` (600, gerado na primeira vez); expira em `web.session_hours` (8 h). Trocar a senha ou o perfil de um usuário encerra as sessões dele. Com HTTPS, `web.cookie_secure: true`.
+- **Formulários:** token CSRF em todo POST; Content-Security-Policy sem recursos externos; `X-Frame-Options: DENY`.
+- **Senhas dos equipamentos:** gravadas só no `.env` (600), entre aspas, nunca exibidas nem registradas; o painel não carrega o `.env` — cada coleta o lê ao começar, então senha nova vale na próxima coleta.
+- **Arquivos YAML** (`devices.yaml`, `settings.yaml`, `schedule.yaml`): cada alteração é validada numa cópia antes de gravar (erro = nada muda), mantém comentários, dono e ACL, e cria `*.bak-<data>`.
+- **Coletas:** `noc-toolkit <módulo>` com os filtros escolhidos (valores validados, sem shell), no máximo 2 ao mesmo tempo, log em `state/web_jobs/` (as últimas 200). Só leitura nos equipamentos, como na linha de comando.
+- **Crontab:** as agendas viram um bloco marcado (`# >>> noc-toolkit (painel web) ...`) no crontab do usuário do serviço; o resto do crontab não é alterado. "Instalar no cron" regrava só esse bloco.
+- **Auditoria:** cada login, falha de login e alteração vai para `logs/web-audit.log` (usuário, IP, ação, alvo — nunca senhas), visível em **Auditoria** para quem tem acesso total.
+
+Configuração opcional no `settings.yaml`:
+
+```yaml
+web:
+  session_hours: 8        # duração da sessão
+  cookie_secure: false    # true com HTTPS no nginx
+  behind_proxy: true      # confia no X-Forwarded-For/Proto do nginx (1 salto)
+```
+
+O painel PHP (`web/index.php`, seção 12 do README) continua disponível como visualizador sem login; com o painel
+web, ele pode ser desativado.
+
+---
+
+## 20. Variáveis de ambiente
 
 Podem ficar no arquivo `.env` na pasta do projeto (proteja com `chmod 600 .env`).
 
@@ -2021,7 +2095,7 @@ Ordem de busca da senha: **variável de ambiente → keyring → prompt interati
 
 ---
 
-## 20. Códigos de saída
+## 21. Códigos de saída
 
 | Código | `bgp`, `ospf-mpls`, `system`, `environment`, `gpon`, `bng` | `bgp-discover`, `ospf-mpls-discover` | `check-config`, `executive-report`, `inventory-import` / outros |
 |---|---|---|---|
@@ -2037,7 +2111,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 21. Arquivos gerados
+## 22. Arquivos gerados
 
 | Arquivo | Gerado por | Permissão |
 |---|---|---|
@@ -2059,7 +2133,7 @@ case $? in 0) echo OK;; 1) echo ALERTA;; 2) echo CRÍTICO;; *) echo ERRO;; esac
 
 ---
 
-## 22. Receitas do dia a dia
+## 23. Receitas do dia a dia
 
 ```bash
 # Primeira configuração
@@ -2169,7 +2243,7 @@ seguem o fuso do servidor; rode o `crontab` de dentro da pasta do toolkit e com 
 
 ---
 
-## 23. Manutenção desta documentação
+## 24. Manutenção desta documentação
 
 O script `scripts/check_docs.py` lê a CLI real e confere se este arquivo menciona:
 
