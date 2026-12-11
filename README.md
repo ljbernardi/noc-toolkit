@@ -223,7 +223,17 @@ Se `username_env`/`password_env` tiverem algo que não seja um nome de variável
 ### Host keys (proteção contra MITM)
 
 A verificação de host key vem ligada. Antes do primeiro uso, adicione as chaves dos equipamentos ao `known_hosts`.
-O jeito mais simples é o script, que trata também os equipamentos antigos (só SHA-1):
+Pelo painel (menu **Host keys**) ou pelo `noc-toolkit hostkeys`, que também **alerta quando a chave de um equipamento
+muda** e deixa o administrador trocar depois de conferir — e roda sozinho ao importar equipamentos ou restaurar backup
+(seção `hostkeys` de [docs/COMANDOS.md](docs/COMANDOS.md); FAQ 16.8):
+
+```bash
+noc-toolkit hostkeys                       # grava as que faltam, alerta as trocadas (sem login nos equipamentos)
+noc-toolkit hostkeys list                  # trocas pendentes
+```
+
+Ou pelo script, que confere contra uma lista de fingerprints de referência (`-r`) e trata também os equipamentos
+antigos (só SHA-1) pelo `ssh` do sistema:
 
 ```bash
 scripts/add_known_hosts.sh -i              # pega do inventory/devices.yaml só os que faltam no known_hosts e adiciona
@@ -821,6 +831,7 @@ remete às seções do README e ao [docs/COMANDOS.md](docs/COMANDOS.md), onde es
 - [16.5 Em uma instalação nova, o check_panel.sh aponta erros no Chromium, na pasta de relatórios, no nginx e no noc-toolkit. Como resolver?](#165-em-uma-instalação-nova-o-check_panelsh-aponta-erros-no-chromium-na-pasta-de-relatórios-no-nginx-e-no-noc-toolkit-como-resolver)
 - [16.6 Perdi o celular com o aplicativo autenticador. Como volto a entrar no painel?](#166-perdi-o-celular-com-o-aplicativo-autenticador-como-volto-a-entrar-no-painel)
 - [16.7 Como faço backup completo e restauro a aplicação em outro servidor?](#167-como-faço-backup-completo-e-restauro-a-aplicação-em-outro-servidor)
+- [16.8 Apareceu "Host key SSH trocada". O que fazer?](#168-apareceu-host-key-ssh-trocada-o-que-fazer)
 
 ### 16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?
 
@@ -1137,4 +1148,25 @@ usuários do painel (com o 2FA) — guarde-o como guardaria as senhas.
 
 O log de auditoria do servidor novo **não é substituído**: a restauração só acrescenta o registro dela. O histórico de
 auditoria do servidor antigo fica dentro do backup (`logs/web-audit.log`), para consulta.
+
+As host keys SSH também vão no backup: na restauração entram no known_hosts do servidor novo as dos equipamentos que
+ele ainda não conhece, e em seguida todos são conferidos (FAQ 16.8).
+
+### 16.8 Apareceu "Host key SSH trocada". O que fazer?
+
+**Contexto.** O equipamento apresentou uma chave SSH diferente da gravada no known_hosts — detectado na verificação
+(importação, restauração, botão **Verificar** ou `noc-toolkit hostkeys`) ou numa coleta. O toolkit **não conecta**
+nesse equipamento até alguém decidir: pode ser troca do equipamento ou da controladora, reset de fábrica,
+atualização de software que regerou a chave — ou alguém no meio do caminho.
+
+**Solução:**
+
+1. Em **Host keys**, anote a fingerprint **nova** (SHA256 e MD5).
+2. Confira no próprio equipamento, por um caminho confiável (console, outro salto): Huawei
+   `display ssh server-info` / `display rsa local-key-pair public`, Cisco `show crypto key mypubkey rsa`, Juniper
+   `show system ssh host-keys`. Confirme também se houve mudança programada (RMA, upgrade).
+3. Conferiu? **Trocar no known_hosts** (pede a sua senha) ou, no servidor,
+   `.venv/bin/noc-toolkit hostkeys accept -d NOME --fingerprint SHA256:...`. O toolkit busca a chave de novo e só
+   troca se for a mesma; a troca fica na **Auditoria**.
+4. Não confere? **Não troque**: trate como incidente de segurança (rota, ARP/ND, quem responde no IP).
 

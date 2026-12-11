@@ -23,6 +23,8 @@ general:
 ssh:
   strict_host_key_checking: true      # recomendado: rejeita equipamentos fora do known_hosts (anti-MITM)
   known_hosts_file: ~/.ssh/known_hosts
+  auto_hostkeys: true                 # ao importar hosts / restaurar backup: grava as host keys novas e ALERTA as
+                                      # trocadas (nunca troca sozinho) — noc-toolkit hostkeys; painel > Host keys
   conn_timeout: 15
   auth_timeout: 20
   banner_timeout: 20

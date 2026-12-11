@@ -1,0 +1,54 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Host keys SSH{% endblock %}
+{% block body %}
+<h1>Host keys SSH</h1>
+{{ readonly_note() }}
+{% if inv_err %}<div class="flash error">Inventário com erro: {{ inv_err }}</div>{% endif %}
+<p class="muted small">A coleta só conecta em equipamento cuja chave SSH confere com o known_hosts
+(<span class="mono">{{ target }}</span>{% if files|length > 1 %} e {% for f in files if f != target %}<span class="mono">{{ f }}</span>{% endfor %}{% endif %}).
+A verificação busca a chave de cada equipamento só pela troca de chaves SSH — <b>sem login e sem comandos</b>.
+Chave nova é gravada; chave <b>diferente da gravada nunca é trocada sozinha</b>: vira alerta aqui.
+{% if auto %}Roda sozinha ao importar equipamentos e ao restaurar backup.{% else %}Automática desligada (<span class="mono">ssh.auto_hostkeys: false</span>).{% endif %}
+{% if last %}Última verificação: {{ last.replace('T', ' ') }}.{% endif %}</p>
+
+{% if is_admin %}
+<form class="row card" method="post">{{ csrf_field() }}<input type="hidden" name="action" value="verificar">
+  <div style="flex:0"><button name="only_missing" value="1" class="sec">Buscar as que faltam ({{ missing|length }})</button></div>
+  <div style="flex:0"><button>Verificar todos ({{ total }})</button></div>
+  <div class="small muted">Roda em segundo plano (Coletas). Equipamento sem resposta não altera nada.</div>
+</form>
+{% endif %}
+
+<h2>Trocas pendentes {% if rows %}<span class="pill critical">{{ rows|length }}</span>{% endif %}</h2>
+{% if not rows %}<p class="muted">Nenhuma troca de host key pendente.</p>{% else %}
+<div class="flash error small">A chave SSH destes equipamentos não é a gravada. Pode ser troca de equipamento ou de placa
+controladora, reset/atualização do SSH, chave regerada — ou alguém no meio do caminho (ataque). <b>Confira a fingerprint
+nova no próprio equipamento</b> (por console ou outro caminho confiável) antes de aceitar:
+Huawei <span class="mono">display ssh server-info</span> / <span class="mono">display rsa local-key-pair public</span>,
+Cisco <span class="mono">show crypto key mypubkey rsa</span>, Juniper <span class="mono">show system ssh host-keys</span>
+(ou <span class="mono">file show /etc/ssh/ssh_host_*_key.pub</span>).</div>
+<div class="tbl"><table>
+<tr><th>Equipamento</th><th>Chave gravada</th><th>Chave NOVA</th><th>Visto</th>{% if is_admin %}<th>Aceitar a nova</th>{% endif %}</tr>
+{% for r in rows %}<tr>
+<td><b>{{ r.device }}</b><br><span class="mono small">{{ r.key }}</span></td>
+<td class="small">{% for o in r.old %}<div class="mono">{{ o.type }}<br>{{ o.sha256 }}<br><span class="muted">{{ o.md5 }}</span></div>{% else %}<span class="muted">—</span>{% endfor %}</td>
+<td class="small"><div class="mono"><b>{{ r.new.type }}<br>{{ r.new.sha256 }}</b><br><span class="muted">{{ r.new.md5 }}</span></div></td>
+<td class="small nw">{{ r.seen.replace('T', ' ') }}<br><span class="muted">{{ r.source }}{% if r.first != r.seen %} · desde {{ r.first.replace('T', ' ') }}{% endif %}</span></td>
+{% if is_admin %}<td style="min-width:200px;max-width:240px">
+<form method="post" data-confirm="Trocar a host key de {{ r.device }} pela nova {{ r.new.sha256 }}? Só confirme se conferiu no equipamento.">{{ csrf_field() }}
+  <input type="hidden" name="action" value="aceitar"><input type="hidden" name="name" value="{{ r.device }}">
+  <input type="hidden" name="b64" value="{{ r.new.b64 }}">
+  <label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required style="width:100%">
+  <p style="margin:6px 0"><button class="danger">Trocar no known_hosts</button></p>
+</form>
+<form method="post" style="margin-top:4px">{{ csrf_field() }}<input type="hidden" name="action" value="verificar"><input type="hidden" name="name" value="{{ r.device }}"><button class="sec">Verificar de novo</button></form>
+<p class="small muted">Antes de trocar, o painel busca a chave de novo: só troca se for exatamente esta.</p>
+</td>{% endif %}
+</tr>{% endfor %}
+</table></div>{% endif %}
+
+<h2>Sem host key gravada ({{ missing|length }})</h2>
+{% if not missing %}<p class="muted">Todos os {{ total }} equipamentos têm host key no known_hosts.</p>{% else %}
+<p class="small muted">Até gravar a chave, a coleta nesses equipamentos falha com "Host key desconhecida".</p>
+<p class="small">{% for d in missing %}<span class="tag">{{ d.name }} <span class="muted">{{ key_of(d) }}</span></span> {% endfor %}</p>
+{% endif %}
+{% endblock %}

@@ -96,6 +96,7 @@ details.pdfx{display:inline-block;vertical-align:top}details.pdfx[open]{display:
     <a href="{{ url_for('hosts') }}" class="{{ 'on' if ep.startswith('host') }}">Equipamentos</a>
     <a href="{{ url_for('tags') }}" class="{{ 'on' if ep.startswith('tags') }}">Tags</a>
     <a href="{{ url_for('credentials') }}" class="{{ 'on' if ep.startswith('credential') }}">Credenciais</a>
+    <a href="{{ url_for('ssh_keys') }}" class="{{ 'on' if ep == 'ssh_keys' }}">Host keys{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %}</a>
     <a href="{{ url_for('runs') }}" class="{{ 'on' if ep.startswith('run') }}">Coletas</a>
     <a href="{{ url_for('schedules') }}" class="{{ 'on' if ep.startswith('schedule') }}">Agendas</a>
     <a href="{{ url_for('identity_page') }}" class="{{ 'on' if ep == 'identity_page' }}">Identificação</a>
@@ -113,6 +114,7 @@ details.pdfx{display:inline-block;vertical-align:top}details.pdfx[open]{display:
 </header>
 {% endif %}{% endblock %}
 <main>
+{% if hk_alerts and request.endpoint != 'ssh_keys' %}<div class="flash error"><b>⚠ Host key SSH trocada em {{ hk_alerts }} equipamento(s)</b> — a coleta nesses equipamentos é recusada até alguém conferir. <a href="{{ url_for('ssh_keys') }}">Revisar em Host keys</a>.</div>{% endif %}
 {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
 {% block body %}{% endblock %}
 </main>

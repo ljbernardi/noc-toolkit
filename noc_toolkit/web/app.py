@@ -192,6 +192,24 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def reports_dir() -> Path:
         return rel(settings()["general"].get("output_dir", "reports"))
 
+    def _kh() -> Path:
+        from ..core.hostkeys import target_file
+        return target_file(settings()["ssh"])
+
+    def start_hostkeys(names: list[str] | None, reason: str) -> str | None:
+        """Busca as host keys (grava as novas, alerta as trocadas) numa tarefa de fundo; None = desligado/sem vaga."""
+        if not settings()["ssh"].get("auto_hostkeys", True) and reason != "manual":
+            return None
+        args = ["hostkeys", "scan"]
+        for n in names or []:
+            args += ["-d", n]
+        label = f"Host keys SSH ({reason}" + (f", {len(names)} equipamento(s))" if names else ", todos)")
+        try:
+            return jobs.start(args, g.user["name"], label)
+        except RuntimeError as exc:
+            flash(f"Verificação de host keys não iniciada: {exc}. Rode depois em Host keys.", "error")
+            return None
+
     def audit(action: str, target: str = "", **extra: Any) -> None:
         from ..core import audit as _audit
         _audit.write(log_dir, (getattr(g, "user", None) or {}).get("name"), request.remote_addr, action, target,
@@ -324,7 +342,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except Exception:  # noqa: BLE001 — o painel abre mesmo com o settings.yaml quebrado
             ident = {"header": "NOC Automation Toolkit", "logo": "", "favicon": "", "organization": ""}
         from .. import __version__
+        try:
+            from ..core.hostkeys import alerts as _hk_alerts
+            hk_alerts = len(_hk_alerts(state_dir)) if g.get("user") else 0
+        except Exception:  # noqa: BLE001
+            hk_alerts = 0
         return {"csrf": session["csrf"], "me": g.get("user"), "is_admin": is_admin(), "ident": ident,
+                "hk_alerts": hk_alerts,
                 "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,
                 "require_2fa_admin": require_2fa_admin, "can_view": can_view, "can_exec": can_exec,
                 "PERM_MODULES": PERM_MODULES,
@@ -1099,6 +1123,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             audit("importacao", fname, added=len(rep.added), updated=len(rep.updated))
             flash(f"Importado: {len(rep.added)} novo(s), {len(rep.updated)} atualizado(s), "
                   f"{len(rep.unchanged)} sem mudança.", "ok")
+            names = [*rep.added, *[n for n, _ in rep.updated]]
+            jid = start_hostkeys(names, "importação") if names else None
+            if jid:
+                flash("Buscando as host keys SSH dos equipamentos importados (grava as novas e alerta se alguma "
+                      "mudou) — acompanhe em Coletas.", "ok")
+                return redirect(url_for("run_view", jid=jid))
             return redirect(url_for("hosts"))
         return render_template("import.html", preview=False)
 
@@ -1312,6 +1342,61 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                dept=g_.get("department") or g_.get("report_header") or "", logo=lp, warn=warn,
                                favicon=fp, fwarn=fwarn)
 
+    # ------------------------------------------------------------------ host keys SSH
+    @app.route("/host-keys", methods=["GET", "POST"])
+    def ssh_keys():
+        from ..core import hostkeys as hk
+        from ..core.sshinfo import host_lookup_key, missing_host_keys
+        s = settings()
+        devs, inv_err = devices_safe()
+        if request.method == "POST":
+            if not is_admin():
+                abort(403)
+            action = request.form.get("action", "")
+            if action == "verificar":
+                names = [n for n in request.form.getlist("name") if n]
+                if request.form.get("only_missing") == "1":
+                    names = [d.name for d in missing_host_keys(devs, s["ssh"])[0]]
+                    if not names:
+                        flash("Todos os equipamentos já têm host key gravada.", "ok")
+                        return redirect(url_for("ssh_keys"))
+                jid = start_hostkeys(names or None, "manual")
+                audit("hostkeys-verificacao", ",".join(names)[:300] or "todos")
+                return redirect(url_for("run_view", jid=jid) if jid else url_for("ssh_keys"))
+            if action == "aceitar":
+                name = request.form.get("name", "")
+                dev = next((d for d in devs if d.name == name), None)
+                if dev is None:
+                    abort(404)
+                if not users.verify(g.user["name"], request.form.get("password", "")):
+                    audit("hostkey-senha-incorreta", name)
+                    flash("Senha incorreta: nada foi trocado.", "error")
+                    return redirect(url_for("ssh_keys"))
+                try:
+                    res = hk.replace(dev, s["ssh"], state_dir, request.form.get("b64", ""),
+                                     timeout=float(s["ssh"].get("conn_timeout", 15)))
+                except hk.HostKeyError as exc:
+                    audit("hostkey-troca-recusada", name, motivo=str(exc)[:200])
+                    flash(f"Não trocada: {exc}", "error")
+                    return redirect(url_for("ssh_keys"))
+                audit("hostkey-trocada", name, host=res["name"], nova=res["new"]["sha256"],
+                      antiga=",".join(o["sha256"] for o in res["old"]))
+                flash(f"{name}: host key trocada para {res['new']['sha256']} ({res['removed']} entrada(s) antiga(s) "
+                      "removida(s); cópia known_hosts.bak-* criada). As próximas coletas já usam a chave nova.", "ok")
+                return redirect(url_for("ssh_keys"))
+            abort(400)
+        valid = {d.name for d in devs}
+        if devs:
+            hk.dismiss_missing(state_dir, valid)
+        rows = hk.alerts(state_dir)
+        missing, used = missing_host_keys(devs, s["ssh"])
+        in_alert = {r["device"] for r in rows}
+        missing = [d for d in missing if d.name not in in_alert]
+        st = hk.load_state(state_dir)
+        return render_template("hostkeys.html", rows=rows, missing=missing, total=len(devs), files=used,
+                               target=hk.target_file(s["ssh"]), last=st.get("last_check"), inv_err=inv_err,
+                               auto=s["ssh"].get("auto_hostkeys", True), key_of=host_lookup_key)
+
     # ------------------------------------------------------------------ coletas
     @app.route("/coletas", methods=["GET", "POST"])
     def runs():
@@ -1357,6 +1442,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         args = meta.get("args") or [""]
         if args[0] == "schedule":
             return is_admin() or all(v != "nenhum" for v in perms().values())
+        if args[0] == "hostkeys":
+            return is_admin()
         return can_view(args[0])
 
     def visible_jobs(n: int) -> list[dict[str, Any]]:
@@ -1659,7 +1746,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             action = request.form.get("action", "")
             if action == "gerar":
                 try:
-                    dest = bk.create(root, state_dir, log_dir, reports_dir(), g.user["name"],
+                    dest = bk.create(root, state_dir, log_dir, reports_dir(), g.user["name"], known_hosts=_kh(),
                                      with_reports=request.form.get("reports") == "1",
                                      label=request.form.get("label", ""), version=__version__)
                 except (OSError, bk.BackupError) as exc:
@@ -1702,21 +1789,25 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                         abort(404)
                 try:
                     man = bk.inspect(src)
-                    pre = bk.create(root, state_dir, log_dir, reports_dir(), g.user["name"],
+                    pre = bk.create(root, state_dir, log_dir, reports_dir(), g.user["name"], known_hosts=_kh(),
                                     with_reports=bool(man.get("with_reports")), label="antes-da-restauracao",
                                     version=__version__)
                     audit("backup-gerado", pre.name, motivo="automático antes da restauração")
-                    res = bk.restore(src, root, state_dir, reports_dir())
+                    res = bk.restore(src, root, state_dir, reports_dir(), known_hosts=_kh())
                 except (OSError, bk.BackupError, ValueError) as exc:
                     audit("backup-restauracao-falhou", src.name, erro=str(exc)[:300])
                     flash(f"Restauração não feita: {exc}", "error")
                     return redirect(url_for("backup_page"))
                 audit("backup-restaurado", src.name, arquivos=len(res["restored"]),
                       gerado_em=res["manifest"].get("created"), gerado_por=res["manifest"].get("user"),
-                      versao=res["manifest"].get("version"), copia_anterior=pre.name)
+                      versao=res["manifest"].get("version"), copia_anterior=pre.name,
+                      known_hosts_acrescentadas=res.get("known_hosts_added", 0))
                 flash(f"Backup {src.name} restaurado: {len(res['restored'])} arquivo(s). Cópia do estado anterior: "
                       f"{pre.name}. O log de auditoria não foi alterado. Reinicie o serviço "
                       "(sudo systemctl restart noc-toolkit-web) para recarregar usuários e chave de sessão.", "ok")
+                if start_hostkeys(None, "restauração de backup"):
+                    flash("Conferindo as host keys SSH de todos os equipamentos restaurados (grava as que faltam e "
+                          "alerta as trocadas) — veja em Host keys.", "ok")
                 return redirect(url_for("backup_page"))
             abort(400)
         return render_template("backup.html", rows=bk.list_backups(state_dir))

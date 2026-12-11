@@ -38,6 +38,7 @@ DEFAULTS: dict[str, Any] = {
     "ssh": {
         "strict_host_key_checking": True,
         "known_hosts_file": "~/.ssh/known_hosts",
+        "auto_hostkeys": True,          # importar hosts / restaurar backup no painel: grava as host keys novas
         "conn_timeout": 15,
         "auth_timeout": 20,
         "banner_timeout": 20,

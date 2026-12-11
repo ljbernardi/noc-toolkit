@@ -18,7 +18,26 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.66.0] - 2026-12-11
+## [0.67.0] - 2026-12-11
+
+### Adicionado
+- **Host keys SSH automáticas com alerta de troca.** Ao importar equipamentos (painel ou `inventory-import`) e ao
+  restaurar backup (painel ou `restore`), o toolkit busca a host key de cada equipamento — só a troca de chaves SSH,
+  sem login — e grava no known_hosts as que faltam. Chave **diferente** da gravada nunca é trocada sozinha: vira
+  **alerta** (faixa vermelha em todas as páginas do painel, contador no menu, `state/hostkeys.json`).
+- Menu **Host keys**: trocas pendentes com a fingerprint gravada e a nova (SHA256 e MD5), comandos para conferir no
+  equipamento e **Trocar no known_hosts** (acesso total, pede a senha). Antes de trocar, busca a chave de novo e só
+  troca se for a mesma do alerta; remove as entradas antigas (texto ou hash) com cópia `known_hosts.bak-<data>`.
+  Botões **Buscar as que faltam** e **Verificar todos** (tarefa em Coletas). Tudo na Auditoria.
+- Comando `noc-toolkit hostkeys [scan|list|accept]` com os filtros de sempre; `--no-hostkeys` em `inventory-import`
+  e `restore`; `ssh.auto_hostkeys` (padrão `true`).
+- A coleta que recusa a conexão por chave trocada (`BadHostKeyException`) gera o mesmo alerta e o relatório mostra
+  "HOST KEY TROCADA".
+- O backup leva o known_hosts (`ssh/known_hosts`); a restauração acrescenta só as chaves de equipamentos que o
+  servidor ainda não conhece (nenhuma chave existente é trocada).
+- FAQ 16.8.
+
+ - 2026-12-11
 
 ### Adicionado
 - Seletor de tags também em **Coletas** e **Agendas** (nova/editar).

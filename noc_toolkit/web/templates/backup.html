@@ -2,7 +2,7 @@
 {% block body %}
 <h1>Backup e restauração</h1>
 <div class="card">
-<p class="small muted">O backup completo (<span class="mono">.tar.gz</span>) leva a configuração (<span class="mono">config/</span>), o inventário, o <span class="mono">.env</span> com as senhas dos equipamentos, o histórico, os usuários do painel (com o 2FA) e uma cópia do log de auditoria; os relatórios são opcionais. <b>Contém segredos</b>: fica em <span class="mono">state/backups</span> (permissão 600) e baixar, restaurar ou apagar pede a sua senha. Tudo fica na Auditoria.</p>
+<p class="small muted">O backup completo (<span class="mono">.tar.gz</span>) leva a configuração (<span class="mono">config/</span>), o inventário, o <span class="mono">.env</span> com as senhas dos equipamentos, o histórico, os usuários do painel (com o 2FA), as host keys SSH (known_hosts) e uma cópia do log de auditoria; os relatórios são opcionais. <b>Contém segredos</b>: fica em <span class="mono">state/backups</span> (permissão 600) e baixar, restaurar ou apagar pede a sua senha. Tudo fica na Auditoria.</p>
 <form method="post" class="row">{{ csrf_field() }}<input type="hidden" name="action" value="gerar">
   <div><label>Identificação (opcional)</label><input name="label" maxlength="40" placeholder="ex.: antes-da-migracao" style="width:100%"></div>
   <div style="flex:0;white-space:nowrap"><label><input type="checkbox" name="reports" value="1"> incluir os relatórios</label></div>
@@ -38,6 +38,6 @@
     <div><label>Digite RESTAURAR</label><input name="confirm" required></div>
     <div style="flex:0"><button class="danger">Restaurar</button></div>
   </div>
-  <p class="small muted">O arquivo é conferido antes (manifesto e SHA-256 de cada arquivo; caminhos estranhos são recusados). Antes de gravar, o painel gera um backup do estado atual ("antes-da-restauracao"). <b>O log de auditoria nunca é substituído nem apagado</b> — a restauração só acrescenta o registro dela. Depois, reinicie o serviço: <span class="mono">sudo systemctl restart noc-toolkit-web</span>.</p>
+  <p class="small muted">O arquivo é conferido antes (manifesto e SHA-256 de cada arquivo; caminhos estranhos são recusados). Antes de gravar, o painel gera um backup do estado atual ("antes-da-restauracao"). <b>O log de auditoria nunca é substituído nem apagado</b> — a restauração só acrescenta o registro dela. Host keys: entram só as de equipamentos que este servidor ainda não conhece, e depois todos são conferidos (trocas viram alerta em Host keys). Depois, reinicie o serviço: <span class="mono">sudo systemctl restart noc-toolkit-web</span>.</p>
 </form>
 {% endblock %}

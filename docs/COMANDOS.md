@@ -1750,6 +1750,7 @@ noc-toolkit inventory-import ARQUIVO [--dry-run] [--no-backup] [--only-new] [--r
 | `--skip-invalid` | Importa as linhas válidas mesmo se houver linhas com erro | desligado (qualquer erro cancela a gravação) |
 | `--default-port N` | Porta SSH das linhas sem porta | 22 |
 | `--delimiter SEP` | Separador das colunas | detecta: `;`, tabulação, `\|`, `,` ou espaços |
+| `--no-hostkeys` | Não busca as host keys SSH dos importados depois de gravar (veja `hostkeys`) | busca, se `ssh.auto_hostkeys` |
 
 O inventário de destino é o da opção global `--inventory` (padrão `inventory/devices.yaml`); se ele não existir, é criado (permissão 640).
 
@@ -1927,6 +1928,49 @@ noc-toolkit cleanup --keep-days 60 --demo-days 3  # 60 dias; demonstrações só
 ```
 
 Para rodar todo dia, no crontab do usuário do toolkit: `30 3 * * * /opt/noc-toolkit/.venv/bin/noc-toolkit cleanup -q`. Código de saída 3 se algum arquivo não puder ser apagado (permissão).
+
+### `hostkeys` — host keys SSH: gravar as novas e alertar as trocadas
+
+Busca a host key de cada equipamento **só pela troca de chaves SSH** (sem login, sem comandos) e confere com o
+known_hosts (`~/.ssh/known_hosts` e `ssh.known_hosts_file`, com hash ou `[ip]:porta`):
+
+| Situação | O que faz |
+|---|---|
+| Sem chave gravada | Grava em `ssh.known_hosts_file` (exceto com `--no-add`) |
+| Chave igual à gravada | Nada (e limpa um alerta antigo, se houver) |
+| **Chave diferente** (ou o equipamento não oferece mais o tipo gravado) | **Não troca.** Registra o alerta em `state/hostkeys.json`: aparece no painel (faixa vermelha em todas as páginas e menu **Host keys**) e no `hostkeys list`. Código de saída 2 |
+| Sem resposta | Nada; código de saída 1 |
+
+```bash
+noc-toolkit hostkeys                         # = scan: todos os equipamentos do inventário
+noc-toolkit hostkeys scan -t regiao-sul      # aceita os filtros (-d, -t, -s, -r, -c, -p)
+noc-toolkit hostkeys scan --no-add           # só confere, não grava as novas
+noc-toolkit hostkeys list                    # trocas pendentes, com a fingerprint gravada e a nova (SHA256 e MD5)
+noc-toolkit hostkeys accept -d BORDA-HW-01   # mostra a nova e pede "TROCAR"
+noc-toolkit hostkeys accept -d BORDA-HW-01 --fingerprint SHA256:abc...   # sem pergunta (confere a fingerprint)
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `scan` / `list` / `accept` | Ação | `scan` |
+| `--no-add` | `scan`: não grava as chaves de quem ainda não tem | grava |
+| `--workers N` | Equipamentos em paralelo | 10 |
+| `--timeout S` | Segundos por equipamento | 8 |
+| `--fingerprint FP` | `accept`: fingerprint nova esperada (SHA256:... ou MD5:...) — tem que ser a do alerta | pede confirmação |
+
+**Automático.** Com `ssh.auto_hostkeys: true` (padrão), roda sozinho depois de **importar equipamentos** (painel ou
+`inventory-import`, só os importados) e de **restaurar backup** (painel ou `restore`, todos). No painel, roda como
+tarefa em **Coletas**. A coleta que encontra chave trocada (`BadHostKeyException`) também gera o alerta e o relatório
+mostra "HOST KEY TROCADA".
+
+**Trocar a chave** (só acesso total): painel → **Host keys** → **Trocar no known_hosts** (pede a senha), ou
+`hostkeys accept`. Antes de trocar, o toolkit busca a chave de novo e **só troca se for exatamente a do alerta** (se o
+equipamento mostrar uma terceira chave, nada muda e o alerta é atualizado). Remove as linhas antigas do host em todos
+os known_hosts que consegue escrever (com cópia `known_hosts.bak-<data>`) e grava a nova. Tudo vai para a
+**Auditoria** (`hostkey-alerta`, `hostkey-trocada`, `hostkey-troca-recusada`, `hostkeys-gravadas`).
+
+Gravar a chave do primeiro contato confia na rede naquele momento (TOFU). Para conferir contra fingerprints exportadas
+dos equipamentos, use `scripts/add_known_hosts.sh -r` (README, "Host keys").
 
 ## 16. `check-config` — validar configuração
 
@@ -2177,10 +2221,11 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
 | `--label TEXTO` (`backup`) | Identificação no nome do arquivo | — |
 | `--check` (`restore`) | Só confere o arquivo (manifesto, caminhos), sem restaurar | — |
 | `-y`, `--yes` (`restore`) | Não pergunta a confirmação | — |
+| `--no-hostkeys` (`restore`) | Não confere as host keys SSH de todos os equipamentos depois | confere, se `ssh.auto_hostkeys` |
 
 | Vai no backup | Não vai |
 |---|---|
-| `config/`, `inventory/`, `.env` (senhas), `state/` (histórico, usuários do painel com 2FA, grupos), `web/config.php`, cópia do `logs/web-audit.log`; relatórios só com `--with-reports` | `state/backups/` (outros backups), saídas de coletas do painel (`state/web_jobs/`), o `.venv` e o código |
+| `config/`, `inventory/`, `.env` (senhas), `state/` (histórico, usuários do painel com 2FA, grupos, alertas de host key), `web/config.php`, cópia do `logs/web-audit.log`, o known_hosts (`ssh/known_hosts`, de `ssh.known_hosts_file`); relatórios só com `--with-reports` | `state/backups/` (outros backups), saídas de coletas do painel (`state/web_jobs/`), o `.venv` e o código |
 
 - O arquivo tem um `MANIFEST.json` com o SHA-256 de cada arquivo. A restauração **confere tudo antes de gravar**
   (recusa caminhos absolutos, `..`, links e qualquer coisa fora das pastas acima) e **gera antes um backup do estado
@@ -2189,6 +2234,8 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
 - Os backups **contêm as senhas**: `state/backups` tem permissão 700 e os arquivos 600. No painel, baixar, restaurar e
   apagar pedem a senha do usuário (restaurar pede também digitar `RESTAURAR`).
 - Depois de restaurar, reinicie o painel: `sudo systemctl restart noc-toolkit-web`.
+- **Host keys:** entram no known_hosts só as do backup de equipamentos que ainda não estão nele (nenhuma chave já
+  gravada é trocada); em seguida roda o `hostkeys scan` em todos (grava as que faltam, alerta as trocadas).
 
 **Auditoria só-acréscimo.** Gerar, baixar, enviar, restaurar e apagar backup (e as falhas e senhas incorretas) ficam
 no menu **Auditoria**; pela linha de comando, com o usuário do sistema e IP `cli`. O log `logs/web-audit.log` não tem
