@@ -48,7 +48,23 @@ def find_browser(settings: dict[str, Any]) -> str | None:
     conf = str((settings.get("general") or {}).get("pdf_browser") or "").strip()
     if conf:
         return shutil.which(conf) or (conf if Path(conf).is_file() else None)
-    return next((p for p in map(shutil.which, BROWSERS) if p), None)
+    found = [p for p in map(shutil.which, BROWSERS) if p]
+    return next((p for p in found if not is_snap(p)), found[0] if found else None)
+
+
+def is_snap(path: str) -> bool:
+    """Chromium snap — inclusive o /usr/bin/chromium-browser do Ubuntu, um script que só chama o snap. Fica por
+    último na escolha automática: o confinamento do snap falha fora da sessão do usuário (PHP-FPM, cron)."""
+    try:
+        if os.path.realpath(path).startswith("/snap/"):
+            return True
+        if os.path.getsize(path) < 65536:
+            with open(path, "rb") as fh:
+                head = fh.read(4096)
+            return head.startswith(b"#!") and b"/snap/" in head
+    except OSError:
+        pass
+    return False
 
 
 def browser_command(browser: str, html: Path, pdf: Path, profile: Path) -> list[str]:

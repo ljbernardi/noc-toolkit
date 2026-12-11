@@ -595,7 +595,7 @@ O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`,
 período (1, 7, 15, 30 ou 90 dias) e o módulo, roda o `noc-toolkit executive-report` no servidor e abre o resultado
 numa aba nova. Ele só lê o histórico (`state/events.jsonl`) e não acessa a rede. Se o PHP puder gravar na pasta de
 relatórios, o arquivo entra na lista do painel; senão, é só exibido. O botão aparece quando o painel acha o toolkit
-em `<pasta acima de reports>/.venv/bin/noc-toolkit` (ou `toolkit_dir`/`toolkit_bin` no `web/config.php`;
+em `<instalação>/.venv/bin/noc-toolkit` — a pasta acima de `web/`; senão, a pasta acima da de relatórios (ou `toolkit_dir`/`toolkit_bin` no `web/config.php`;
 `'exec_generate' => false` desliga). O usuário do PHP-FPM (`www-data`) precisa **ler** o histórico e o `settings.yaml`:
 
 ```bash
@@ -628,7 +628,7 @@ sudo apt install nginx php-fpm
 sudo chgrp -R www-data /opt/noc-toolkit/reports
 sudo chmod 2750 /opt/noc-toolkit/reports        # setgid: relatórios novos herdam o grupo www-data
 sudo chmod 755 /opt/noc-toolkit /opt/noc-toolkit/web
-cp /opt/noc-toolkit/web/config.example.php /opt/noc-toolkit/web/config.php   # edite reports_dir e title
+cp /opt/noc-toolkit/web/config.example.php /opt/noc-toolkit/web/config.php   # edite title (os caminhos já são os da instalação)
 sudo cp /opt/noc-toolkit/web/nginx.conf.example /etc/nginx/sites-available/noc-toolkit
 sudo ln -s ../sites-available/noc-toolkit /etc/nginx/sites-enabled/noc-toolkit
 # edite server_name e o socket do PHP-FPM no fastcgi_pass (ls /run/php/: php8.4 no Debian 13, php8.2 no Debian 12)
@@ -636,13 +636,13 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo /opt/noc-toolkit/scripts/check_panel.sh      # confere PHP-FPM, Chromium, permissões e nginx (só lê)
 ```
 
-O `scripts/check_panel.sh` aponta, uma linha por item (OK / AVISO / ERRO), o que falta para o painel: `proc_open` bloqueado em `disable_functions` (sem "Gerar PDF"), `open_basedir`, Chromium ausente ou que não abre como `www-data`, pasta de relatórios sem leitura/setgid para o PHP-FPM, `web/config.php` e o `fastcgi_pass` do nginx apontando para um socket que não existe. Para o botão **Gerar relatório executivo**: se o `noc-toolkit` é encontrado, se o `www-data` lê `state/events.jsonl` e `config/settings.yaml` (com o `setfacl` pronto, incluindo `apt install acl` quando falta) e se grava na pasta de relatórios; como root, **gera um executivo de verdade como `www-data`** (`--days 1`, num temporário apagado em seguida) e mostra os avisos dessa execução. Rode como root para os testes como `www-data`; o `update.sh` roda ele sozinho no fim. Em instalação por `git clone`, rode depois do `git pull`.
+O `scripts/check_panel.sh` aponta, uma linha por item (OK / AVISO / ERRO), o que falta para o painel: `proc_open` bloqueado em `disable_functions` (sem "Gerar PDF"), `open_basedir`, Chromium ausente ou que não abre como `www-data`, pasta de relatórios sem leitura/setgid para o PHP-FPM, `web/config.php`, o site do nginx (sem site, mostra o `sed` que gera um a partir do `nginx.conf.example` com a pasta da instalação e a versão do PHP-FPM instalada) e o `fastcgi_pass` apontando para um socket que não existe ou para outra versão do PHP (mostra a linha certa). No Ubuntu, o `/usr/bin/chromium-browser` só chama o Chromium **snap**, que não roda como `www-data` ("cannot track application process"): o script reconhece e mostra como instalar o Google Chrome `.deb`; o painel e o `--pdf` escolhem sozinhos o navegador `.deb` antes do snap. Para o botão **Gerar relatório executivo**: se o `noc-toolkit` é encontrado, se o `www-data` lê `state/events.jsonl` e `config/settings.yaml` (com o `setfacl` pronto, incluindo `apt install acl` quando falta) e se grava na pasta de relatórios; como root, **gera um executivo de verdade como `www-data`** (`--days 1`, num temporário apagado em seguida) e mostra os avisos dessa execução. Rode como root para os testes como `www-data`; o `update.sh` roda ele sozinho no fim. Em instalação por `git clone`, rode depois do `git pull`.
 
 O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>.html`. Qualquer outro caminho (inclusive `/index.php` e `/config.php`) responde 404.
 
 **Fedora/RHEL:** `sudo dnf install nginx php-fpm`; o usuário do PHP-FPM é `apache` (ou `nginx`, conforme `/etc/php-fpm.d/www.conf`), o socket é `/run/php-fpm/www.sock` e não existe `snippets/fastcgi-php.conf` (use `include fastcgi_params;`; o `fastcgi_param SCRIPT_FILENAME` do exemplo continua igual). Com SELinux: `sudo chcon -R -t httpd_sys_content_t /opt/noc-toolkit/web /opt/noc-toolkit/reports`.
 
-**Configuração** do painel (`web/config.php` ou variáveis de ambiente do pool PHP-FPM): `reports_dir` / `NOC_REPORTS_DIR` (mesma pasta de `general.output_dir`), `title` / `NOC_TITLE`, `timezone` / `NOC_TIMEZONE`, `max_files` / `NOC_MAX_FILES`.
+**Configuração** do painel (`web/config.php` ou variáveis de ambiente do pool PHP-FPM): `reports_dir` / `NOC_REPORTS_DIR` (mesma pasta de `general.output_dir`; padrão: `<instalação>/reports`, a pasta ao lado de `web/` — instalação em outro caminho, como `/opt/sistemas/noc-toolkit`, funciona sem editar; se o `reports_dir` configurado não existir e o padrão existir, o painel usa o padrão e avisa no topo), `title` / `NOC_TITLE`, `timezone` / `NOC_TIMEZONE`, `max_files` / `NOC_MAX_FILES`.
 
 **Segurança:** os relatórios mostram IPs, nomes e topologia da rede. No `nginx.conf.example` há `allow`/`deny` por rede e `auth_basic` comentados: **ative pelo menos um** antes de expor o painel. O `general.output_dir` deve apontar para uma pasta absoluta (ex.: `/opt/noc-toolkit/reports`), para que relatórios gerados de qualquer diretório apareçam no painel.
 

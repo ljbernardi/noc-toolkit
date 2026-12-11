@@ -51,7 +51,7 @@ if (is_file(__DIR__ . '/config.php')) {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.51.0';
+const VERSION = '0.52.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -83,10 +83,39 @@ function h(?string $s): string
     return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+/** Pasta da instalação do toolkit: a pasta acima de web/ (onde fica este index.php). */
+const INSTALL_DIR = __DIR__ . '/..';
+
+/** Pasta de relatórios: a configurada; se ela não existir, <instalação>/reports (config.php copiado de outro
+ *  servidor) — o aviso fica em $GLOBALS['reports_fallback'] e aparece no topo do painel. */
 function reports_dir(array $config): ?string
 {
-    $dir = realpath($config['reports_dir']);
-    return ($dir !== false && is_dir($dir)) ? $dir : null;
+    $dir = realpath((string)$config['reports_dir']);
+    if ($dir !== false && is_dir($dir)) {
+        return $dir;
+    }
+    $def = realpath(INSTALL_DIR . '/reports');
+    if ($def !== false && is_dir($def)) {
+        $GLOBALS['reports_fallback'] = (string)$config['reports_dir'];
+        return $def;
+    }
+    return null;
+}
+
+/** Navegador .deb antes do snap: o snap (inclusive o /usr/bin/chromium-browser do Ubuntu, que só chama o snap)
+ *  não roda como www-data ("cannot track application process"). */
+function is_snap_browser(string $path): bool
+{
+    $real = @realpath($path);
+    if ($real !== false && str_starts_with($real, '/snap/')) {
+        return true;
+    }
+    $size = @filesize($path);
+    if ($size !== false && $size < 65536) {
+        $head = (string)@file_get_contents($path, false, null, 0, 4096);
+        return str_starts_with($head, '#!') && str_contains($head, '/snap/');
+    }
+    return false;
 }
 
 /** Caminho seguro de um relatório: só nome simples (.html/.json) dentro da pasta. */
@@ -262,15 +291,21 @@ function pdf_browser(array $config): ?string
     if (!$config['pdf_generate'] || !function_exists('proc_open')) {
         return null;
     }
-    $cands = $config['pdf_browser'] !== '' ? [$config['pdf_browser']]
-        : ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
-           '/snap/bin/chromium'];
-    foreach ($cands as $c) {
+    if ($config['pdf_browser'] !== '') {
+        $c = (string)$config['pdf_browser'];
+        return (@is_file($c) && @is_executable($c)) ? $c : null;
+    }
+    $snap = null;
+    foreach (['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
+              '/snap/bin/chromium'] as $c) {
         if (@is_file($c) && @is_executable($c)) {
-            return $c;
+            if (!is_snap_browser($c)) {
+                return $c;
+            }
+            $snap ??= $c;
         }
     }
-    return null;
+    return $snap;
 }
 
 /** Prepara o HTML para o PDF: abre os equipamentos, esconde o que é de tela; título e "só problemas" opcionais. */
@@ -468,8 +503,10 @@ function exec_toolkit(array $config, ?string $dir): ?array
         return null;
     }
     $cwd = (string)$config['toolkit_dir'];
-    if ($cwd === '' && $dir !== null) {
-        $cwd = dirname($dir);
+    if ($cwd === '') {
+        // padrão: a instalação onde está o painel; senão, a pasta acima da de relatórios
+        $inst = realpath(INSTALL_DIR);
+        $cwd = ($inst !== false && is_file($inst . '/.venv/bin/noc-toolkit')) ? $inst : ($dir !== null ? dirname($dir) : '');
     }
     $bin = (string)$config['toolkit_bin'] !== '' ? (string)$config['toolkit_bin'] : $cwd . '/.venv/bin/noc-toolkit';
     return ($cwd !== '' && is_dir($cwd) && is_file($bin) && is_executable($bin)) ? [$bin, $cwd] : null;
@@ -786,7 +823,10 @@ body.tv footer{display:none}
 <main>
 <?php if ($dir === null): ?>
   <div class="banner critical">Pasta de relatórios não encontrada: <span class="mono"><?= h($config['reports_dir']) ?></span>. Ajuste <span class="mono">NOC_REPORTS_DIR</span> ou <span class="mono">web/config.php</span>.</div>
-<?php elseif (!$rows): ?>
+<?php elseif (!empty($GLOBALS['reports_fallback'])): ?>
+  <div class="banner info">A pasta <span class="mono"><?= h($GLOBALS['reports_fallback']) ?></span> (reports_dir do <span class="mono">web/config.php</span>) não existe; usando <span class="mono"><?= h($dir) ?></span>, a pasta de relatórios da instalação. Corrija ou remova o reports_dir no <span class="mono">web/config.php</span>.</div>
+<?php endif; ?>
+<?php if ($dir !== null && !$rows): ?>
   <div class="banner info">Nenhum relatório em <span class="mono"><?= h($dir) ?></span>. Gere um com, por exemplo, <span class="mono">noc-toolkit bgp</span> ou <span class="mono">noc-toolkit gpon --demo</span>.</div>
 <?php endif; ?>
 

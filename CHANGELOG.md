@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.52.0] - 2026-12-11
+
+### Adicionado
+- **Painel — caminhos pela instalação:** `reports_dir` padrão é `<instalação>/reports` (a pasta ao lado de `web/`) e o `toolkit_dir` padrão é a própria instalação quando ela tem o `.venv`; instalação em outro caminho (ex.: `/opt/sistemas/noc-toolkit`) funciona sem editar o `web/config.php`. Se o `reports_dir` configurado não existir e o padrão existir, o painel usa o padrão e avisa no topo. O `config.example.php` vem com os caminhos comentados.
+- **Chromium snap:** o painel e o `--pdf` escolhem o navegador `.deb` antes do snap — inclusive o `/usr/bin/chromium-browser` do Ubuntu, um script que só chama o snap e falha como `www-data` ("cannot track application process").
+- **`check_panel.sh`:** reconhece o Chromium snap (também pelo `chromium-browser`) e mostra a instalação do Google Chrome `.deb` com o `pdf_browser`; acusa `fastcgi_pass` com uma versão do PHP diferente da instalada e mostra a linha certa; sem site do nginx, mostra o `sed` que gera o site a partir do `nginx.conf.example` com a pasta da instalação e o socket do PHP-FPM instalado; `reports_dir` inexistente com o padrão disponível vira aviso, e pasta ausente mostra o `mkdir` e o `general.output_dir`.
+
+---
+
 ## [0.51.0] - 2026-12-11
 
 ### Adicionado
