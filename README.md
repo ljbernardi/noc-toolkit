@@ -23,6 +23,9 @@ Detalhes de arquitetura e segurança: [docs/ARQUITETURA.md](docs/ARQUITETURA.md)
 Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/COMANDOS.md).
 Dúvidas recorrentes da operação: [16. Perguntas frequentes](#16-perguntas-frequentes).
 
+Projeto de [bernardi.inf.br](https://bernardi.inf.br). O nome do provedor e do setor que usam o toolkit é
+configurado em `general.organization` e `general.department` (ver seção 3).
+
 ---
 
 > **Instalar sem clonar:** cada [release](https://github.com/ljbernardi/noc-toolkit/releases) traz o pacote `.whl` e o `noc-toolkit-X.Y.Z-arquivos.tar.gz`. Depois da primeira instalação, atualizar é um comando: `/opt/noc-toolkit/scripts/update.sh` (veja `docs/COMANDOS.md`, seção 23).
@@ -84,7 +87,22 @@ cp inventory/devices.example.yaml inventory/devices.yaml
 cp .env.example .env && chmod 600 .env
 ```
 
-- **settings.yaml**: limiares, timeouts, perfis de credencial, comandos por plataforma.
+- **settings.yaml**: identificação, limiares, timeouts, perfis de credencial, comandos por plataforma.
+
+**Identificação do provedor e do setor** — no início do `config/settings.yaml`:
+
+```yaml
+general:
+  organization: "Nome do Provedor"                 # provedor/empresa
+  department: "CGR — Centro de Gerência de Rede"   # setor que roda o toolkit
+```
+
+O texto "Provedor · Setor" aparece no topo, no título da aba e no rodapé de **todos os relatórios** (módulos,
+executivo, configuração não salva e os PDFs gerados a partir deles), no **painel web** (título e rodapé, lido do
+mesmo `settings.yaml`; `title` no `web/config.php` ou `NOC_TITLE` têm prioridade), no cabeçalho dos arquivos de
+comandos sugeridos e no `check-config`. Sem `organization`, aparece só o setor. A chave antiga `report_header`
+continua valendo como setor quando `department` não está preenchido. Relatórios já gerados mantêm o cabeçalho com
+que foram criados.
 - **devices.yaml**: equipamentos, grupos, sites, tags e regras BGP por equipamento (`expected_peers`, `ignore_peers`, `min_prefixes`/`max_prefixes`).
 
 Plataformas aceitas: `huawei`, `juniper`, `cisco_ios`, `cisco_xe`, `cisco_xr`, `cisco_nxos`, `datacom` (DmOS), `extreme_exos` (EXOS / Switch Engine) e, para OLTs, `huawei_olt`, `zte_c300`, `zte_c600`, `nokia`, `fiberhome_an5000`, `fiberhome_an6000`, `datacom_olt`.

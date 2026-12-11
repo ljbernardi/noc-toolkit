@@ -4,7 +4,7 @@
 // Os caminhos têm como padrão a própria instalação (a pasta acima de web/): só descomente se forem outros.
 return [
     // 'reports_dir' => '/opt/noc-toolkit/reports', // padrão: <instalação>/reports (mesma de general.output_dir)
-    'title'       => 'Vero Internet — CGR',          // texto acima do título
+    // 'title'     => 'Provedor — CGR',               // padrão: general.organization · general.department do settings.yaml
     'timezone'    => 'America/Sao_Paulo',
     'max_files'   => 3000,                           // relatórios listados (os mais recentes)
     'theme'       => 'auto',                         // tema padrão: auto (sistema) | light | dark — o botão prevalece

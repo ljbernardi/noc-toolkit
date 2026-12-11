@@ -12,6 +12,7 @@ from typing import Any
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from .. import __version__
+from .settings import identity
 from .models import RunResult
 from .utils import format_duration
 
@@ -41,7 +42,7 @@ def render_html(module, run: RunResult, settings: dict[str, Any], include_raw: b
     return template.render(
         run=run,
         summary=module.summarize(run),
-        header=settings["general"].get("report_header", ""),
+        header=identity(settings)["header"], org=identity(settings),
         version=__version__,
         theme_default=report_theme(settings),
         include_raw=include_raw,

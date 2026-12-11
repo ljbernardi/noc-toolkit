@@ -9,7 +9,8 @@
  *
  * Configuração (variáveis de ambiente do PHP-FPM, ou web/config.php — veja config.example.php):
  *   NOC_REPORTS_DIR  pasta dos relatórios           (padrão: ../reports, relativo a este arquivo)
- *   NOC_TITLE        texto acima do título            (padrão: "NOC Automation Toolkit")
+ *   NOC_TITLE        texto acima do título            (padrão: general.organization · general.department
+ *                                                      do config/settings.yaml; sem eles, "NOC Automation Toolkit")
  *   NOC_TIMEZONE     fuso horário                     (padrão: America/Sao_Paulo)
  *   NOC_MAX_FILES    máximo de relatórios listados    (padrão: 3000, os mais recentes)
  *   NOC_THEME        tema padrão: auto | light | dark  (padrão: auto — segue o sistema)
@@ -31,7 +32,7 @@ declare(strict_types=1);
 
 $config = [
     'reports_dir' => getenv('NOC_REPORTS_DIR') ?: __DIR__ . '/../reports',
-    'title'       => getenv('NOC_TITLE') ?: 'NOC Automation Toolkit',
+    'title'       => getenv('NOC_TITLE') ?: '',
     'timezone'    => getenv('NOC_TIMEZONE') ?: 'America/Sao_Paulo',
     'max_files'   => (int)(getenv('NOC_MAX_FILES') ?: 3000),
     'theme'       => getenv('NOC_THEME') ?: 'auto',
@@ -48,10 +49,13 @@ if (is_file(__DIR__ . '/config.php')) {
         $config = array_merge($config, $local);
     }
 }
+if ((string)$config['title'] === '') {
+    $config['title'] = settings_identity(__DIR__ . '/../config/settings.yaml') ?? 'NOC Automation Toolkit';
+}
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.54.1';
+const VERSION = '0.55.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -81,6 +85,41 @@ const DESC_CARDS = [
 function h(?string $s): string
 {
     return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/**
+ * Provedor e setor do config/settings.yaml (general.organization e general.department; report_header antigo vale
+ * como setor) — o mesmo texto do topo dos relatórios. Leitura simples das chaves de "general:", sem biblioteca YAML.
+ */
+function settings_identity(string $file): ?string
+{
+    $text = @file_get_contents($file);
+    if (!is_string($text) || !preg_match('/^general:[^\n]*\n((?:(?:[ \t]+[^\n]*|[ \t]*#[^\n]*|[ \t]*)\n)*)/m', $text . "\n", $m)) {
+        return null;
+    }
+    $v = [];
+    foreach (['organization', 'department', 'report_header'] as $k) {
+        if (preg_match('/^[ \t]+' . $k . '[ \t]*:[ \t]*(.*)$/m', $m[1], $x)) {
+            $s = trim($x[1]);
+            if ($s !== '' && ($s[0] === '"' || $s[0] === "'")) {
+                $q = $s[0];
+                $end = strpos($s, $q, 1);
+                $s = $end === false ? substr($s, 1) : substr($s, 1, $end - 1);
+            } else {
+                $s = trim((string)preg_replace('/\s+#.*$/', '', $s));
+            }
+            $v[$k] = $s;
+        }
+    }
+    $org = $v['organization'] ?? '';
+    $dept = ($v['department'] ?? '') !== '' ? $v['department'] : ($v['report_header'] ?? '');
+    if ($org === '' && $dept === '') {
+        return null;
+    }
+    if ($dept === '') {
+        $dept = 'CGR — Centro de Gerência de Rede';
+    }
+    return $org !== '' ? "$org · $dept" : $dept;
 }
 
 /** Pasta da instalação do toolkit: a pasta acima de web/ (onde fica este index.php). */
@@ -1006,7 +1045,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
 </dialog>
 <?php endif; ?>
 </main>
-<footer>NOC Automation Toolkit v<?= VERSION ?> · painel de leitura (não altera os relatórios) · <?= h($dir ?? '') ?></footer>
+<footer><?= h($config['title']) ?> · NOC Automation Toolkit v<?= VERSION ?> · painel de leitura (não altera os relatórios) · <?= h($dir ?? '') ?> · <a href="https://bernardi.inf.br" rel="noopener" target="_blank" style="color:inherit">bernardi.inf.br</a></footer>
 <script>
 (function(){
   const q = document.getElementById('q'), mod = document.getElementById('mod'), st = document.getElementById('st');

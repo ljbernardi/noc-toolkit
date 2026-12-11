@@ -543,6 +543,10 @@ def cmd_check_config(args) -> int:
     ok = True
     settings = load_settings(settings_path)
     print(f"[OK]  settings: {settings['_source']}")
+    from .core.settings import identity
+    ident = identity(settings)
+    print(f"[OK]  identificação: {ident['header']}" + ("" if ident["organization"] else
+          " (sem general.organization: preencha o nome do provedor no settings.yaml)"))
     import paramiko
     if int(paramiko.__version__.split(".")[0]) >= 5:
         print(f"[AVISO] paramiko {paramiko.__version__}: sem os algoritmos SSH com SHA-1 que equipamentos antigos "

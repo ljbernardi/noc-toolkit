@@ -1,5 +1,5 @@
   ------------------------------------------------------------------------------
-  Server-template-name          :  radius-vero
+  Server-template-name          :  radius-rede
   Protocol-version              :  standard
   Traffic-unit                  :  B
   Shared-secret-key             :  ******

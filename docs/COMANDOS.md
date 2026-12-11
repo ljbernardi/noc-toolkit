@@ -1290,7 +1290,7 @@ modules:
   bng:
     commands:
       huawei:
-        radius: ["display radius-server configuration template radius-vero"]
+        radius: ["display radius-server configuration template radius-rede"]
       huawei_cgnat:
         nat_pools: ["display nat address-group"]
 ```
@@ -1419,7 +1419,7 @@ Como os grupos são formados, em ordem de prioridade:
 1. **Configurados** (`pool_groups`) — sempre valem.
 2. **Pela configuração do equipamento** (desligue com `pool_group_domain: false`):
    - **Huawei — domínio:** lê a configuração AAA (`domain X` → `ip-pool Y`) e junta os pools de cada domínio. Domínios
-     que usam exatamente os mesmos pools viram um grupo só (ex.: `pppoe-vero, pppoe-empresas`). Domínio com um pool só
+     que usam exatamente os mesmos pools viram um grupo só (ex.: `pppoe-rede, pppoe-empresas`). Domínio com um pool só
      não vira grupo. O `| exclude cipher` tira da saída as linhas com senha de `local-user`.
    - **Juniper — pools encadeados (`link`):** `pool A link B` e `pool B link C` formam a cadeia `A → B → C`, que vira
      um grupo com o nome do primeiro pool (as linhas podem vir fora de ordem e com saltos). Numa cadeia, encher os

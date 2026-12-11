@@ -7,22 +7,22 @@ aaa
  #
  domain default0
  #
- domain pppoe-vero
+ domain pppoe-rede
   authentication-scheme auth-radius
   accounting-scheme acct-radius
-  radius-server group radius-vero
+  radius-server group radius-rede
   ip-pool pool-cgnat-pppoe-dynamic-01
   ip-pool pool-cgnat-pppoe-dynamic-02
   ip-pool suspenso
  #
  domain pppoe-debito
   authentication-scheme auth-radius
-  radius-server group radius-vero
+  radius-server group radius-rede
   ip-pool debito
  #
  domain pppoe-empresas
   authentication-scheme auth-radius
-  radius-server group radius-vero
+  radius-server group radius-rede
   ip-pool pool-cgnat-pppoe-dynamic-01
   ip-pool pool-cgnat-pppoe-dynamic-02
   ip-pool suspenso

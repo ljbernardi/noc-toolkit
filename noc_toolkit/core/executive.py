@@ -1064,7 +1064,7 @@ DEMO_POOLS = (   # equipamento, grupo/pool, tipo, capacidade, em uso no início,
     ("BNG-HW-01", "pppoe-cgn", "grupo", 32256, 21300, 190),
     ("BNG-HW-01", "ipoe-pub-1", "pool", 1016, 905, 9),
     ("BNG-HW-01", "prefix_ipv6_pd", "IPv6 PD", 65536, 52400, 420),
-    ("BNG-HW-02", "pppoe-vero, pppoe-empresas", "grupo", 16761, 7600, 75),
+    ("BNG-HW-02", "pppoe-rede, pppoe-empresas", "grupo", 16761, 7600, 75),
     ("BNG-JN-01", "pool-dhcp", "grupo", 8190, 6150, 45),
     ("BNG-JN-02", "pool-pppoe", "grupo", 8190, 3010, 0),
     ("CGN-A10-01", "pool-cgn-01", "CGNAT portas", 258048, 186000, 1450),
@@ -1090,6 +1090,7 @@ def render(ex: Executive, settings: dict[str, Any], events_path: Path, has_event
     from .. import __version__
     from .models import RunResult
     from .report import _env, report_theme
+    from .settings import identity
 
     env = _env()
     now = datetime.now()
@@ -1098,7 +1099,7 @@ def render(ex: Executive, settings: dict[str, Any], events_path: Path, has_event
                     filters={"período": [f"{ex.since:%d/%m/%Y} a {ex.until:%d/%m/%Y}"]})
     step, top = y_axis(max((v for _, _, v in ex.by_day), default=0))
     return env.get_template("executive.html").render(
-        run=run, ex=ex, header=settings["general"].get("report_header", ""), version=__version__,
+        run=run, ex=ex, header=identity(settings)["header"], org=identity(settings), version=__version__,
         theme_default=report_theme(settings),
         type_label=TYPE_LABEL, events_path=str(events_path), has_events=has_events, demo=demo,
         y_step=step, y_top=top, rx=rx_chart(ex.rx_chart),

@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.55.0] - 2026-12-11
+
+### Adicionado
+- **Identificação do provedor e do setor:** `general.organization` (provedor) e `general.department` (setor) no `config/settings.yaml`. O texto "Provedor · Setor" vai no topo, no título da aba e no rodapé de todos os relatórios (módulos, executivo, configuração não salva, PDFs), no painel web (título e rodapé, lido do `settings.yaml`; `title`/`NOC_TITLE` têm prioridade), no cabeçalho dos arquivos `.descricoes.txt` e no `check-config`. `report_header` continua valendo como setor quando `department` não está preenchido.
+- Crédito do projeto (bernardi.inf.br) no rodapé dos relatórios e do painel e no README; `project.urls` no `pyproject.toml`.
+
+### Alterado
+- Removidas as referências a um provedor específico: exemplos de configuração (`config.example.php`, `settings.example.yaml`), amostras do `bng` (domínios, RADIUS, pools), dados da demonstração, testes e documentação usam nomes genéricos.
+
+---
+
 ## [0.54.1] - 2026-12-11
 
 ### Alterado
@@ -514,7 +525,7 @@ Parte 1/5 das melhorias de 08/12.
 
 ### Corrigido
 - `bng` Huawei (NE40): detalhe do prefixo IPv6 (`display ipv6 prefix NOME`) validado com a saída real — capacidade = livres + em uso; contadores `Bound Prefix Count`, `Radius Used Total/Online` e `Reserved Type` não são mais confundidos com uso, total ou tipo; `PD Prefix Len` lido como tamanho da delegação.
-- `bng` Huawei: domínios com **`ip-pool-group`** (em vez de `ip-pool`) não eram reconhecidos ("nenhum domínio com ip-pool encontrado"). Os membros de cada grupo vêm de `display current-configuration | include ip.pool` ⚠ e o grupo aparece com o nome do `ip-pool-group` e os domínios que o usam (ex.: `poolpub (bras-empire, vero-nacional)`).
+- `bng` Huawei: domínios com **`ip-pool-group`** (em vez de `ip-pool`) não eram reconhecidos ("nenhum domínio com ip-pool encontrado"). Os membros de cada grupo vêm de `display current-configuration | include ip.pool` ⚠ e o grupo aparece com o nome do `ip-pool-group` e os domínios que o usam (ex.: `poolpub (bras-empire, rede-nacional)`).
 - `bng` Huawei: `ipv6-pool` dos domínios é lido (base para o vínculo pool → prefixo).
 
 ---
@@ -533,7 +544,7 @@ Parte 1/5 das melhorias de 08/12.
 ## [0.18.1] - 2026-12-08
 
 ### Adicionado
-- **Senha de enable por perfil de credencial**: `enable_password_env: NOME_DA_VARIAVEL` (no `.env`) ou `enable_password: login` (a mesma do login). **Não informada — sem a chave, ou variável ausente/vazia — o enable vai em branco** (padrão do A10). Ex.: usuário local `veronoc` do A10.
+- **Senha de enable por perfil de credencial**: `enable_password_env: NOME_DA_VARIAVEL` (no `.env`) ou `enable_password: login` (a mesma do login). **Não informada — sem a chave, ou variável ausente/vazia — o enable vai em branco** (padrão do A10). Ex.: usuário local `redenoc` do A10.
 - `check-config` mostra a situação da senha de enable de cada perfil.
 
 ### Melhorado

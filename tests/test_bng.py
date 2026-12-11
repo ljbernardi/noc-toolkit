@@ -59,15 +59,15 @@ def test_pool_disabled_and_groups():
 def test_domains_config_and_verbose():
     from noc_toolkit.modules.bng.parsers import group_pools, parse_domains
     d = parse_domains(sample("huawei_aaa_domains.txt"))
-    assert d["pppoe-vero"] == ["pool-cgnat-pppoe-dynamic-01", "pool-cgnat-pppoe-dynamic-02", "suspenso"]
+    assert d["pppoe-rede"] == ["pool-cgnat-pppoe-dynamic-01", "pool-cgnat-pppoe-dynamic-02", "suspenso"]
     assert d["pppoe-debito"] == ["debito"] and "default0" not in d and "auth-radius" not in str(d)
-    v = parse_domains("  Domain-name     : vero\n  Domain-state    : Active\n  IP-pool-name    : pool-a\n"
+    v = parse_domains("  Domain-name     : rede\n  Domain-state    : Active\n  IP-pool-name    : pool-a\n"
                       "                    pool-b\n  Accounting-scheme-name : acct1\n")
-    assert v == {"vero": ["pool-a", "pool-b"]}
+    assert v == {"rede": ["pool-a", "pool-b"]}
     pools = parse_pools(sample("huawei_ip_pool_ne40.txt"))
     gs = group_pools(pools, {}, d)
     # domínios com o mesmo conjunto de pools viram um grupo só; domínio com 1 pool não vira grupo
-    assert [(g.name, g.source, len(g.pools)) for g in gs] == [("pppoe-vero, pppoe-empresas", "domain", 3)]
+    assert [(g.name, g.source, len(g.pools)) for g in gs] == [("pppoe-rede, pppoe-empresas", "domain", 3)]
     # grupo configurado tem prioridade sobre o domínio
     gc = group_pools(pools, {"pool_groups": {"cgnat": ["^pool-cgnat-"]}}, d)
     assert [g.source for g in gc] == ["config"]
@@ -123,7 +123,7 @@ def test_radius_license_sessions_cards():
     hw = parse_radius(sample("huawei_radius.txt"))
     assert [(r.address, r.port, r.role, r.state) for r in hw][2] == ("10.10.1.11", "1812", "autenticação", "down")
     jn = parse_radius(sample("juniper_radius.txt"))
-    assert {r.group for r in jn} == {"aaa-vero", "aaa-backup"} and sum(r.state == "down" for r in jn) == 2
+    assert {r.group for r in jn} == {"aaa-rede", "aaa-backup"} and sum(r.state == "down" for r in jn) == 2
     lic = {x.feature.split(" · ")[0]: x for x in parse_license(sample("huawei_license.txt"))}
     assert lic["BAS user"].pct == 92.5 and "IPv6" not in lic                 # 0/0 descartado
     assert {x.feature for x in parse_license(sample("juniper_license.txt"))} >= {"scale-subscriber", "services-cgnat"}
@@ -162,16 +162,16 @@ def test_demo_rules():
     assert f[("BNG-HW-01", "Pool ipoe-pub-1")].severity == Severity.CRITICAL
     # pppoe-cgn-1 a 86% dentro do ip-pool-group poolpub (70%): uso em sequência, não alarma
     assert ("BNG-HW-01", "Pool pppoe-cgn-1") not in f or f[("BNG-HW-01", "Pool pppoe-cgn-1")].severity <= Severity.INFO
-    assert f[("BNG-HW-01", "RADIUS radius-vero")].severity == Severity.WARNING
+    assert f[("BNG-HW-01", "RADIUS radius-rede")].severity == Severity.WARNING
     assert f[("BNG-HW-01", "Pool NAT cgn-pub-1")].severity == Severity.CRITICAL
     assert "queda de 35%" in f[("BNG-HW-01", "Assinantes")].message
-    assert f[("BNG-JN-01", "RADIUS aaa-vero")].severity == Severity.CRITICAL
+    assert f[("BNG-JN-01", "RADIUS aaa-rede")].severity == Severity.CRITICAL
     assert f[("BNG-JN-01", "CGNAT vms-1/1/0")].severity == Severity.CRITICAL
     assert "fora de ACTIVE" in f[("BNG-JN-01", "Assinantes")].message
     assert f[("CGNAT-JN-01", "Sessões NAT")].severity == Severity.CRITICAL
     # BNG-HW-02 (saída real do NE40): pool 01 a 99% mas o grupo tem folga → alerta, não crítico
     hw2 = f[("BNG-HW-02", "Pool pool-cgnat-pppoe-dynamic-01")]
-    assert hw2.severity == Severity.WARNING and "grupo pppoe-vero, pppoe-empresas" in hw2.message
+    assert hw2.severity == Severity.WARNING and "grupo pppoe-rede, pppoe-empresas" in hw2.message
     assert not any(x.device == "BNG-HW-02" and x.severity >= Severity.WARNING and x is not hw2 for x in run.findings)
     # BNG-JN-02: total estável e IPv6 caiu 43% → alerta específico de IPv6 (DHCPv6/PD, RA)
     jn2 = [x for x in run.findings if x.device == "BNG-JN-02" and x.severity >= Severity.WARNING]
@@ -270,11 +270,11 @@ def test_pool_metrics_and_executive_trend():
     m, run = _run(BngHealthModule().demo_state(datetime(2026, 12, 7, 9, 0)))
     hw2 = next(r for r in run.results if r.device.name == "BNG-HW-02")
     mt = m.metrics(hw2)["pools"]
-    assert mt["pppoe-vero, pppoe-empresas"][2] == "grupo" and "debito" not in mt   # débito = cativo, fora
+    assert mt["pppoe-rede, pppoe-empresas"][2] == "grupo" and "debito" not in mt   # débito = cativo, fora
     hw1 = m.metrics(next(r for r in run.results if r.device.name == "BNG-HW-01"))["pools"]
     # Huawei com uso por domínio: o IPv4 vem do domínio (não do grupo), e os prefixos IPv6 entram por tipo
-    assert hw1["domínio bras-empire, vero-nacional"] == [25270, 36320, "domínio IPv4"]
-    assert "poolpub (bras-empire, vero-nacional)" not in hw1 and "domínio debito" not in hw1
+    assert hw1["domínio bras-empire, rede-nacional"] == [25270, 36320, "domínio IPv4"]
+    assert "poolpub (bras-empire, rede-nacional)" not in hw1 and "domínio debito" not in hw1
     assert hw1["prefix_ipv6_pd"] == [61815, 65536, "IPv6 PD"] and hw1["prefix_ipv6_ndra"][2] == "IPv6 ND/RA"
     assert "debito-v6" not in hw1
     assert "pool-cgnat-pppoe-dynamic-01" not in mt          # já contado no grupo
@@ -486,11 +486,11 @@ def test_huawei_domains_with_ip_pool_group():
                                                  resolve_pool_groups)
     aaa = sample("huawei_aaa_pool_group.txt")
     assert parse_domains(aaa) == {"bras-empire": ["@poolpub"], "debito": ["@debito-group"],
-                                  "vero-nacional": ["@poolpub"]}
+                                  "rede-nacional": ["@poolpub"]}
     assert parse_domains_v6(aaa)["debito"] == ["pool-debito-v6", "wan-debito-v6"]
     g = parse_ip_pool_groups(sample("huawei_ip_pool_group.txt"))
     assert g == {"poolpub": ["pppoe-cgn-1", "pppoe-cgn-2", "pppoe-pub-1"], "debito-group": ["debito-1"]}
-    assert resolve_pool_groups(parse_domains(aaa), g)["vero-nacional"] == ["pppoe-cgn-1", "pppoe-cgn-2", "pppoe-pub-1"]
+    assert resolve_pool_groups(parse_domains(aaa), g)["rede-nacional"] == ["pppoe-cgn-1", "pppoe-cgn-2", "pppoe-pub-1"]
     # no módulo: os dois domínios do mesmo grupo viram um grupo só, nomeado pelo ip-pool-group
     m = BngHealthModule()
     d = Device("H", "1", "huawei", series="ne", role="bng")
@@ -499,7 +499,7 @@ def test_huawei_domains_with_ip_pool_group():
                        POOL_GROUP_CMD: sample("huawei_ip_pool_group.txt")})
     m.evaluate(d, data, load_settings(None))
     names = [x.name for x in data["pool_groups"]]
-    assert "poolpub (bras-empire, vero-nacional)" in names
+    assert "poolpub (bras-empire, rede-nacional)" in names
     # sem a saída dos grupos: INFO e nada de grupo por domínio
     data = m.parse(d, {"display ip pool": sample("huawei_ip_pool.txt"), AAA_CMD: aaa})
     f = m.evaluate(d, data, load_settings(None))
@@ -530,14 +530,14 @@ def test_ne40_domain_usage_real_output():
     assert sub.total == 8705 and sub.by_stack == {"IPv4": 529, "IPv6": 0, "Dual-stack": 8174}
     assert sub.v6 == 8174 and sub.v6_share == 93.9
     users = parse_domain_users(au)
-    assert users["vero-nacional"] == 8703 and users["default_admin"] == 2
+    assert users["rede-nacional"] == 8703 and users["default_admin"] == 2
     v4 = parse_ip_pool_usage(sample("huawei_ip_pool_usage_ne40.txt"))
     assert v4["bras-empire"] == (16378, 8561) and "Total" not in v4 and "total" not in "".join(v4)
     v6 = parse_ipv6_pool_usage(sample("huawei_ipv6_pool_usage_ne40.txt"))
-    assert v6["vero-nacional"] == {"v6_addr": (262143, 7820), "v6_ndra": (0, 0), "v6_pd": (65536, 8107)}
+    assert v6["rede-nacional"] == {"v6_addr": (262143, 7820), "v6_ndra": (0, 0), "v6_pd": (65536, 8107)}
     assert not any(k.lower().startswith("total") for k in v6)
     rows = merge_domain_usage(v4, v6, users)
-    assert [r.domains for r in rows] == [["bras-empire", "vero-nacional"], ["debito"]]   # sem default0/1/admin
+    assert [r.domains for r in rows] == [["bras-empire", "rede-nacional"], ["debito"]]   # sem default0/1/admin
     assert rows[0].users == 8703 and rows[0].usage["v6_pd"].usage == 12.3 and "v6_ndra" not in rows[0].usage
     # no módulo: domínio sem grupo/prefixo que cubra → alarma pelo domínio
     m = BngHealthModule()
@@ -546,10 +546,10 @@ def test_ne40_domain_usage_real_output():
     hot = sample("huawei_ip_pool_usage_ne40.txt").replace("16378  8561    52%", "16378 15000    91%")
     data = m.parse(d, {"display access-user online-total-number": au, V4_DOMAIN_USAGE: hot,
                        V6_DOMAIN_USAGE: sample("huawei_ipv6_pool_usage_ne40.txt")})
-    assert data["subscribers"].by_domain == {"default_admin": 2, "vero-nacional": 8703}
+    assert data["subscribers"].by_domain == {"default_admin": 2, "rede-nacional": 8703}
     f = {x.subject: x for x in m.evaluate(d, data, load_settings(None))}
-    assert f["Domínio bras-empire, vero-nacional"].severity == Severity.CRITICAL
-    assert "IPv4: 92% em uso no domínio" in f["Domínio bras-empire, vero-nacional"].message
+    assert f["Domínio bras-empire, rede-nacional"].severity == Severity.CRITICAL
+    assert "IPv4: 92% em uso no domínio" in f["Domínio bras-empire, rede-nacional"].message
 
 
 def test_ne40_online_total_number_dual_users():
@@ -590,7 +590,7 @@ def test_ip_pool_group_first_pool_full_is_info():
     assert not [x for x in f if x.severity >= Severity.WARNING]
     p1 = data["pools"][0]
     assert p1.severity == Severity.INFO and "normal no ip-pool-group" in p1.issues[0][1]
-    assert data["pool_groups"][0].name == "poolpub (bras-empire, vero-nacional)" and data["pool_groups"][0].ordered
+    assert data["pool_groups"][0].name == "poolpub (bras-empire, rede-nacional)" and data["pool_groups"][0].ordered
 
 
 def test_part1_domain_rules():
@@ -607,7 +607,7 @@ def test_part1_domain_rules():
     f = {x.subject: x for x in m.evaluate(d, data, st)}
     assert f["Domínio default1"].severity == Severity.WARNING and "4 assinante(s)" in f["Domínio default1"].message
     # versão que lista usuário a usuário: ignora com INFO
-    big = "\n".join(f"{i}  user{i}@vero  10.0.{i // 250}.{i % 250}  aaaa-bbbb-{i:04x}" for i in range(600))
+    big = "\n".join(f"{i}  user{i}@rede  10.0.{i // 250}.{i % 250}  aaaa-bbbb-{i:04x}" for i in range(600))
     data = m.parse(d, {tot: sample("huawei_access_user_total_ne40.txt"), DOMAIN_USERS_CMD: big})
     assert data["domain_users"] == {} and any("usuário a usuário" in n[2] for n in data["notes"])
     st2 = load_settings(None)
@@ -616,7 +616,7 @@ def test_part1_domain_rules():
     # ip-pool-group inexistente (configuração lida) e vazio → ALERTA
     groups = sample("huawei_ip_pool_group_ne40.txt").replace(" ip-pool debito\n", "")
     aaa = (" domain bras-empire\n  ip-pool-group poolX\n  ipv6-pool pool_ipv6_pd\n"
-           " domain debito\n  ip-pool-group debito-group\n domain vero-nacional\n  ip-pool-group poolpub\n")
+           " domain debito\n  ip-pool-group debito-group\n domain rede-nacional\n  ip-pool-group poolpub\n")
     data = m.parse(d, {AAA_CMD: aaa, POOL_GROUP_CMD: groups})
     f = {x.subject: x for x in m.evaluate(d, data, st)}
     assert "não existe" in f["Grupo de pools poolX"].message and "bras-empire" in f["Grupo de pools poolX"].message
@@ -678,19 +678,19 @@ def test_part2_radius_template_unused_and_time_not_ip():
     rad = parse_radius("Server-template-name : radius-ispti-100\n"
                        "  Primary Authentication Server  : 00:56:49 10.10.1.11 :1812 :- :Down\n"
                        "  Secondary Authentication Server: 10.10.1.12 :1812 :- :Up\n"
-                       "Server-template-name : radius-vero\n"
+                       "Server-template-name : radius-rede\n"
                        "  Primary Authentication Server  : 10.10.1.10 :1812 :- :Down\n"
                        "  Secondary Authentication Server: 10.10.1.13 :1812 :- :Up\n")
     assert [r.address for r in rad] == ["10.10.1.11", "10.10.1.12", "10.10.1.10", "10.10.1.13"]
-    aaa = " domain vero-nacional\n  radius-server radius-vero\n  ip-pool-group poolpub\n"
-    assert parse_domains_radius(aaa) == {"vero-nacional": ["radius-vero"]}
+    aaa = " domain rede-nacional\n  radius-server radius-rede\n  ip-pool-group poolpub\n"
+    assert parse_domains_radius(aaa) == {"rede-nacional": ["radius-rede"]}
     m = BngHealthModule()
     d = Device("H", "1", "huawei", series="ne", role="bng")
     data = m.parse(d, {AAA_CMD: aaa})
     data["radius"] = rad
     f = {x.subject: x for x in m.evaluate(d, data, load_settings(None))}
     assert f["RADIUS radius-ispti-100"].severity == Severity.INFO and "não usado" in f["RADIUS radius-ispti-100"].message
-    assert f["RADIUS radius-vero"].severity == Severity.WARNING
+    assert f["RADIUS radius-rede"].severity == Severity.WARNING
 
 
 def test_part3_pool_prefix_link_and_route_check():
@@ -715,7 +715,7 @@ def test_part3_pool_prefix_link_and_route_check():
     data = m.parse(d, out)
     v6 = {p.name: p for p in data["pools_v6"]}
     assert v6["prefix_ipv6_pd"].v6_pools == ["pool_ipv6_pd"] and v6["prefix_ipv6_pd"].link_src == "equipamento"
-    assert v6["prefix_ipv6_pd"].domains == ["bras-empire", "vero-nacional"]
+    assert v6["prefix_ipv6_pd"].domains == ["bras-empire", "rede-nacional"]
     assert v6["prefix_ipv6_ndra"].v6_pools == ["pool_ipv6_ndra"] and v6["prefix_ipv6_ndra"].link_src == "nome"
     assert v6["debito-v6"].v6_pools == ["pool-debito-v6"] and v6["debito-v6"].domains == ["debito"]
     assert v6["prefix_ipv6_pd"].route == "ausente"

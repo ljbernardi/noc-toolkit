@@ -8,7 +8,8 @@
 {% endif %}{% if run.filters %}<meta name="noc-filters" content="{% for k, v in run.filters.items() %}{{ k }}={{ v|join(',') }}{% if not loop.last %};{% endif %}{% endfor %}">
 {% endif %}<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <script>(function(){try{var d=document.documentElement,t=localStorage.getItem('noc-theme')||localStorage.getItem('noc-theme-default')||d.getAttribute('data-theme-default');if(t==='light'||t==='dark')d.setAttribute('data-theme',t)}catch(e){}})();</script>
-<title>{{ run.title }} — {{ run.started_at.strftime('%d/%m/%Y %H:%M') }}</title>
+<title>{{ run.title }}{% if org and org.organization %} — {{ org.organization }}{% endif %} — {{ run.started_at.strftime('%d/%m/%Y %H:%M') }}</title>
+<meta name="noc-org" content="{{ header }}">
 <style>
 :root{
   --bg:#f4f6f9; --panel:#ffffff; --text:#1b2230; --muted:#5e6a7b; --border:#dfe4eb; --head:#f8f9fb;
@@ -144,7 +145,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 </section>
 {% endif %}
 </main>
-<footer>NOC Automation Toolkit v{{ version }} · relatório somente leitura gerado automaticamente</footer>
+<footer>{% if header %}{{ header }} · {% endif %}NOC Automation Toolkit v{{ version }} · relatório somente leitura gerado automaticamente · <a href="https://bernardi.inf.br" rel="noopener" target="_blank" style="color:inherit">bernardi.inf.br</a></footer>
 {% block scripts %}{% endblock %}
 <script>
 /* tema: automático (segue o sistema) → claro → escuro; a escolha fica no navegador (noc-theme) e vale para o

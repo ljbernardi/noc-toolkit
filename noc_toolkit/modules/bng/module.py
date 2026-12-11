@@ -900,7 +900,7 @@ class BngHealthModule(BaseModule):
               "display license resource usage": read("huawei_license.txt"),
               DOMAIN_USERS_CMD: read("huawei_access_user_ne40.txt").replace("default1                           : 0",
                                                                            "default1                           : 3")
-              .replace("vero-nacional                      : 8703", "vero-nacional                      : 11841"),
+              .replace("rede-nacional                      : 8703", "rede-nacional                      : 11841"),
               V4_DOMAIN_USAGE: read("huawei_ip_pool_usage_ne40.txt").replace("16378  8561    52%", "36320 25270    69%"),
               V6_DOMAIN_USAGE: read("huawei_ipv6_pool_usage_ne40.txt").replace("7820       2%", "12127       4%")
               .replace("65536    8107      12%", "65536   61815      94%"),
