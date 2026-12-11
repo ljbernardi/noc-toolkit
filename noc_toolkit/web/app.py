@@ -818,8 +818,18 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if isinstance(gv, dict):
                 tags.update(str(t).lower() for t in ([gv["tags"]] if isinstance(gv.get("tags"), str)
                                                      else (gv.get("tags") or [])))
+        counts: dict[str, int] = {}
+        for d in devices_safe()[0]:                       # tags efetivas: as do equipamento e as do grupo
+            for t in {x.lower() for x in d.tags}:
+                counts[t] = counts.get(t, 0) + 1
+        tags = sorted({t for t in tags if t} | set(counts))
+        squash: dict[str, list[str]] = {}                 # regiao-sul, regiao_sul e regiaosul: a mesma tag?
+        for t in tags:
+            squash.setdefault(re.sub(r"[^a-z0-9]", "", t), []).append(t)
+        similar = {t: [o for o in squash[re.sub(r"[^a-z0-9]", "", t)] if o != t] for t in tags}
         return {"groups": groups, "credentials": creds, "platforms": plats, "catalog": CATALOG,
-                "levels": LEVEL_LABEL, "tags": sorted(t for t in tags if t)}
+                "levels": LEVEL_LABEL, "tags": tags, "tag_counts": counts,
+                "tag_similar": {t: v for t, v in similar.items() if v}}
 
     @app.get("/equipamentos")
     def hosts():
@@ -1339,9 +1349,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 return redirect(url_for("runs"))
             audit("coleta", " ".join(args), job=jid)
             return redirect(url_for("run_view", jid=jid))
-        devs, _ = devices_safe()
         return render_template("runs.html", modules=[(k, MODULE_LABELS.get(k, k)) for k in REGISTRY if can_exec(k)],
-                               jobs=visible_jobs(50), tags=sorted({t.lower() for d in devs for t in d.tags}),
+                               jobs=visible_jobs(50),
                                meta=inv_meta(), running=jobs.running(), exec_exec=can_exec("executivo"))
 
     def job_visible(meta: dict[str, Any]) -> bool:

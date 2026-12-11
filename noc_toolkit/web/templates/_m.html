@@ -9,10 +9,10 @@
 </form></details>{% endmacro %}
 {% macro chips(r) %}{% for k, vals in r.filters.items() %}{% for v in vals %} <span class="fchip" title="filtro da execução: {{ k }}">{{ FILTER_LABELS.get(k, k ~ ' ') }}{{ v }}</span>{% endfor %}{% endfor %}{% endmacro %}
 {% macro status_pill(st) %}<span class="pill {{ st }}{{ ' neutral' if st == 'info' }}">{{ STATUS_LABEL.get(st, 'INFO') }}</span>{% endmacro %}
-{% macro tag_picker(name, value, tags, placeholder='', width='100%', label='Tags existentes', list='') %}<div class="tagpick">
+{% macro tag_picker(name, value, meta, placeholder='', label='Tags existentes', list='') %}{% set tags = meta.tags or [] %}<div class="tagpick">
 <input name="{{ name }}" value="{{ value }}" data-tagpick autocomplete="off"{% if list %} list="{{ list }}"{% endif %} placeholder="{{ placeholder }}">
 {% if tags %}<details class="tagdd"><summary title="{{ label }}">Tags ({{ tags|length }})<span class="tagdd-n"></span></summary>
 <div class="tagdd-box">{% if tags|length > 8 %}<input type="search" class="tagdd-q" placeholder="filtrar tags">{% endif %}
-<div class="tagdd-list">{% for t in tags %}<label><input type="checkbox" value="{{ t }}"> {{ t }}</label>{% endfor %}</div>
-<button type="button" class="sec tagdd-clear">Limpar</button></div></details>{% endif %}
+<div class="tagdd-list">{% for t in tags %}{% set n = (meta.tag_counts or {}).get(t, 0) %}{% set sim = (meta.tag_similar or {}).get(t) %}<label{% if sim %} class="sim" title="Parecida com {{ sim|join(', ') }} — talvez seja a mesma tag escrita de outro jeito (corrija em Tags)"{% endif %}><input type="checkbox" value="{{ t }}"> {{ t }}{% if sim %} <span class="tagdd-sim">≈ {{ sim|join(', ') }}</span>{% endif %}<span class="tagdd-c" title="equipamentos com esta tag (inclui as herdadas do grupo)">{{ n }}</span></label>{% endfor %}</div>
+<div class="tagdd-foot"><button type="button" class="sec tagdd-clear">Limpar</button>{% if meta.tag_similar %} <span class="small muted">≈ = tags parecidas</span>{% endif %}</div></div></details>{% endif %}
 </div>{% endmacro %}

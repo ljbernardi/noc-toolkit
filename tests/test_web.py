@@ -772,3 +772,28 @@ def test_tag_picker_and_multi_tag(inst):
     assert not {"x-um", "x-dois"} & set(d.tags)
     # o JavaScript do seletor existe
     assert "nocTagSync" in c.get("/static/app.js").get_data(as_text=True)
+
+
+def test_tag_picker_counts_similar_and_runs_schedules(inst):
+    root, app = inst
+    c = login(app)
+    inv = root / "inventory" / "devices.yaml"
+    from noc_toolkit.core.inventory import load_inventory
+    devs = load_inventory(inv)
+    name, other = devs[0].name, devs[1].name
+    post(c, "/equipamentos/lote", sel=[name, other], action="add_tag", value="regiao-sul")
+    post(c, "/equipamentos/lote", sel=other, action="add_tag", value="regiaosul")
+    page = c.get("/equipamentos").get_data(as_text=True)
+    import re as _re
+    m = _re.search(r'value="regiao-sul">.*?<span class="tagdd-c"[^>]*>(\d+)</span>', page)
+    assert m and m.group(1) == "2"                                      # contagem
+    assert "≈ regiaosul" in page and "≈ regiao-sul" in page and 'class="sim"' in page
+    total = {t.lower() for d in load_inventory(inv) for t in d.tags}
+    for t in total:
+        n = sum(1 for d in load_inventory(inv) if t in [x.lower() for x in d.tags])
+        assert _re.search(rf'value="{_re.escape(t)}">.*?<span class="tagdd-c"[^>]*>{n}</span>', page), t
+    # Coletas e Agendas usam o mesmo seletor
+    runs = c.get("/coletas").get_data(as_text=True)
+    assert 'class="tagpick"' in runs and 'name="tag" value="" data-tagpick' in runs and "regiao-sul" in runs
+    sched = c.get("/agendas/nova").get_data(as_text=True)
+    assert 'class="tagpick"' in sched and 'name="tags" value="" data-tagpick' in sched and "regiaosul" in sched
