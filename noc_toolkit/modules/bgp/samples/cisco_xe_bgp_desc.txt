@@ -1,0 +1,4 @@
+ description UPLINK-CORE
+ neighbor 10.255.0.2 description RR-01
+ neighbor 10.255.0.3 description RR-02
+ description LOOPBACK0

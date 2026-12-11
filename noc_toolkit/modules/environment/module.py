@@ -47,6 +47,13 @@ DEFAULT_EXCLUDE = (r"^(Eth-Trunk|Vlanif|LoopBack|NULL|InLoopBack|Tunnel|Virtual|
                    r"ipip|mtun|pime|pimd|sxe|l3-|lag)|\.\d+$")
 
 
+# descrição: as mesmas interfaces lógicas de fora, mas agregados (Eth-Trunk, ae, Port-channel...) contam
+DESC_EXCLUDE = (r"^(Vlanif|LoopBack|NULL|InLoopBack|Tunnel|Virtual|Vlan|Loopback|BDI|Null|BVI|nve|mgmt|Mgmt|MEth|"
+                r"lo\d|irb|vlan|fxp|em\d|me\d|vme|jsrv|bme|dsc|gr-|ip-|lt-|lsi|mt-|pd-|pe-|pfe-|pfh-|pp\d|sp-|tap|"
+                r"vt-|vtep|esi|cbp|demux|pip|rbeb|fti|gre|ipip|mtun|pime|pimd|sxe|l3-)|\.\d+$")
+NODESC_LIST_MAX = 15
+
+
 class EnvironmentHealthModule(BaseModule):
     name = "environment"
     title = "Environment Health Check"
@@ -72,6 +79,8 @@ class EnvironmentHealthModule(BaseModule):
         "error_rate_warning": 1e-5,         # erros / pacotes no intervalo
         "error_rate_critical": 1e-3,
         "min_errors": 10,                   # abaixo disso a taxa não alarma
+        "check_descriptions": True,         # interfaces ativas (up) sem descrição = ALERTA (usa a saída de "errors")
+        "description_exclude": DESC_EXCLUDE,  # regex de interfaces que não precisam de descrição
         "commands": {},
     }
 
@@ -205,6 +214,19 @@ class EnvironmentHealthModule(BaseModule):
                 self._evaluate_optic(o, cfg, states.get(norm_if(o.interface), ""))
                 for sev, msg in o.issues:
                     add(sev, f"Óptico {o.interface}", msg)
+
+        # Interfaces ativas sem descrição (antes do filtro dos contadores: agregados também contam)
+        data["nodesc_ifs"] = []
+        if cfg.get("check_descriptions", True) and "errors" in checks:
+            dx = re.compile(cfg.get("description_exclude") or DESC_EXCLUDE, re.I)
+            nodesc = [c.interface for c in data["counters"] if c.oper == "up" and c.description == ""
+                      and not dx.search(c.interface) and not any(p.search(c.interface) for p in ign_i)]
+            data["nodesc_ifs"] = nodesc
+            data["desc_known"] = any(c.description is not None for c in data["counters"])
+            if nodesc:
+                more = f" e mais {len(nodesc) - NODESC_LIST_MAX}" if len(nodesc) > NODESC_LIST_MAX else ""
+                add(Severity.WARNING, "Interfaces sem descrição",
+                    f"{len(nodesc)} interface(s) ativa(s) sem descrição: {', '.join(nodesc[:NODESC_LIST_MAX])}{more}")
 
         # Contadores: filtra interfaces lógicas; a comparação com a execução anterior fica no post_run
         excl = re.compile(cfg.get("interface_exclude") or DEFAULT_EXCLUDE, re.I)
@@ -360,6 +382,12 @@ class EnvironmentHealthModule(BaseModule):
             "ifs_total": len(counters),
             "ifs_crc": sum(1 for c in counters if (c.d_crc if not c.cumulative else c.crc or 0)),
             "ifs_bad": sum(1 for c in counters if c.severity >= Severity.WARNING),
+            "if_nodesc": sum(len(r.data.get("nodesc_ifs", [])) for r in run.results),
+            "if_nodesc_devices": sum(1 for r in run.results if r.data.get("nodesc_ifs")),
+            "if_nodesc_unknown": [r.device.name for r in run.results
+                                  if r.data and r.data.get("counters") and not r.data.get("desc_known")],
+            "noc_counts": {"if_nodesc": sum(len(r.data.get("nodesc_ifs", [])) for r in run.results),
+                           "if_nodesc_devices": sum(1 for r in run.results if r.data.get("nodesc_ifs"))},
             "critical": sum(1 for x in findings if x.severity == Severity.CRITICAL),
             "warning": sum(1 for x in findings if x.severity == Severity.WARNING),
         }
@@ -369,6 +397,7 @@ class EnvironmentHealthModule(BaseModule):
                 f"fontes {s['psu_bad']}/{s['psu_total']} com problema · ventiladores {s['fan_bad']}/{s['fan_total']} · "
                 f"sensores {s['temp_bad']}/{s['temp_total']} · ópticos {s['optics_bad']}/{s['optics_total']} "
                 f"({s['no_light']} sem luz) · interfaces com erro {s['ifs_bad']} · "
+                f"interfaces ativas sem descrição {s.get('if_nodesc', 0)} · "
                 f"{s['critical']} críticos · {s['warning']} alertas")
 
     def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:

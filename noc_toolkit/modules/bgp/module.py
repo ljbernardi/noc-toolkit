@@ -9,7 +9,8 @@ from ...core.settings import module_settings
 from ..base import BaseModule
 from .evaluator import evaluate_peers
 from .parsers import (BgpPeer, command_error, huawei_afi_from_command, parse_cisco_summary,
-                      parse_huawei_peers, parse_juniper_summary_xml)
+                      parse_huawei_peers, parse_juniper_summary_xml, parse_peer_descriptions)
+from ...core.utils import normalize_ip
 
 DEFAULT_COMMANDS: dict[str, list[str]] = {
     "huawei": ["display bgp peer", "display bgp ipv6 peer", "display bgp vpnv4 all peer",
@@ -20,6 +21,14 @@ DEFAULT_COMMANDS: dict[str, list[str]] = {
     "cisco_xr": ["show bgp all all summary"],
     "cisco_nxos": ["show bgp all summary vrf all"],
 }
+# descrição dos peers (o resumo do Huawei e do Cisco não traz): só as linhas de description da configuração
+DESC_COMMANDS: dict[str, str] = {
+    "huawei": "display current-configuration configuration bgp | include description",
+    "cisco_ios": "show running-config | include description",
+    "cisco_xe": "show running-config | include description",
+}
+DESC_NATIVE = {"juniper"}           # o resumo já traz a descrição
+NODESC_LIST_MAX = 10
 
 
 class BgpHealthModule(BaseModule):
@@ -34,6 +43,7 @@ class BgpHealthModule(BaseModule):
         "max_out_queue": 100,
         "report_admin_down": True,
         "discover_disable_after_days": 30,
+        "check_descriptions": True,          # peers sem descrição = INFO (Huawei, Juniper, Cisco IOS/XE)
         "commands": {},
     }
 
@@ -41,16 +51,25 @@ class BgpHealthModule(BaseModule):
     def commands_for(self, device: Device, settings: dict[str, Any]) -> list[str]:
         cfg = module_settings(settings, self.name, self.default_settings)
         per_device = (device.vars.get("bgp") or {}).get("commands")
-        if per_device:
-            return list(per_device)
-        return list((cfg.get("commands") or {}).get(device.platform) or DEFAULT_COMMANDS[device.platform])
+        cmds = list(per_device or (cfg.get("commands") or {}).get(device.platform) or DEFAULT_COMMANDS[device.platform])
+        desc = DESC_COMMANDS.get(device.platform)
+        if cfg.get("check_descriptions", True) and desc and desc not in cmds:
+            cmds.append(desc)
+        return cmds
 
     # ------------------------------------------------------------------ parsing
     def parse(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
         peers: list[BgpPeer] = []
         meta: dict[str, str] = {}
         errors: list[str] = []
+        descs: dict[str, str] = {}
+        desc_known = device.platform in DESC_NATIVE
         for cmd, out in outputs.items():
+            if cmd == DESC_COMMANDS.get(device.platform):
+                if not command_error(out):
+                    descs.update(parse_peer_descriptions(out))
+                    desc_known = True
+                continue
             err = command_error(out)
             if err and "<rpc-reply" not in out:
                 errors.append(f"'{cmd}' não retornou dados: {err}")
@@ -64,12 +83,28 @@ class BgpHealthModule(BaseModule):
             peers.extend(p)
             for k, v in m.items():
                 meta.setdefault(k, v)
-        return {"peers": peers, "meta": meta, "command_errors": errors}
+        for p in peers:
+            if not p.description:
+                p.description = descs.get(normalize_ip(p.address), "")
+        return {"peers": peers, "meta": meta, "command_errors": errors, "desc_known": desc_known}
 
     # ------------------------------------------------------------------ regras
     def evaluate(self, device: Device, data: dict[str, Any], settings: dict[str, Any]) -> list[Finding]:
         cfg = module_settings(settings, self.name, self.default_settings)
-        return evaluate_peers(device, data["peers"], cfg, data.get("command_errors"))
+        findings = evaluate_peers(device, data["peers"], cfg, data.get("command_errors"))
+        data["nodesc"] = []
+        if cfg.get("check_descriptions", True) and data.get("desc_known"):
+            # depois do evaluate_peers: a descrição do inventário (expected_peers) também vale
+            nodesc = [p for p in data["peers"] if not p.ignored and not p.description]
+            data["nodesc"] = nodesc
+            if nodesc:
+                v6 = sum(1 for p in nodesc if ":" in p.address)
+                names = ", ".join(f"{p.address} AS{p.remote_as}" for p in nodesc[:NODESC_LIST_MAX])
+                more = f" e mais {len(nodesc) - NODESC_LIST_MAX}" if len(nodesc) > NODESC_LIST_MAX else ""
+                findings.append(Finding(Severity.INFO, device.name, "Peers sem descrição",
+                                        f"{len(nodesc)} peer(s) sem descrição (IPv4: {len(nodesc) - v6} · IPv6: {v6}): "
+                                        f"{names}{more}"))
+        return findings
 
     # ------------------------------------------------------------------ resumo
     def summarize(self, run: RunResult) -> dict[str, Any]:
@@ -87,7 +122,19 @@ class BgpHealthModule(BaseModule):
             "peers_disabled": sum(1 for p in peers if p.disabled),
             "critical": sum(1 for f in findings if f.severity == Severity.CRITICAL),
             "warning": sum(1 for f in findings if f.severity == Severity.WARNING),
+            **self._nodesc_summary(run),
         }
+
+    @staticmethod
+    def _nodesc_summary(run: RunResult) -> dict[str, Any]:
+        nodesc = [(r.device.name, p) for r in run.results for p in r.data.get("nodesc", [])]
+        v6 = sum(1 for _, p in nodesc if ":" in p.address)
+        unknown = [r.device.name for r in run.results if r.data and not r.data.get("desc_known") and not r.error]
+        return {"nodesc_total": len(nodesc), "nodesc_v4": len(nodesc) - v6, "nodesc_v6": v6,
+                "nodesc_devices": len({d for d, _ in nodesc}), "nodesc_unknown": unknown,
+                # vai para o <meta name="noc-counts"> do relatório: o painel mostra num card
+                "noc_counts": {"bgp_nodesc": len(nodesc), "bgp_nodesc_v4": len(nodesc) - v6, "bgp_nodesc_v6": v6,
+                               "bgp_nodesc_devices": len({d for d, _ in nodesc})}}
 
     @staticmethod
     def history_category(label: str) -> str:
@@ -105,6 +152,7 @@ class BgpHealthModule(BaseModule):
     def summary_line(self, s: dict[str, Any]) -> str:
         return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
                 f"{s['peers_established']}/{s['peers_total']} peers established · "
+                f"{s.get('nodesc_total', 0)} sem descrição (IPv4 {s.get('nodesc_v4', 0)} · IPv6 {s.get('nodesc_v6', 0)}) · "
                 f"{s['critical']} críticos · {s['warning']} alertas")
 
     # ------------------------------------------------------------------ demo
@@ -135,9 +183,11 @@ class BgpHealthModule(BaseModule):
                 "display bgp vpnv4 all peer": read("huawei_bgp_vpnv4.txt"),
                 "display bgp ipv6 peer": read("huawei_bgp_ipv6.txt"),
                 "display bgp vpnv6 all peer": read("huawei_bgp_vpnv6.txt"),
+                DESC_COMMANDS["huawei"]: read("huawei_bgp_desc.txt"),
             },
             "BORDA-JN-01": {"show bgp summary | display xml": read("juniper_bgp_summary.xml")},
-            "PE-CSC-01": {"show bgp all summary": read("cisco_xe_bgp_all_summary.txt")},
+            "PE-CSC-01": {"show bgp all summary": read("cisco_xe_bgp_all_summary.txt"),
+                          DESC_COMMANDS["cisco_xe"]: read("cisco_xe_bgp_desc.txt")},
             "PE-XR-01": {"show bgp all all summary": read("cisco_xr_bgp_summary.txt")},
         }
         return devices, outputs, {"CORE-CSC-02"}

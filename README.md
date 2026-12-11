@@ -307,7 +307,14 @@ também sai um HTML só com eles (`config-nao-salva_health_<data>.html`, no pain
 | OutQ maior que `max_out_queue` | ALERTA |
 | AS remoto diferente do `remote_as` do inventário | ALERTA |
 | Shutdown administrativo, AF/comando não suportado | INFO |
+| **Peer sem descrição** (IPv4 e IPv6), nem na configuração nem em `expected_peers` do inventário | INFO (uma ocorrência por equipamento, com a lista) |
 | Peer com `status: disabled` no inventário | não alarma (aparece como DESABILITADO) |
+
+A descrição vem da configuração: `display current-configuration configuration bgp | include description` (Huawei) e
+`show running-config | include description` (Cisco IOS/XE), só as linhas de descrição; no Juniper já vem no resumo.
+IOS-XR e NX-OS não são verificados (aparecem em "Sem verificação de descrição"). O relatório ganha o card **Peers
+sem descrição** (IPv4 · IPv6) e a seção com a lista; o painel mostra um card com a contagem do último `bgp`.
+Desligue com `modules.bgp.check_descriptions: false`.
 
 ## 5. Descoberta automática de peers (`bgp-discover`)
 
@@ -453,6 +460,7 @@ noc-toolkit environment --demo --open                    # exemplo
 | Temperatura | Limiares do próprio equipamento (Minor/Major/Fatal, Upper, Crit Hi...); sem limiar informado: 70/85 °C |
 | Ópticos (GBIC/SFP/QSFP) | Rx/Tx/temperatura além dos limiares de **alarme** (crítico) ou **aviso** (alerta) do próprio módulo; Rx a menos de 2 dB do alarme baixo; **sem luz**; pior lane em módulos multi-lane |
 | Erros e CRC | **CRCs novos** e **taxa de erros** desde a última execução (os contadores são guardados em `state/`); na primeira execução, só o acumulado (INFO) |
+| **Interfaces ativas sem descrição** | ALERTA (uma ocorrência por equipamento, com a lista): interface **up** sem descrição, portas físicas e agregados (Eth-Trunk, ae, Port-channel, Bundle-Ether); loopback, Vlanif, gerência e subinterfaces ficam de fora. Usa a mesma saída dos contadores (`display interface`, `show interfaces`); a descrição padrão do VRP (`HUAWEI, ... Interface`) conta como sem descrição. Card no relatório e no painel. `check_descriptions: false` desliga; `description_exclude` (regex) ajusta quem fica de fora |
 
 - **Contadores:** a taxa de erros só é calculada a partir da **segunda** execução; rode com frequência (ex.: a cada turno) para que o intervalo seja curto e o CRC apareça cedo.
 - **Interfaces lógicas** (Eth-Trunk, Port-channel, Bundle-Ether, ae, Vlanif, subinterfaces) ficam de fora: os erros aparecem nas portas físicas.

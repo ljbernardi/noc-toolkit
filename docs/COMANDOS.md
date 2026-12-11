@@ -258,6 +258,7 @@ noc-toolkit bgp -d BORDA-HW-01 -v                 # logs detalhados no console
 | Shutdown administrativo; comando/AF não suportado | INFO |
 | Peer em `ignore_peers` | não avaliado (IGNORADO) |
 | Peer com `status: disabled` | não alarma (DESABILITADO) |
+| Peer sem descrição (configuração nem `expected_peers`), IPv4 e IPv6 — Huawei, Juniper, Cisco IOS/XE | INFO, uma por equipamento com a lista (`check_descriptions`) |
 
 ### Relatório HTML
 
@@ -972,6 +973,7 @@ Em módulos multi-lane (QSFP/100G) vale a **pior lane**.
 | Taxa ≥ `error_rate_warning` (1e-5) | ALERTA |
 | Primeira execução (ou `--no-history`): erros/CRC acumulados desde o último *clear counters* | INFO |
 | Contador menor que o anterior (clear ou reboot) | INFO, nova base |
+| Interface **up** sem descrição (físicas e agregados; fora loopback, Vlanif, gerência, subinterfaces — `description_exclude`) | ALERTA, uma por equipamento com a lista (`check_descriptions`) |
 
 Interfaces lógicas e agregadas (Eth-Trunk, Port-channel, Bundle-Ether, ae, Vlanif, Loopback, subinterfaces...) ficam de fora: os erros aparecem nas portas físicas membro. Ajuste com `interface_exclude` (regex) e `ignore_interfaces`.
 
@@ -1000,6 +1002,8 @@ modules:
     error_rate_warning: 1.0e-5
     error_rate_critical: 1.0e-3
     min_errors: 10
+    check_descriptions: true         # interfaces ativas sem descrição = ALERTA
+    # description_exclude: "^(LoopBack|Vlanif|MEth)|\\.\\d+$"   # regex: interfaces que não precisam de descrição
     # interface_exclude: "<regex>"  # padrão: interfaces lógicas/agregadas
     commands: {}
 

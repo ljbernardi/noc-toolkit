@@ -285,3 +285,13 @@ def parse_cisco_summary(output: str) -> tuple[list[BgpPeer], dict[str, str]]:
             out_queue=_int(tokens[7]), admin_down=_is_admin(state_field),
         ))
     return peers, meta
+
+
+_DESC_LINE = re.compile(r"^[ \t]*(?:peer|neighbor)[ \t]+([0-9A-Fa-f:.]+)[ \t]+description[ \t]+(.+?)[ \t]*$", re.M)
+
+
+def parse_peer_descriptions(out: str) -> dict[str, str]:
+    """Descrição de cada peer na configuração: ``peer X description Y`` (Huawei, filtrado por
+    ``| include description``) e ``neighbor X description Y`` (Cisco IOS/XE). Chave: endereço normalizado."""
+    from ...core.utils import normalize_ip
+    return {normalize_ip(m[1]): m[2].strip().strip('"') for m in _DESC_LINE.finditer(out or "")}

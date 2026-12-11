@@ -37,6 +37,7 @@
   <div class="card {{ 'warning' if summary.temp_bad else 'ok' }}"><div class="v">{{ summary.temp_bad }}/{{ summary.temp_total }}</div><div class="l">Sensores acima do limite{% if summary.temp_max %}<br><span class="muted">máx. {{ '%.0f'|format(summary.temp_max[0]) }} °C · {{ summary.temp_max[1] }}</span>{% endif %}</div></div>
   <div class="card {{ 'warning' if summary.optics_bad else 'ok' }}"><div class="v">{{ summary.optics_bad }}/{{ summary.optics_total }}</div><div class="l">Ópticos fora da faixa<br><span class="muted">{{ summary.no_light }} sem luz</span></div></div>
   <div class="card {{ 'warning' if summary.ifs_bad else 'ok' }}"><div class="v">{{ summary.ifs_bad }}</div><div class="l">Interfaces com erros/CRC<br><span class="muted">{{ summary.ifs_total }} interfaces físicas</span></div></div>
+  <a class="card {{ 'warning' if summary.if_nodesc else 'ok' }}" href="#sem-descricao" style="text-decoration:none;color:inherit"><div class="v">{{ summary.if_nodesc }}</div><div class="l">Interfaces ativas sem descrição<br><span class="muted">{{ summary.if_nodesc_devices }} equipamento(s)</span></div></a>
   <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
   <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
 </div>
@@ -91,6 +92,19 @@
   </tbody>
 </table></div>
 {% else %}<p class="muted">Nenhuma interface física com erros ou CRC.</p>{% endif %}
+
+<h2 id="sem-descricao">Interfaces ativas sem descrição</h2>
+{% if summary.if_nodesc %}
+<p class="muted">{{ summary.if_nodesc }} interface(s) ativa(s) (up) em {{ summary.if_nodesc_devices }} equipamento(s) sem descrição. Alerta: descreva o enlace (destino, circuito, cliente) — interfaces lógicas (loopback, Vlanif, gerência, subinterfaces) não entram.</p>
+<div class="panel"><table>
+<thead><tr><th>Equipamento</th><th class="n">Qtd.</th><th>Interfaces</th></tr></thead>
+<tbody>
+{% for r in run.results if r.data and r.data.get("nodesc_ifs") %}
+<tr class="sev-warning"><td class="nw">{{ r.device.name }}</td><td class="n">{{ r.data.nodesc_ifs | length }}</td><td class="mono small">{{ r.data.nodesc_ifs | join(", ") }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<p class="muted"><span class="pill ok">OK</span> Todas as interfaces ativas verificadas têm descrição.</p>{% endif %}
+{% if summary.if_nodesc_unknown %}<p class="muted small">Sem verificação de descrição (a saída de interfaces não informa a descrição): {{ summary.if_nodesc_unknown | join(", ") }}.</p>{% endif %}
 
 <h2>Detalhe por equipamento</h2>
 <div class="toolbar">

@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.50.0] - 2026-12-11
+
+### Adicionado
+- **BGP — peers sem descrição (INFO):** peers IPv4 e IPv6 sem descrição na configuração nem em `expected_peers`. Descrição lida de `display current-configuration configuration bgp | include description` (Huawei) e `show running-config | include description` (Cisco IOS/XE), só as linhas de descrição; Juniper já traz no resumo; IOS-XR/NX-OS ficam como "sem verificação". Uma ocorrência por equipamento, card **Peers sem descrição** (IPv4 · IPv6) e seção no relatório. `check_descriptions: false` desliga.
+- **Environment — interfaces ativas sem descrição (ALERTA):** interfaces up sem descrição (portas físicas e agregados; fora as lógicas e subinterfaces, `description_exclude`), a partir da mesma saída dos contadores; a descrição padrão do VRP conta como vazia. Uma ocorrência por equipamento, card e seção no relatório.
+- **Painel:** cards **Peers BGP sem descrição** (INFO) e **Interfaces ativas sem descrição** (ALERTA) em "Última execução de cada módulo", com a contagem do último relatório do módulo e link direto para a seção. Os relatórios gravam as contagens em `<meta name="noc-counts">`; as linhas de resumo também trazem os totais.
+
+---
+
 ## [0.49.0] - 2026-12-10
 
 ### Adicionado

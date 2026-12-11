@@ -643,6 +643,7 @@ def parse_optics(platform: str, out: str) -> list[Optic]:
 class IfCounters:
     interface: str
     oper: str = ""                 # up | down | admin-down | ""
+    description: str | None = None  # "" = sem descrição; None = a saída não informa (não avalia)
     in_pkts: int | None = None
     out_pkts: int | None = None
     in_errors: int | None = None
@@ -686,6 +687,17 @@ def _first(*matches) -> int | None:
     return None
 
 
+# descrição padrão do VRP antigo ("HUAWEI, Quidway Series, GigabitEthernet0/0/1 Interface") não é descrição
+_HW_DEFAULT_DESC = re.compile(r"^HUAWEI,\s.*\bInterface$", re.I)
+
+
+def _if_description(text: str) -> str:
+    """Descrição no bloco de `display interface`/`show interfaces`. Sem a linha (Cisco omite quando não há) = ""."""
+    m = re.search(r"^[ \t]*Description[ \t]*:[ \t]*(.*?)[ \t]*$", text, re.M)
+    d = m[1] if m else ""
+    return "" if _HW_DEFAULT_DESC.match(d) else d
+
+
 def parse_cisco_huawei_interfaces(out: str) -> list[IfCounters]:
     """Blocos de `show interfaces` (IOS/XE/XR/NX-OS) e `display interface` (Huawei)."""
     blocks: list[tuple[str, str, list[str]]] = []
@@ -705,6 +717,7 @@ def parse_cisco_huawei_interfaces(out: str) -> list[IfCounters]:
         out_idx = re.search(r"^\s*(Output\s*:|TX\s*$|\d+ packets output|\d+ output packets)", text, re.M | re.I)
         tin, tout = (text[:out_idx.start()], text[out_idx.start():]) if out_idx else (text, "")
         c = IfCounters(name, state)
+        c.description = _if_description(text)
         c.in_pkts = _first(re.search(r"(\d[\d,]*) (?:packets input|input packets)", text),
                            re.search(r"Input\s*:\s*(\d[\d,]*) packets", text))
         c.out_pkts = _first(re.search(r"(\d[\d,]*) (?:packets output|output packets)", text),
@@ -731,6 +744,7 @@ def parse_junos_counters(out: str) -> list[IfCounters]:
         name = _child(pi, "name") or "?"
         admin, oper = (_child(pi, "admin-status") or "").lower(), (_child(pi, "oper-status") or "").lower()
         c = IfCounters(name, "admin-down" if admin == "down" else oper)
+        c.description = (_child(pi, "description") or "").strip()
         ts = next((x for x in pi if _tag(x) == "traffic-statistics"), None)
         if ts is not None:
             c.in_pkts = _int(_child(ts, "input-packets"))
@@ -801,6 +815,9 @@ def parse_kv_counters(out: str) -> list[IfCounters]:
                 cur.in_pkts = n
             elif re.search(r"\b(tx|out|output|transmit)\w*\s+(packets|frames|pkts)\s*$", k):
                 cur.out_pkts = n
+        dm = re.match(r"^[ \t]*Description[ \t]*:[ \t]*(.*?)[ \t]*$", line, re.I)
+        if dm:
+            cur.description = dm[1]
         st = re.search(r"(?:oper(?:ational)?|link)\s*(?:status|state)\s*:\s*(\w+)", line, re.I)
         if st:
             cur.oper = "up" if st[1].lower() in ("up", "active") else "down"

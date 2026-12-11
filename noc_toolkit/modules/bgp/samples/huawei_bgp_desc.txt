@@ -1,0 +1,6 @@
+ peer 10.255.0.2 description RR-01
+ peer 10.255.0.3 description RR-02
+ peer 198.51.100.1 description TRANSITO-A
+ peer 192.0.2.33 description CLIENTE-IX-33
+ peer 2001:DB8:FFFF:100::1 description TRANSITO-A-V6
+  peer 172.16.10.2 description VPN-CLIENTE-X
