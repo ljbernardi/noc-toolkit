@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import tempfile
+import time
 from datetime import datetime, timedelta
 from functools import wraps
 from pathlib import Path
@@ -102,6 +103,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # type: ignore[method-assign]
 
     users = UserStore(state_dir / "web_users.json")
+    require_2fa_admin = bool(web_cfg.get("require_2fa_admin", True))
+    PENDING_TTL = 300
+
+    def need_enroll(u: dict[str, Any]) -> bool:
+        return require_2fa_admin and u.get("role") == "admin" and not u.get("totp_enabled")
     throttle = Throttle()
     base_args = list(global_args or [])
     jobs = JobManager(root, state_dir / "web_jobs", base_args)
@@ -165,22 +171,28 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.before_request
     def _auth():
         g.user = None
-        if request.endpoint in ("login", "app_js", "health"):
+        if request.endpoint in ("login", "app_js", "health", "mfa"):
             if request.method == "POST":
                 _check_csrf()
             return None
         name = session.get("user")
         if name:
             u = users.get(name)
-            if u and u.get("rev") == session.get("rev"):
+            if u and u.get("rev") == session.get("rev") and (not u.get("totp_enabled") or session.get("mfa")):
                 g.user = u
         if g.user is None:
+            if session.get("pending") and request.method == "GET":   # senha certa, falta o código
+                return redirect(url_for("mfa"))
             session.clear()
             if request.method == "GET":
                 return redirect(url_for("login", next=request.full_path if request.query_string else request.path))
             abort(401)
         if request.method == "POST":
             _check_csrf()
+        if need_enroll(g.user) and request.endpoint not in ("mfa_setup", "logout"):
+            if request.method == "GET":
+                return redirect(url_for("mfa_setup"))
+            abort(403, "ative o login em dois fatores antes de continuar")
         return None
 
     def _check_csrf() -> None:
@@ -208,6 +220,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             ident = {"header": "NOC Automation Toolkit", "logo": "", "organization": ""}
         from .. import __version__
         return {"csrf": session["csrf"], "me": g.get("user"), "is_admin": is_admin(), "ident": ident,
+                "require_2fa_admin": require_2fa_admin,
                 "version": __version__, "ROLES": ROLES, "MODULE_LABELS": MODULE_LABELS}
 
     def admin_required(fn):
@@ -260,14 +273,94 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 flash("Usuário ou senha inválidos.", "error")
                 return render_template("login.html", first=first), 401
             throttle.ok(f"u:{name}", f"ip:{ip}")
+            nxt = request.args.get("next", "")
+            nxt = nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index")
             session.clear()
             session.permanent = True
+            if u["totp_enabled"]:                    # senha certa: falta o código do aplicativo
+                session.update(pending=u["name"], prev=u["rev"], pts=int(time.time()), nxt=nxt,
+                               csrf=secrets.token_urlsafe(32))
+                return redirect(url_for("mfa"))
             session.update(user=u["name"], rev=u["rev"], csrf=secrets.token_urlsafe(32))
+            users.touch_login(u["name"])
             g.user = u
-            audit("login")
-            nxt = request.args.get("next", "")
-            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index"))
+            audit("login", metodo="senha")
+            return redirect(url_for("mfa_setup") if need_enroll(u) else nxt)
         return render_template("login.html", first=first)
+
+    @app.route("/2fa", methods=["GET", "POST"])
+    def mfa():
+        name = session.get("pending")
+        if not name or time.time() - session.get("pts", 0) > PENDING_TTL:
+            session.clear()
+            flash("Tempo esgotado: entre de novo.", "error")
+            return redirect(url_for("login"))
+        if request.method == "POST":
+            ip = request.remote_addr or "?"
+            wait = throttle.locked(f"2fa:{name}", f"ip:{ip}")
+            if wait:
+                flash(f"Muitas tentativas. Tente de novo em {wait // 60 + 1} min.", "error")
+                return render_template("mfa.html"), 429
+            u = users.get(name)
+            how = users.totp_check(name, request.form.get("code", "")) if u and u["rev"] == session.get("prev") \
+                else None
+            if not how:
+                throttle.fail(f"2fa:{name}", f"ip:{ip}")
+                g.user = {"name": name}
+                audit("2fa-falhou", name)
+                flash("Código inválido ou já usado.", "error")
+                return render_template("mfa.html"), 401
+            throttle.ok(f"2fa:{name}", f"ip:{ip}")
+            nxt = session.get("nxt") or url_for("index")
+            session.clear()
+            session.permanent = True
+            session.update(user=name, rev=u["rev"], mfa=True, csrf=secrets.token_urlsafe(32))
+            users.touch_login(name)
+            g.user = u
+            audit("login", metodo="senha+2fa" if how == "totp" else "senha+recuperacao")
+            if how == "recuperacao":
+                left = users.get(name)["recovery_left"]
+                flash(f"Você entrou com um código de recuperação (restam {left}). Se perdeu o celular, "
+                      "peça a um administrador para redefinir o 2FA e cadastre de novo.", "error")
+            return redirect(nxt)
+        return render_template("mfa.html")
+
+    @app.route("/2fa/ativar", methods=["GET", "POST"])
+    def mfa_setup():
+        from .totp import qr_data_uri, uri
+        name = g.user["name"]
+        if g.user.get("totp_enabled"):
+            flash("O login em dois fatores já está ativo.", "ok")
+            return redirect(url_for("account"))
+        secret = users.totp_begin(name)
+        if request.method == "POST":
+            try:
+                codes = users.totp_confirm(name, request.form.get("code", ""))
+            except UserError as exc:
+                flash(f"Não ativado: {exc}.", "error")
+            else:
+                session["mfa"] = True
+                audit("2fa-ativado", name)
+                return render_template("mfa_codes.html", codes=codes)
+        issuer = (identity(settings()).get("organization") or "NOC Toolkit")[:40]
+        otp = uri(secret, name, f"{issuer} NOC")
+        return render_template("mfa_setup.html", qr=qr_data_uri(otp), uri=otp,
+                               secret=" ".join(secret[i:i + 4] for i in range(0, len(secret), 4)),
+                               required=need_enroll(g.user))
+
+    @app.post("/2fa/desativar")
+    def mfa_disable():
+        if need_enroll({**g.user, "totp_enabled": False}):
+            abort(403, "o login em dois fatores é obrigatório para quem tem acesso total")
+        if not users.verify(g.user["name"], request.form.get("password", "")) or \
+                not users.totp_check(g.user["name"], request.form.get("code", "")):
+            flash("Senha ou código incorreto.", "error")
+            return redirect(url_for("account"))
+        users.totp_reset(g.user["name"])
+        audit("2fa-desativado", g.user["name"])
+        session.clear()
+        flash("Login em dois fatores desativado. Entre de novo.", "ok")
+        return redirect(url_for("login"))
 
     @app.post("/logout")
     def logout():
@@ -1054,6 +1147,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             elif action == "perfil":
                 users.set_role(name, request.form.get("role", ""))
                 msg = f"Perfil de {name} alterado."
+            elif action == "2fa":
+                users.totp_reset(name)
+                msg = (f"2FA de {name} redefinido: no próximo login ele cadastra o aplicativo de novo "
+                       "(sessões abertas encerradas).")
             elif action == "apagar":
                 if name == g.user["name"]:
                     raise UserError("você não pode apagar o próprio usuário")
@@ -1069,6 +1166,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             u = users.get(name)
             if u:
                 session["rev"] = u["rev"]
+                if action == "2fa":
+                    session.clear()
+                    return redirect(url_for("login"))
         flash(msg, "ok")
         return redirect(url_for("users_page"))
 

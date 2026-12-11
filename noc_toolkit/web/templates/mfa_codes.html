@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Códigos de recuperação{% endblock %}
+{% block body %}
+<h1>Verificação em duas etapas ativada</h1>
+<div class="card" style="max-width:520px">
+  <p><b>Guarde estes códigos de recuperação agora</b> — eles não serão mostrados de novo. Cada um entra <b>uma vez</b> no lugar do código do aplicativo, se você perder o celular.</p>
+  <pre class="log" style="font-size:16px;line-height:1.8">{% for c in codes %}{{ c }}
+{% endfor %}</pre>
+  <p class="small muted">Sem o celular e sem códigos: um administrador redefine o 2FA em Usuários (ou, no servidor: <span class="mono">noc-toolkit web-user reset-2fa NOME</span>).</p>
+  <p><a class="btn" href="{{ url_for('index') }}">Continuar</a></p>
+</div>
+{% endblock %}

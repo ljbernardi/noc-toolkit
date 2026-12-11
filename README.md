@@ -692,14 +692,12 @@ Além do visualizador PHP, o toolkit tem um **painel com login** e dois perfis �
 faz pelo navegador o que a linha de comando faz: cadastro de equipamentos (um a um, em lote ou importando TXT/CSV),
 tags, perfis de credencial e senhas (gravadas só no `.env`, nunca exibidas), provedor/setor/logotipo, coletas sob
 demanda com log ao vivo, agendas instaladas no crontab e gestão de usuários, com auditoria de cada alteração. Roda como
-o dono do toolkit (systemd) em `127.0.0.1:8088`, atrás do nginx:
+o dono do toolkit (systemd) em `127.0.0.1:8088`, atrás do nginx. Quem tem acesso total entra com senha e
+**verificação em duas etapas** (Google Authenticator, Authy). Instalação num comando — serviço, site do nginx e
+primeiro administrador:
 
 ```bash
-noc-toolkit web-user add admin --role admin
-sudo cp web/noc-toolkit-web.service.example /etc/systemd/system/noc-toolkit-web.service   # ajuste User e caminhos
-sudo systemctl daemon-reload && sudo systemctl enable --now noc-toolkit-web
-sudo cp web/nginx-web.conf.example /etc/nginx/sites-available/noc-toolkit-web            # ajuste server_name
-sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx
+sudo scripts/install_web.sh -n <IP-ou-nome-do-painel>
 ```
 
 Detalhes, perfis e segurança: `docs/COMANDOS.md`, seção 19.
@@ -816,6 +814,7 @@ remete às seções do README e ao [docs/COMANDOS.md](docs/COMANDOS.md), onde es
 - [16.3 Qual role usar para cada tipo de equipamento e o que ela muda?](#163-qual-role-usar-para-cada-tipo-de-equipamento-e-o-que-ela-muda)
 - [16.4 Por que o "Gerar PDF" falha no Ubuntu com "cannot track application process"?](#164-por-que-o-gerar-pdf-falha-no-ubuntu-com-cannot-track-application-process)
 - [16.5 Em uma instalação nova, o check_panel.sh aponta erros no Chromium, na pasta de relatórios, no nginx e no noc-toolkit. Como resolver?](#165-em-uma-instalação-nova-o-check_panelsh-aponta-erros-no-chromium-na-pasta-de-relatórios-no-nginx-e-no-noc-toolkit-como-resolver)
+- [16.6 Perdi o celular com o aplicativo autenticador. Como volto a entrar no painel?](#166-perdi-o-celular-com-o-aplicativo-autenticador-como-volto-a-entrar-no-painel)
 
 ### 16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?
 
@@ -1092,4 +1091,25 @@ desativar o site `default` do nginx, ele pergunta (`-y` responde sim). Ele não 
 
 Se o `state/events.jsonl` ainda não existir (nenhum módulo rodou), rode o script de novo depois da primeira execução
 para aplicar a ACL do histórico.
+
+### 16.6 Perdi o celular com o aplicativo autenticador. Como volto a entrar no painel?
+
+**Contexto.** No painel web com login, quem tem acesso total entra com a senha e o código de 6 dígitos do aplicativo
+autenticador (Google Authenticator, Authy etc.).
+
+**Solução**, da mais simples para a mais drástica:
+
+1. **Código de recuperação:** na tela do código, digite um dos 8 códigos mostrados quando o 2FA foi ativado
+   (formato `abcde-fgh23`). Cada um vale uma vez. Depois de entrar, peça a redefinição para cadastrar o celular novo.
+2. **Outro administrador:** em **Usuários**, botão **Redefinir 2FA** do seu usuário. No próximo login, o painel mostra
+   um QR code novo para cadastrar o aplicativo.
+3. **No servidor**, como o dono do toolkit:
+
+   ```bash
+   cd /opt/noc-toolkit && .venv/bin/noc-toolkit web-user reset-2fa SEU_USUARIO
+   ```
+
+A redefinição encerra as sessões abertas do usuário e fica registrada na auditoria (`logs/web-audit.log`). Trocou de
+celular com o antigo em mãos? Basta exportar as contas no próprio aplicativo (Google Authenticator e Authy têm essa
+opção) — o painel não precisa ser alterado.
 

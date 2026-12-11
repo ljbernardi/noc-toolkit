@@ -40,7 +40,28 @@ def inst(tmp_path, monkeypatch):
     users = app.extensions["noc"]["users"]
     users.add("admin", ADMIN_PW, "admin")
     users.add("leitor", READ_PW, "leitura")
+    from noc_toolkit.web import totp
+    real = time.time
+    CLOCK[0] = 0
+    monkeypatch.setattr(totp.time, "time", lambda: real() + CLOCK[0])
+    enroll(users, "admin")
     return tmp_path, app
+
+
+CLOCK = [0]
+
+
+def enroll(users, name):
+    from noc_toolkit.web import totp
+    sec = users.totp_begin(name)
+    return users.totp_confirm(name, totp.code_at(sec, totp.current_step()))
+
+
+def next_code(users, name):
+    """Avança o relógio do TOTP 30 s e devolve o código atual (o mesmo código não vale duas vezes)."""
+    from noc_toolkit.web import totp
+    CLOCK[0] += totp.PERIOD
+    return totp.code_at(users._load()["users"][name]["totp_secret"], totp.current_step())
 
 
 def tok(r) -> str:
@@ -52,6 +73,10 @@ def login(app, user="admin", pw=ADMIN_PW):
     r = c.get("/login")
     r = c.post("/login", data={"csrf": tok(r), "user": user, "password": pw})
     assert r.status_code == 302, r.get_data(as_text=True)[:300]
+    if r.headers["Location"].endswith("/2fa"):
+        users = app.extensions["noc"]["users"]
+        r = c.post("/2fa", data={"csrf": tok(c.get("/2fa")), "code": next_code(users, user)})
+        assert r.status_code == 302, r.get_data(as_text=True)[:300]
     c.csrf = tok(c.get("/conta"))
     return c
 
@@ -313,3 +338,91 @@ def test_reports_served_safely(inst):
     assert r.status_code == 200 and "script-src 'unsafe-inline'" in r.headers["Content-Security-Policy"]
     assert c.get("/relatorios/..%2Fconfig%2Fsettings.yaml").status_code == 404
     assert c.get("/relatorios/.env").status_code == 404
+
+
+# ---------------------------------------------------------------------------- dois fatores (TOTP)
+def test_totp_rfc6238_vectors():
+    import base64
+    from noc_toolkit.web import totp
+    sec = base64.b32encode(b"12345678901234567890").decode()
+    assert totp.code_at(sec, 59 // 30) == "287082" and totp.code_at(sec, 1111111109 // 30) == "081804"
+    assert totp.verify(sec, "287082", now=59) == 1 and totp.verify(sec, "287082", last_step=1, now=59) is None
+    assert totp.verify(sec, "287 082", now=59) == 1 and totp.verify(sec, "000000", now=59) is None
+    u = totp.uri("ABCD", "ana", "Provedor X NOC")
+    assert u.startswith("otpauth://totp/Provedor%20X%20NOC%3Aana?secret=ABCD&issuer=Provedor%20X%20NOC")
+    assert totp.qr_data_uri(u).startswith("data:image/svg+xml")
+
+
+def test_admin_must_enroll_2fa(inst):
+    _, app = inst
+    users = app.extensions["noc"]["users"]
+    users.add("chefe", "Forte-Pw-2026x", "admin")
+    c = app.test_client()
+    r = c.post("/login", data={"csrf": tok(c.get("/login")), "user": "chefe", "password": "Forte-Pw-2026x"})
+    assert r.headers["Location"].endswith("/2fa/ativar")
+    assert c.get("/equipamentos").headers["Location"].endswith("/2fa/ativar")      # bloqueado até ativar
+    page = c.get("/2fa/ativar").get_data(as_text=True)
+    assert 'src="data:image/svg+xml' in page and "Google Authenticator" in page
+    secret = re.search(r'<span class="mono" style="font-size:15px">([A-Z2-7 ]+)</span>', page).group(1)
+    t = tok(c.get("/2fa/ativar"))
+    assert c.post("/equipamentos/lote", data={"csrf": t}).status_code == 403
+    assert "código incorreto" in c.post("/2fa/ativar", data={"csrf": t, "code": "000000"},
+                                         follow_redirects=True).get_data(as_text=True)
+    from noc_toolkit.web import totp
+    r = c.post("/2fa/ativar", data={"csrf": t, "code": totp.code_at(secret.replace(" ", ""), totp.current_step())})
+    body = r.get_data(as_text=True)
+    assert "<pre" in body, (r.status_code, re.findall(r"flash [a-z]+\">([^<]*)", body), r.headers.get("Location"))
+    pre = re.search(r'<pre class="log"[^>]*>(.*?)</pre>', body, re.S).group(1)
+    codes = re.findall(r"\b([a-z2-9]{5}-[a-z2-9]{5})\b", pre)
+    assert len(codes) == 8 and c.get("/equipamentos").status_code == 200
+    assert users.get("chefe")["totp_enabled"] and "totp_secret" not in users.get("chefe")
+    # login novo: senha + código; código errado e repetido não valem; recuperação vale uma vez
+    c2 = app.test_client()
+    r = c2.post("/login", data={"csrf": tok(c2.get("/login")), "user": "chefe", "password": "Forte-Pw-2026x"})
+    assert r.headers["Location"].endswith("/2fa") and c2.get("/equipamentos").headers["Location"].endswith("/2fa")
+    t2 = tok(c2.get("/2fa"))
+    assert c2.post("/2fa", data={"csrf": t2, "code": "123456"}).status_code == 401
+    assert c2.post("/2fa", data={"csrf": t2, "code": codes[0]}).status_code == 302
+    assert c2.get("/equipamentos").status_code == 200 and users.get("chefe")["recovery_left"] == 7
+    c3 = app.test_client()
+    c3.post("/login", data={"csrf": tok(c3.get("/login")), "user": "chefe", "password": "Forte-Pw-2026x"})
+    assert c3.post("/2fa", data={"csrf": tok(c3.get("/2fa")), "code": codes[0]}).status_code == 401   # já usado
+    log = (inst[0] / "logs" / "web-audit.log").read_text()
+    assert "2fa-ativado" in log and "senha+recuperacao" in log and "2fa-falhou" in log
+    assert secret.replace(" ", "") not in log
+
+
+def test_2fa_reset_and_read_user_optional(inst):
+    root, app = inst
+    users = app.extensions["noc"]["users"]
+    leitor = login(app, "leitor", READ_PW)                    # leitura: sem 2FA obrigatório
+    assert leitor.get("/equipamentos").status_code == 200
+    enroll(users, "leitor")
+    assert leitor.get("/equipamentos").status_code == 302      # sessão sem 2FA deixa de valer
+    leitor = login(app, "leitor", READ_PW)
+    t = leitor.csrf
+    r = leitor.post("/2fa/desativar", data={"csrf": t, "password": READ_PW, "code": next_code(users, "leitor")})
+    assert r.status_code == 302 and not users.get("leitor")["totp_enabled"]
+    admin = login(app)
+    enroll(users, "leitor")
+    post(admin, "/usuarios/2fa", name="leitor")
+    assert not users.get("leitor")["totp_enabled"]
+    import subprocess
+    import sys
+    enroll(users, "leitor")
+    r = subprocess.run([sys.executable, "-m", "noc_toolkit", "web-user", "reset-2fa", "leitor"], cwd=root,
+                       capture_output=True, text=True, env={**os.environ, "PYTHONPATH": str(ROOT)})
+    assert r.returncode == 0 and not users.get("leitor")["totp_enabled"]
+    r = subprocess.run([sys.executable, "-m", "noc_toolkit", "web-user", "list"], cwd=root, capture_output=True,
+                       text=True, env={**os.environ, "PYTHONPATH": str(ROOT)})
+    assert "2FA ativo" in r.stdout
+
+
+def test_2fa_pending_expires(inst, monkeypatch):
+    _, app = inst
+    c = app.test_client()
+    c.post("/login", data={"csrf": tok(c.get("/login")), "user": "admin", "password": ADMIN_PW})
+    real = time.time
+    monkeypatch.setattr("noc_toolkit.web.app.time.time", lambda: real() + 400)
+    r = c.get("/2fa")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/login")

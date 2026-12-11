@@ -39,6 +39,7 @@ ssh:
 #   session_hours: 8
 #   cookie_secure: false        # true com HTTPS no nginx
 #   behind_proxy: true
+#   require_2fa_admin: true     # acesso total exige o aplicativo autenticador (Google Authenticator, Authy)
 
 credentials:
   default:

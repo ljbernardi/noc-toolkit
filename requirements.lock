@@ -40,6 +40,7 @@ rich==15.0.0
 ruamel-yaml==0.19.1
 scp==0.16.2
 secretstorage==3.5.0 ; sys_platform == 'linux'
+segno==1.6.6
 textfsm==2.1.2
 typing-extensions==4.16.0 ; python_full_version < '3.11'
 waitress==3.0.2

@@ -262,10 +262,12 @@ def build_parser() -> argparse.ArgumentParser:
     wb.add_argument("--threads", type=int, default=8, help="threads do servidor (padrão 8)")
     wb.add_argument("--schedule-file", metavar="ARQ", default="config/schedule.yaml",
                     help="arquivo de agendas editado pelo painel (padrão config/schedule.yaml)")
-    wu = sub.add_parser("web-user", parents=common, help="usuários do painel web: add, passwd, role, del, list",
+    wu = sub.add_parser("web-user", parents=common,
+                        help="usuários do painel web: add, passwd, role, reset-2fa, del, list",
                         description="Gerencia os usuários do painel web (state/web_users.json, hash scrypt). "
                                     "Perfis: admin (acesso total) e leitura.")
-    wu.add_argument("action", choices=["add", "passwd", "role", "del", "list"], help="ação")
+    wu.add_argument("action", choices=["add", "passwd", "role", "reset-2fa", "del", "list"],
+                    help="ação (reset-2fa: desliga a verificação em duas etapas de quem perdeu o celular)")
     wu.add_argument("name", nargs="?", help="nome do usuário")
     wu.add_argument("--role", choices=["admin", "leitura"], help="perfil (add: padrão leitura; role: obrigatório)")
     wu.add_argument("--password-stdin", action="store_true",
@@ -490,7 +492,8 @@ def cmd_web_user(args) -> int:
             if not rows:
                 print("Nenhum usuário. Crie o primeiro: noc-toolkit web-user add admin --role admin")
             for u in rows:
-                print(f"{u['name']:<20} {ROLES[u['role']]:<13} último acesso: "
+                mfa = "2FA ativo" if u["totp_enabled"] else "2FA pendente" if u["role"] == "admin" else "sem 2FA"
+                print(f"{u['name']:<20} {ROLES[u['role']]:<13} {mfa:<13} último acesso: "
                       f"{(u.get('last_login') or '—').replace('T', ' ')}")
             return EXIT_OK
         if not args.name:
@@ -506,6 +509,9 @@ def cmd_web_user(args) -> int:
                 raise UserError("informe --role admin ou --role leitura")
             store.set_role(args.name, args.role)
             print(f"Perfil de {args.name}: {ROLES[args.role]}.")
+        elif args.action == "reset-2fa":
+            store.totp_reset(args.name)
+            print(f"2FA de {args.name} desligado: no próximo login ele cadastra o aplicativo de novo.")
         elif args.action == "del":
             store.delete(args.name)
             print(f"Usuário {args.name} apagado.")

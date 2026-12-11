@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Ativar verificação em duas etapas{% endblock %}
+{% block body %}
+<h1>Ativar verificação em duas etapas</h1>
+{% if required %}<div class="flash error">Quem tem acesso total precisa ativar a verificação em duas etapas antes de usar o painel.</div>{% endif %}
+<div class="card" style="max-width:640px">
+  <ol>
+    <li>Instale um aplicativo autenticador no celular: <b>Google Authenticator</b>, <b>Authy</b>, Microsoft Authenticator ou FreeOTP.</li>
+    <li>No aplicativo, adicione uma conta lendo o QR code:
+      {% if qr %}<p><img src="{{ qr }}" alt="QR code" style="width:220px;height:220px;background:#fff;border-radius:8px"></p>{% endif %}
+      <p class="small">Sem câmera? Digite a chave manualmente (tipo: baseada em tempo):<br><span class="mono" style="font-size:15px">{{ secret }}</span></p>
+    </li>
+    <li>Digite o código de 6 dígitos que o aplicativo mostra:</li>
+  </ol>
+  <form method="post" class="row">{{ csrf_field() }}
+    <div><input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="8" autofocus style="font-size:20px;letter-spacing:.2em;width:100%"></div>
+    <div style="flex:0"><button>Ativar</button></div>
+  </form>
+  <p class="small muted">A chave fica só no servidor (state/web_users.json, permissão 600) e no seu aplicativo. Não compartilhe o QR code.</p>
+</div>
+{% endblock %}

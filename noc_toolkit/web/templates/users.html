@@ -1,17 +1,19 @@
 {% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Usuários{% endblock %}
 {% block body %}
 <h1>Usuários do painel</h1>
-<p class="muted small"><b>Leitura</b>: vê relatórios, inventário, credenciais (só o estado), agendas e coletas. <b>Acesso total</b>: tudo, inclusive alterar, executar e gerir usuários.</p>
-<div class="tbl"><table><tr><th>Usuário</th><th>Perfil</th><th>Criado</th><th>Último acesso</th><th>Alterar</th></tr>
+<p class="muted small"><b>Leitura</b>: vê relatórios, inventário, credenciais (só o estado), agendas e coletas. <b>Acesso total</b>: tudo, inclusive alterar, executar e gerir usuários{% if require_2fa_admin %} — exige verificação em duas etapas (aplicativo autenticador){% endif %}.</p>
+<div class="tbl"><table><tr><th>Usuário</th><th>Perfil</th><th>2FA</th><th>Criado</th><th>Último acesso</th><th>Alterar</th></tr>
 {% for u in rows %}<tr><td><b>{{ u.name }}</b>{% if u.name == me.name %} <span class="muted small">(você)</span>{% endif %}</td>
 <td><form class="inline" method="post" action="{{ url_for('users_action', action='perfil') }}">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}">
 <select name="role">{% for k, l in ROLES.items() %}<option value="{{ k }}" {{ 'selected' if k == u.role }}>{{ l }}</option>{% endfor %}</select> <button class="sec">ok</button></form></td>
+<td>{% if u.totp_enabled %}<span class="pill ok">ativo</span>{% elif u.role == 'admin' and require_2fa_admin %}<span class="pill warning">pendente</span>{% else %}<span class="muted small">—</span>{% endif %}</td>
 <td class="small">{{ (u.created or '').replace('T', ' ') }}</td><td class="small">{{ (u.last_login or '—').replace('T', ' ') }}</td>
 <td><details><summary>senha / apagar</summary>
 <form method="post" action="{{ url_for('users_action', action='senha') }}" class="row">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}">
   <div><label>Senha nova</label><input type="password" name="password" minlength="10" autocomplete="new-password" required></div>
   <div><label>Confirme</label><input type="password" name="confirm" autocomplete="new-password" required></div>
   <div style="flex:0"><button>Redefinir</button></div></form>
+{% if u.totp_enabled %}<form method="post" action="{{ url_for('users_action', action='2fa') }}" data-confirm="Redefinir o 2FA de {{ u.name }}? No próximo login ele cadastra o aplicativo de novo." style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}"><button class="sec">Redefinir 2FA (perdeu o celular)</button></form>{% endif %}
 {% if u.name != me.name %}<form method="post" action="{{ url_for('users_action', action='apagar') }}" data-confirm="Apagar o usuário {{ u.name }}?" style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}"><button class="danger">Apagar</button></form>{% endif %}
 </details></td></tr>{% endfor %}
 </table></div>
