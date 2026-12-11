@@ -279,6 +279,20 @@ def build_parser() -> argparse.ArgumentParser:
     wu.add_argument("--password-stdin", action="store_true",
                     help="lê a senha da entrada padrão (para scripts) em vez de perguntar")
 
+    hk = sub.add_parser("hostkeys", parents=common, help="confere as host keys SSH e alerta as trocadas",
+                        description="scan: busca a host key de cada equipamento (só a troca de chaves SSH, sem login) — "
+                                    "grava no known_hosts a de quem ainda não tem e ALERTA quem apresenta chave "
+                                    "diferente da gravada (nunca troca sozinho). list: alertas pendentes. accept: "
+                                    "troca a chave de um equipamento em alerta, conferindo de novo antes.")
+    hk.add_argument("action", nargs="?", choices=["scan", "list", "accept"], default="scan",
+                    help="scan (padrão), list ou accept")
+    _add_filters(hk)
+    hk.add_argument("--no-add", action="store_true", help="scan: só confere, não grava as chaves novas")
+    hk.add_argument("--workers", type=int, default=10, help="equipamentos em paralelo (padrão 10)")
+    hk.add_argument("--timeout", type=float, default=8, help="segundos por equipamento (padrão 8)")
+    hk.add_argument("--fingerprint", metavar="SHA256:...",
+                    help="accept: fingerprint nova esperada (sem ela, mostra e pede confirmação)")
+
     bk = sub.add_parser("backup", parents=common, help="backup completo dos dados da aplicação (tar.gz)",
                         description="Gera em state/backups um tar.gz com config/, inventory/, .env, state/ (histórico, "
                                     "usuários do painel), web/config.php e uma cópia do log de auditoria. Contém "
@@ -292,6 +306,8 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("file", help="arquivo noc-toolkit-backup_*.tar.gz")
     rs.add_argument("-y", "--yes", action="store_true", help="não pergunta a confirmação")
     rs.add_argument("--check", action="store_true", help="só confere o arquivo, sem restaurar")
+    rs.add_argument("--no-hostkeys", action="store_true",
+                    help="não confere as host keys SSH depois (padrão: grava as que faltam e alerta as trocadas)")
 
     sc = sub.add_parser("schedule", parents=common,
                         help="agendamento por marcação (config/schedule.yaml): list, run, crontab",
@@ -329,6 +345,8 @@ def build_parser() -> argparse.ArgumentParser:
     ii.add_argument("--skip-invalid", action="store_true",
                     help="importa as linhas válidas mesmo havendo linhas com erro")
     ii.add_argument("--default-port", type=int, default=22, help="porta SSH quando a coluna estiver vazia (padrão 22)")
+    ii.add_argument("--no-hostkeys", action="store_true",
+                    help="não busca as host keys SSH dos importados (padrão: busca e grava as novas, alerta as trocadas)")
     ii.add_argument("--delimiter", choices=["auto", ";", ",", "|", "tab", "space"], default="auto",
                     help="separador das colunas (padrão: detecta)")
 
@@ -474,9 +492,11 @@ def cmd_backup(args) -> int:
     state_dir, log_dir, reports = rel(g.get("state_dir", "state")), rel(g.get("log_dir", "logs")), \
         rel(g.get("output_dir", "reports"))
     who = getpass.getuser()
+    from .core.hostkeys import target_file
+    kh = target_file(settings["ssh"])
     if args.command == "backup":
         try:
-            dest = bk.create(root, state_dir, log_dir, reports, who, with_reports=args.with_reports,
+            dest = bk.create(root, state_dir, log_dir, reports, who, with_reports=args.with_reports, known_hosts=kh,
                              label=args.label, version=__version__)
         except (OSError, bk.BackupError) as exc:
             audit.write(log_dir, who, "cli", "backup-falhou", "", erro=str(exc)[:200])
@@ -502,9 +522,10 @@ def cmd_backup(args) -> int:
             return EXIT_ERROR
     try:
         pre = bk.create(root, state_dir, log_dir, reports, who, with_reports=bool(man.get("with_reports")),
+                        known_hosts=kh,
                         label="antes-da-restauracao", version=__version__)
         audit.write(log_dir, who, "cli", "backup-gerado", pre.name, motivo="automático antes da restauração")
-        res = bk.restore(src, root, state_dir, reports)
+        res = bk.restore(src, root, state_dir, reports, known_hosts=kh)
     except (OSError, bk.BackupError) as exc:
         audit.write(log_dir, who, "cli", "backup-restauracao-falhou", src.name, erro=str(exc)[:300])
         print(f"ERRO: {exc}", file=sys.stderr)
@@ -512,8 +533,103 @@ def cmd_backup(args) -> int:
     audit.write(log_dir, who, "cli", "backup-restaurado", src.name, arquivos=len(res["restored"]),
                 gerado_em=man.get("created"), gerado_por=man.get("user"), copia_anterior=pre.name)
     print(f"Restaurado: {len(res['restored'])} arquivo(s). Cópia do estado anterior: {pre}")
+    if res.get("known_hosts_added"):
+        print(f"known_hosts: {res['known_hosts_added']} host key(s) do backup acrescentada(s) em {kh} "
+              "(as já conhecidas não foram trocadas)")
     print("O log de auditoria não foi alterado. Reinicie o painel: sudo systemctl restart noc-toolkit-web")
+    if not args.no_hostkeys:
+        _auto_hostkeys(args, None, "restauração")
     return EXIT_OK
+
+
+def cmd_hostkeys(args) -> int:
+    """hostkeys scan|list|accept — known_hosts dos equipamentos, com alerta de troca."""
+    import getpass
+
+    from .core import audit
+    from .core import hostkeys as hk
+    settings_path, inventory_path = _paths(args)
+    settings = load_settings(settings_path)
+    g, ssh = settings["general"], settings["ssh"]
+    state_dir = Path(str(g.get("state_dir", "state"))).expanduser()
+    log_dir = Path(str(g.get("log_dir", "logs"))).expanduser()
+    who = getpass.getuser()
+    if args.action == "list":
+        rows = hk.alerts(state_dir)
+        if not rows:
+            print("Nenhuma troca de host key pendente.")
+            return EXIT_OK
+        for r in rows:
+            print(f"{r['device']} ({r['key']}) — visto em {r['seen'].replace('T', ' ')} ({r.get('source', '')})")
+            for o in r.get("old") or []:
+                print(f"    gravada: {o['type']} {o['sha256']}")
+            print(f"    NOVA:    {r['new']['type']} {r['new']['sha256']}  {r['new']['md5']}")
+        print("Confira a fingerprint nova no próprio equipamento (display/show ssh server key...) e troque com: "
+              "noc-toolkit hostkeys accept -d NOME")
+        return EXIT_CRITICAL
+    devices = filter_devices(load_inventory(inventory_path), args.device, args.site, args.role, args.tag,
+                             args.platform, args.credential)
+    if args.action == "accept":
+        if not args.device or len(devices) != 1:
+            print("ERRO: accept precisa de um equipamento: -d NOME", file=sys.stderr)
+            return EXIT_ERROR
+        d = devices[0]
+        cur = {r["device"]: r for r in hk.alerts(state_dir)}.get(d.name)
+        if not cur:
+            print(f"{d.name}: não há troca de host key pendente.")
+            return EXIT_OK
+        fp = cur["new"]["sha256"]
+        if args.fingerprint:
+            if args.fingerprint.strip() not in (fp, cur["new"]["md5"]):
+                print(f"ERRO: a fingerprint informada não é a do alerta ({fp})", file=sys.stderr)
+                return EXIT_ERROR
+        else:
+            print(f"{d.name}: trocar a host key gravada pela NOVA {cur['new']['type']} {fp} ({cur['new']['md5']})?")
+            if not sys.stdin.isatty() or input("Confira no equipamento e digite TROCAR: ").strip() != "TROCAR":
+                print("Cancelado.")
+                return EXIT_ERROR
+        try:
+            res = hk.replace(d, ssh, state_dir, cur["new"]["b64"], timeout=args.timeout)
+        except hk.HostKeyError as exc:
+            audit.write(log_dir, who, "cli", "hostkey-troca-recusada", d.name, motivo=str(exc)[:200])
+            print(f"ERRO: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        audit.write(log_dir, who, "cli", "hostkey-trocada", d.name, host=res["name"], nova=res["new"]["sha256"],
+                    antiga=",".join(o["sha256"] for o in res["old"]))
+        print(f"{d.name}: host key trocada ({res['removed']} entrada(s) antiga(s) removida(s); cópia "
+              f"known_hosts.bak-*) → {res['file']}")
+        return EXIT_OK
+    if not devices:
+        print("Nenhum equipamento selecionado.")
+        return EXIT_OK
+    print(f"Conferindo a host key de {len(devices)} equipamento(s) (sem login)...")
+    res = hk.verify(devices, ssh, state_dir, add=not args.no_add, workers=args.workers, timeout=args.timeout,
+                    source="hostkeys scan")
+    count: dict[str, int] = {}
+    for r in res:
+        count[r["status"]] = count.get(r["status"], 0) + 1
+        if r["status"] == "added":
+            print(f"  + {r['device']:<24} gravada   {r['new']['type']} {r['new']['sha256']}")
+        elif r["status"] == "new":
+            print(f"  ? {r['device']:<24} sem host key gravada: {r['new']['type']} {r['new']['sha256']}")
+        elif r["status"] == "changed":
+            print(f"  ! {r['device']:<24} HOST KEY TROCADA — nova {r['new']['type']} {r['new']['sha256']} "
+                  f"(gravada: {', '.join(o['sha256'] for o in r['old'])})")
+        elif r["status"] == "fail":
+            print(f"  x {r['device']:<24} sem resposta: {r['error']}")
+    added = [r["device"] for r in res if r["status"] == "added"]
+    changed = [r for r in res if r["status"] == "changed"]
+    if added:
+        audit.write(log_dir, who, "cli", "hostkeys-gravadas", ",".join(added)[:500], total=len(added))
+    for r in changed:
+        if r.get("fresh"):
+            audit.write(log_dir, who, "cli", "hostkey-alerta", r["device"], nova=r["new"]["sha256"])
+    print(f"Resumo: {count.get('ok', 0)} conferem, {count.get('added', 0)} gravadas, {count.get('new', 0)} sem "
+          f"gravar, {len(changed)} TROCADAS, {count.get('fail', 0)} sem resposta.")
+    if changed:
+        print("Troque só depois de conferir no equipamento: painel > Host keys, ou noc-toolkit hostkeys accept -d NOME")
+        return EXIT_CRITICAL
+    return EXIT_WARNING if count.get("fail") else EXIT_OK
 
 
 def _web_store(args):
@@ -1372,12 +1488,32 @@ def cmd_inventory_import(args) -> int:
     print(f"{'Criado' if created else 'Atualizado'}: {inventory_path} — {summary}")
     if backup:
         print(f"Backup:     {backup}")
+    names = [*rep.added, *[n for n, _ in rep.updated]]
+    if names and not args.no_hostkeys:
+        _auto_hostkeys(args, names, "importação")
     return EXIT_OK
+
+
+def _auto_hostkeys(args, names: list[str] | None, reason: str) -> None:
+    """Depois de importar/restaurar: grava as host keys que faltam e alerta as trocadas (ssh.auto_hostkeys)."""
+    import argparse as _ap
+    settings_path, _ = _paths(args)
+    if not load_settings(settings_path)["ssh"].get("auto_hostkeys", True):
+        return
+    print(f"\nHost keys SSH ({reason}) — desligue com ssh.auto_hostkeys: false ou --no-hostkeys:")
+    ns = _ap.Namespace(**{**vars(args), "action": "scan", "device": names, "site": None, "role": None, "tag": None,
+                          "platform": None, "credential": None, "no_add": False, "workers": 10, "timeout": 8,
+                          "fingerprint": None})
+    try:
+        cmd_hostkeys(ns)
+    except Exception as exc:  # noqa: BLE001 — a importação/restauração já foi feita; só avisa
+        print(f"AVISO: verificação de host keys não concluída: {exc} — rode 'noc-toolkit hostkeys scan'",
+              file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command not in ("web", "web-user", "backup", "restore"):   # não precisam das senhas
+    if args.command not in ("web", "web-user", "backup", "restore", "hostkeys"):   # não precisam das senhas
         _load_env(Path.cwd())
     try:
         settings_path, _ = _paths(args)
@@ -1401,6 +1537,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_web(args)
         if args.command in ("backup", "restore"):
             return cmd_backup(args)
+        if args.command == "hostkeys":
+            return cmd_hostkeys(args)
         if args.command == "web-user":
             return cmd_web_user(args)
         if args.command in ("tag-rename", "tag-remove"):

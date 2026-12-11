@@ -118,7 +118,7 @@ def test_audit_chain_detects_tampering(tmp_path):
 
 def test_cli_backup_restore(tmp_path):
     root = _inst(tmp_path)
-    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    env = {**os.environ, "PYTHONPATH": str(ROOT), "HOME": str(root / "home")}
     r = subprocess.run([sys.executable, "-m", "noc_toolkit", "backup", "--label", "cli"], cwd=root, env=env,
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
@@ -134,3 +134,22 @@ def test_cli_backup_restore(tmp_path):
     rows, check = audit.read(root / "logs")
     acts = [x["action"] for x in rows]
     assert check["ok"] and "backup-gerado" in acts and "backup-restaurado" in acts and rows[-1]["ip"] == "cli"
+
+
+def test_known_hosts_in_backup_and_merge(tmp_path):
+    root = _inst(tmp_path / "i")
+    kh = tmp_path / "home" / ".ssh" / "known_hosts"
+    kh.parent.mkdir(parents=True)
+    kh.write_text("10.0.0.1 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGQ1Mzd0ZWxlbWV0cmlhLWFudGlnYWNoYXZlMTIz\n"
+                  "[10.0.0.2]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHRlc3RlLWRvLWJhY2t1cC1jaGF2ZS0yMjIyMjIy\n")
+    f = bk.create(root, root / "state", root / "logs", None, "ana", known_hosts=kh)
+    assert "ssh/known_hosts" in tarfile.open(f).getnames()
+    # servidor novo: known_hosts com outra chave para 10.0.0.1 e sem 10.0.0.2
+    kh2 = tmp_path / "novo" / "known_hosts"
+    kh2.parent.mkdir()
+    kh2.write_text("10.0.0.1 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG91dHJhLWNoYXZlLW5vLXNlcnZpZG9yLW5vdm8xMjM0\n")
+    res = bk.restore(f, root, root / "state", None, known_hosts=kh2)
+    txt = kh2.read_text()
+    assert res["known_hosts_added"] == 1 and "[10.0.0.2]:2222" in txt
+    assert "IG91dHJh" in txt and "IGQ1Mzd0" not in txt          # a existente não foi trocada
+    assert not (root / "ssh").exists()                                          # não grava dentro da instalação

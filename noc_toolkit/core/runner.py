@@ -52,6 +52,21 @@ def _record_ssh(dr: DeviceResult, session: Any) -> None:
         log.info("%s: SSH ainda depende de SHA-1 (%s)", dr.device.name, "; ".join(dr.ssh_legacy))
 
 
+def _hostkey_alert(exc: BaseException, device: Device, settings: dict[str, Any]) -> None:
+    """Host key diferente da gravada: alerta para o administrador revisar no painel (Host keys)."""
+    import paramiko
+    if not isinstance(exc, paramiko.BadHostKeyException):
+        return
+    from pathlib import Path
+
+    from . import hostkeys
+    try:
+        hostkeys.record_mismatch(Path(str((settings.get("general") or {}).get("state_dir", "state"))).expanduser(),
+                                 device, exc.key, exc.expected_key)
+    except OSError as err:
+        log.warning("%s: não consegui registrar o alerta de host key: %s", device.name, err)
+
+
 def run_device(module, device: Device, credential: Credential, settings: dict[str, Any],
                session_factory: SessionFactory) -> DeviceResult:
     t0 = time.monotonic()
@@ -102,6 +117,7 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
                 dr.mgmt = mgmtplane.parse(device, mg_out)
     except Exception as exc:  # noqa: BLE001 - qualquer falha vira resultado, nunca derruba a execução
         dr.error = classify_error(exc, stage)
+        _hostkey_alert(exc, device, settings)
         log.warning("%s (%s): %s", device.name, device.host, dr.error)
         log.debug("detalhe", exc_info=True)
     else:

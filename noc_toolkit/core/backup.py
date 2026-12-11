@@ -8,6 +8,8 @@ Entra no backup (caminhos relativos à instalação):
                      — sem state/backups, state/web_jobs e state/web_import
     web/config.php   configuração do painel PHP, se houver
     logs/web-audit.log   CÓPIA do log de auditoria (só para arquivo: a restauração nunca o sobrescreve)
+    ssh/known_hosts  as host keys SSH conhecidas (ssh.known_hosts_file); na restauração entram só as dos
+                     equipamentos que ainda não estão no known_hosts atual — nenhuma chave existente é trocada
     reports/         opcional (with_reports): relatórios HTML/PDF/JSON
 mais o MANIFEST.json (versão, data, quem gerou, SHA-256 de cada arquivo).
 
@@ -31,6 +33,7 @@ from typing import Any, Callable
 
 MANIFEST = "MANIFEST.json"
 AUDIT_ARC = "logs/web-audit.log"
+KH_ARC = "ssh/known_hosts"
 NAME_RE = re.compile(r"^noc-toolkit-backup_\d{8}_\d{6}(?:_[a-z0-9-]{1,40})?\.tar\.gz$")
 STATE_SKIP = {"backups", "web_jobs", "web_import"}
 SECRET_PREFIXES = (".env", "state/")             # restaurados com permissão 600
@@ -57,7 +60,7 @@ def _sha(path: Path) -> str:
 
 
 def collect(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None,
-            with_reports: bool = False) -> list[tuple[Path, str]]:
+            with_reports: bool = False, known_hosts: Path | None = None) -> list[tuple[Path, str]]:
     """(arquivo no disco, nome no backup)."""
     out: list[tuple[Path, str]] = []
 
@@ -75,7 +78,9 @@ def collect(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None
     walk(root / "inventory", "inventory")
     walk(state_dir, "state", STATE_SKIP)
     for f, arc in ((root / ".env", ".env"), (root / "web" / "config.php", "web/config.php"),
-                   (log_dir / "web-audit.log", AUDIT_ARC)):
+                   (log_dir / "web-audit.log", AUDIT_ARC), (known_hosts, KH_ARC)):
+        if f is None:
+            continue
         if f.is_file() and not f.is_symlink():
             out.append((f, arc))
     if with_reports and reports_dir is not None:
@@ -84,8 +89,8 @@ def collect(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None
 
 
 def create(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None, user: str,
-           with_reports: bool = False, label: str = "", version: str = "") -> Path:
-    files = collect(root, state_dir, log_dir, reports_dir, with_reports)
+           with_reports: bool = False, label: str = "", version: str = "", known_hosts: Path | None = None) -> Path:
+    files = collect(root, state_dir, log_dir, reports_dir, with_reports, known_hosts)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     lab = re.sub(r"[^a-z0-9-]+", "-", label.lower()).strip("-")[:40]
     dest = backup_dir(state_dir) / f"noc-toolkit-backup_{stamp}{'_' + lab if lab else ''}.tar.gz"
@@ -152,7 +157,7 @@ def inspect(path: Path) -> dict[str, Any]:
                 continue
             if not m.isfile():
                 raise BackupError(f"tipo de arquivo recusado no backup: {m.name} (só arquivos comuns)")
-            if n != AUDIT_ARC and not n.startswith(RESTORABLE):
+            if n not in (AUDIT_ARC, KH_ARC) and not n.startswith(RESTORABLE):
                 raise BackupError(f"caminho fora do que o backup restaura: {n}")
             if n not in man["files"]:
                 raise BackupError(f"arquivo fora do manifesto: {n}")
@@ -162,11 +167,50 @@ def inspect(path: Path) -> dict[str, Any]:
     return man
 
 
+def merge_known_hosts(data: bytes, dest: Path) -> int:
+    """Acrescenta ao known_hosts atual as entradas do backup de hosts que ele ainda não conhece.
+
+    Host já conhecido nunca tem a chave trocada (se for diferente, a verificação depois alerta). Entradas com hash
+    (|1|...) não dá para comparar pelo nome: ficam de fora.
+    """
+    import paramiko
+
+    cur = paramiko.HostKeys()
+    if dest.is_file():
+        try:
+            cur.load(str(dest))
+        except (OSError, UnicodeDecodeError):
+            pass
+    add = []
+    for ln in data.decode("utf-8", "replace").splitlines():
+        parts = ln.split()
+        if len(parts) < 3 or ln.lstrip().startswith(("#", "@", "|")):
+            continue
+        hosts = parts[0].split(",")
+        if any(cur.lookup(h) for h in hosts):
+            continue
+        add.append(ln.strip())
+    if add:
+        if not dest.parent.exists():
+            dest.parent.mkdir(parents=True)
+            os.chmod(dest.parent, 0o700)
+        new = not dest.exists()
+        old = dest.read_bytes() if not new else b""
+        with dest.open("ab") as fh:
+            if old and not old.endswith(b"\n"):
+                fh.write(b"\n")
+            fh.write(("\n".join(add) + "\n").encode())
+        if new:
+            os.chmod(dest, 0o600)
+    return len(add)
+
+
 def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
-            progress: Callable[[str], None] | None = None) -> dict[str, Any]:
+            progress: Callable[[str], None] | None = None, known_hosts: Path | None = None) -> dict[str, Any]:
     """Restaura sobre a instalação. O log de auditoria do backup é ignorado (o atual continua intacto)."""
     man = inspect(path)
     restored, skipped = [], []
+    kh_added = 0
     with tempfile.TemporaryDirectory(prefix="noc-restore-", dir=state_dir) as tmp, \
             tarfile.open(path, mode="r:gz") as tar:
         for m in tar.getmembers():
@@ -187,6 +231,12 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
             if not f.is_file():
                 continue
             n = f.relative_to(tmp).as_posix()
+            if n == KH_ARC:
+                if known_hosts is None:
+                    skipped.append(n)
+                else:
+                    kh_added = merge_known_hosts(f.read_bytes(), known_hosts)
+                continue
             if n.startswith("state/"):
                 dest = state_dir / n[len("state/"):]
             elif n.startswith("reports/"):
@@ -209,4 +259,5 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
             restored.append(n)
             if progress:
                 progress(n)
-    return {"manifest": {k: v for k, v in man.items() if k != "files"}, "restored": restored, "skipped": skipped}
+    return {"manifest": {k: v for k, v in man.items() if k != "files"}, "restored": restored, "skipped": skipped,
+            "known_hosts_added": kh_added}

@@ -198,6 +198,11 @@ def classify_error(exc: BaseException, stage: str = "") -> str:
                 "diffie-hellman-group14-sha1)" + (f" e o paramiko {paramiko.__version__} não os suporta mais — "
                                                   "rode 'pip install -e .' para voltar ao paramiko 4.x" if old else
                                                   " — atualize o SSH do equipamento ou habilite algoritmos SHA-2"))
+    import paramiko
+    if isinstance(exc, paramiko.BadHostKeyException):
+        return ("HOST KEY TROCADA: a chave SSH do equipamento não é a gravada no known_hosts (troca de equipamento, "
+                "reset/atualização do SSH ou ataque). Conexão recusada — revise em Host keys no painel "
+                "ou 'noc-toolkit hostkeys list'.")
     if "known_hosts" in text or "not found in known_hosts" in text:
         return ("Host key desconhecida. Valide a fingerprint e adicione ao known_hosts "
                 "(veja README: 'Host keys').")
