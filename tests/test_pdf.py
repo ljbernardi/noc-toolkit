@@ -7,6 +7,7 @@ from noc_toolkit.core import pdf
 
 
 def test_find_browser(monkeypatch, tmp_path):
+    monkeypatch.setattr(pdf, "EXTRA_PATHS", ())
     monkeypatch.setattr(pdf.shutil, "which", lambda n: f"/usr/bin/{n}" if n == "google-chrome" else None)
     assert pdf.find_browser({}) == "/usr/bin/google-chrome"
     exe = tmp_path / "chrome"

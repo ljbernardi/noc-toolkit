@@ -55,8 +55,11 @@ def find_browser(settings: dict[str, Any]) -> str | None:
     "cannot track application process", "Fontconfig error", ERR_FILE_NOT_FOUND)."""
     conf = str((settings.get("general") or {}).get("pdf_browser") or "").strip()
     found: list[str] = []
-    for p in [*map(shutil.which, BROWSERS), *EXTRA_PATHS]:
-        if p and os.path.isfile(p) and os.access(p, os.X_OK) and p not in found:
+    for p in map(shutil.which, BROWSERS):           # o which já confere que existe e é executável
+        if p and p not in found:
+            found.append(p)
+    for p in EXTRA_PATHS:                            # fora do PATH do serviço (ex.: /opt/google/chrome)
+        if os.path.isfile(p) and os.access(p, os.X_OK) and p not in found:
             found.append(p)
     deb = next((p for p in found if not is_snap(p)), None)
     if conf:
