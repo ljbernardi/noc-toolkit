@@ -441,3 +441,15 @@ def test_stale_login_page_renews(inst):
     c2 = app.test_client()
     r = c2.post("/login", data={"csrf": "x", "user": "admin", "password": ADMIN_PW}, follow_redirects=True)
     assert "web.cookie_secure" in r.get_data(as_text=True)
+
+
+def test_parallel_favicon_does_not_break_login(inst):
+    """O navegador pede /favicon.ico (e outras URLs) enquanto a tela de login está aberta: o token não muda."""
+    _, app = inst
+    c = app.test_client()
+    t = tok(c.get("/login?next=/"))
+    assert c.get("/favicon.ico").status_code in (200, 204)
+    assert c.get("/equipamentos").status_code == 302          # outra aba sem login
+    r = c.post("/login?next=/", data={"csrf": t, "user": "leitor", "password": READ_PW})
+    assert r.status_code == 302 and r.headers["Location"] == "/"
+    assert c.get("/equipamentos").status_code == 200
