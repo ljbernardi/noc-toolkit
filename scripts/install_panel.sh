@@ -9,7 +9,9 @@
 #   1. pacotes nginx, php-fpm e acl (pergunta antes de instalar);
 #   2. pasta de relatórios (reports_dir do web/config.php ou <instalação>/reports): cria, grupo do PHP-FPM,
 #      2750 (setgid); acesso de passagem (x) para o PHP-FPM nas pastas acima da instalação;
-#   3. web/config.php a partir do exemplo (os caminhos já são os da instalação);
+#   3. web/config.php a partir do exemplo (os caminhos já são os da instalação) e a identificação: com
+#      general.organization vazio, pergunta o provedor e o setor (ou use --org/--dept) e grava no settings.yaml
+#      pelo "noc-toolkit identity" (como o dono da instalação, com backup); libera a leitura do logotipo;
 #   4. botão "Gerar relatório executivo": pasta state/ no grupo do PHP-FPM com setgid (2750) e events.jsonl 640
 #      — combina com general.state_group no settings.yaml, sem ACL —, leitura do config/settings.yaml (ACL ou
 #      grupo) e gravação na pasta de relatórios para o usuário do PHP-FPM;
@@ -18,14 +20,17 @@
 #   6. navegador do "Gerar PDF": com só o Chromium snap (ou nenhum), pergunta e instala o Google Chrome .deb
 #      (Ubuntu) ou o pacote chromium (Debian);
 #   7. roda o scripts/check_panel.sh.
-# Opções: --dir PASTA, --user www-data, -n/--server-name NOME, -y/--yes (sim para as perguntas), --chrome
-# (instala o navegador sem perguntar), --force (sobrescreve o site do nginx), --dry-run.
-# Não mexe nos equipamentos nem no config/settings.yaml; precisa de root (exceto --dry-run).
+# Opções: --dir PASTA, --user www-data, -n/--server-name NOME, --org "Provedor", --dept "Setor", -y/--yes (sim
+# para as perguntas), --chrome (instala o navegador sem perguntar), --force (sobrescreve o site do nginx), --dry-run.
+# Não mexe nos equipamentos; no config/settings.yaml, só a identificação (provedor/setor). Precisa de root (exceto
+# --dry-run).
 set -uo pipefail
 
 DIR=""
 WEBUSER=www-data
 SERVER_NAME=""
+ORG=""
+DEPT=""
 YES=0
 CHROME=0
 FORCE=0
@@ -35,11 +40,13 @@ while [ $# -gt 0 ]; do
     --dir) DIR=$2; shift 2 ;;
     --user) WEBUSER=$2; shift 2 ;;
     -n|--server-name) SERVER_NAME=$2; shift 2 ;;
+    --org) ORG=$2; shift 2 ;;
+    --dept) DEPT=$2; shift 2 ;;
     -y|--yes) YES=1; shift ;;
     --chrome) CHROME=1; shift ;;
     --force) FORCE=1; shift ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "opção desconhecida: $1" >&2; exit 2 ;;
   esac
 done
@@ -134,12 +141,51 @@ fi
 info "no config/settings.yaml, use a mesma pasta: general.output_dir: $rdir"
 
 # ------------------------------------------------------------------ 3. web/config.php
-step "3. web/config.php"
+step "3. web/config.php e identificação (provedor · setor)"
 if [ -f "$DIR/web/config.php" ]; then
   info "OK: já existe (não alterado)"
 else
   run cp "$DIR/web/config.example.php" "$DIR/web/config.php"
-  info "edite o 'title' no web/config.php se quiser; os caminhos já são os da instalação"
+  info "os caminhos e o título (provedor · setor do settings.yaml) já são os da instalação"
+fi
+gen_get() {  # valor simples de general.<chave> no settings.yaml (sem aspas e comentário)
+  awk -v k="$1" '/^general:/{g=1;next} /^[^ \t#]/{g=0} g && $0 ~ "^[ \t]+"k"[ \t]*:" {sub(/^[^:]*:[ \t]*/,""); print; exit}' \
+    "$DIR/config/settings.yaml" 2>/dev/null | sed 's/[[:space:]]#.*$//; s/^["'"'"']//; s/["'"'"'][[:space:]]*$//; s/[[:space:]]*$//'
+}
+tk="$DIR/.venv/bin/noc-toolkit"
+owner=$(stat -c %U "$DIR")
+if [ ! -f "$DIR/config/settings.yaml" ]; then
+  info "sem config/settings.yaml — copie o exemplo e rode de novo para gravar o provedor e o setor"
+elif [ ! -x "$tk" ]; then
+  info "noc-toolkit não encontrado em $tk — depois: noc-toolkit identity -o \"Provedor\" -d \"Setor\""
+elif [ -n "$ORG$DEPT" ]; then
+  idargs=()
+  [ -n "$ORG" ] && idargs+=(-o "$ORG")
+  [ -n "$DEPT" ] && idargs+=(-d "$DEPT")
+  run runuser -u "$owner" -- env -C "$DIR" "$tk" identity "${idargs[@]}"
+elif [ -z "$(gen_get organization)" ]; then
+  if [ "$YES" -eq 0 ] && [ -t 0 ]; then
+    info "general.organization está vazio: informe o provedor e o setor (topo dos relatórios e do painel; Enter mantém)"
+    run runuser -u "$owner" -- env -C "$DIR" "$tk" identity -i
+  else
+    info "general.organization está vazio — depois: noc-toolkit identity -o \"Provedor\" -d \"Setor\" (ou --org/--dept aqui)"
+  fi
+else
+  info "OK: identificação: $(gen_get organization) · $(gen_get department)"
+fi
+logo=$(gen_get logo)
+if [ -n "$logo" ] && user_ok; then
+  case "$logo" in /*) lf=$logo ;; *) lf="$DIR/$logo" ;; esac
+  if [ ! -f "$lf" ]; then
+    info "general.logo: $lf não existe"
+  elif [ "$(id -u)" -eq 0 ] && as_web_test -r "$lf"; then
+    info "OK: $WEBUSER lê o logotipo $lf"
+  elif command -v setfacl >/dev/null 2>&1; then
+    run setfacl -m "u:$WEBUSER:x" "$(dirname "$lf")"
+    run setfacl -m "u:$WEBUSER:r" "$lf"
+  else
+    run chmod o+r "$lf"
+  fi
 fi
 
 # ------------------------------------------------------------------ 4. botão do executivo

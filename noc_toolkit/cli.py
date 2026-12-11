@@ -236,6 +236,21 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("--dry-run", action="store_true", help="mostra o que mudaria, sem gravar")
     tr.add_argument("--no-backup", action="store_true", help="não cria devices.yaml.bak-<data>")
 
+    idn = sub.add_parser("identity", parents=common,
+                         help="provedor, setor e logotipo do topo dos relatórios e do painel (settings.yaml)",
+                         description="Mostra ou grava general.organization, general.department e general.logo no "
+                                     "config/settings.yaml, mantendo comentários, dono, grupo e ACL do arquivo "
+                                     "(com backup). Sem opções, só mostra.")
+    idn.add_argument("-o", "--organization", metavar="NOME", help="nome do provedor/empresa")
+    idn.add_argument("-d", "--department", metavar="SETOR", help="setor que roda o toolkit")
+    idn.add_argument("--logo", metavar="ARQUIVO",
+                     help="PNG/JPG/SVG/WEBP/GIF até 256 KB; relativo à instalação (ex.: config/logo.png)")
+    idn.add_argument("--no-logo", action="store_true", help="remove o logotipo")
+    idn.add_argument("-i", "--interactive", action="store_true",
+                     help="pergunta provedor e setor (Enter mantém o valor atual)")
+    idn.add_argument("--dry-run", action="store_true", help="mostra o que mudaria, sem gravar")
+    idn.add_argument("--no-backup", action="store_true", help="não cria settings.yaml.bak-<data>")
+
     sc = sub.add_parser("schedule", parents=common,
                         help="agendamento por marcação (config/schedule.yaml): list, run, crontab",
                         description="Tarefas agendadas por marcação: cada tarefa do schedule.yaml define filtros "
@@ -399,6 +414,105 @@ def cmd_tag_fix(args) -> int:
     return EXIT_OK
 
 
+def cmd_identity(args) -> int:
+    """identity: mostra ou grava provedor, setor e logotipo no settings.yaml."""
+    from .core.settings import LOGO_MAX_BYTES, identity, install_dir, logo_check, logo_path
+    from .core.yamledit import edit_inventory
+
+    settings_path, _ = _paths(args)
+    settings = load_settings(settings_path)
+    cur = identity(settings)
+    g = settings.get("general") or {}
+    want: dict[str, str | None] = {}
+    if args.interactive:
+        if not sys.stdin.isatty():
+            print("ERRO: --interactive precisa de terminal; use -o e -d", file=sys.stderr)
+            return EXIT_ERROR
+        org = input(f"Provedor/empresa [{g.get('organization') or ''}]: ").strip()
+        dept = input(f"Setor [{cur['department']}]: ").strip()
+        if org:
+            want["organization"] = org
+        if dept:
+            want["department"] = dept
+    for key in ("organization", "department"):
+        v = getattr(args, key)
+        if v is not None:
+            if not v.strip() or len(v) > 120 or any(c in v for c in "\r\n"):
+                print(f"ERRO: {key} vazio, com quebra de linha ou maior que 120 caracteres", file=sys.stderr)
+                return EXIT_ERROR
+            want[key] = v.strip()
+    if args.logo:
+        p = Path(args.logo).expanduser()
+        full = p if p.is_absolute() else install_dir(settings) / p
+        why = logo_check(full) if full.is_file() else f"general.logo: {full} não existe"
+        if why:
+            print(f"ERRO: {why}", file=sys.stderr)
+            return EXIT_ERROR
+        want["logo"] = args.logo
+    if args.no_logo:
+        want["logo"] = None
+
+    if not want:
+        lp = logo_path(settings)
+        print(f"Provedor:   {cur['organization'] or '(não preenchido — general.organization)'}")
+        print(f"Setor:      {cur['department']}")
+        print(f"Cabeçalho:  {cur['header']}")
+        if lp is None:
+            print("Logotipo:   (nenhum — general.logo)")
+        else:
+            why = logo_check(lp) if lp.is_file() else f"{lp} não existe"
+            print(f"Logotipo:   {lp}" + (f"  [AVISO] {why}" if why else ""))
+        print(f"Arquivo:    {settings['_source']}")
+        return EXIT_OK
+    if not settings_path.is_file():
+        print(f"ERRO: {settings_path} não existe — copie o exemplo: cp config/settings.example.yaml "
+              f"{settings_path}", file=sys.stderr)
+        return EXIT_ERROR
+
+    def mutate(data):
+        from ruamel.yaml.comments import CommentedMap
+        if data is None or "general" not in data or data["general"] is None:
+            data = data if data is not None else CommentedMap()
+            data["general"] = CommentedMap()
+        gen = data["general"]
+        changes = []
+        for k, v in want.items():
+            old = gen.get(k)
+            if v is None:
+                if k in gen:
+                    del gen[k]
+                    changes.append((k, old, None))
+            elif old != v:
+                if k in gen:
+                    gen[k] = v
+                else:
+                    gen.insert(len([x for x in ("organization", "department") if x in gen]), k, v)
+                changes.append((k, old, v))
+        if "department" in want and "report_header" in gen:
+            changes.append(("report_header", gen["report_header"], None))
+            del gen["report_header"]
+        return changes
+
+    changes, _, _ = edit_inventory(settings_path, mutate, dry_run=True)
+    if not changes:
+        print("Nada a alterar.")
+        return EXIT_OK
+    for k, old, new in changes:
+        print(f"  ~ general.{k:<13} {old if old not in (None, '') else '(vazio)'}  →  "
+              f"{new if new is not None else '(removido)'}")
+    if args.dry_run:
+        print("(--dry-run: nada gravado)")
+        return EXIT_OK
+    _, backup, _ = edit_inventory(settings_path, mutate, backup=not args.no_backup, in_place=True)
+    load_settings(settings_path)          # valida o resultado
+    print(f"Gravado:   {settings_path}")
+    if backup:
+        print(f"Backup:    {backup}")
+    print(f"Cabeçalho: {identity(load_settings(settings_path))['header']} — vale para os próximos relatórios "
+          f"e para o painel (logotipo até {LOGO_MAX_BYTES // 1024} KB).")
+    return EXIT_OK
+
+
 def cmd_tag_rename(args) -> int:
     """tag-rename ANTIGA NOVA e tag-remove TAG (NOVA = None)."""
     import re
@@ -546,7 +660,12 @@ def cmd_check_config(args) -> int:
     from .core.settings import identity
     ident = identity(settings)
     print(f"[OK]  identificação: {ident['header']}" + ("" if ident["organization"] else
-          " (sem general.organization: preencha o nome do provedor no settings.yaml)"))
+          " (sem general.organization: noc-toolkit identity -i)"))
+    from .core.settings import logo_check, logo_path
+    lp = logo_path(settings)
+    if lp is not None:
+        why = logo_check(lp) if lp.is_file() else f"general.logo: {lp} não existe"
+        print(f"[AVISO] {why} — os relatórios saem sem logotipo" if why else f"[OK]  logotipo: {lp}")
     import paramiko
     if int(paramiko.__version__.split(".")[0]) >= 5:
         print(f"[AVISO] paramiko {paramiko.__version__}: sem os algoritmos SSH com SHA-1 que equipamentos antigos "
@@ -1090,6 +1209,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_schedule(args)
         if args.command == "tag-fix":
             return cmd_tag_fix(args)
+        if args.command == "identity":
+            return cmd_identity(args)
         if args.command in ("tag-rename", "tag-remove"):
             return cmd_tag_rename(args)
         if args.command == "keyring-set":

@@ -42,7 +42,7 @@ def render_html(module, run: RunResult, settings: dict[str, Any], include_raw: b
     return template.render(
         run=run,
         summary=module.summarize(run),
-        header=identity(settings)["header"], org=identity(settings),
+        header=identity(settings)["header"], org=identity(settings, with_logo=True),
         version=__version__,
         theme_default=report_theme(settings),
         include_raw=include_raw,

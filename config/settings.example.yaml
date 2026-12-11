@@ -5,6 +5,7 @@
 general:
   organization: "Nome do Provedor"   # provedor/empresa: topo dos relatórios, painel web, PDFs e arquivos gerados
   department: "CGR — Centro de Gerência de Rede"   # setor que roda o toolkit
+  # logo: config/logo.png            # PNG/JPG/SVG até 256 KB, no topo dos relatórios e do painel (noc-toolkit identity --logo)
   keep_days: 90                      # noc-toolkit cleanup: mantém os relatórios dos últimos N dias
   # keep_demo_days: 7                # prazo menor para relatórios de demonstração
   report_theme: auto                 # tema padrão dos relatórios: auto (sistema) | light | dark — o botão no navegador prevalece

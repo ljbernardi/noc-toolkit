@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.56.0] - 2026-12-11
+
+### Adicionado
+- **`noc-toolkit identity`:** mostra ou grava provedor (`-o`), setor (`-d`) e logotipo (`--logo`/`--no-logo`) no `config/settings.yaml`; `-i` pergunta no terminal, `--dry-run` mostra a prévia. Grava no próprio arquivo (mantém comentários, dono, grupo e a ACL que o painel usa), com `settings.yaml.bak-<data>`; alterar o setor remove o `report_header` antigo.
+- **Logotipo (`general.logo`):** PNG, JPG, SVG, WEBP ou GIF de até 256 KB, relativo à instalação, embutido como `data:` no topo de todos os relatórios (e PDFs) e do painel (`'logo'` no `web/config.php` tem prioridade). O `check-config` confere o arquivo.
+- **`install_panel.sh`:** com `general.organization` vazio, pergunta o provedor e o setor (ou `--org`/`--dept`) e grava pelo `noc-toolkit identity` como o dono da instalação; libera a leitura do logotipo para o `www-data`.
+
+---
+
 ## [0.55.0] - 2026-12-11
 
 ### Adicionado
