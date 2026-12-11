@@ -99,6 +99,7 @@ modules:
 
   system:
     checks: [cpu, memory, disk, logs, alarms]   # -C na CLI restringe a execução
+    check_management: true          # Telnet/HTTP/HTTPS = CRÍTICO; SSH e SNMP sem ACL = ALERTA (Huawei, Cisco IOS/XE, Juniper)
     cpu_warning: 70                 # % de uso (alerta / crítico)
     cpu_critical: 90
     # Pico de CPU registrado pelo equipamento (Huawei "Max"), pela idade (relógio do equipamento):

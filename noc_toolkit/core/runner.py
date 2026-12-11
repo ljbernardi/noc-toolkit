@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Any, Callable
 
-from . import savedconfig
+from . import mgmtplane, overrides, savedconfig
 from .connection import classify_error
 from .credentials import Credential
 from .models import Device, DeviceResult, Finding, RunResult, Severity
@@ -87,6 +87,19 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
                     cfg_out = f"Error: {exc}"
                 dr.timings[savedconfig.COMMAND] = round(time.monotonic() - t, 2)
                 dr.saved_config = savedconfig.parse(cfg_out)
+            if mgmtplane.applies(device, settings, getattr(module, "name", "")):
+                # plano de gerência: fora do raw_outputs (a configuração de SNMP tem as comunidades)
+                mg_out: dict[str, str] = {}
+                for cmd in mgmtplane.commands(device):
+                    stage = f"o comando '{cmd}'"
+                    t = time.monotonic()
+                    try:
+                        mg_out[cmd] = session.run(cmd)
+                    except Exception as exc:  # noqa: BLE001 — comando não suportado não derruba a coleta
+                        log.debug("%s: '%s' falhou: %s", device.name, cmd, exc)
+                        mg_out[cmd] = f"Error: {exc}"
+                    dr.timings[cmd] = round(time.monotonic() - t, 2)
+                dr.mgmt = mgmtplane.parse(device, mg_out)
     except Exception as exc:  # noqa: BLE001 - qualquer falha vira resultado, nunca derruba a execução
         dr.error = classify_error(exc, stage)
         log.warning("%s (%s): %s", device.name, device.host, dr.error)
@@ -98,11 +111,13 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
             f = savedconfig.finding(device, dr.saved_config) if dr.saved_config else None
             if f:
                 dr.findings.append(f)
+            dr.findings += mgmtplane.findings(device, dr.mgmt)
         except Exception as exc:  # noqa: BLE001
             dr.error = f"Erro ao interpretar a saída: {exc}"
             log.exception("Falha de parsing em %s", device.name)
     if dr.error:
         dr.findings.insert(0, Finding(Severity.CRITICAL, device.name, device.host, dr.error))
+    overrides.apply(dr.findings, device.vars)
     dr.elapsed = time.monotonic() - t0
     return dr
 

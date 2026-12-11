@@ -167,8 +167,8 @@ class EnvironmentHealthModule(BaseModule):
         checks = set(cfg.get("checks") or CHECKS)
         f: list[Finding] = []
 
-        def add(sev: Severity, subject: str, msg: str) -> None:
-            f.append(Finding(sev, device.name, subject, msg))
+        def add(sev: Severity, subject: str, msg: str, code: str = "") -> None:
+            f.append(Finding(sev, device.name, subject, msg, code=code))
 
         for sev, cmd, msg in data.get("notes", []):
             add(sev, cmd, msg)
@@ -228,7 +228,8 @@ class EnvironmentHealthModule(BaseModule):
             if nodesc:
                 more = f" e mais {len(nodesc) - NODESC_LIST_MAX}" if len(nodesc) > NODESC_LIST_MAX else ""
                 add(Severity.WARNING, "Interfaces sem descrição",
-                    f"{len(nodesc)} interface(s) ativa(s) sem descrição: {', '.join(nodesc[:NODESC_LIST_MAX])}{more}")
+                    f"{len(nodesc)} interface(s) ativa(s) sem descrição: {', '.join(nodesc[:NODESC_LIST_MAX])}{more}",
+                    code="if.sem_descricao")
 
         # Contadores: filtra interfaces lógicas; a comparação com a execução anterior fica no post_run
         excl = re.compile(cfg.get("interface_exclude") or DEFAULT_EXCLUDE, re.I)

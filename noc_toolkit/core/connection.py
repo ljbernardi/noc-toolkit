@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 # Somente comandos de leitura: show/display (ou "dir" para listar o flash), com até dois
 # pipes de filtro/formatação inofensivos. Pipes que gravam ou desviam a saída (save,
 # redirect, tee, append, ...) não estão na lista e são bloqueados.
-_PIPE = (r"\|\s*(?:display\s+(?:xml|json|set)|no-more|nomore|last\s+\d{1,5}"
+_PIPE = (r"\|\s*(?:display\s+(?:xml|json|set)|no-more|nomore|last\s+\d{1,5}|section\s+[\w .:%\-]+"
          r"|(?:include|match|exclude|except)\s+[\w .:%\-]+)")
 _READ_ONLY = re.compile(
     # compare configuration (Huawei VRP): só compara a running com o arquivo de inicialização — leitura

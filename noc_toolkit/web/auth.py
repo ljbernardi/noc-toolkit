@@ -47,7 +47,70 @@ def check_password_policy(password: str, username: str = "") -> None:
         raise UserError("senha fraca demais (caracteres repetidos)")
 
 
-class UserStore:
+PERM_LEVELS = ("nenhum", "ver", "executar")
+GROUP_RE = re.compile(r"^[a-z0-9][a-z0-9_.\-]{1,31}$")
+
+
+class GroupMixin:
+    """Grupos de acesso por módulo: {"groups": {nome: {"desc": str, "perms": {modulo: ver|executar}}}}.
+
+    Usuário de leitura sem grupo vê todos os módulos (como antes); com grupo(s), só o que os grupos liberam
+    (a soma deles). "executar" inclui "ver". Quem tem acesso total ignora os grupos."""
+
+    def groups(self) -> dict[str, dict[str, Any]]:
+        return dict(sorted((self._load().get("groups") or {}).items()))
+
+    def set_group(self, name: str, desc: str, perms: dict[str, str], modules: list[str]) -> None:
+        name = name.strip().lower()
+        if not GROUP_RE.match(name):
+            raise UserError("nome do grupo: 2 a 32 caracteres, minúsculas, números, ponto, - ou _")
+        clean = {m: lv for m, lv in perms.items() if m in modules and lv in ("ver", "executar")}
+        with self._lock:
+            data = self._load()
+            data.setdefault("groups", {})[name] = {"desc": desc.strip()[:120], "perms": clean}
+            self._save(data)
+
+    def delete_group(self, name: str) -> None:
+        with self._lock:
+            data = self._load()
+            if name not in (data.get("groups") or {}):
+                raise UserError(f"grupo '{name}' não existe")
+            del data["groups"][name]
+            for u in data["users"].values():
+                if name in (u.get("groups") or []):
+                    u["groups"] = [x for x in u["groups"] if x != name]
+            self._save(data)
+
+    def set_user_groups(self, user: str, groups: list[str]) -> None:
+        with self._lock:
+            data = self._load()
+            u = data["users"].get(user)
+            if u is None:
+                raise UserError(f"usuário '{user}' não existe")
+            known = set(data.get("groups") or {})
+            bad = [x for x in groups if x not in known]
+            if bad:
+                raise UserError(f"grupo(s) inexistente(s): {', '.join(bad)}")
+            u["groups"] = sorted(set(groups))
+            self._save(data)
+
+    def permissions(self, user: dict[str, Any], modules: list[str]) -> dict[str, str]:
+        """{módulo: nenhum|ver|executar} para o usuário."""
+        if user.get("role") == "admin":
+            return {m: "executar" for m in modules}
+        gnames = user.get("groups") or []
+        if not gnames:                                   # leitura sem grupo: vê tudo, gera executivo e PDF
+            return {m: ("executar" if m == "executivo" else "ver") for m in modules}
+        groups = self._load().get("groups") or {}
+        out = {m: "nenhum" for m in modules}
+        for gname in gnames:
+            for m, lv in ((groups.get(gname) or {}).get("perms") or {}).items():
+                if m in out and PERM_LEVELS.index(lv) > PERM_LEVELS.index(out[m]):
+                    out[m] = lv
+        return out
+
+
+class UserStore(GroupMixin):
     """state/web_users.json: {"users": {nome: {hash, role, rev, created, last_login}}} — permissão 600."""
 
     def __init__(self, path: Path):

@@ -787,7 +787,49 @@ noc-toolkit system [filtros] [-C CHECK ...] [--hours H] [-w N] [-o DIR] [--json]
 
 ⚠ = formato ainda não validado em equipamento real (o parser é genérico). No Datacom, disco não é verificado: listar arquivos não é um comando `show`. Um comando que não existir na versão do equipamento vira INFO "comando não suportado"; uma saída com dados que nada reconheceu vira ALERTA "saída não reconhecida".
 
-O bloqueio de comandos foi ampliado só o necessário: além de `show`/`display`, aceita `dir [caminho]` e até dois pipes de filtro (`| include`, `| match`, `| exclude`, `| except`, `| last N`, `| no-more`, `| nomore`, `| display xml/json/set`). Pipes que gravam ou desviam saída (`save`, `redirect`, `tee`, `append`) continuam bloqueados.
+O bloqueio de comandos foi ampliado só o necessário: além de `show`/`display`, aceita `dir [caminho]` e até dois pipes de filtro (`| include`, `| match`, `| exclude`, `| except`, `| section`, `| last N`, `| no-more`, `| nomore`, `| display xml/json/set`). Pipes que gravam ou desviam saída (`save`, `redirect`, `tee`, `append`) continuam bloqueados.
+
+### Plano de gerência (Telnet, HTTP/HTTPS, ACL de SSH e SNMP)
+
+A cada execução do `system`, nos Huawei VRP (não OLT), Cisco IOS/IOS-XE e Juniper, o toolkit lê a configuração de
+gerência com comandos só de leitura e avalia:
+
+| Item | Resultado | Código (ajuste por equipamento) |
+|---|---|---|
+| Telnet habilitado (Huawei `telnet server enable`; Cisco `transport input telnet/all` na `line vty`; Juniper `system services telnet`) | **CRÍTICO** | `mgmt.telnet` |
+| HTTP habilitado (Huawei `http server enable`; Cisco `ip http server`; Juniper `web-management http`) | **CRÍTICO** | `mgmt.http` |
+| HTTPS habilitado (Huawei `http secure-server enable`; Cisco `ip http secure-server`; Juniper `web-management https`) | **CRÍTICO** | `mgmt.https` |
+| Cisco `line vty` sem `transport input` (o padrão de IOS antigos aceita telnet) | ALERTA | `mgmt.telnet` |
+| SSH/VTY sem ACL de origem (Huawei `acl N inbound` em todas as `user-interface vty` ou `ssh server acl`; Cisco `access-class N in` em todas as `line vty`; Juniper filtro de entrada na `lo0`) | ALERTA | `mgmt.ssh_acl` |
+| SNMP sem ACL (Huawei `snmp-agent acl` ou `acl` em cada comunidade/grupo; Cisco ACL em cada `snmp-server community`/`group`; Juniper `clients` em cada comunidade ou filtro na `lo0`) | ALERTA | `mgmt.snmp_acl` |
+
+| Plataforma | Comandos |
+|---|---|
+| `huawei` | `display current-configuration configuration user-interface`; `display current-configuration \| include ssh`, `... \| include telnet`, `... \| include http`, `... \| include snmp-agent` |
+| `cisco_ios`, `cisco_xe` | `show running-config \| section line vty`, `show running-config \| include ip http`, `show running-config \| include snmp-server` |
+| `juniper` | `show configuration system services \| display set`, `show configuration interfaces lo0 \| display set`, `show configuration snmp \| display set` |
+
+As saídas ficam **fora** do `raw_outputs` (a configuração de SNMP tem as comunidades): não vão para o relatório, o
+JSON nem o `--include-raw` — só o resultado (sim/não) e a linha de configuração sem segredos. O relatório ganha a
+seção **"Plano de gerência"** com uma linha por equipamento. Comando não suportado vira INFO "não verificado".
+`modules.system.check_management: false` desliga (ou `system: {check_management: false}` no equipamento). Para
+aceitar o `| section` do IOS, o bloqueio de comandos passou a permitir esse filtro (só leitura).
+
+**Ajustar a criticidade de um item num equipamento:** no painel web (Equipamentos → editar → "Criticidade por item")
+ou no `devices.yaml`, por código do catálogo ou pelo **assunto exato** da ocorrência:
+
+```yaml
+devices:
+  - name: SW-01
+    severity_overrides:
+      mgmt.https: warning        # HTTPS liberado de propósito neste equipamento: vira ALERTA
+      mgmt.snmp_acl: ok          # ok = sai da contagem (a ocorrência mostra o ajuste)
+      "GE0/0/1": critical        # assunto exato de uma ocorrência (interface, peer, CPU...)
+```
+
+Níveis: `critical`, `warning`, `info`, `ok`. Vale para todos os módulos; a mensagem mostra "criticidade ajustada no
+inventário: CRÍTICO → ALERTA". Códigos com nome: `mgmt.*` acima, `config.nao_salva`, `if.sem_descricao`,
+`bgp.sem_descricao`.
 
 **Trocar comandos** (tipos: `cpu`, `memory`, `disk`, `logs`, `alarms`):
 
@@ -2081,6 +2123,8 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
 - **Coletas:** `noc-toolkit <módulo>` com os filtros escolhidos (valores validados, sem shell), no máximo 2 ao mesmo tempo, log em `state/web_jobs/` (as últimas 200). Só leitura nos equipamentos, como na linha de comando.
 - **Crontab:** as agendas viram um bloco marcado (`# >>> noc-toolkit (painel web) ...`) no crontab do usuário do serviço; o resto do crontab não é alterado. "Instalar no cron" regrava só esse bloco.
 - **Início:** como o painel anterior — relatórios disponíveis (e quantos de demonstração), gerados nas últimas 24 h, módulos com relatório, módulos em CRÍTICO e em ALERTA na última execução; um card por módulo (status, data, "há X", resumo, filtros da execução como `#tag`, aviso de sem execução há mais de 24 h), os cards de peers BGP e interfaces ativas sem descrição e o gráfico de relatórios por dia (14 dias, com "Ver dados").
+- **Grupos por módulo** (menu **Grupos**, só acesso total): cada grupo libera módulos — `bgp`, `ospf-mpls`, `system` (inclui a configuração não salva), `environment`, `gpon`, `bng`, `cgnat` e o relatório executivo — com **ver** (relatórios, PDF e coletas do módulo) ou **executar** (também roda coletas do módulo; no executivo, gera). Os membros são marcados em **Usuários** (perfil leitura). Usuário em vários grupos recebe a soma; leitura **sem grupo** continua vendo tudo e gerando o executivo; acesso total ignora os grupos. Relatórios, Início, modo TV, PDF, Coletas e a tela da execução respeitam as permissões (acesso negado = 403). Inventário, credenciais, tags, identificação, agendas e usuários continuam só com acesso total.
+- **Criticidade por item** (Equipamentos → editar): ajusta a criticidade de um item só naquele equipamento (`severity_overrides`, veja o `system`); a lista mostra quantos ajustes o equipamento tem.
 - **Tema e modo TV:** no menu, entre o tipo de acesso e **Sair**: o botão de tema alterna **Automático → Claro → Escuro** e fica salvo para cada usuário (vale em qualquer computador); **📺 modo TV** abre o Início para tela de parede — escuro, fonte maior, relógio, só o essencial (cards, última execução de cada módulo e os 10 últimos relatórios) e recarga automática a cada `web.tv_refresh` segundos (padrão 120; `?refresh=60` e `?theme=light` na URL). A sessão se renova a cada recarga, então a TV não sai do painel.
 - **Relatórios — busca por tag:** o texto livre procura também nas tags dos equipamentos do relatório e nos filtros da execução; `#tag` busca a tag exata; o seletor **Tag** lista todas; as tags aparecem em cada linha (clique filtra).
 - **PDF e executivo:** em **Relatórios**, cada relatório tem **Gerar PDF** (ou **Regerar PDF**), com título opcional no topo (até 50 caracteres), opção "só equipamentos com problema" e abertura do PDF **em nova aba** — mesmo Chromium/Chrome do `--pdf`. O menu **Executivo** gera o relatório executivo (últimos 24 h/7/15/30/60/90 dias ou intervalo de datas, módulos, PDF com título, JSON) e lista os já gerados; a opção continua também em **Coletas**. A tela da execução mostra botões para abrir o relatório, o PDF e o JSON gerados.

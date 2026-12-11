@@ -46,6 +46,7 @@ class Finding:
     device: str
     subject: str
     message: str
+    code: str = ""          # item estável (ex.: mgmt.telnet) — usado no ajuste de criticidade por equipamento
 
 
 @dataclass
@@ -60,6 +61,7 @@ class DeviceResult:
     ssh: dict[str, str] = field(default_factory=dict)           # algoritmos SSH negociados (core/sshinfo.py)
     ssh_legacy: list[str] = field(default_factory=list)         # o que ainda depende de SHA-1 (vazio = atual)
     saved_config: dict[str, Any] = field(default_factory=dict)  # Huawei: compare configuration (core/savedconfig.py)
+    mgmt: dict[str, Any] = field(default_factory=dict)          # plano de gerência (core/mgmtplane.py), sem saída bruta
     data: dict[str, Any] = field(default_factory=dict)
     findings: list[Finding] = field(default_factory=list)
 
