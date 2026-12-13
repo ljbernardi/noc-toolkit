@@ -961,3 +961,26 @@ def test_responsive_shell(inst):
     from noc_toolkit.core.report import render_html  # noqa: F401 — relatórios: tabelas roláveis no celular
     css = (Path(__file__).resolve().parents[1] / "noc_toolkit" / "templates" / "base.html").read_text()
     assert "table{display:block;overflow-x:auto" in css and "@media screen and (min-width:3200px)" in css
+
+
+def test_failed_login_shows_no_menus(inst):
+    """Senha errada (ou 2FA errado) não pode mostrar menus nem o nome digitado como se tivesse entrado."""
+    root, app = inst
+    c = app.test_client()
+    r = c.post("/login", data={"csrf": tok(c.get("/login")), "user": "admins", "password": "errada"})
+    page = r.get_data(as_text=True)
+    assert r.status_code == 401 and "Usuário ou senha inválidos" in page
+    for x in ('id="mainnav"', 'class="navtoggle"', ">Configurações", "Gestão de equipamentos", ">Sair<", ">admins<", "modo TV"):
+        assert x not in page, x
+    # 2FA errado: senha certa do admin, código errado
+    c = app.test_client()
+    r = c.post("/login", data={"csrf": tok(c.get("/login")), "user": "admin", "password": ADMIN_PW})
+    assert r.headers["Location"].endswith("/2fa")
+    r = c.post("/2fa", data={"csrf": tok(c.get("/2fa")), "code": "000000"})
+    page = r.get_data(as_text=True)
+    assert r.status_code == 401 and 'id="mainnav"' not in page and "Sair" not in page
+    assert c.get("/").status_code == 302                                    # continua sem sessão
+    log = (root / "logs" / "web-audit.log").read_text()
+    assert '"user": "admins"' in log and '"action": "login-falhou"' in log and '"action": "2fa-falhou"' in log
+    # depois de entrar, os menus aparecem
+    assert 'id="mainnav"' in login(app).get("/").get_data(as_text=True)

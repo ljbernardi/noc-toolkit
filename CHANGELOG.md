@@ -18,7 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.70.1] - 2026-12-13
+## [0.70.2] - 2026-12-13
+
+### Corrigido
+- **Login com senha errada mostrava os menus** (Início, Equipamentos, Configurações, Sair) e o nome digitado como se
+  a pessoa tivesse entrado. Nada era liberado — qualquer clique voltava ao login —, mas a tela expunha a estrutura do
+  painel. O nome tentado era posto como "usuário atual" só para a auditoria; agora vai direto para a auditoria
+  (`login-falhou` / `2fa-falhou` continuam com o nome) e o cabeçalho só aparece para quem entrou de fato. As telas de
+  login e do código 2FA não têm mais cabeçalho nenhum.
+
+ - 2026-12-13
 
 ### Adicionado
 - **Conferência de layout na CI** (`scripts/check_layout.py`, job `layout`, exigido pelo "CI ok"): instalação de

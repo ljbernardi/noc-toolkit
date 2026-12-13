@@ -219,10 +219,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(f"Verificação de host keys não iniciada: {exc}. Rode depois em Host keys.", "error")
             return None
 
-    def audit(action: str, target: str = "", **extra: Any) -> None:
+    def audit(action: str, target: str = "", who: str | None = None, **extra: Any) -> None:
+        """who: nome tentado no login/2FA que falhou — sem logar ninguém (g.user fica vazio)."""
         from ..core import audit as _audit
-        _audit.write(log_dir, (getattr(g, "user", None) or {}).get("name"), request.remote_addr, action, target,
-                     **extra)
+        _audit.write(log_dir, who or (getattr(g, "user", None) or {}).get("name"), request.remote_addr, action,
+                     target, **extra)
 
     def devices_safe() -> tuple[list[Any], str | None]:
         try:
@@ -353,10 +354,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from .. import __version__
         try:
             from ..core.hostkeys import alerts as _hk_alerts
-            hk_alerts = len(_hk_alerts(state_dir)) if g.get("user") else 0
+            hk_alerts = len(_hk_alerts(state_dir)) if (g.get("user") or {}).get("role") else 0
         except Exception:  # noqa: BLE001
             hk_alerts = 0
-        return {"csrf": session["csrf"], "me": g.get("user"), "is_admin": is_admin(), "ident": ident,
+        me = g.get("user") if (g.get("user") or {}).get("role") else None    # só usuário que entrou de fato
+        return {"csrf": session["csrf"], "me": me, "is_admin": is_admin(), "ident": ident,
                 "hk_alerts": hk_alerts,
                 "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,
                 "require_2fa_admin": require_2fa_admin, "can_view": can_view, "can_exec": can_exec,
@@ -423,8 +425,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             u = users.verify(name, pw)
             if not u:
                 throttle.fail(f"u:{name}", f"ip:{ip}")
-                g.user = {"name": name}
-                audit("login-falhou", name)
+                audit("login-falhou", name, who=name)
                 flash("Usuário ou senha inválidos.", "error")
                 return render_template("login.html", first=first), 401
             throttle.ok(f"u:{name}", f"ip:{ip}")
@@ -461,8 +462,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 else None
             if not how:
                 throttle.fail(f"2fa:{name}", f"ip:{ip}")
-                g.user = {"name": name}
-                audit("2fa-falhou", name)
+                audit("2fa-falhou", name, who=name)
                 flash("Código inválido ou já usado.", "error")
                 return render_template("mfa.html"), 401
             throttle.ok(f"2fa:{name}", f"ip:{ip}")
