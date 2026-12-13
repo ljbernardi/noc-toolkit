@@ -18,7 +18,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.68.0] - 2026-12-13
+## [0.69.0] - 2026-12-13
+
+### Adicionado
+- **Trocar tag nova pela existente na prévia da importação**: cada tag nova parecida com uma já existente
+  (`regiaosul` ≈ `regiao-sul`) tem o botão **Usar regiao-sul no lugar de regiaosul**, com aviso e confirmação. A
+  troca vale só para aquela importação (o arquivo não é editado), aparece em "Trocas de tag nesta importação" com
+  **desfazer**, só aceita tag de destino que existe no inventário e vai para a Auditoria. CLI: `--map-tag VELHA=NOVA`
+  (a saída sugere o comando para as parecidas).
+
+### Alterado
+- **Menus agrupados**: **Início**; **Equipamentos** (Coletas, Identificação, Gestão de equipamentos — antigo
+  Equipamentos —, Relatório, Relatório executivo, Tags, Host Keys); **Configurações** (Agendamentos — antigo
+  Agendas —, Credenciais, Usuários, Grupos, Backup, Auditoria). Abrem com o mouse, Tab ou toque; o contador de host
+  keys trocadas aparece no menu Equipamentos.
+
+ - 2026-12-13
 
 ### Adicionado
 - **Mapear as colunas na importação**: a prévia (Equipamentos → Importar) mostra cada coluna do arquivo com valores

@@ -1,6 +1,6 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, tag_picker with context %}{% block title %}{{ name or 'Nova agenda' }}{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, tag_picker with context %}{% block title %}{{ name or 'Novo agendamento' }}{% endblock %}
 {% block body %}
-<h1>{{ 'Editar agenda ' ~ name if name else 'Nova agenda' }}</h1>
+<h1>{{ 'Editar agendamento ' ~ name if name else 'Novo agendamento' }}</h1>
 <div class="card">
 <form method="post">{{ csrf_field() }}
 <fieldset {{ 'disabled' if not is_admin }} style="border:0;padding:0;margin:0">

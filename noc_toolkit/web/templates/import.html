@@ -1,4 +1,8 @@
 {% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Importar equipamentos{% endblock %}
+{% macro keep(cols=True, tm=True, skip='') %}<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="fname" value="{{ fname }}">
+{% if only_new %}<input type="hidden" name="only_new" value="1">{% endif %}{% if replace %}<input type="hidden" name="replace_tags" value="1">{% endif %}
+{% if cols and mapped %}{% for c in order %}<input type="hidden" name="col" value="{{ c }}">{% endfor %}{% if has_header %}<input type="hidden" name="has_header" value="1">{% endif %}{% endif %}
+{% if tm %}{% for a, b in (tagmap or {}).items() if a != skip %}<input type="hidden" name="tagmap" value="{{ a }}={{ b }}">{% endfor %}{% endif %}{% endmacro %}
 {% block body %}
 <h1>Importar equipamentos (TXT, CSV ou planilha XLSX)</h1>
 {% if not preview %}
@@ -14,9 +18,7 @@
 <p class="muted small">Na prévia você confere e, se precisar, <b>escolhe o que é cada coluna</b>. Colunas, nesta ordem: <b>nome; ip; plataforma; grupo; site; porta; tags; credencial</b> — ou com cabeçalho na 1ª linha (aí a ordem é a do cabeçalho, e dá para incluir <span class="mono">funcao</span>). Só nome, ip e plataforma são obrigatórios; vazio ou "-" nos outros; porta vazia = 22. Sem a coluna porta (nome ip plataforma grupo site tags), as tags são reconhecidas com aviso. Várias tags na mesma coluna: <span class="mono">regiao-a+regiao-b</span>. <b>Tags novas são criadas automaticamente.</b> Linha só com nome e tags marca um equipamento já cadastrado.</p>
 </div>
 {% else %}
-<form class="card" method="post">{{ csrf_field() }}
-  <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="fname" value="{{ fname }}">
-  {% if only_new %}<input type="hidden" name="only_new" value="1">{% endif %}{% if replace %}<input type="hidden" name="replace_tags" value="1">{% endif %}
+<form class="card" method="post">{{ csrf_field() }}{{ keep(cols=False) }}
   <h2 style="margin-top:0">Colunas de {{ fname }}</h2>
   <p class="small muted">{{ 'Escolhidas por você.' if mapped else ('Lidas do cabeçalho.' if sug.header else 'Ordem padrão detectada.') }} Troque o que estiver errado e clique em <b>Aplicar</b>; "(ignorar)" descarta a coluna. Obrigatórios: nome, ip e plataforma (ou só nome, para marcar já cadastrados).</p>
   <div class="tbl"><table class="colmap"><tr>{% for i in range(sug.ncols) %}<th>
@@ -34,13 +36,14 @@
   {% if rep %}<p>Novos: <b>{{ rep.added|length }}</b> · atualizados: <b>{{ rep.updated|length }}</b> · sem mudança: {{ rep.unchanged|length }} · grupos novos: {{ rep.groups_created|length }}{% if rep.not_found %} · não encontrados: {{ rep.not_found|length }}{% endif %}</p>
   {% if rep.added %}<p class="small">Novos: {{ rep.added[:60]|join(', ') }}{% if rep.added|length > 60 %}…{% endif %}</p>{% endif %}
   {% if rep.updated %}<p class="small">Atualizados: {% for n, f in rep.updated[:60] %}{{ n }} ({{ f|join(', ') }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}{% endif %}
+  {% if tagmap %}<div class="flash ok small"><b>Trocas de tag nesta importação</b> (o arquivo não muda):
+    {% for a, b in tagmap.items() %}<form class="inline" method="post">{{ csrf_field() }}{{ keep(skip=a) }}<span class="tag">{{ a }} → <b>{{ b }}</b> <span class="muted">{{ tag_used.get(a, 0) }}</span></span> <button class="link" title="Desfazer esta troca">desfazer</button></form> {% endfor %}</div>{% endif %}
   {% if newtags %}<div class="newtags"><p><b>Tags novas</b> (serão criadas): {% for t in newtags %}<span class="tag{{ ' warn' if t.similar }}"{% if t.similar %} title="Já existe {{ t.similar }}: talvez seja a mesma tag escrita de outro jeito"{% endif %}>{{ t.tag }} <span class="muted">{{ t.count }}</span>{% if t.similar %} ≈ já existe <b>{{ t.similar }}</b>{% endif %}</span> {% endfor %}</p>
-  {% if newtags|selectattr('similar')|list %}<p class="small" style="color:var(--warn)">≈ marca tag nova parecida com uma que já existe (diferença só de hífen, sublinhado ou espaço). Se for a mesma, corrija no arquivo antes de importar.</p>{% endif %}</div>
+  {% set sims = newtags|selectattr('similar')|list %}
+  {% if sims %}<p class="small" style="color:var(--warn)">≈ marca tag nova parecida com uma que já existe (diferença só de hífen, sublinhado ou espaço). Se for a mesma, troque abaixo — vale só para esta importação, sem editar o arquivo.</p>
+  <p>{% for t in sims %}<form class="inline" method="post" data-confirm="Atenção: trocar a tag nova '{{ t.tag }}' pela já existente '{{ t.similar }}' em {{ t.count }} equipamento(s) desta importação? A tag '{{ t.tag }}' não será criada. O arquivo enviado não é alterado e dá para desfazer antes de importar.">{{ csrf_field() }}{{ keep() }}<input type="hidden" name="tagmap" value="{{ t.tag }}={{ t.similar }}"><button class="sec">Usar {{ t.similar }} no lugar de {{ t.tag }}</button></form> {% endfor %}</p>{% endif %}</div>
   {% elif res.entries %}<p class="small muted">Nenhuma tag nova: todas as tags do arquivo já existem.</p>{% endif %}
-  <form method="post" enctype="multipart/form-data">{{ csrf_field() }}
-    <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="fname" value="{{ fname }}"><input type="hidden" name="apply" value="1">
-    {% if mapped %}{% for c in order %}<input type="hidden" name="col" value="{{ c }}">{% endfor %}{% if has_header %}<input type="hidden" name="has_header" value="1">{% endif %}{% endif %}
-    {% if only_new %}<input type="hidden" name="only_new" value="1">{% endif %}{% if replace %}<input type="hidden" name="replace_tags" value="1">{% endif %}
+  <form method="post" enctype="multipart/form-data">{{ csrf_field() }}{{ keep() }}<input type="hidden" name="apply" value="1">
     <button{{ ' disabled' if not res.entries }}>Importar agora</button> <a class="btn sec" href="{{ url_for('hosts_import') }}">Cancelar</a>
   </form>
 </div>

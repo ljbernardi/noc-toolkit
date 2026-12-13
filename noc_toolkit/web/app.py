@@ -1078,8 +1078,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if request.method == "POST":
             if not is_admin():
                 abort(403)
-            from ..core.inventory_import import (COLUMN_LABELS, ImportFileError, apply_entries, decode_upload,
-                                                 new_tags, parse_txt, suggest_columns)
+            from ..core.inventory_import import (COLUMN_LABELS, ImportFileError, apply_entries, apply_tag_map,
+                                                 decode_upload, new_tags, parse_tag_map, parse_txt, suggest_columns)
             imp_dir = state_dir / "web_import"
             imp_dir.mkdir(parents=True, exist_ok=True)
             os.chmod(imp_dir, 0o700)
@@ -1121,20 +1121,30 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 flash(f"Arquivo não aceito: {exc}.", "error")
                 return redirect(url_for("hosts_import"))
             order = cols if mapped else (res.order if res.header else sug["order"])
+            try:
+                import yaml as _yaml
+                from ..core.inventory_import import inventory_tags
+                existing = inventory_tags(_yaml.safe_load(inventory_path.read_text(encoding="utf-8")) or {}) \
+                    if inventory_path.exists() else set()
+            except Exception:  # noqa: BLE001
+                existing = set()
+            try:
+                tagmap = parse_tag_map(request.form.getlist("tagmap"))
+            except ImportFileError as exc:
+                flash(f"{exc}.", "error")
+                tagmap = {}
+            bad = [f"{a} → {b}" for a, b in tagmap.items() if b not in existing]
+            if bad:                                   # só troca por tag que já existe no inventário
+                flash(f"Troca ignorada (a tag de destino não existe no inventário): {', '.join(bad)}.", "error")
+                tagmap = {a: b for a, b in tagmap.items() if b in existing}
+            tag_used = apply_tag_map(res.entries, tagmap)
             only_new = request.form.get("only_new") == "1"
             replace = request.form.get("replace_tags") == "1"
             preview = request.form.get("apply") != "1"
             if preview:
                 rep, _, _ = edit_inventory(inventory_path, lambda d: apply_entries(d, res.entries, only_new, replace),
                                            dry_run=True) if inventory_path.exists() else (None, None, None)
-                try:
-                    import yaml as _yaml
-                    from ..core.inventory_import import inventory_tags
-                    existing = inventory_tags(_yaml.safe_load(inventory_path.read_text(encoding="utf-8")) or {}) \
-                        if inventory_path.exists() else set()
-                except Exception:  # noqa: BLE001
-                    existing = set()
-                return render_template("import.html", res=res, rep=rep, only_new=only_new, replace=replace,
+                return render_template("import.html", tagmap=tagmap, tag_used=tag_used, res=res, rep=rep, only_new=only_new, replace=replace,
                                        preview=True, token=token, fname=fname, sug=sug,
                                        order=(order + [""] * sug["ncols"])[:sug["ncols"]], labels=COLUMN_LABELS,
                                        has_header=has_header, mapped=mapped,
@@ -1146,7 +1156,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 return redirect(url_for("hosts_import"))
             (imp_dir / f"{token}.txt").unlink(missing_ok=True)
             audit("importacao", fname, added=len(rep.added), updated=len(rep.updated),
-                  colunas=",".join(COLUMN_LABELS.get(c, c) for c in order) if mapped else "detectadas")
+                  colunas=",".join(COLUMN_LABELS.get(c, c) for c in order) if mapped else "detectadas",
+                  **({"tags_trocadas": ", ".join(f"{a}->{b}" for a, b in tagmap.items())} if tagmap else {}))
             flash(f"Importado: {len(rep.added)} novo(s), {len(rep.updated)} atualizado(s), "
                   f"{len(rep.unchanged)} sem mudança.", "ok")
             names = [*rep.added, *[n for n, _ in rep.updated]]

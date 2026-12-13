@@ -477,3 +477,18 @@ def test_cli_columns_and_xlsx(tmp_path, capsys):
     assert rc == 0 and "Tags novas (serão criadas): x (1), y (1)" in out
     assert "SW-A" in inv.read_text()
     assert main(["inventory-import", str(src), "--inventory", str(inv), "--columns", "nome,abc"]) == 3
+
+
+def test_cli_map_tag(tmp_path, capsys):
+    inv = tmp_path / "devices.yaml"
+    inv.write_text("devices:\n  - {name: A, host: 10.0.0.1, platform: huawei, tags: [regiao-sul]}\n")
+    src = tmp_path / "l.txt"
+    src.write_text("B 10.0.0.2 huawei_s g s 22 regiaosul\n")
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--dry-run", "--no-hostkeys"]) == 0
+    assert "--map-tag regiaosul=regiao-sul" in capsys.readouterr().out
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--map-tag", "regiaosul=nao-existe"]) == 3
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--no-backup", "--no-hostkeys",
+                 "--map-tag", "regiaosul=regiao-sul"]) == 0
+    out = capsys.readouterr().out
+    assert "tag trocada: regiaosul → regiao-sul em 1" in out and "Tags novas" not in out
+    assert "regiaosul" not in inv.read_text()

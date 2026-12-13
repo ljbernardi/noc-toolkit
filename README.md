@@ -223,7 +223,7 @@ Se `username_env`/`password_env` tiverem algo que não seja um nome de variável
 ### Host keys (proteção contra MITM)
 
 A verificação de host key vem ligada. Antes do primeiro uso, adicione as chaves dos equipamentos ao `known_hosts`.
-Pelo painel (menu **Host keys**) ou pelo `noc-toolkit hostkeys`, que também **alerta quando a chave de um equipamento
+Pelo painel (Equipamentos → **Host Keys**) ou pelo `noc-toolkit hostkeys`, que também **alerta quando a chave de um equipamento
 muda** e deixa o administrador trocar depois de conferir — e roda sozinho ao importar equipamentos ou restaurar backup
 (seção `hostkeys` de [docs/COMANDOS.md](docs/COMANDOS.md); FAQ 16.8):
 
@@ -1134,7 +1134,7 @@ opção) — o painel não precisa ser alterado.
 
 ### 16.7 Como faço backup completo e restauro a aplicação em outro servidor?
 
-**Backup.** No painel, menu **Backup** (acesso total) → **Gerar backup agora** → **Baixar** (pede a sua senha). Ou no
+**Backup.** No painel, Configurações → **Backup** (acesso total) → **Gerar backup agora** → **Baixar** (pede a sua senha). Ou no
 servidor: `.venv/bin/noc-toolkit backup`. O `.tar.gz` leva configuração, inventário, `.env` com as senhas, histórico e
 usuários do painel (com o 2FA) — guarde-o como guardaria as senhas.
 
@@ -1142,7 +1142,7 @@ usuários do painel (com o 2FA) — guarde-o como guardaria as senhas.
 
 1. Instale a mesma versão (ou mais nova) do toolkit e rode `sudo scripts/install_web.sh` (seção 19 de
    [docs/COMANDOS.md](docs/COMANDOS.md)).
-2. Entre com o administrador criado na instalação, menu **Backup** → **Restaurar de um arquivo**, envie o `.tar.gz`,
+2. Entre com o administrador criado na instalação, Configurações → **Backup** → **Restaurar de um arquivo**, envie o `.tar.gz`,
    digite a senha e `RESTAURAR`. Pela CLI: `.venv/bin/noc-toolkit restore ARQUIVO.tar.gz`.
 3. `sudo systemctl restart noc-toolkit-web` e entre com os usuários **do backup**.
 
@@ -1161,7 +1161,7 @@ atualização de software que regerou a chave — ou alguém no meio do caminho.
 
 **Solução:**
 
-1. Em **Host keys**, anote a fingerprint **nova** (SHA256 e MD5).
+1. Em Equipamentos → **Host Keys**, anote a fingerprint **nova** (SHA256 e MD5).
 2. Confira no próprio equipamento, por um caminho confiável (console, outro salto): Huawei
    `display ssh server-info` / `display rsa local-key-pair public`, Cisco `show crypto key mypubkey rsa`, Juniper
    `show system ssh host-keys`. Confirme também se houve mudança programada (RMA, upgrade).
