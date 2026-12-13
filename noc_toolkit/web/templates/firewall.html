@@ -1,7 +1,9 @@
 {% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Firewall da aplicação{% endblock %}
 {% block body %}
 <h1>Firewall da aplicação</h1>
-<p class="muted small">Bloqueio progressivo por IP para senha ou código 2FA errados: <b>5 falhas → 10 min</b>, <b>mais 5 → 1 hora</b>, <b>mais 5 → 1 dia</b> (e 1 dia a cada 5 depois disso). Um dia sem falhas ou um login certo zera a contagem. IP bloqueado não abre nenhuma página do painel. Seu IP agora: <span class="mono">{{ me_ip }}</span>{% if white_me %} <span class="pill ok">na lista branca</span>{% endif %}. Tudo o que é feito aqui vai para a Auditoria.</p>
+{% for w in pol_warns %}<div class="flash error small">config/settings.yaml: {{ w }}</div>{% endfor %}
+<p class="muted small">Bloqueio progressivo por IP para senha ou código 2FA errados: <b>{{ pol_text }}</b>. {{ human(pol.reset_after) }} sem falhas ou um login certo zera a contagem. Ajuste em <span class="mono">web.firewall</span> do <span class="mono">config/settings.yaml</span> (vale sem reiniciar).
+Bloqueio também no servidor: {% if pol.server.method == 'none' %}<b>desligado</b>{% else %}<b>{{ pol.server.method }}</b>, para bloqueios a partir de {{ human(pol.server.min_block) }}{{ ' (inclui os manuais)' if pol.server.manual }}, portas {{ pol.server.ports|join(', ') }} — {{ s.server|length }} endereço(s) agora{% endif %}. IP bloqueado não abre nenhuma página do painel. Seu IP agora: <span class="mono">{{ me_ip }}</span>{% if white_me %} <span class="pill ok">na lista branca</span>{% endif %}. Tudo o que é feito aqui vai para a Auditoria.</p>
 <div class="grid kpis">
   <div class="card kpi"><div class="v{{ ' crit' if s.fails_24h >= 20 else (' warn' if s.fails_24h else '') }}">{{ s.fails_24h }}</div><div class="l">Logins com falha nas últimas 24 h</div></div>
   <div class="card kpi"><div class="v">{{ s.ips_24h }}</div><div class="l">IPs com falha nas últimas 24 h</div></div>
@@ -14,7 +16,7 @@
 <div class="tbl"><table><tr><th>IP / rede</th><th>Tipo</th><th>Até</th><th>Detalhe</th><th></th></tr>
 {% for b in s.blocks %}<tr>
 <td class="mono">{{ b.key }}</td>
-<td>{% if b.kind == 'auto' %}automático · {{ STAGE_LABEL.get(b.stage, '1 dia') }}{% else %}manual{% endif %}</td>
+<td>{% if b.kind == 'auto' %}automático · {{ stage_label(b.stage) }}{% else %}manual{% endif %}{% if b.server %} <span class="pill critical" title="Também bloqueado no firewall do servidor ({{ pol.server.method }})">servidor</span>{% endif %}</td>
 <td class="nw">{% if b.until %}{{ ts(b.until) }} <span class="muted small">(falta {{ human(b.left) }})</span>{% else %}sem prazo{% endif %}</td>
 <td class="small">{% if b.kind == 'auto' %}último usuário tentado: <b>{{ b.user or '—' }}</b> · {{ b.total }} falha(s) no total{% else %}por {{ b.by }}{% if b.note %} — {{ b.note }}{% endif %}{% endif %}</td>
 <td><form method="post" data-confirm="Desbloquear {{ b.key }}?">{{ csrf_field() }}<input type="hidden" name="action" value="desbloquear"><input type="hidden" name="key" value="{{ b.key }}"><button class="sec">Desbloquear</button></form></td>
@@ -25,7 +27,7 @@
 <div class="tbl"><table><tr><th>IP</th><th>Falhas</th><th>Usuários tentados</th><th>Última</th><th>Situação</th><th></th></tr>
 {% for r in s.recent[:100] %}<tr>
 <td class="mono">{{ r.ip }}</td><td>{{ r.fails }}</td><td class="small">{{ r.users|join(', ') }}</td><td class="nw small">{{ ts(r.last) }}</td>
-<td class="small">{% if r.white %}<span class="pill ok">lista branca</span>{% elif r.blocked %}<span class="pill critical">bloqueado</span>{% elif r.pending %}{{ r.pending }}/5 para o próximo bloqueio{% else %}—{% endif %}</td>
+<td class="small">{% if r.white %}<span class="pill ok">lista branca</span>{% elif r.blocked %}<span class="pill critical">bloqueado</span>{% elif r.pending %}{{ r.pending }}/{{ pol.fails }} para o próximo bloqueio{% else %}—{% endif %}</td>
 <td class="nw">{% if not r.white %}<form class="inline" method="post">{{ csrf_field() }}<input type="hidden" name="action" value="liberar"><input type="hidden" name="key" value="{{ r.ip }}"><input type="hidden" name="note" value="liberado a partir das falhas"><button class="link">lista branca</button></form>{% if not r.blocked and r.ip != me_ip %} · <form class="inline" method="post" data-confirm="Bloquear {{ r.ip }} por 1 dia?">{{ csrf_field() }}<input type="hidden" name="action" value="bloquear"><input type="hidden" name="key" value="{{ r.ip }}"><input type="hidden" name="duration" value="1d"><input type="hidden" name="note" value="bloqueado a partir das falhas"><button class="link">bloquear 1 dia</button></form>{% endif %}{% endif %}</td>
 </tr>{% endfor %}</table></div>{% endif %}
 

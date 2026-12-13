@@ -1,11 +1,15 @@
 """Firewall da aplicação: bloqueio progressivo de IP por falhas de login, bloqueio manual e lista branca.
 
-Política (por IP, contando senha e código 2FA errados):
+Política padrão (por IP, contando senha e código 2FA errados; ajustável em ``web.firewall`` do settings.yaml):
     5 falhas  → bloqueado 10 minutos
     +5 falhas → bloqueado 1 hora
-    +5 falhas → bloqueado 1 dia (e assim por diante, 1 dia a cada 5 falhas)
-Um dia sem falhas (contado do fim do último bloqueio) zera o estágio; login certo também zera. IP bloqueado recebe 403 em todo o painel.
-Lista branca (IP ou rede) nunca é bloqueada — as falhas continuam contadas e auditadas.
+    +5 falhas → bloqueado 1 dia (e assim por diante, o último tempo a cada 5 falhas)
+Um dia sem falhas (contado do fim do último bloqueio) zera o estágio; login certo também zera. IP bloqueado recebe
+403 em todo o painel. Lista branca (IP ou rede) nunca é bloqueada — as falhas continuam contadas e auditadas.
+
+Bloqueio no servidor (``web.firewall.server_ban``): bloqueios a partir de ``min_block`` (padrão 1 dia) também vão
+para o firewall do sistema — linha ``BAN <ip>`` em ``logs/web-firewall.log`` para o fail2ban, ou o conjunto
+``inet noc_toolkit`` do nftables (``noc-toolkit web-firewall nft-sync``, como root, num timer).
 
 Estado em ``state/web_firewall.json`` (600), compartilhado com o comando ``noc-toolkit web-firewall``.
 """
@@ -26,11 +30,90 @@ STAGES = (10 * 60, 60 * 60, 24 * 60 * 60)          # 10 min, 1 h, 1 dia
 DECAY = 24 * 60 * 60                                # um dia sem falhas zera o estágio
 EVENTS_KEEP = 2000
 MANUAL_CHOICES = {"10m": 600, "1h": 3600, "1d": 86400, "7d": 7 * 86400, "30d": 30 * 86400, "perm": None}
-STAGE_LABEL = {1: "10 min", 2: "1 h", 3: "1 dia"}
+SERVER_METHODS = ("none", "fail2ban", "nftables")
+NFT_TABLE = "noc_toolkit"
 
 
 class FirewallError(ValueError):
     pass
+
+
+def parse_duration(v: Any) -> int:
+    """'10m', '1h', '1d', '30s', '2w' ou número de segundos → segundos."""
+    if isinstance(v, bool):
+        raise ValueError(v)
+    if isinstance(v, (int, float)):
+        if v <= 0:
+            raise ValueError(v)
+        return int(v)
+    import re
+    m = re.fullmatch(r"\s*(\d+)\s*(s|seg|m|min|h|d|w)?\s*", str(v).lower())
+    if not m or int(m.group(1)) <= 0:
+        raise ValueError(v)
+    mult = {"s": 1, "seg": 1, None: 1, "m": 60, "min": 60, "h": 3600, "d": 86400, "w": 7 * 86400}[m.group(2)]
+    return int(m.group(1)) * mult
+
+
+def parse_policy(cfg: dict[str, Any] | None) -> tuple[dict[str, Any], list[str]]:
+    """web.firewall do settings.yaml → política validada (valores inválidos voltam ao padrão, com aviso)."""
+    cfg = cfg if isinstance(cfg, dict) else {}
+    warn: list[str] = []
+    pol: dict[str, Any] = {"fails": FAILS_PER_STAGE, "stages": list(STAGES), "reset_after": DECAY,
+                           "server": {"method": "none", "min_block": 86400, "manual": True, "ports": [80, 443]}}
+    f = cfg.get("fails", FAILS_PER_STAGE)
+    if isinstance(f, int) and not isinstance(f, bool) and 1 <= f <= 1000:
+        pol["fails"] = f
+    else:
+        warn.append(f"web.firewall.fails: '{f}' inválido (1 a 1000) — usando {FAILS_PER_STAGE}")
+    st = cfg.get("stages", None)
+    if st is not None:
+        try:
+            vals = [parse_duration(x) for x in (st if isinstance(st, list) else [st])]
+            if not vals:
+                raise ValueError(st)
+            pol["stages"] = vals
+        except ValueError:
+            warn.append(f"web.firewall.stages: '{st}' inválido (ex.: [10m, 1h, 1d]) — usando 10m, 1h, 1d")
+    ra = cfg.get("reset_after", None)
+    if ra is not None:
+        try:
+            pol["reset_after"] = parse_duration(ra)
+        except ValueError:
+            warn.append(f"web.firewall.reset_after: '{ra}' inválido (ex.: 1d) — usando 1d")
+    sb = cfg.get("server_ban") or {}
+    if not isinstance(sb, dict):
+        warn.append("web.firewall.server_ban: esperado um mapa — desligado")
+        sb = {}
+    m = str(sb.get("method", "none")).lower()
+    if m in ("false", "off", "no"):
+        m = "none"
+    if m not in SERVER_METHODS:
+        warn.append(f"web.firewall.server_ban.method: '{m}' inválido ({', '.join(SERVER_METHODS)}) — desligado")
+        m = "none"
+    pol["server"]["method"] = m
+    if "min_block" in sb:
+        try:
+            pol["server"]["min_block"] = parse_duration(sb["min_block"])
+        except ValueError:
+            warn.append(f"web.firewall.server_ban.min_block: '{sb['min_block']}' inválido — usando 1d")
+    pol["server"]["manual"] = bool(sb.get("manual", True))
+    ports = sb.get("ports", [80, 443])
+    if isinstance(ports, list) and ports and all(isinstance(x, int) and 1 <= x <= 65535 for x in ports):
+        pol["server"]["ports"] = ports
+    else:
+        warn.append(f"web.firewall.server_ban.ports: '{ports}' inválido — usando [80, 443]")
+    return pol, warn
+
+
+def stage_label(pol: dict[str, Any], stage: int) -> str:
+    st = pol["stages"]
+    return human(st[min(max(stage, 1), len(st)) - 1])
+
+
+def policy_text(pol: dict[str, Any]) -> str:
+    n, st = pol["fails"], pol["stages"]
+    parts = [f"{n} falhas → {human(st[0])}"] + [f"mais {n} → {human(x)}" for x in st[1:]]
+    return ", ".join(parts) + f" (e {human(st[-1])} a cada {n} falhas depois)"
 
 
 def parse_net(text: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network:
@@ -42,24 +125,72 @@ def parse_net(text: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network:
     return net
 
 
+def nft_script(bans: dict[str, float | None], ports: list[int], now: float | None = None) -> str:
+    """Tabela inet noc_toolkit inteira (recriada de uma vez, atômica): conjuntos ban4/ban6 com prazo e a regra que
+    descarta esses endereços nas portas do painel."""
+    now = now or time.time()
+    v4, v6 = [], []
+    for k, until in sorted(bans.items()):
+        try:
+            net = ipaddress.ip_network(k, strict=False)
+        except ValueError:
+            continue
+        el = str(net) if net.num_addresses > 1 else str(net.network_address)
+        if until is not None:
+            left = int(until - now)
+            if left <= 0:
+                continue
+            el += f" timeout {left}s"
+        (v4 if net.version == 4 else v6).append(el)
+    pl = ", ".join(str(p) for p in ports)
+    def setdef(name: str, typ: str, els: list[str]) -> str:
+        body = f"\t\tset {name} {{ type {typ}; flags interval, timeout;"
+        if els:
+            body += " elements = { " + ", ".join(els) + " };"
+        return body + " }"
+    return "\n".join([
+        f"table inet {NFT_TABLE} {{}}",
+        f"delete table inet {NFT_TABLE}",
+        f"table inet {NFT_TABLE} {{",
+        "\t# gerado por: noc-toolkit web-firewall nft-sync — não edite à mão",
+        setdef("ban4", "ipv4_addr", v4),
+        setdef("ban6", "ipv6_addr", v6),
+        "\t\tchain input { type filter hook input priority -5; policy accept;",
+        f"\t\t\ttcp dport {{ {pl} }} ip saddr @ban4 counter drop",
+        f"\t\t\ttcp dport {{ {pl} }} ip6 saddr @ban6 counter drop",
+        "\t\t}",
+        "}",
+        ""])
+
+
 def human(seconds: float) -> str:
     s = int(max(0, seconds))
     if s >= 86400:
-        return f"{s // 86400} dia(s)" + (f" {s % 86400 // 3600} h" if s % 86400 >= 3600 else "")
+        d = s // 86400
+        return f"{d} dia{'s' if d > 1 else ''}" + (f" {s % 86400 // 3600} h" if s % 86400 >= 3600 else "")
     if s >= 3600:
         return f"{s // 3600} h" + (f" {s % 3600 // 60} min" if s % 3600 >= 60 else "")
     return f"{max(1, s // 60)} min"
 
 
 class Firewall:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, policy: Any = None, ban_log: Path | None = None):
+        """policy: dict de parse_policy ou função que o devolve (lida a cada falha: mudar o settings.yaml vale sem
+        reiniciar). ban_log: arquivo das linhas BAN/UNBAN para o fail2ban."""
         self.path = Path(path)
+        self._policy = policy
+        self.ban_log = Path(ban_log) if ban_log else None
         self._tlock = threading.Lock()
         self._cache: tuple[float, dict[str, Any]] | None = None
 
+    @property
+    def policy(self) -> dict[str, Any]:
+        p = self._policy() if callable(self._policy) else self._policy
+        return p or parse_policy({})[0]
+
     # ------------------------------------------------------------------ armazenamento
     def _empty(self) -> dict[str, Any]:
-        return {"ips": {}, "manual": {}, "allow": {}, "events": []}
+        return {"ips": {}, "manual": {}, "allow": {}, "events": [], "server": {}}
 
     def load(self) -> dict[str, Any]:
         try:
@@ -138,17 +269,69 @@ class Firewall:
         now = now or time.time()
         with self._edit() as data:
             data["events"] = (data["events"] + [{"ts": now, "ip": ip, "user": user[:64], "kind": kind}])[-EVENTS_KEEP:]
+            pol = self.policy
+            stages = pol["stages"]
             rec = data["ips"].setdefault(ip, {"fails": 0, "stage": 0, "until": 0, "total": 0, "first": now})
-            if now - max(rec.get("last", now), rec.get("until", 0)) > DECAY:     # um dia limpo depois do bloqueio
+            if now - max(rec.get("last", now), rec.get("until", 0)) > pol["reset_after"]:   # tempo limpo: zera
                 rec.update(fails=0, stage=0)
             rec["fails"] = rec.get("fails", 0) + 1
             rec["total"] = rec.get("total", 0) + 1
             rec["last"], rec["user"] = now, user[:64]
-            if self.whitelisted(ip, data) or rec["fails"] < FAILS_PER_STAGE:
+            if self.whitelisted(ip, data) or rec["fails"] < pol["fails"]:
                 return None
-            stage = min(rec.get("stage", 0), len(STAGES) - 1)
-            rec.update(until=now + STAGES[stage], stage=min(rec.get("stage", 0) + 1, len(STAGES)), fails=0)
-            return {"ip": ip, "until": rec["until"], "stage": rec["stage"], "seconds": STAGES[stage]}
+            stage = min(rec.get("stage", 0), len(stages) - 1)
+            rec.update(until=now + stages[stage], stage=min(rec.get("stage", 0) + 1, len(stages)), fails=0)
+            blk = {"ip": ip, "until": rec["until"], "stage": rec["stage"], "seconds": stages[stage],
+                   "label": human(stages[stage]), "server": False}
+            if pol["server"]["method"] != "none" and stages[stage] >= pol["server"]["min_block"]:
+                self._server_add(data, ip, rec["until"], f"automático {human(stages[stage])}")
+                blk["server"] = True
+            return blk
+
+    # ------------------------------------------------------------------ bloqueio no servidor
+    def _server_add(self, data: dict[str, Any], key: str, until: float | None, why: str) -> None:
+        data["server"][key] = {"until": until, "why": why, "since": time.time()}
+        if self.ban_log and "/" not in key:                    # fail2ban: um IP por linha
+            self._log(f"BAN {key} until={'perm' if until is None else int(until)} reason={why.replace(' ', '_')}")
+
+    def _server_del(self, data: dict[str, Any], key: str) -> bool:
+        if data["server"].pop(key, None) is None:
+            return False
+        if self.ban_log and "/" not in key:
+            self._log(f"UNBAN {key}")
+        return True
+
+    def _log(self, line: str) -> None:
+        from datetime import datetime
+        assert self.ban_log is not None
+        self.ban_log.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.ban_log, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o640)
+        with os.fdopen(fd, "a", encoding="utf-8") as fh:
+            fh.write(f"{datetime.now().isoformat(timespec='seconds')} noc-toolkit {line}\n")
+
+    def server_bans(self, now: float | None = None) -> dict[str, float | None]:
+        """IPs/redes que devem estar bloqueados no firewall do servidor agora (sem a lista branca)."""
+        now = now or time.time()
+        data = self.load()
+        out: dict[str, float | None] = {}
+        for k, v in data["server"].items():
+            if (v.get("until") is None or v["until"] > now) and not self._white_net(k, data):
+                out[k] = v.get("until")
+        return out
+
+    def _white_net(self, key: str, data: dict[str, Any]) -> bool:
+        try:
+            net = ipaddress.ip_network(key, strict=False)
+        except ValueError:
+            return False
+        for w in data["allow"]:
+            try:
+                wn = ipaddress.ip_network(w, strict=False)
+            except ValueError:
+                continue
+            if wn.version == net.version and (net.subnet_of(wn) or wn.subnet_of(net)):
+                return True
+        return False
 
     def ok(self, ip: str) -> None:
         if ip in self.load()["ips"]:
@@ -167,6 +350,7 @@ class Firewall:
             if key in data["manual"]:
                 data["manual"].pop(key)
                 hit = True
+            hit = self._server_del(data, key) or hit
             return hit
 
     def block(self, text: str, seconds: int | None, by: str, note: str = "", protect: str = "") -> str:
@@ -181,9 +365,13 @@ class Firewall:
             if mine is not None and mine in net:
                 raise FirewallError(f"{net} inclui o seu próprio IP ({protect}) — você perderia o acesso")
         key = str(net) if net.num_addresses > 1 else str(net.network_address)
+        pol = self.policy
         with self._edit() as data:
-            data["manual"][key] = {"until": time.time() + seconds if seconds else None, "by": by, "note": note[:200],
-                                   "since": time.time()}
+            until = time.time() + seconds if seconds else None
+            data["manual"][key] = {"until": until, "by": by, "note": note[:200], "since": time.time()}
+            if pol["server"]["method"] != "none" and pol["server"]["manual"] and \
+                    (seconds is None or seconds >= pol["server"]["min_block"]):
+                self._server_add(data, key, until, "manual")
         return key
 
     def allow(self, text: str, by: str, note: str = "") -> str:
@@ -194,6 +382,8 @@ class Firewall:
             for ip, rec in data["ips"].items():                     # libera quem já estava bloqueado
                 if self._in(ip, {key: 1}):
                     rec.update(fails=0, stage=0, until=0)
+            for k in [k for k in data["server"] if self._white_net(k, data)]:
+                self._server_del(data, k)
         return key
 
     def disallow(self, key: str) -> bool:
@@ -226,6 +416,10 @@ class Firewall:
             r["stage"], r["pending"] = rec.get("stage", 0), rec.get("fails", 0)
             r["blocked"] = rec.get("until", 0) > now
             r["white"] = bool(self.whitelisted(r["ip"], data))
+        srv = self.server_bans(now)
+        for b in blocks:
+            b["server"] = b["key"] in srv
         return {"blocks": sorted(blocks, key=lambda b: (b["kind"], b["key"])), "recent": recent,
+                "server": srv, "policy": self.policy,
                 "fails_24h": len(day), "ips_24h": len(per_ip),
                 "allow": [{"key": k, **v} for k, v in sorted(data["allow"].items())]}

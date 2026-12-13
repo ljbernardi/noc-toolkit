@@ -1,0 +1,9 @@
+# nftables: aplica os bloqueios "de servidor" do firewall do painel (scripts/install_server_ban.sh nftables)
+[Unit]
+Description=noc-toolkit: bloqueios do firewall do painel no nftables
+After=network-pre.target nftables.service
+
+[Service]
+Type=oneshot
+# roda como root, mas só o script root:root de /usr/local/sbin — nada da pasta da instalação é executado
+ExecStart=/usr/local/sbin/noc-toolkit-nft-sync --state /opt/sistemas/noc-toolkit/state/web_firewall.json --ports 80,443

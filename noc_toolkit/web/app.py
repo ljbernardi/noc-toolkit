@@ -208,8 +208,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def need_enroll(u: dict[str, Any]) -> bool:
         return require_2fa_admin and u.get("role") == "admin" and not u.get("totp_enabled")
     throttle = Throttle()
-    from .firewall import MANUAL_CHOICES, STAGE_LABEL, Firewall, FirewallError, human
-    fw = Firewall(state_dir / "web_firewall.json")
+    from .firewall import MANUAL_CHOICES, Firewall, FirewallError, human, parse_policy, policy_text, stage_label
+
+    def fw_policy() -> dict[str, Any]:
+        return parse_policy((settings().get("web") or {}).get("firewall"))[0]     # vale sem reiniciar
+    fw = Firewall(state_dir / "web_firewall.json", fw_policy, ban_log=log_dir / "web-firewall.log")
     base_args = list(global_args or [])
     jobs = JobManager(root, state_dir / "web_jobs", base_args)
     app.extensions["noc"] = {"users": users, "jobs": jobs, "root": root, "firewall": fw}
@@ -243,8 +246,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         """Conta a falha no firewall; True quando ela bloqueou o IP agora (auditado)."""
         blk = fw.fail(ip, name, kind)
         if blk:
-            audit("firewall-bloqueio", ip, who=name, tempo=STAGE_LABEL.get(blk["stage"], human(blk["seconds"])),
-                  estagio=blk["stage"], ate=datetime.fromtimestamp(blk["until"]).isoformat(timespec="seconds"))
+            audit("firewall-bloqueio", ip, who=name, tempo=blk["label"], estagio=blk["stage"],
+                  ate=datetime.fromtimestamp(blk["until"]).isoformat(timespec="seconds"),
+                  servidor=fw.policy["server"]["method"] if blk["server"] else "não")
         return bool(blk)
 
     def audit(action: str, target: str = "", who: str | None = None, **extra: Any) -> None:
@@ -1494,9 +1498,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             action, key = request.form.get("action", ""), request.form.get("key", "").strip()
             try:
                 if action == "desbloquear":
+                    in_server = key in fw.server_bans()
                     if fw.unblock(key):
                         audit("firewall-desbloqueio", key)
                         flash(f"{key} desbloqueado.", "ok")
+                        meth = fw.policy["server"]["method"]
+                        if in_server and meth == "fail2ban":
+                            flash(f"{key} também estava bloqueado no fail2ban, que não lê desbloqueios: no servidor, "
+                                  f"sudo fail2ban-client set noc-toolkit unbanip {key}", "error")
+                        elif in_server and meth == "nftables":
+                            flash("No nftables sai na próxima sincronização (até 1 min).", "ok")
                 elif action == "bloquear":
                     dur = request.form.get("duration", "1h")
                     if dur not in MANUAL_CHOICES:
@@ -1519,8 +1530,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             except FirewallError as exc:
                 flash(f"{exc}.", "error")
             return redirect(url_for("firewall_page"))
+        pol, warns = parse_policy((settings().get("web") or {}).get("firewall"))
         return render_template("firewall.html", s=fw.summary(), me_ip=me_ip, now=time.time(), human=human,
-                               STAGE_LABEL=STAGE_LABEL, white_me=fw.whitelisted(me_ip),
+                               stage_label=lambda n: stage_label(pol, n), pol=pol, pol_text=policy_text(pol),
+                               pol_warns=warns, white_me=fw.whitelisted(me_ip),
                                ts=lambda t: datetime.fromtimestamp(t).strftime("%d/%m %H:%M"))
 
     # ------------------------------------------------------------------ coletas

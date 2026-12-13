@@ -34,6 +34,12 @@ DEFAULTS: dict[str, Any] = {
         "behind_proxy": True,        # confia no X-Forwarded-For/Proto do nginx (1 salto)
         "require_2fa_admin": True,   # acesso total exige o aplicativo autenticador (TOTP)
         "tv_refresh": 120,           # modo TV: recarrega a cada N segundos (30 a 3600)
+        "firewall": {                # firewall da aplicação (Configurações → Firewall da aplicação)
+            "fails": 5,              # falhas de login por IP para cada bloqueio
+            "stages": ["10m", "1h", "1d"],   # tempo de cada bloqueio; o último se repete
+            "reset_after": "1d",     # tempo sem falhas (depois do último bloqueio) que zera a contagem
+            "server_ban": {"method": "none", "min_block": "1d", "manual": True, "ports": [80, 443]},
+        },
     },
     "ssh": {
         "strict_host_key_checking": True,

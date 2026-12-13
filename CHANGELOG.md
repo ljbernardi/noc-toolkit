@@ -18,7 +18,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.71.0] - 2026-12-13
+## [0.72.0] - 2026-12-13
+
+### Adicionado
+- **Política do firewall no `config/settings.yaml`** (`web.firewall`): `fails`, `stages` (ex.: `[10m, 1h, 1d]`) e
+  `reset_after`, valendo sem reiniciar. Valor inválido usa o padrão e aparece como aviso na tela e no `check-config`.
+- **Bloqueio também no firewall do servidor**, antes do nginx (`web.firewall.server_ban`): bloqueios a partir de
+  `min_block` (padrão 1 dia; manuais também) vão para o **nftables** (tabela `inet noc_toolkit`, sincronizada a cada
+  minuto por um script do root que não executa nada da pasta da instalação) ou para o **fail2ban** (jail
+  `noc-toolkit` lendo `logs/web-firewall.log`). Instalação: `sudo scripts/install_server_ban.sh nftables|fail2ban`
+  (`remove` desliga). Etiqueta **servidor** na tela; desbloqueio no fail2ban mostra o comando `unbanip`.
+- `noc-toolkit web-firewall nft-sync [--print]`; `web-firewall list` mostra a política e o bloqueio no servidor.
+
+ - 2026-12-13
 
 ### Adicionado
 - **Firewall da aplicação** (Configurações → Firewall da aplicação): bloqueio progressivo por IP para senha ou código
