@@ -170,3 +170,36 @@ def test_install_geo_timer(tmp_path):
     assert "enable --now noc-toolkit-geo-update.timer" in r.stdout and "allow_countries" in r.stdout
     r = run("remove")
     assert not (tmp_path / "systemd" / "noc-toolkit-geo-update.timer").exists()
+
+
+def test_update_history_and_status(tmp_path, monkeypatch):
+    assert G.runs_status(tmp_path)["state"] == "none"
+    G.record_run(tmp_path, "linha de comando", True, ["redes de BR"])
+    assert G.runs_status(tmp_path)["state"] == "none"                   # manual não conta como agendamento
+    monkeypatch.setenv("INVOCATION_ID", "abc")
+    assert G.run_origin() == "agendamento"
+    G.record_run(tmp_path, G.run_origin(), False, ["ERRO nas redes: 404"])
+    st = G.runs_status(tmp_path)
+    assert st["state"] == "error" and st["last_auto"]["details"] == ["ERRO nas redes: 404"]
+    G.record_run(tmp_path, "agendamento", True, ["ok"])
+    assert G.runs_status(tmp_path)["state"] == "ok"
+    assert G.runs_status(tmp_path, now=time.time() + 9 * 86400)["state"] == "stale"
+    for i in range(40):
+        G.record_run(tmp_path, "painel (a)", True, [str(i)])
+    assert len(json.loads((tmp_path / G.RUNS_FILE).read_text())) == 30
+
+
+def test_cli_geo_update_records_run(tmp_path):
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "settings.yaml").write_text(
+        "web:\n  firewall:\n    geo: {allow_countries: [BR], lookup: false}\n")
+    (tmp_path / "br.txt").write_text("200.0.0.0/8\n")
+    env = {**os.environ, "PYTHONPATH": str(ROOT), "INVOCATION_ID": "x"}
+    r = subprocess.run([sys.executable, "-m", "noc_toolkit", "web-firewall", "geo-update", "--from-file", "BR=br.txt"],
+                       cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    st = G.runs_status(tmp_path / "state" / "geoip")
+    assert st["state"] == "ok" and "redes de BR" in st["last_auto"]["details"][0]
+    out = subprocess.run([sys.executable, "-m", "noc_toolkit", "web-firewall", "list"], cwd=tmp_path, env=env,
+                         capture_output=True, text=True).stdout
+    assert "Atualização automática dos países: o agendamento semanal está rodando (última:" in out

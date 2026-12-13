@@ -2296,6 +2296,11 @@ usuário do painel, nunca root):
 sudo scripts/install_server_ban.sh geo      # noc-toolkit-geo-update.timer; "remove" tira
 ```
 
+A tela do Firewall mostra o quadro **Atualização automática das listas de países**: **Em dia**, **Última falhou**
+(com o erro), **Parada** (mais de 8 dias sem o agendamento rodar) ou **Sem agendamento**, a data da última
+atualização automática e as 5 últimas atualizações de qualquer origem (agendamento, linha de comando ou botão do
+painel, com quem clicou). Histórico em `state/geoip/updates.json`; o `web-firewall list` mostra o mesmo resumo.
+
 **País de cada IP.** A lista de falhas de login, os bloqueios ativos e o aviso da tela inicial mostram o país de cada
 IP (verde = país permitido, laranja = fora dele; "rede local" para privadas). Vem da base **DB-IP lite** (CC BY 4.0,
 "IP Geolocation by DB-IP"), baixada pelo mesmo `geo-update` (botão ou timer) uma vez por mês para

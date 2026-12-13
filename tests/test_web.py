@@ -1108,3 +1108,17 @@ def test_firewall_shows_country(inst):
     assert '<td class="mono">3.4.5.6</td><td><span class="pill neutral" title="País pela base DB-IP">BR</span>' in page
     assert '<td class="mono">4.4.4.4</td><td><span class="pill neutral" title="País pela base DB-IP">US</span>' in page
     assert "4.4.4.4</span> US (1)" in c.get("/").get_data(as_text=True)
+
+
+def test_firewall_shows_geo_update_status(inst):
+    root, app = inst
+    from noc_toolkit.web import geo as G
+    c = login(app)
+    page = c.get("/firewall").get_data(as_text=True)
+    assert "Atualização automática das listas de países" in page and "Sem agendamento" in page
+    G.record_run(root / "state" / "geoip", "agendamento", False, ["ERRO na base de países: 403"])
+    page = c.get("/firewall").get_data(as_text=True)
+    assert "Última falhou" in page and "ERRO na base de países: 403" in page and "FALHOU" in page
+    r = c.post("/firewall", data={"csrf": c.csrf, "action": "geo-update"}, follow_redirects=True)
+    page = r.get_data(as_text=True)
+    assert "painel (admin)" in page                                    # o botão também entra no histórico
