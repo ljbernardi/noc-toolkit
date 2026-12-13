@@ -153,11 +153,14 @@ def _split_list(text: str) -> list[str]:
     return [x for x in re.split(r"[,\s;]+", text or "") if x]
 
 
-def _blocked_page(ip: str, until: str, left: str, manual: bool) -> tuple[str, int, dict[str, str]]:
+def _blocked_page(ip: str, until: str, left: str, manual: bool,
+                  countries: list[str] | None = None) -> tuple[str, int, dict[str, str]]:
     """Página do IP bloqueado: sem menus, sem dados do painel."""
     from html import escape
     why = ("Este endereço foi bloqueado pelo administrador." if manual else
            "Muitas tentativas de login com senha ou código errados a partir deste endereço.")
+    if countries:
+        why = f"O painel só aceita acessos de: {', '.join(countries)}. Este endereço não pertence a esse(s) país(es)."
     body = f"""<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Acesso bloqueado</title>
 <style>body{{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f4f6f9;color:#1d2430;display:flex;min-height:100vh;
@@ -165,7 +168,7 @@ align-items:center;justify-content:center;padding:16px;box-sizing:border-box}}di
 border-radius:12px;padding:24px;max-width:440px}}h1{{font-size:19px;margin:0 0 10px;color:#c5221f}}
 @media (prefers-color-scheme:dark){{body{{background:#0f141b;color:#e4e9f0}}div{{background:#171e27;border-color:#263140}}}}</style>
 </head><body><div><h1>Acesso bloqueado pelo firewall da aplicação</h1><p>{escape(why)}</p>
-<p>Endereço: <b>{escape(ip)}</b><br>Liberado em: <b>{escape(until)}</b>{f" (daqui a {escape(left)})" if left else ""}</p>
+<p>Endereço: <b>{escape(ip)}</b>{"" if countries else f"<br>Liberado em: <b>{escape(until)}</b>"}{f" (daqui a {escape(left)})" if left else ""}</p>
 <p style="font-size:13px;opacity:.75">Se for você, aguarde ou peça a um administrador para desbloquear em
 Configurações → Firewall da aplicação.</p></div></body></html>"""
     return body, 403, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}
@@ -208,11 +211,33 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def need_enroll(u: dict[str, Any]) -> bool:
         return require_2fa_admin and u.get("role") == "admin" and not u.get("totp_enabled")
     throttle = Throttle()
-    from .firewall import MANUAL_CHOICES, Firewall, FirewallError, human, parse_policy, policy_text, stage_label
+    from .firewall import (MANUAL_CHOICES, Firewall, FirewallError, human, parse_policy, policy_text,
+                           server_status, stage_label)
+    from .geo import SOURCE_V4 as GEO_V4
+    from .geo import SOURCE_V6 as GEO_V6
+    from .geo import GeoAllow, GeoError
+    from .geo import update as geo_update
+    _polc: dict[str, Any] = {}
+
+    def fw_policy_full() -> tuple[dict[str, Any], list[str]]:
+        """Política do settings.yaml, relida quando o arquivo muda (vale sem reiniciar)."""
+        try:
+            mt = settings_path.stat().st_mtime_ns
+        except OSError:
+            mt = 0
+        if _polc.get("mt") != mt:
+            pol, warns = parse_policy((settings().get("web") or {}).get("firewall"))
+            _polc.update(mt=mt, pol=pol, warns=warns)
+            try:
+                fw.sync_geo(pol)
+            except OSError:
+                pass
+        return _polc["pol"], _polc["warns"]
 
     def fw_policy() -> dict[str, Any]:
-        return parse_policy((settings().get("web") or {}).get("firewall"))[0]     # vale sem reiniciar
+        return fw_policy_full()[0]
     fw = Firewall(state_dir / "web_firewall.json", fw_policy, ban_log=log_dir / "web-firewall.log")
+    geo = GeoAllow(state_dir / "geoip")
     base_args = list(global_args or [])
     jobs = JobManager(root, state_dir / "web_jobs", base_args)
     app.extensions["noc"] = {"users": users, "jobs": jobs, "root": root, "firewall": fw}
@@ -324,6 +349,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 datetime.fromtimestamp(blk["until"]).strftime("%d/%m/%Y %H:%M")
             return _blocked_page(request.remote_addr or "?", until,
                                  human(blk["until"] - time.time()) if blk["until"] else "", blk["kind"] == "manual")
+        ccs = fw_policy()["geo"]["countries"]
+        if ccs and request.endpoint not in ("health", "favicon") and geo.allowed(request.remote_addr or "") is False \
+                and not fw.whitelisted(request.remote_addr or ""):
+            return _blocked_page(request.remote_addr or "?", "", "", False, countries=ccs)
         if request.endpoint in ("login", "app_js", "health", "mfa", "favicon"):
             if request.method == "POST" and not _csrf_ok():
                 # página de login aberta antes de reiniciar o serviço, ou o cookie não voltou: renova e explica
@@ -1521,6 +1550,19 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     k = fw.allow(key, g.user["name"], request.form.get("note", ""))
                     audit("firewall-lista-branca-add", k, nota=request.form.get("note", "")[:200])
                     flash(f"{k} na lista branca: nunca é bloqueado (as falhas continuam na auditoria).", "ok")
+                elif action == "geo-update":
+                    pol = fw_policy()
+                    try:
+                        res = geo_update(state_dir / "geoip", pol["geo"]["countries"],
+                                         pol["geo"]["source_v4"] or GEO_V4, pol["geo"]["source_v6"] or GEO_V6)
+                    except GeoError as exc:
+                        audit("firewall-paises-falhou", ",".join(pol["geo"]["countries"]), erro=str(exc)[:200])
+                        flash(f"Lista de redes não atualizada: {exc}.", "error")
+                        return redirect(url_for("firewall_page"))
+                    audit("firewall-paises-atualizado", ",".join(res["countries"]), ipv4=res["total_v4"],
+                          ipv6=res["total_v6"])
+                    flash(f"Redes de {', '.join(res['countries'])} atualizadas: {res['total_v4']} IPv4 e "
+                          f"{res['total_v6']} IPv6.", "ok")
                 elif action == "remover":
                     if fw.disallow(key):
                         audit("firewall-lista-branca-remove", key)
@@ -1530,8 +1572,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             except FirewallError as exc:
                 flash(f"{exc}.", "error")
             return redirect(url_for("firewall_page"))
-        pol, warns = parse_policy((settings().get("web") or {}).get("firewall"))
+        pol, warns = fw_policy_full()
+        gmeta = geo.loaded()
         return render_template("firewall.html", s=fw.summary(), me_ip=me_ip, now=time.time(), human=human,
+                               gmeta=gmeta, me_geo=geo.allowed(me_ip) if pol["geo"]["countries"] else None,
+                               sync=server_status(fw, pol, gmeta),
                                stage_label=lambda n: stage_label(pol, n), pol=pol, pol_text=policy_text(pol),
                                pol_warns=warns, white_me=fw.whitelisted(me_ip),
                                ts=lambda t: datetime.fromtimestamp(t).strftime("%d/%m %H:%M"))

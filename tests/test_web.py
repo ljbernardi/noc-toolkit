@@ -1059,3 +1059,32 @@ def test_firewall_policy_from_settings(inst):
     assert "fail2ban-client set noc-toolkit unbanip 198.51.100.9" in r.get_data(as_text=True)
     cfg.write_text(cfg.read_text().replace("fails: 3", "fails: abc"))
     assert "web.firewall.fails: &#39;abc&#39; inválido" in c.get("/firewall").get_data(as_text=True)
+
+
+def test_geo_block_in_panel(inst, monkeypatch):
+    root, app = inst
+    from noc_toolkit.web import geo as G
+    cfg = root / "config" / "settings.yaml"
+    cfg.write_text(cfg.read_text() + "\nweb:\n  require_2fa_admin: true\n  firewall:\n    geo: {allow_countries: [BR]}\n")
+    foreign = app.test_client()
+    foreign.environ_base["REMOTE_ADDR"] = "8.8.8.8"
+    assert foreign.get("/login").status_code == 200                    # sem a lista: ninguém é bloqueado
+    c = login(app)                                                     # 127.0.0.1: privado, sempre passa
+    page = c.get("/firewall").get_data(as_text=True)
+    assert "sem a lista de redes" in page and "Atualizar redes de BR" in page
+    monkeypatch.setattr(G, "_fetch", lambda url, t: "2804::/16\n" if "ipv6" in url else
+                        "\n".join(f"200.{i}.0.0/16" for i in range(30)))
+    r = c.post("/firewall", data={"csrf": c.csrf, "action": "geo-update"}, follow_redirects=True)
+    assert "Redes de BR atualizadas: 30 IPv4 e 1 IPv6" in r.get_data(as_text=True)
+    r = foreign.get("/login")
+    page = r.get_data(as_text=True)
+    assert r.status_code == 403 and "só aceita acessos de: BR" in page and 'id="mainnav"' not in page
+    br = app.test_client()
+    br.environ_base["REMOTE_ADDR"] = "200.5.6.7"
+    assert br.get("/login").status_code == 200 and br.get("/health").status_code == 200
+    assert foreign.get("/health").status_code == 200
+    post(c, "/firewall", action="liberar", key="8.8.8.8")              # lista branca passa
+    assert foreign.get("/login").status_code == 200
+    page = c.get("/firewall").get_data(as_text=True)
+    assert "Só abrem o painel: <b>BR</b>" in page and "30 redes IPv4 e 1 IPv6" in page and "Desligado" in page
+    assert '"action": "firewall-paises-atualizado"' in (root / "logs" / "web-audit.log").read_text()

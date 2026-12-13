@@ -277,14 +277,18 @@ def build_parser() -> argparse.ArgumentParser:
     wf = sub.add_parser("web-firewall", parents=common, help="firewall do painel: bloqueios de IP e lista branca",
                         description="Mesmo estado do menu Configurações → Firewall da aplicação (state/web_firewall.json). "
                                     "Use para se desbloquear quando o painel recusar o seu IP.")
-    wf.add_argument("action", nargs="?", choices=["list", "unblock", "block", "allow", "disallow", "nft-sync"],
+    wf.add_argument("action", nargs="?",
+                    choices=["list", "unblock", "block", "allow", "disallow", "nft-sync", "geo-update"],
                     default="list",
                     help="list (padrão), unblock IP, block IP|REDE, allow IP|REDE, disallow IP|REDE, nft-sync (root: "
-                         "aplica no nftables os bloqueios de servidor)")
+                         "aplica no nftables os bloqueios de servidor), geo-update (baixa as redes dos países de "
+                         "web.firewall.geo.allow_countries)")
     wf.add_argument("address", nargs="?", metavar="IP_OU_REDE", help="IP ou rede (CIDR)")
     wf.add_argument("--duration", choices=["10m", "1h", "1d", "7d", "30d", "perm"], default="1h",
                     help="block: por quanto tempo (padrão 1h; perm = sem prazo)")
     wf.add_argument("--note", default="", help="motivo (block/allow)")
+    wf.add_argument("--from-file", action="append", default=[], metavar="PAÍS=ARQUIVO",
+                    help="geo-update: redes do país lidas de um arquivo (uma por linha), sem baixar; ex.: BR=br.txt")
     wf.add_argument("--print", dest="print_only", action="store_true",
                     help="nft-sync: só mostra as regras do nftables, sem aplicar")
 
@@ -679,9 +683,46 @@ def cmd_web_firewall(args) -> int:
     log_dir = log_dir if log_dir.is_absolute() else Path.cwd() / log_dir
     fw = Firewall(st / "web_firewall.json", pol, ban_log=log_dir / "web-firewall.log")
     who = getpass.getuser()
+    if args.action == "geo-update":
+        from .web.geo import SOURCE_V4, SOURCE_V6, GeoError
+        from .web.geo import update as geo_update
+        files = {}
+        for spec in args.from_file:
+            cc, _, fn = spec.partition("=")
+            try:
+                files[cc.strip().upper()] = Path(fn).expanduser().read_text(encoding="utf-8", errors="replace")
+            except OSError as exc:
+                print(f"ERRO: --from-file {spec}: {exc}", file=sys.stderr)
+                return EXIT_ERROR
+        ccs = pol["geo"]["countries"] or list(files)
+        try:
+            res = geo_update(st / "geoip", ccs, pol["geo"]["source_v4"] or SOURCE_V4,
+                             pol["geo"]["source_v6"] or SOURCE_V6, files=files)
+        except GeoError as exc:
+            audit.write(log_dir, who, "cli", "firewall-paises-falhou", ",".join(ccs), erro=str(exc)[:200])
+            print(f"ERRO: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        audit.write(log_dir, who, "cli", "firewall-paises-atualizado", ",".join(res["countries"]),
+                    ipv4=res["total_v4"], ipv6=res["total_v6"])
+        for cc, d in res["per_country"].items():
+            print(f"  {cc}: {d['v4']} redes IPv4, {d['v6']} IPv6 ({d['source']})")
+        print(f"Redes permitidas gravadas em {st / 'geoip' / 'allow.json'}"
+              + ("" if pol["geo"]["countries"] else " — ligue com web.firewall.geo.allow_countries no settings.yaml"))
+        return EXIT_OK
     if args.action == "nft-sync":
         bans = fw.server_bans()
-        script = nft_script(bans, pol["server"]["ports"])
+        fw.sync_geo(pol)
+        geo_nets = None
+        if fw.load().get("geo", {}).get("server"):
+            import json as _json
+
+            from .web.firewall import geo_sets
+            try:
+                gdata = _json.loads((st / "geoip" / "allow.json").read_text(encoding="utf-8"))
+                geo_nets = geo_sets(gdata, fw.load()["allow"].keys()) if gdata.get("v4") or gdata.get("v6") else None
+            except (OSError, ValueError):
+                print("AVISO: bloqueio por país sem a lista de redes — rode geo-update", file=sys.stderr)
+        script = nft_script(bans, pol["server"]["ports"], geo=geo_nets)
         if args.print_only:
             print(script, end="")
             return EXIT_OK
@@ -727,6 +768,16 @@ def cmd_web_firewall(args) -> int:
             sm = pol["server"]
             print("Bloqueio no servidor: " + ("desligado" if sm["method"] == "none" else
                   f"{sm['method']} a partir de {human(sm['min_block'])} — {len(s['server'])} endereço(s) agora"))
+            from .web.firewall import server_status
+            from .web.geo import GeoAllow
+            gmeta = GeoAllow(st / "geoip").loaded()
+            fw.sync_geo(pol)
+            if sm["method"] != "none":
+                print(f"  situação: {server_status(fw, pol, gmeta)['text']}")
+            gc = pol["geo"]["countries"]
+            print("Bloqueio por país: " + ("desligado" if not gc else
+                  f"só {', '.join(gc)} — " + (f"{gmeta['total_v4']} redes IPv4 e {gmeta['total_v6']} IPv6"
+                                              if gmeta else "SEM a lista de redes (ninguém bloqueado): rode geo-update")))
             print(f"Falhas de login nas últimas 24 h: {s['fails_24h']} de {s['ips_24h']} IP(s)")
             print(f"Bloqueios ativos ({len(s['blocks'])}):")
             for b in s["blocks"]:

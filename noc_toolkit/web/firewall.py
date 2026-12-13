@@ -23,7 +23,7 @@ import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterable, Iterator
 
 FAILS_PER_STAGE = 5
 STAGES = (10 * 60, 60 * 60, 24 * 60 * 60)          # 10 min, 1 h, 1 dia
@@ -32,6 +32,15 @@ EVENTS_KEEP = 2000
 MANUAL_CHOICES = {"10m": 600, "1h": 3600, "1d": 86400, "7d": 7 * 86400, "30d": 30 * 86400, "perm": None}
 SERVER_METHODS = ("none", "fail2ban", "nftables")
 NFT_TABLE = "noc_toolkit"
+STATUS_FILE = "/run/noc-toolkit/nft-sync.json"      # gravado pelo sincronizador (root), lido pelo painel
+
+
+def sync_digest(ban_keys: Iterable[str], geo_updated: float | None, ports: list[int]) -> str:
+    """Assinatura do que o nftables deveria ter: o painel e o sincronizador calculam igual (sincronizado?)."""
+    import hashlib
+    raw = json.dumps({"bans": sorted(ban_keys), "geo": round(geo_updated, 3) if geo_updated else None,
+                      "ports": sorted(ports)}, sort_keys=True)
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 class FirewallError(ValueError):
@@ -59,7 +68,9 @@ def parse_policy(cfg: dict[str, Any] | None) -> tuple[dict[str, Any], list[str]]
     cfg = cfg if isinstance(cfg, dict) else {}
     warn: list[str] = []
     pol: dict[str, Any] = {"fails": FAILS_PER_STAGE, "stages": list(STAGES), "reset_after": DECAY,
-                           "server": {"method": "none", "min_block": 86400, "manual": True, "ports": [80, 443]}}
+                           "server": {"method": "none", "min_block": 86400, "manual": True, "ports": [80, 443],
+                                      "status_file": STATUS_FILE},
+                           "geo": {"countries": [], "server": True, "source_v4": None, "source_v6": None}}
     f = cfg.get("fails", FAILS_PER_STAGE)
     if isinstance(f, int) and not isinstance(f, bool) and 1 <= f <= 1000:
         pol["fails"] = f
@@ -102,6 +113,24 @@ def parse_policy(cfg: dict[str, Any] | None) -> tuple[dict[str, Any], list[str]]
         pol["server"]["ports"] = ports
     else:
         warn.append(f"web.firewall.server_ban.ports: '{ports}' inválido — usando [80, 443]")
+    if sb.get("status_file"):
+        pol["server"]["status_file"] = str(sb["status_file"])
+    geo = cfg.get("geo") or {}
+    if not isinstance(geo, dict):
+        warn.append("web.firewall.geo: esperado um mapa — bloqueio por país desligado")
+        geo = {}
+    from .geo import GeoError, countries
+    try:
+        pol["geo"]["countries"] = countries(geo.get("allow_countries"))
+    except GeoError as exc:
+        warn.append(f"web.firewall.geo.allow_countries: {exc} — bloqueio por país desligado")
+    pol["geo"]["server"] = bool(geo.get("server", True))
+    for k in ("source_v4", "source_v6"):
+        v = geo.get(k)
+        if v and (not str(v).startswith("https://") or "{cc}" not in str(v) and "{CC}" not in str(v)):
+            warn.append(f"web.firewall.geo.{k}: precisa ser https:// com {{cc}} no lugar do país — usando o padrão")
+        elif v:
+            pol["geo"][k] = str(v)
     return pol, warn
 
 
@@ -125,9 +154,11 @@ def parse_net(text: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network:
     return net
 
 
-def nft_script(bans: dict[str, float | None], ports: list[int], now: float | None = None) -> str:
+def nft_script(bans: dict[str, float | None], ports: list[int], now: float | None = None,
+               geo: tuple[list[str], list[str]] | None = None) -> str:
     """Tabela inet noc_toolkit inteira (recriada de uma vez, atômica): conjuntos ban4/ban6 com prazo e a regra que
-    descarta esses endereços nas portas do painel."""
+    descarta esses endereços nas portas do painel; com ``geo`` (redes permitidas v4, v6), também descarta quem não
+    está nelas (país não permitido)."""
     now = now or time.time()
     v4, v6 = [], []
     for k, until in sorted(bans.items()):
@@ -148,19 +179,37 @@ def nft_script(bans: dict[str, float | None], ports: list[int], now: float | Non
         if els:
             body += " elements = { " + ", ".join(els) + " };"
         return body + " }"
-    return "\n".join([
+    lines = [
         f"table inet {NFT_TABLE} {{}}",
         f"delete table inet {NFT_TABLE}",
         f"table inet {NFT_TABLE} {{",
         "\t# gerado por: noc-toolkit web-firewall nft-sync — não edite à mão",
         setdef("ban4", "ipv4_addr", v4),
-        setdef("ban6", "ipv6_addr", v6),
+        setdef("ban6", "ipv6_addr", v6)]
+    if geo is not None:
+        lines += [f"\t\tset geo4 {{ type ipv4_addr; flags interval; auto-merge; elements = {{ {', '.join(geo[0])} }}; }}",
+                  f"\t\tset geo6 {{ type ipv6_addr; flags interval; auto-merge; elements = {{ {', '.join(geo[1])} }}; }}"]
+    lines += [
         "\t\tchain input { type filter hook input priority -5; policy accept;",
         f"\t\t\ttcp dport {{ {pl} }} ip saddr @ban4 counter drop",
-        f"\t\t\ttcp dport {{ {pl} }} ip6 saddr @ban6 counter drop",
-        "\t\t}",
-        "}",
-        ""])
+        f"\t\t\ttcp dport {{ {pl} }} ip6 saddr @ban6 counter drop"]
+    if geo is not None:
+        lines += [f"\t\t\ttcp dport {{ {pl} }} ip saddr != @geo4 counter drop",
+                  f"\t\t\ttcp dport {{ {pl} }} ip6 saddr != @geo6 counter drop"]
+    return "\n".join(lines + ["\t\t}", "}", ""])
+
+
+def geo_sets(geo_data: dict[str, Any], allow: Iterable[str]) -> tuple[list[str], list[str]]:
+    """Redes permitidas no nftables: as dos países + privadas/loopback + lista branca."""
+    from .geo import ALWAYS4, ALWAYS6
+    v4, v6 = list(ALWAYS4), list(ALWAYS6)
+    for n in [*(geo_data.get("v4") or []), *(geo_data.get("v6") or []), *allow]:
+        try:
+            net = ipaddress.ip_network(str(n), strict=False)
+        except ValueError:
+            continue
+        (v4 if net.version == 4 else v6).append(str(net))
+    return v4, v6
 
 
 def human(seconds: float) -> str:
@@ -190,7 +239,17 @@ class Firewall:
 
     # ------------------------------------------------------------------ armazenamento
     def _empty(self) -> dict[str, Any]:
-        return {"ips": {}, "manual": {}, "allow": {}, "events": [], "server": {}}
+        return {"ips": {}, "manual": {}, "allow": {}, "events": [], "server": {}, "geo": {}}
+
+    def sync_geo(self, pol: dict[str, Any]) -> None:
+        """Leva ao estado (lido pelo sincronizador do nftables) se o bloqueio por país vale no servidor."""
+        want = {"countries": pol["geo"]["countries"],
+                "server": bool(pol["geo"]["countries"]) and pol["geo"]["server"]
+                and pol["server"]["method"] == "nftables",
+                "ports": pol["server"]["ports"]}
+        if self.load().get("geo") != want:
+            with self._edit() as data:
+                data["geo"] = want
 
     def load(self) -> dict[str, Any]:
         try:
@@ -423,3 +482,48 @@ class Firewall:
                 "server": srv, "policy": self.policy,
                 "fails_24h": len(day), "ips_24h": len(per_ip),
                 "allow": [{"key": k, **v} for k, v in sorted(data["allow"].items())]}
+
+
+def server_status(fw: "Firewall", pol: dict[str, Any], geo_meta: dict[str, Any] | None,
+                  now: float | None = None) -> dict[str, Any]:
+    """Situação do bloqueio no servidor para a tela: sincronizado, aguardando, parado, erro..."""
+    now = now or time.time()
+    m = pol["server"]["method"]
+    if m == "none":
+        return {"state": "off", "text": "desligado"}
+    if m == "fail2ban":
+        last = None
+        try:
+            if fw.ban_log and fw.ban_log.exists():
+                last = fw.ban_log.stat().st_mtime
+        except OSError:
+            pass
+        return {"state": "fail2ban", "last": last,
+                "text": "o painel não consegue ler o fail2ban (só o root): confira com "
+                        "sudo fail2ban-client status noc-toolkit"}
+    path = Path(pol["server"].get("status_file") or STATUS_FILE)
+    try:
+        st = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(st, dict):
+            raise ValueError
+    except (OSError, ValueError):
+        return {"state": "missing", "text": f"o sincronizador nunca rodou ({path} não existe) — instale com "
+                                            "sudo scripts/install_server_ban.sh nftables"}
+    age = now - float(st.get("ts") or 0)
+    geo_on = fw.load().get("geo", {}).get("server")
+    want = sync_digest(fw.server_bans(now).keys(), (geo_meta or {}).get("updated") if geo_on else None,
+                       pol["server"]["ports"])
+    base = {"ts": st.get("ts"), "age": age, "bans": st.get("bans", 0), "geo": st.get("geo"),
+            "geo_nets": st.get("geo_nets", 0), "note": st.get("note", ""), "ports": st.get("ports")}
+    if not st.get("ok"):
+        return {**base, "state": "error", "text": f"a última sincronização falhou: {st.get('error') or '?'}"}
+    if age > 180:
+        return {**base, "state": "stale", "text": f"parado: última sincronização há {human(age)} — confira "
+                                                  "sudo systemctl status noc-toolkit-nft-sync.timer"}
+    if st.get("digest") != want:
+        if sorted(st.get("ports") or []) != sorted(pol["server"]["ports"]):
+            return {**base, "state": "pending", "text": "portas diferentes entre o settings.yaml e o timer "
+                                                        "(--ports do instalador) — reinstale com as mesmas portas"}
+        return {**base, "state": "pending", "text": "mudanças ainda não aplicadas — entram na próxima sincronização "
+                                                    "(até 1 min)"}
+    return {**base, "state": "ok", "text": "as regras no nftables batem com o painel (bloqueios, país e portas)"}

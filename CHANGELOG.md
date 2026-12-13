@@ -18,7 +18,20 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.72.0] - 2026-12-13
+## [0.73.0] - 2026-12-13
+
+### Adicionado
+- **Bloqueio por país** (`web.firewall.geo.allow_countries`, ex.: `[BR]`): só esses países abrem o painel; os
+  demais recebem "Acesso bloqueado" (403). Redes privadas e a lista branca sempre passam. Redes dos países do
+  ipdeny.com (ou de arquivo, `--from-file`), atualizadas por `noc-toolkit web-firewall geo-update` ou pelo botão na
+  tela; sem a lista ninguém é bloqueado, e lista baixada pequena demais é recusada. Com nftables, vale também no
+  servidor (conjuntos `geo4`/`geo6`).
+- **Situação da sincronização do bloqueio no servidor** na tela do Firewall (e no `web-firewall list`):
+  Sincronizado, Aguardando, Parada, Erro ou Não instalado, com hora da última sincronização, quantos endereços e
+  redes. O sincronizador grava o status em `/run/noc-toolkit/nft-sync.json` (sem seguir links) e uma assinatura do
+  que aplicou, comparada pelo painel.
+
+ - 2026-12-13
 
 ### Adicionado
 - **Política do firewall no `config/settings.yaml`** (`web.firewall`): `fails`, `stages` (ex.: `[10m, 1h, 1d]`) e

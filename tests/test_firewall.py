@@ -91,7 +91,8 @@ def test_policy_from_settings_and_warnings():
     pol, w = parse_policy({"fails": 3, "stages": ["5m", "2h", 172800], "reset_after": "12h",
                            "server_ban": {"method": "fail2ban", "min_block": "2h", "ports": [443]}})
     assert not w and pol["fails"] == 3 and pol["stages"] == [300, 7200, 172800] and pol["reset_after"] == 43200
-    assert pol["server"] == {"method": "fail2ban", "min_block": 7200, "manual": True, "ports": [443]}
+    assert pol["server"] == {"method": "fail2ban", "min_block": 7200, "manual": True, "ports": [443],
+                             "status_file": "/run/noc-toolkit/nft-sync.json"}
     assert policy_text(pol) == "3 falhas → 5 min, mais 3 → 2 h, mais 3 → 2 dias (e 2 dias a cada 3 falhas depois)"
     pol, w = parse_policy({"fails": 0, "stages": "x", "server_ban": {"method": "iptables", "ports": "80"}})
     assert len(w) == 4 and pol["fails"] == 5 and pol["stages"] == [600, 3600, 86400] and pol["server"]["method"] == "none"
