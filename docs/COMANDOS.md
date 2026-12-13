@@ -2211,8 +2211,10 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
 - **Verificação em duas etapas (TOTP):** obrigatória para quem tem acesso total (`web.require_2fa_admin: true`) e opcional para leitura (em **Minha conta**). No primeiro login, o painel mostra o QR code para o **Google Authenticator, Authy**, Microsoft Authenticator ou FreeOTP (ou a chave para digitar) e, ao confirmar o primeiro código, **8 códigos de recuperação** de uso único, mostrados uma vez. Depois, cada login pede senha e o código de 6 dígitos (aceita o código anterior/seguinte — 30 s de folga no relógio — e nunca o mesmo código duas vezes). Perdeu o celular: um administrador usa **Redefinir 2FA** em Usuários, ou no servidor `noc-toolkit web-user reset-2fa NOME`; o usuário cadastra de novo no próximo login. 5 códigos errados no mesmo usuário travam o código por 15 min (e contam no firewall da aplicação, por IP); a etapa do código expira em 5 min.
 - **Senhas dos usuários:** hash scrypt em `state/web_users.json` (600); mínimo de 10 caracteres, sem conter o nome do usuário. 5 erros seguidos no mesmo usuário travam o login dele por 15 min; por IP vale o **firewall da aplicação** (abaixo).
 - **Firewall da aplicação** (Configurações → **Firewall da aplicação**, só acesso total): bloqueio progressivo por IP
-  para senha ou código 2FA errados — **5 falhas → 10 min**, **mais 5 → 1 hora**, **mais 5 → 1 dia** (e 1 dia a
-  cada 5 falhas depois). Um dia sem falhas depois do último bloqueio, ou um login certo, zera a contagem. IP
+  para senha ou código 2FA errados — padrão **5 falhas → 10 min**, **mais 5 → 1 hora**, **mais 5 → 1 dia** (e 1 dia
+  a cada 5 falhas depois). Um dia sem falhas depois do último bloqueio, ou um login certo, zera a contagem. Tudo
+  ajustável em `web.firewall` do `config/settings.yaml` (`fails`, `stages`, `reset_after`), valendo sem reiniciar; a
+  tela e o `check-config` avisam valor inválido (e usam o padrão). IP
   bloqueado recebe uma página "Acesso bloqueado" (403) em todo o painel, sem menus. Na tela: falhas das últimas 24 h
   por IP (usuários tentados), bloqueios ativos com **Desbloquear**, **bloqueio manual** de IP ou rede (10 min a 30
   dias ou sem prazo; recusa redes maiores que /16 ou /48 e a que inclui o seu IP) e **lista branca** (IPs e redes
@@ -2248,6 +2250,31 @@ O painel PHP (`web/index.php`, seção 12 do README) continua disponível como v
 web, ele pode ser desativado.
 
 
+**Bloqueio também no servidor (nftables ou fail2ban).** Com `web.firewall.server_ban.method`, bloqueios a partir de
+`min_block` (padrão 1 dia; manuais a partir dele ou sem prazo também, `manual: true`) são barrados no firewall do
+sistema, antes do nginx — o IP nem chega ao painel. O painel roda sem root, então quem aplica é um componente do
+root, instalado uma vez:
+
+```bash
+sudo scripts/install_server_ban.sh nftables      # ou: fail2ban · remove para desligar · --dry-run para ver
+```
+
+e, no `config/settings.yaml`:
+
+```yaml
+web:
+  firewall:
+    server_ban: {method: nftables, min_block: 1d}
+```
+
+| Método | Como funciona | Desbloquear no painel |
+|---|---|---|
+| `nftables` | Timer de 1 min roda `/usr/local/sbin/noc-toolkit-nft-sync` (cópia root:root do `scripts/nft_sync.py`, só biblioteca padrão — o root nunca executa código da pasta da instalação). Ele lê `state/web_firewall.json` e recria de uma vez a tabela `inet noc_toolkit`: conjuntos `ban4`/`ban6` com o prazo de cada bloqueio e `drop` nas portas `ports`. Aceita redes. Conferir: `sudo nft list table inet noc_toolkit` | sai na próxima sincronização (até 1 min) |
+| `fail2ban` | O painel escreve `… noc-toolkit BAN <ip>` em `logs/web-firewall.log`; o jail `noc-toolkit` (`maxretry = 1`, `bantime` = `--bantime` do instalador, ação `nftables-multiport`) bloqueia. Só IPs (redes: use nftables). Conferir: `sudo fail2ban-client status noc-toolkit` | o fail2ban não lê desbloqueios: o painel mostra o comando `sudo fail2ban-client set noc-toolkit unbanip IP` |
+
+Lista branca vale também aqui: o que entra nela sai do bloqueio de servidor. Na tela, o bloqueio que também está no
+servidor ganha a etiqueta **servidor**. O `logs/web-firewall.log` registra BAN/UNBAN com os dois métodos.
+
 ### `web-firewall` — bloqueios de IP e lista branca do painel
 
 O mesmo estado do menu Configurações → Firewall da aplicação. Útil para se desbloquear quando o painel recusar o seu
@@ -2259,14 +2286,16 @@ noc-toolkit web-firewall unblock 203.0.113.9
 noc-toolkit web-firewall allow 10.10.0.0/16 --note "rede do NOC"
 noc-toolkit web-firewall disallow 10.10.0.0/16
 noc-toolkit web-firewall block 198.51.100.0/24 --duration 7d --note scanner
+noc-toolkit web-firewall nft-sync --print          # regras que o nftables receberia
 ```
 
 | Opção | Descrição | Padrão |
 |---|---|---|
-| `list` / `unblock` / `block` / `allow` / `disallow` | Ação | `list` |
+| `list` / `unblock` / `block` / `allow` / `disallow` / `nft-sync` | Ação (`list` mostra também a política e o bloqueio no servidor; `nft-sync` aplica no nftables — como root, prefira o timer do instalador) | `list` |
 | `IP_OU_REDE` | IP ou rede (CIDR) para as ações | — |
 | `--duration` | `block`: `10m`, `1h`, `1d`, `7d`, `30d` ou `perm` (sem prazo) | `1h` |
 | `--note TEXTO` | Motivo (`block`/`allow`) | — |
+| `--print` | `nft-sync`: só mostra as regras, sem aplicar | — |
 
 Tudo vai para a Auditoria com o usuário do sistema e IP `cli`.
 

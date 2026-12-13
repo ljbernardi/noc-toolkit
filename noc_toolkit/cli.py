@@ -277,12 +277,16 @@ def build_parser() -> argparse.ArgumentParser:
     wf = sub.add_parser("web-firewall", parents=common, help="firewall do painel: bloqueios de IP e lista branca",
                         description="Mesmo estado do menu Configurações → Firewall da aplicação (state/web_firewall.json). "
                                     "Use para se desbloquear quando o painel recusar o seu IP.")
-    wf.add_argument("action", nargs="?", choices=["list", "unblock", "block", "allow", "disallow"], default="list",
-                    help="list (padrão), unblock IP, block IP|REDE, allow IP|REDE, disallow IP|REDE")
+    wf.add_argument("action", nargs="?", choices=["list", "unblock", "block", "allow", "disallow", "nft-sync"],
+                    default="list",
+                    help="list (padrão), unblock IP, block IP|REDE, allow IP|REDE, disallow IP|REDE, nft-sync (root: "
+                         "aplica no nftables os bloqueios de servidor)")
     wf.add_argument("address", nargs="?", metavar="IP_OU_REDE", help="IP ou rede (CIDR)")
     wf.add_argument("--duration", choices=["10m", "1h", "1d", "7d", "30d", "perm"], default="1h",
                     help="block: por quanto tempo (padrão 1h; perm = sem prazo)")
     wf.add_argument("--note", default="", help="motivo (block/allow)")
+    wf.add_argument("--print", dest="print_only", action="store_true",
+                    help="nft-sync: só mostra as regras do nftables, sem aplicar")
 
     wu = sub.add_parser("web-user", parents=common,
                         help="usuários do painel web: add, passwd, role, reset-2fa, del, list",
@@ -661,14 +665,38 @@ def cmd_web_firewall(args) -> int:
     from datetime import datetime as _dt
 
     from .core import audit
-    from .web.firewall import MANUAL_CHOICES, STAGE_LABEL, Firewall, FirewallError, human
+    from .web.firewall import (MANUAL_CHOICES, Firewall, FirewallError, human, nft_script, parse_policy,
+                               policy_text, stage_label)
     settings_path, _ = _paths(args)
-    g = load_settings(settings_path)["general"]
+    settings = load_settings(settings_path)
+    g = settings["general"]
+    pol, warns = parse_policy((settings.get("web") or {}).get("firewall"))
+    for w in warns:
+        print(f"AVISO: {w}", file=sys.stderr)
     st = Path(str(g.get("state_dir", "state"))).expanduser()
     st = st if st.is_absolute() else Path.cwd() / st
     log_dir = Path(str(g.get("log_dir", "logs"))).expanduser()
-    fw = Firewall(st / "web_firewall.json")
+    log_dir = log_dir if log_dir.is_absolute() else Path.cwd() / log_dir
+    fw = Firewall(st / "web_firewall.json", pol, ban_log=log_dir / "web-firewall.log")
     who = getpass.getuser()
+    if args.action == "nft-sync":
+        bans = fw.server_bans()
+        script = nft_script(bans, pol["server"]["ports"])
+        if args.print_only:
+            print(script, end="")
+            return EXIT_OK
+        if pol["server"]["method"] != "nftables":
+            print("web.firewall.server_ban.method não é 'nftables': nada a aplicar (use --print para ver)")
+            return EXIT_OK
+        import shutil as _sh
+        import subprocess as _sp
+        nft = _sh.which("nft") or "/usr/sbin/nft"
+        r = _sp.run([nft, "-f", "-"], input=script, text=True, capture_output=True, check=False)
+        if r.returncode != 0:
+            print(f"ERRO: nft: {r.stderr.strip() or r.stdout.strip()} (rode como root)", file=sys.stderr)
+            return EXIT_ERROR
+        print(f"nftables: tabela inet noc_toolkit com {len(bans)} endereço(s) bloqueado(s)")
+        return EXIT_OK
     if args.action != "list" and not args.address:
         print(f"ERRO: {args.action} precisa do IP ou rede", file=sys.stderr)
         return EXIT_ERROR
@@ -695,11 +723,16 @@ def cmd_web_firewall(args) -> int:
                 print(f"{args.address} não está na lista branca.")
         else:
             s = fw.summary()
+            print(f"Política: {policy_text(pol)}; zera após {human(pol['reset_after'])} sem falhas")
+            sm = pol["server"]
+            print("Bloqueio no servidor: " + ("desligado" if sm["method"] == "none" else
+                  f"{sm['method']} a partir de {human(sm['min_block'])} — {len(s['server'])} endereço(s) agora"))
             print(f"Falhas de login nas últimas 24 h: {s['fails_24h']} de {s['ips_24h']} IP(s)")
             print(f"Bloqueios ativos ({len(s['blocks'])}):")
             for b in s["blocks"]:
                 until = _dt.fromtimestamp(b["until"]).strftime("%d/%m/%Y %H:%M") if b["until"] else "sem prazo"
-                kind = f"automático ({STAGE_LABEL.get(b['stage'], '1 dia')})" if b["kind"] == "auto" else "manual"
+                kind = f"automático ({stage_label(pol, b['stage'])})" if b["kind"] == "auto" else "manual"
+                kind += " +servidor" if b.get("server") else ""
                 left = f", falta {human(b['left'])}" if b.get("left") else ""
                 print(f"  {b['key']:<20} {kind:<22} até {until}{left}")
             print(f"Lista branca ({len(s['allow'])}):")
@@ -1035,6 +1068,13 @@ def cmd_check_config(args) -> int:
     if lp is not None:
         why = logo_check(lp) if lp.is_file() else f"general.logo: {lp} não existe"
         print(f"[AVISO] {why} — os relatórios saem sem logotipo" if why else f"[OK]  logotipo: {lp}")
+    from .web.firewall import parse_policy, policy_text
+    fpol, fwarns = parse_policy((settings.get("web") or {}).get("firewall"))
+    for w in fwarns:
+        print(f"[AVISO] {w}")
+    if not fwarns:
+        sb = fpol["server"]["method"]
+        print(f"[OK]  firewall do painel: {policy_text(fpol)}" + ("" if sb == "none" else f"; servidor: {sb}"))
     fp = logo_path(settings, "favicon")
     if fp is not None:
         why = logo_check(fp, "favicon") if fp.is_file() else f"general.favicon: {fp} não existe"

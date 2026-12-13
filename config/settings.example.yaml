@@ -43,6 +43,15 @@ ssh:
 #   cookie_secure: false        # true com HTTPS no nginx
 #   behind_proxy: true
 #   require_2fa_admin: true     # acesso total exige o aplicativo autenticador (Google Authenticator, Authy)
+#   firewall:                   # Configurações → Firewall da aplicação (mudanças valem sem reiniciar)
+#     fails: 5                  # falhas de login (senha ou 2FA) por IP para cada bloqueio
+#     stages: [10m, 1h, 1d]     # tempo de cada bloqueio (s, m, h, d, w); o último se repete
+#     reset_after: 1d           # tempo sem falhas, depois do último bloqueio, que zera a contagem
+#     server_ban:               # bloqueios longos também no firewall do servidor (antes do nginx)
+#       method: none            # none | nftables | fail2ban — instale antes: sudo scripts/install_server_ban.sh nftables
+#       min_block: 1d           # a partir de que tempo de bloqueio vai para o servidor
+#       manual: true            # bloqueios manuais a partir de min_block (ou sem prazo) também
+#       ports: [80, 443]        # portas do nginx bloqueadas (nftables; no fail2ban: --ports do instalador)
 
 credentials:
   default:

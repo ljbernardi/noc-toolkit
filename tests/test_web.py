@@ -1036,3 +1036,26 @@ def test_failed_login_shows_no_menus(inst):
     assert '"user": "admins"' in log and '"action": "login-falhou"' in log and '"action": "2fa-falhou"' in log
     # depois de entrar, os menus aparecem
     assert 'id="mainnav"' in login(app).get("/").get_data(as_text=True)
+
+
+def test_firewall_policy_from_settings(inst):
+    root, app = inst
+    cfg = root / "config" / "settings.yaml"
+    cfg.write_text(cfg.read_text() + "\nweb:\n  require_2fa_admin: true\n  firewall:\n    fails: 3\n"
+                   "    stages: [2m, 1d]\n    server_ban: {method: fail2ban}\n")
+    bad = app.test_client()
+    bad.environ_base["REMOTE_ADDR"] = "203.0.113.50"
+    for _ in range(3):
+        r = bad.post("/login", data={"csrf": tok(bad.get("/login")), "user": "x", "password": "y"})
+    assert r.status_code == 302 and bad.get("/login").status_code == 403          # 3 falhas já bloqueiam (2 min)
+    c = login(app)
+    page = c.get("/firewall").get_data(as_text=True)
+    assert "3 falhas → 2 min, mais 3 → 1 dia" in page and "<b>fail2ban</b>" in page
+    assert "automático · 2 min" in page
+    post(c, "/firewall", action="bloquear", key="198.51.100.9", duration="7d")
+    assert "noc-toolkit BAN 198.51.100.9" in (root / "logs" / "web-firewall.log").read_text()
+    r = c.post("/firewall", data={"csrf": c.csrf, "action": "desbloquear", "key": "198.51.100.9"},
+               follow_redirects=True)
+    assert "fail2ban-client set noc-toolkit unbanip 198.51.100.9" in r.get_data(as_text=True)
+    cfg.write_text(cfg.read_text().replace("fails: 3", "fails: abc"))
+    assert "web.firewall.fails: &#39;abc&#39; inválido" in c.get("/firewall").get_data(as_text=True)
