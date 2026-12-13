@@ -1,4 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Firewall da aplicação{% endblock %}
+{% macro cc(code) %}{% if code == 'LAN' %}<span class="pill neutral" title="Rede privada ou local">rede local</span>{% elif code %}<span class="pill {{ 'ok' if code in pol.geo.countries else ('warning' if pol.geo.countries else 'neutral') }}" title="País pela base DB-IP">{{ code }}</span>{% else %}<span class="muted">—</span>{% endif %}{% endmacro %}
 {% block body %}
 <h1>Firewall da aplicação</h1>
 {% for w in pol_warns %}<div class="flash error small">config/settings.yaml: {{ w }}</div>{% endfor %}
@@ -28,6 +29,7 @@ Bloqueio também no servidor: {% if pol.server.method == 'none' %}<b>desligado</
   {% if not pol.geo.countries %}
   <p><span class="pill neutral">Desligado</span></p>
   <p class="small muted">Para aceitar só acessos de um país, no <span class="mono">config/settings.yaml</span>: <span class="mono">web.firewall.geo.allow_countries: [BR]</span>. Redes privadas e a lista branca sempre passam.</p>
+  {% if pol.geo.lookup %}<form method="post">{{ csrf_field() }}<input type="hidden" name="action" value="geo-update"><button class="sec">{{ 'Atualizar' if ccmeta else 'Baixar' }} a base de países (país de cada IP)</button></form>{% endif %}
   {% else %}
   <p>Só abrem o painel: <b>{{ pol.geo.countries|join(', ') }}</b>{% if gmeta %} <span class="pill ok">ativo</span>{% else %} <span class="pill warning">sem a lista de redes</span>{% endif %}</p>
   {% if gmeta %}
@@ -44,9 +46,9 @@ Bloqueio também no servidor: {% if pol.server.method == 'none' %}<b>desligado</
 
 <h2>Bloqueios ativos</h2>
 {% if not s.blocks %}<p class="muted">Nenhum IP bloqueado agora.</p>{% else %}
-<div class="tbl"><table><tr><th>IP / rede</th><th>Tipo</th><th>Até</th><th>Detalhe</th><th></th></tr>
+<div class="tbl"><table><tr><th>IP / rede</th><th>País</th><th>Tipo</th><th>Até</th><th>Detalhe</th><th></th></tr>
 {% for b in s.blocks %}<tr>
-<td class="mono">{{ b.key }}</td>
+<td class="mono">{{ b.key }}</td><td>{{ cc(b.cc) }}</td>
 <td>{% if b.kind == 'auto' %}automático · {{ stage_label(b.stage) }}{% else %}manual{% endif %}{% if b.server %} <span class="pill critical" title="Também bloqueado no firewall do servidor ({{ pol.server.method }})">servidor</span>{% endif %}</td>
 <td class="nw">{% if b.until %}{{ ts(b.until) }} <span class="muted small">(falta {{ human(b.left) }})</span>{% else %}sem prazo{% endif %}</td>
 <td class="small">{% if b.kind == 'auto' %}último usuário tentado: <b>{{ b.user or '—' }}</b> · {{ b.total }} falha(s) no total{% else %}por {{ b.by }}{% if b.note %} — {{ b.note }}{% endif %}{% endif %}</td>
@@ -54,10 +56,11 @@ Bloqueio também no servidor: {% if pol.server.method == 'none' %}<b>desligado</
 </tr>{% endfor %}</table></div>{% endif %}
 
 <h2>Falhas de login nas últimas 24 h</h2>
+<p class="small muted">{% if ccmeta %}País de cada IP pela base de {{ ts(ccmeta.updated) }} — <a href="https://db-ip.com" rel="noopener" target="_blank">IP Geolocation by DB-IP</a> (CC BY 4.0). Atualizada pelo mesmo botão/timer da lista de redes, uma vez por mês.{% elif pol.geo.lookup %}Sem a base de países: clique em <b>Atualizar</b> no quadro "Bloqueio por país" (ou <span class="mono">noc-toolkit web-firewall geo-update</span>) para ver o país de cada IP.{% else %}País de cada IP desligado (<span class="mono">web.firewall.geo.lookup: false</span>).{% endif %}</p>
 {% if not s.recent %}<p class="muted">Nenhuma falha de login nas últimas 24 h.</p>{% else %}
-<div class="tbl"><table><tr><th>IP</th><th>Falhas</th><th>Usuários tentados</th><th>Última</th><th>Situação</th><th></th></tr>
+<div class="tbl"><table><tr><th>IP</th><th>País</th><th>Falhas</th><th>Usuários tentados</th><th>Última</th><th>Situação</th><th></th></tr>
 {% for r in s.recent[:100] %}<tr>
-<td class="mono">{{ r.ip }}</td><td>{{ r.fails }}</td><td class="small">{{ r.users|join(', ') }}</td><td class="nw small">{{ ts(r.last) }}</td>
+<td class="mono">{{ r.ip }}</td><td>{{ cc(r.cc) }}</td><td>{{ r.fails }}</td><td class="small">{{ r.users|join(', ') }}</td><td class="nw small">{{ ts(r.last) }}</td>
 <td class="small">{% if r.white %}<span class="pill ok">lista branca</span>{% elif r.blocked %}<span class="pill critical">bloqueado</span>{% elif r.pending %}{{ r.pending }}/{{ pol.fails }} para o próximo bloqueio{% else %}—{% endif %}</td>
 <td class="nw">{% if not r.white %}<form class="inline" method="post">{{ csrf_field() }}<input type="hidden" name="action" value="liberar"><input type="hidden" name="key" value="{{ r.ip }}"><input type="hidden" name="note" value="liberado a partir das falhas"><button class="link">lista branca</button></form>{% if not r.blocked and r.ip != me_ip %} · <form class="inline" method="post" data-confirm="Bloquear {{ r.ip }} por 1 dia?">{{ csrf_field() }}<input type="hidden" name="action" value="bloquear"><input type="hidden" name="key" value="{{ r.ip }}"><input type="hidden" name="duration" value="1d"><input type="hidden" name="note" value="bloqueado a partir das falhas"><button class="link">bloquear 1 dia</button></form>{% endif %}{% endif %}</td>
 </tr>{% endfor %}</table></div>{% endif %}

@@ -1,0 +1,16 @@
+# Atualiza as redes dos países permitidos e a base "país de cada IP" do firewall do painel
+# (scripts/install_server_ban.sh geo). Roda como o usuário do painel — nunca root.
+[Unit]
+Description=noc-toolkit: redes dos países do firewall do painel
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=noc
+Group=noc
+WorkingDirectory=/opt/sistemas/noc-toolkit
+ExecStart=/opt/sistemas/noc-toolkit/.venv/bin/noc-toolkit web-firewall geo-update
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true

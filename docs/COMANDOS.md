@@ -2289,8 +2289,18 @@ noc-toolkit web-firewall geo-update                    # baixa as redes dos paí
 noc-toolkit web-firewall geo-update --from-file BR=br.txt   # servidor sem internet: uma rede por linha
 ```
 
-ou o botão **Atualizar redes** na tela. Atualize toda semana (cron do usuário do serviço:
-`0 4 * * 1 cd /opt/sistemas/noc-toolkit && .venv/bin/noc-toolkit web-firewall geo-update`). Para não trancar todo
+ou o botão **Atualizar redes** na tela. Atualize toda semana — o instalador põe um timer (segunda, 4h, como o
+usuário do painel, nunca root):
+
+```bash
+sudo scripts/install_server_ban.sh geo      # noc-toolkit-geo-update.timer; "remove" tira
+```
+
+**País de cada IP.** A lista de falhas de login, os bloqueios ativos e o aviso da tela inicial mostram o país de cada
+IP (verde = país permitido, laranja = fora dele; "rede local" para privadas). Vem da base **DB-IP lite** (CC BY 4.0,
+"IP Geolocation by DB-IP"), baixada pelo mesmo `geo-update` (botão ou timer) uma vez por mês para
+`state/geoip/countries.bin`; liga mesmo sem bloqueio por país. Desligar: `web.firewall.geo.lookup: false`. Servidor
+sem internet: `geo-update --lookup-file dbip-country-lite-AAAA-MM.csv.gz`. Para não trancar todo
 mundo fora: **sem a lista, ninguém é bloqueado por país** (a tela avisa), e uma lista baixada pequena demais (menos
 de 20 redes) é recusada, mantendo a anterior. Com `server_ban.method: nftables` (e `geo.server: true`, o padrão), o
 país vale também no nftables (só nas portas do painel); o fail2ban não faz bloqueio por país.
@@ -2321,6 +2331,8 @@ noc-toolkit web-firewall geo-update                # redes dos países de web.fi
 | `--note TEXTO` | Motivo (`block`/`allow`) | — |
 | `--print` | `nft-sync`: só mostra as regras, sem aplicar | — |
 | `--from-file PAÍS=ARQUIVO` | `geo-update`: redes do país de um arquivo (uma por linha), sem baixar; repita para vários países | baixa do ipdeny.com |
+| `--lookup-file ARQUIVO` | `geo-update`: base de países (CSV `início,fim,país`, o `.csv.gz` do DB-IP lite) local, sem baixar | baixa do db-ip.com |
+| `--force` | `geo-update`: baixa a base de países mesmo se a local já é deste mês | — |
 
 Tudo vai para a Auditoria com o usuário do sistema e IP `cli`.
 

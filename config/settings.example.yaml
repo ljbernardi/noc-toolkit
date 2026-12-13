@@ -55,6 +55,7 @@ ssh:
 #     geo:                      # bloqueio por país: só estes países abrem o painel (privadas e lista branca sempre)
 #       allow_countries: [BR]   # vazio = desligado. Depois: noc-toolkit web-firewall geo-update (semanal)
 #       server: true            # com server_ban.method: nftables, bloqueia também no servidor
+#       lookup: true            # mostra o país de cada IP (base DB-IP lite, mensal; "IP Geolocation by DB-IP")
 
 credentials:
   default:

@@ -215,8 +215,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                            server_status, stage_label)
     from .geo import SOURCE_V4 as GEO_V4
     from .geo import SOURCE_V6 as GEO_V6
-    from .geo import GeoAllow, GeoError
+    from .geo import LOOKUP_SOURCE as GEO_LOOKUP
+    from .geo import CountryLookup, GeoAllow, GeoError
     from .geo import update as geo_update
+    from .geo import update_lookup as geo_update_lookup
     _polc: dict[str, Any] = {}
 
     def fw_policy_full() -> tuple[dict[str, Any], list[str]]:
@@ -238,6 +240,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return fw_policy_full()[0]
     fw = Firewall(state_dir / "web_firewall.json", fw_policy, ban_log=log_dir / "web-firewall.log")
     geo = GeoAllow(state_dir / "geoip")
+    geo_cc = CountryLookup(state_dir / "geoip")
+
+    def fw_summary() -> dict[str, Any]:
+        """Resumo do firewall com o país de cada IP (quando a base de países existe)."""
+        s = fw.summary()
+        for r in s["recent"]:
+            r["cc"] = geo_cc.country(r["ip"])
+        for b in s["blocks"]:
+            b["cc"] = geo_cc.country(b["key"]) if "/" not in b["key"] else None
+        return s
     base_args = list(global_args or [])
     jobs = JobManager(root, state_dir / "web_jobs", base_args)
     app.extensions["noc"] = {"users": users, "jobs": jobs, "root": root, "firewall": fw}
@@ -776,7 +788,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                crit=sum(1 for r in last.values() if r["status"] == "critical"),
                                warn=sum(1 for r in last.values() if r["status"] == "warning"),
                                jobs=visible_jobs(5), running=jobs.running(), WEEKDAYS=WEEKDAYS,
-                               fwsum=fw.summary() if is_admin() else None)
+                               fwsum=fw_summary() if is_admin() else None)
 
     @app.post("/preferencias/tema")
     def theme_pref():
@@ -1552,17 +1564,28 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     flash(f"{k} na lista branca: nunca é bloqueado (as falhas continuam na auditoria).", "ok")
                 elif action == "geo-update":
                     pol = fw_policy()
-                    try:
-                        res = geo_update(state_dir / "geoip", pol["geo"]["countries"],
-                                         pol["geo"]["source_v4"] or GEO_V4, pol["geo"]["source_v6"] or GEO_V6)
-                    except GeoError as exc:
-                        audit("firewall-paises-falhou", ",".join(pol["geo"]["countries"]), erro=str(exc)[:200])
-                        flash(f"Lista de redes não atualizada: {exc}.", "error")
-                        return redirect(url_for("firewall_page"))
-                    audit("firewall-paises-atualizado", ",".join(res["countries"]), ipv4=res["total_v4"],
-                          ipv6=res["total_v6"])
-                    flash(f"Redes de {', '.join(res['countries'])} atualizadas: {res['total_v4']} IPv4 e "
-                          f"{res['total_v6']} IPv6.", "ok")
+                    if pol["geo"]["countries"]:
+                        try:
+                            res = geo_update(state_dir / "geoip", pol["geo"]["countries"],
+                                             pol["geo"]["source_v4"] or GEO_V4, pol["geo"]["source_v6"] or GEO_V6)
+                            audit("firewall-paises-atualizado", ",".join(res["countries"]), ipv4=res["total_v4"],
+                                  ipv6=res["total_v6"])
+                            flash(f"Redes de {', '.join(res['countries'])} atualizadas: {res['total_v4']} IPv4 e "
+                                  f"{res['total_v6']} IPv6.", "ok")
+                        except GeoError as exc:
+                            audit("firewall-paises-falhou", ",".join(pol["geo"]["countries"]), erro=str(exc)[:200])
+                            flash(f"Lista de redes não atualizada: {exc}.", "error")
+                    if pol["geo"]["lookup"]:
+                        try:
+                            m = geo_update_lookup(state_dir / "geoip", pol["geo"]["lookup_source"] or GEO_LOOKUP,
+                                                  force=request.form.get("force") == "1")
+                            if m:
+                                audit("firewall-base-paises", m["source"], ipv4=m["v4"], ipv6=m["v6"])
+                                flash(f"Base de países atualizada: {m['v4']} faixas IPv4 e {m['v6']} IPv6.", "ok")
+                            else:
+                                flash("Base de países já é deste mês.", "ok")
+                        except GeoError as exc:
+                            flash(f"Base de países não atualizada: {exc}.", "error")
                 elif action == "remover":
                     if fw.disallow(key):
                         audit("firewall-lista-branca-remove", key)
@@ -1574,7 +1597,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return redirect(url_for("firewall_page"))
         pol, warns = fw_policy_full()
         gmeta = geo.loaded()
-        return render_template("firewall.html", s=fw.summary(), me_ip=me_ip, now=time.time(), human=human,
+        return render_template("firewall.html", s=fw_summary(), me_ip=me_ip, now=time.time(), human=human,
+                               ccmeta=geo_cc.meta(),
                                gmeta=gmeta, me_geo=geo.allowed(me_ip) if pol["geo"]["countries"] else None,
                                sync=server_status(fw, pol, gmeta),
                                stage_label=lambda n: stage_label(pol, n), pol=pol, pol_text=policy_text(pol),

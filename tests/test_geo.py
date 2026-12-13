@@ -112,3 +112,61 @@ def test_nft_geo_and_status_sync(tmp_path):
                        env=env, capture_output=True, text=True)
     assert "sem a lista de redes" in r.stdout
     assert json.loads((tmp_path / "run" / "s.json").read_text())["geo"] is False
+
+
+def _dbip_csv() -> bytes:
+    import gzip
+    rows = [f"{i}.0.0.0,{i}.255.255.255,{'BR' if i % 2 else 'US'}" for i in range(1, 224)]
+    rows += [f"2804:{i:x}::,2804:{i:x}:ffff:ffff:ffff:ffff:ffff:ffff,BR" for i in range(1000)]
+    rows += ["lixo,x,BR", "9.0.0.0,8.0.0.0,US"]
+    return gzip.compress("\n".join(rows).encode())
+
+
+def test_country_lookup(tmp_path):
+    m = G.update_lookup(tmp_path, data=_dbip_csv())
+    assert m["v4"] == 223 and m["v6"] == 1000 and m["invalid"] == 2
+    L = G.CountryLookup(tmp_path)
+    assert L.country("1.2.3.4") == "BR" and L.country("2.2.3.4") == "US" and L.country("2804:3e7::1") == "BR"
+    assert L.country("192.168.1.1") == "LAN" and L.country("2001:4860::1") is None and L.country("x") is None
+    # já é deste mês: não baixa de novo
+    assert G.update_lookup(tmp_path, fetch=lambda u, t: 1 / 0) is None
+    # baixando: tenta o mês atual e o anterior; base pequena demais é recusada
+    seen = []
+
+    def fetch(url, t):
+        seen.append(url)
+        if len(seen) == 1:
+            raise OSError("404")
+        return _dbip_csv()
+    m = G.update_lookup(tmp_path / "b", fetch=fetch)
+    assert len(seen) == 2 and "dbip-country-lite-" in seen[0] and m["source"] == "download.db-ip.com"
+    with pytest.raises(G.GeoError, match="parece quebrada"):
+        G.update_lookup(tmp_path / "c", data=b"1.0.0.0,1.0.0.255,BR\n")
+    assert G.CountryLookup(tmp_path / "c").country("1.0.0.1") is None
+
+
+def test_install_geo_timer(tmp_path):
+    inst = tmp_path / "opt" / "noc"
+    for d in ("scripts", "web", "state"):
+        (inst / d).mkdir(parents=True)
+    for f in ("scripts/nft_sync.py", "scripts/install_server_ban.sh", "web/noc-toolkit-geo-update.service.example",
+              "web/noc-toolkit-geo-update.timer.example"):
+        (inst / f).write_bytes((ROOT / f).read_bytes())
+    for d in ("systemd", "bin"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "bin" / "systemctl").write_text('#!/bin/sh\necho "stub systemctl $*"\n')
+    (tmp_path / "bin" / "systemctl").chmod(0o755)
+    env = dict(os.environ, SYSTEMD_DIR=str(tmp_path / "systemd"), PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    run = lambda *a: subprocess.run(["bash", str(inst / "scripts" / "install_server_ban.sh"), "--dir", str(inst),  # noqa: E731
+                                     "--user", "nobody", *a], env=env, capture_output=True, text=True)
+    r = run("--dry-run", "geo")
+    assert r.returncode == 0 and "noc-toolkit-geo-update.timer" in r.stdout
+    if os.geteuid() != 0:
+        pytest.skip("precisa de root")
+    r = run("geo")
+    assert r.returncode == 0, r.stderr
+    svc = (tmp_path / "systemd" / "noc-toolkit-geo-update.service").read_text()
+    assert "User=nobody" in svc and f"WorkingDirectory={inst}" in svc and "web-firewall geo-update" in svc
+    assert "enable --now noc-toolkit-geo-update.timer" in r.stdout and "allow_countries" in r.stdout
+    r = run("remove")
+    assert not (tmp_path / "systemd" / "noc-toolkit-geo-update.timer").exists()

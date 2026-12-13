@@ -1,0 +1,10 @@
+[Unit]
+Description=noc-toolkit: redes dos países do firewall do painel, toda semana
+
+[Timer]
+OnCalendar=Mon *-*-* 04:13
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

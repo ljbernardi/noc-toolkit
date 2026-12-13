@@ -36,6 +36,8 @@ def inst(tmp_path, monkeypatch):
     (binp / "crontab").chmod(0o755)
     monkeypatch.setenv("PATH", f"{binp}:{os.environ['PATH']}")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))       # known_hosts do teste, não o do usuário
+    from noc_toolkit.web import geo as _geo                    # nada de rede nos testes
+    monkeypatch.setattr(_geo, "_fetch_bytes", lambda url, t: (_ for _ in ()).throw(OSError("sem rede no teste")))
     app = create_app(tmp_path, Path("config/settings.yaml"), Path("inventory/devices.yaml"))
     app.config["TESTING"] = True
     users = app.extensions["noc"]["users"]
@@ -1088,3 +1090,21 @@ def test_geo_block_in_panel(inst, monkeypatch):
     page = c.get("/firewall").get_data(as_text=True)
     assert "Só abrem o painel: <b>BR</b>" in page and "30 redes IPv4 e 1 IPv6" in page and "Desligado" in page
     assert '"action": "firewall-paises-atualizado"' in (root / "logs" / "web-audit.log").read_text()
+
+
+def test_firewall_shows_country(inst):
+    root, app = inst
+    from noc_toolkit.web import geo as G
+    rows = [f"{i}.0.0.0,{i}.255.255.255,{'BR' if i % 2 else 'US'}" for i in range(1, 224)]
+    rows += [f"2804:{i:x}::,2804:{i:x}:ffff:ffff:ffff:ffff:ffff:ffff,BR" for i in range(1000)]
+    c = login(app)
+    assert "Sem a base de países" in c.get("/firewall").get_data(as_text=True)
+    G.update_lookup(root / "state" / "geoip", data="\n".join(rows).encode())
+    fw = app.extensions["noc"]["firewall"]
+    fw.fail("3.4.5.6", "root")                      # 3 = BR (ímpar)
+    fw.fail("4.4.4.4", "admin")                     # 4 = US
+    page = c.get("/firewall").get_data(as_text=True)
+    assert "IP Geolocation by DB-IP" in page
+    assert '<td class="mono">3.4.5.6</td><td><span class="pill neutral" title="País pela base DB-IP">BR</span>' in page
+    assert '<td class="mono">4.4.4.4</td><td><span class="pill neutral" title="País pela base DB-IP">US</span>' in page
+    assert "4.4.4.4</span> US (1)" in c.get("/").get_data(as_text=True)
