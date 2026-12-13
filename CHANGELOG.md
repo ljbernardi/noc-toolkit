@@ -18,7 +18,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.70.0] - 2026-12-13
+## [0.70.1] - 2026-12-13
+
+### Adicionado
+- **Conferência de layout na CI** (`scripts/check_layout.py`, job `layout`, exigido pelo "CI ok"): instalação de
+  demonstração, todas as páginas do painel descobertas pelos links (página nova entra sozinha), relatórios de todos os
+  módulos e o executivo, login, modo TV e prévia da importação, em 360 px e 4K, com o menu ☰ e a lista de tags
+  abertos no celular. Falha se a página rolar para o lado ou um elemento passar da borda; as capturas das páginas com
+  problema ficam nos artefatos. Também pega texto que vaza da caixa (número grande, palavra longa).
+
+### Corrigido (achado pela própria conferência, com as fontes do servidor da CI)
+- Formulários de editar equipamento e de agendamento passavam da tela no celular (o `fieldset` não encolhia).
+- Indicadores com números grandes (ex.: 18.542.661 sessões no CGNAT) vazavam do cartão no celular, no relatório e
+  no painel.
+
+ - 2026-12-13
 
 ### Adicionado
 - **Painel e relatórios responsivos, do celular ao 4K.** Até 900 px, os menus viram o botão **☰** (com o contador
