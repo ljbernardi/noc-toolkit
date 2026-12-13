@@ -2272,6 +2272,29 @@ web:
 | `nftables` | Timer de 1 min roda `/usr/local/sbin/noc-toolkit-nft-sync` (cópia root:root do `scripts/nft_sync.py`, só biblioteca padrão — o root nunca executa código da pasta da instalação). Ele lê `state/web_firewall.json` e recria de uma vez a tabela `inet noc_toolkit`: conjuntos `ban4`/`ban6` com o prazo de cada bloqueio e `drop` nas portas `ports`. Aceita redes. Conferir: `sudo nft list table inet noc_toolkit` | sai na próxima sincronização (até 1 min) |
 | `fail2ban` | O painel escreve `… noc-toolkit BAN <ip>` em `logs/web-firewall.log`; o jail `noc-toolkit` (`maxretry = 1`, `bantime` = `--bantime` do instalador, ação `nftables-multiport`) bloqueia. Só IPs (redes: use nftables). Conferir: `sudo fail2ban-client status noc-toolkit` | o fail2ban não lê desbloqueios: o painel mostra o comando `sudo fail2ban-client set noc-toolkit unbanip IP` |
 
+**Situação da sincronização** (tela do Firewall, quadro "Bloqueio no servidor", e `web-firewall list`): o
+sincronizador grava em `/run/noc-toolkit/nft-sync.json` quando rodou, se deu certo e uma assinatura do que aplicou
+(bloqueios, país e portas). O painel compara com o que deveria estar lá: **Sincronizado**; **Aguardando
+sincronização** (mudou há menos de 1 min, ou portas diferentes entre o settings.yaml e o `--ports` do instalador);
+**Sincronização parada** (mais de 3 min sem rodar: confira o timer); **Erro** (com a mensagem do `nft`); **Não
+instalado**. No fail2ban o painel não consegue ler o estado (só o root) e mostra o comando para conferir.
+
+**Bloqueio por país** (`web.firewall.geo.allow_countries`, ex.: `[BR]`): só esses países abrem o painel; quem vem
+de fora recebe "Acesso bloqueado" (403). Redes privadas, loopback e a **lista branca** sempre passam — use-a para um
+técnico fora do país. As redes de cada país vêm das listas agregadas do ipdeny.com (`geo.source_v4`/`source_v6` para
+outra fonte https com `{cc}`) e ficam em `state/geoip/allow.json`:
+
+```bash
+noc-toolkit web-firewall geo-update                    # baixa as redes dos países do settings.yaml
+noc-toolkit web-firewall geo-update --from-file BR=br.txt   # servidor sem internet: uma rede por linha
+```
+
+ou o botão **Atualizar redes** na tela. Atualize toda semana (cron do usuário do serviço:
+`0 4 * * 1 cd /opt/sistemas/noc-toolkit && .venv/bin/noc-toolkit web-firewall geo-update`). Para não trancar todo
+mundo fora: **sem a lista, ninguém é bloqueado por país** (a tela avisa), e uma lista baixada pequena demais (menos
+de 20 redes) é recusada, mantendo a anterior. Com `server_ban.method: nftables` (e `geo.server: true`, o padrão), o
+país vale também no nftables (só nas portas do painel); o fail2ban não faz bloqueio por país.
+
 Lista branca vale também aqui: o que entra nela sai do bloqueio de servidor. Na tela, o bloqueio que também está no
 servidor ganha a etiqueta **servidor**. O `logs/web-firewall.log` registra BAN/UNBAN com os dois métodos.
 
@@ -2287,15 +2310,17 @@ noc-toolkit web-firewall allow 10.10.0.0/16 --note "rede do NOC"
 noc-toolkit web-firewall disallow 10.10.0.0/16
 noc-toolkit web-firewall block 198.51.100.0/24 --duration 7d --note scanner
 noc-toolkit web-firewall nft-sync --print          # regras que o nftables receberia
+noc-toolkit web-firewall geo-update                # redes dos países de web.firewall.geo.allow_countries
 ```
 
 | Opção | Descrição | Padrão |
 |---|---|---|
-| `list` / `unblock` / `block` / `allow` / `disallow` / `nft-sync` | Ação (`list` mostra também a política e o bloqueio no servidor; `nft-sync` aplica no nftables — como root, prefira o timer do instalador) | `list` |
+| `list` / `unblock` / `block` / `allow` / `disallow` / `nft-sync` / `geo-update` | Ação (`list` mostra também a política e o bloqueio no servidor; `nft-sync` aplica no nftables — como root, prefira o timer do instalador) | `list` |
 | `IP_OU_REDE` | IP ou rede (CIDR) para as ações | — |
 | `--duration` | `block`: `10m`, `1h`, `1d`, `7d`, `30d` ou `perm` (sem prazo) | `1h` |
 | `--note TEXTO` | Motivo (`block`/`allow`) | — |
 | `--print` | `nft-sync`: só mostra as regras, sem aplicar | — |
+| `--from-file PAÍS=ARQUIVO` | `geo-update`: redes do país de um arquivo (uma por linha), sem baixar; repita para vários países | baixa do ipdeny.com |
 
 Tudo vai para a Auditoria com o usuário do sistema e IP `cli`.
 

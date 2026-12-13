@@ -11,6 +11,37 @@ Bloqueio também no servidor: {% if pol.server.method == 'none' %}<b>desligado</
   <div class="card kpi"><div class="v">{{ s.allow|length }}</div><div class="l">Na lista branca</div></div>
 </div>
 
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr))">
+<div class="card">
+  <h2 style="margin-top:0">Bloqueio no servidor</h2>
+  {% set badge = {'ok': 'ok', 'pending': 'warning', 'stale': 'critical', 'error': 'critical', 'missing': 'critical', 'off': 'neutral', 'fail2ban': 'info'}[sync.state] %}
+  <p><span class="pill {{ badge }}">{{ {'ok': 'Sincronizado', 'pending': 'Aguardando sincronização', 'stale': 'Sincronização parada', 'error': 'Erro na sincronização', 'missing': 'Não instalado', 'off': 'Desligado', 'fail2ban': 'fail2ban'}[sync.state] }}</span>
+  {% if pol.server.method != 'none' %}<span class="small muted">método <b>{{ pol.server.method }}</b></span>{% endif %}</p>
+  <p class="small">{{ sync.text }}</p>
+  {% if sync.ts %}<p class="small muted">Última sincronização: {{ ts(sync.ts) }} (há {{ human(sync.age) }}) · {{ sync.bans }} endereço(s) bloqueado(s){% if sync.geo %} · país: {{ sync.geo_nets }} redes permitidas{% endif %} · portas {{ (sync.ports or [])|join(', ') }}</p>{% endif %}
+  {% if sync.note %}<p class="small" style="color:var(--warn)">{{ sync.note }}</p>{% endif %}
+  {% if sync.state == 'fail2ban' and sync.last %}<p class="small muted">Última linha para o fail2ban: {{ ts(sync.last) }}</p>{% endif %}
+  {% if pol.server.method == 'none' %}<p class="small muted">Para ligar: <span class="mono">sudo scripts/install_server_ban.sh nftables</span> e <span class="mono">server_ban: {method: nftables}</span> em <span class="mono">web.firewall</span>.</p>{% endif %}
+</div>
+<div class="card">
+  <h2 style="margin-top:0">Bloqueio por país</h2>
+  {% if not pol.geo.countries %}
+  <p><span class="pill neutral">Desligado</span></p>
+  <p class="small muted">Para aceitar só acessos de um país, no <span class="mono">config/settings.yaml</span>: <span class="mono">web.firewall.geo.allow_countries: [BR]</span>. Redes privadas e a lista branca sempre passam.</p>
+  {% else %}
+  <p>Só abrem o painel: <b>{{ pol.geo.countries|join(', ') }}</b>{% if gmeta %} <span class="pill ok">ativo</span>{% else %} <span class="pill warning">sem a lista de redes</span>{% endif %}</p>
+  {% if gmeta %}
+  <p class="small muted">Lista de {{ ts(gmeta.updated) }} (há {{ human(now - gmeta.updated) }}): {{ gmeta.total_v4 }} redes IPv4 e {{ gmeta.total_v6 }} IPv6{% for cc, d in (gmeta.per_country or {}).items() %} · {{ cc }} {{ d.v4 }}/{{ d.v6 }}{% endfor %}.{% if now - gmeta.updated > 45 * 86400 %} <b style="color:var(--warn)">Desatualizada: atualize.</b>{% endif %}</p>
+  {% if gmeta.countries != pol.geo.countries %}<p class="small" style="color:var(--warn)">A lista é de {{ gmeta.countries|join(', ') }}, mas o settings.yaml pede {{ pol.geo.countries|join(', ') }}: atualize.</p>{% endif %}
+  {% else %}<p class="small" style="color:var(--warn)">Sem a lista de redes, <b>ninguém é bloqueado por país</b> (para não trancar todo mundo fora). Clique em Atualizar.</p>{% endif %}
+  <p class="small">Seu IP ({{ me_ip }}): {% if me_geo is none %}—{% elif me_geo %}<span class="pill ok">permitido</span>{% elif white_me %}<span class="pill ok">lista branca</span>{% else %}<span class="pill critical">fora do país</span>{% endif %}</p>
+  <p class="small muted">No servidor: {% if pol.server.method == 'nftables' and pol.geo.server %}também no nftables (só as portas {{ pol.server.ports|join(', ') }}){% elif pol.server.method == 'fail2ban' %}o fail2ban não faz bloqueio por país; só o painel bloqueia{% else %}só o painel bloqueia{% endif %}.</p>
+  <form method="post">{{ csrf_field() }}<input type="hidden" name="action" value="geo-update"><button class="sec">Atualizar redes de {{ pol.geo.countries|join(', ') }}</button></form>
+  <p class="small muted">Fonte: {{ (pol.geo.source_v4 or 'https://www.ipdeny.com').split('/')[2] }}. Atualize uma vez por semana (ou agende <span class="mono">noc-toolkit web-firewall geo-update</span>).</p>
+  {% endif %}
+</div>
+</div>
+
 <h2>Bloqueios ativos</h2>
 {% if not s.blocks %}<p class="muted">Nenhum IP bloqueado agora.</p>{% else %}
 <div class="tbl"><table><tr><th>IP / rede</th><th>Tipo</th><th>Até</th><th>Detalhe</th><th></th></tr>
