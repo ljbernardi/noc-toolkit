@@ -23,7 +23,7 @@ import re
 import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from .inventory import PLATFORMS, SERIES, normalize_tag, resolve_platform
 
@@ -94,6 +94,133 @@ class ParseResult:
     warnings: list[str] = field(default_factory=list)
     delimiter: str = ""
     header: list[str] | None = None
+    order: list[str] = field(default_factory=list)       # o mapeamento de colunas usado
+
+
+COLUMN_LABELS = {"": "(ignorar)", "name": "nome", "host": "ip", "platform": "plataforma", "group": "grupo",
+                 "site": "site", "port": "porta", "role": "funcao", "tags": "tags", "credential": "credencial"}
+XLSX_MAX_BYTES = 5 * 1024 * 1024
+
+
+def xlsx_to_text(data: bytes) -> str:
+    """1ª planilha do .xlsx em texto separado por ";" (para o mesmo parse_txt). Fórmulas: o valor calculado."""
+    import csv
+    import io
+    import zipfile
+
+    if len(data) > XLSX_MAX_BYTES:
+        raise ImportFileError(f"planilha maior que {XLSX_MAX_BYTES // 1048576} MB")
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+        if sum(i.file_size for i in zf.infolist()) > 50 * 1024 * 1024:      # zip bomb
+            raise ImportFileError("planilha descompactada grande demais")
+        from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except ImportFileError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — arquivo corrompido, não é xlsx, xls antigo...
+        raise ImportFileError(f"não é uma planilha .xlsx válida ({type(exc).__name__}) — no Excel, "
+                              "Salvar como > Pasta de Trabalho do Excel (.xlsx) ou CSV") from exc
+    ws = wb.worksheets[0]
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";", lineterminator="\n")
+    for row in ws.iter_rows(values_only=True):
+        cells = []
+        for v in row:
+            if v is None:
+                cells.append("")
+            elif isinstance(v, float) and v.is_integer():
+                cells.append(str(int(v)))                # porta 22 vem como 22.0
+            else:
+                cells.append(str(v).strip())
+        while cells and not cells[-1]:
+            cells.pop()
+        if cells:
+            w.writerow(cells)
+    wb.close()
+    return out.getvalue()
+
+
+def decode_upload(data: bytes, filename: str) -> str:
+    """Texto do arquivo enviado: .xlsx convertido; TXT/CSV em UTF-8 ou Windows-1252 (Excel)."""
+    if filename.lower().endswith((".xlsx", ".xlsm")) or data[:4] == b"PK\x03\x04":
+        return xlsx_to_text(data)
+    if filename.lower().endswith(".xls"):
+        raise ImportFileError("planilha .xls antiga não é aceita — no Excel, Salvar como > .xlsx ou CSV")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", "replace")
+
+
+def suggest_columns(text: str, delimiter: str | None = None, samples: int = 3) -> dict[str, Any]:
+    """Mapeamento sugerido para a tela de importação: a ordem detectada (cabeçalho, padrão ou sem porta), se a 1ª
+    linha é cabeçalho e alguns valores de cada coluna."""
+    lines = [ln.strip().lstrip("\ufeff") for ln in text.splitlines()]
+    lines = [ln for ln in lines if ln and not ln.startswith("#")]
+    delim = delimiter or detect_delimiter(lines)
+    rows = [_split(ln, delim) for ln in lines[:200]]
+    if not rows:
+        return {"order": list(COLUMNS), "header": False, "samples": [], "ncols": 0, "delimiter": delim}
+    hdr = _header_map(rows[0])
+    if not hdr and len(rows) > 1:
+        # cabeçalho com títulos que não reconhecemos (ex.: "Modelo", "Etiquetas"): a 1ª linha não tem nenhum
+        # IP/host válido e a maioria das outras tem
+        def has_host(r: list[str]) -> bool:
+            return any(re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}|[0-9a-fA-F:]*:[0-9a-fA-F:]+", c.strip()) for c in r)
+        rest = rows[1:]
+        if not has_host(rows[0]) and sum(1 for r in rest if has_host(r)) > len(rest) / 2:
+            hdr = [next((k for k, al in HEADER_ALIASES.items() if c.strip().lower().replace(" ", "_") in al), "")
+                   for c in rows[0]]
+    body = rows[1:] if hdr else rows
+    ncols = max((len(r) for r in rows), default=0)
+    if hdr:
+        order = list(hdr)
+        if "host" not in order:                     # sem título reconhecível para o IP: a coluna com IPs
+            for i in range(ncols):
+                vals = [r[i] for r in body if i < len(r) and r[i].strip()]
+                if vals and order[i] == "" and all(_valid_host(v.strip()) and re.search(r"\d", v) for v in vals[:20]):
+                    order[i] = "host"
+                    break
+    else:
+        order = list(COLUMNS)
+        sixth = [r[5].strip() for r in body if len(r) > 5 and r[5].strip() not in ("", "-", "--")]
+        if sixth and sum(1 for v in sixth if not v.isdigit() and re.search(r"[A-Za-z]", v)) > len(sixth) / 2:
+            order = ["name", "host", "platform", "group", "site", "tags", "credential"]
+    order = (order + [""] * ncols)[:max(ncols, len(order))]
+    cols = [[r[i].strip() for r in body if i < len(r) and r[i].strip()][:samples] for i in range(ncols)]
+    return {"order": order[:ncols], "header": bool(hdr), "samples": cols, "ncols": ncols, "delimiter": delim,
+            "header_cells": rows[0] if hdr else None}
+
+
+def new_tags(entries: list[Entry], existing: Iterable[str]) -> list[dict[str, Any]]:
+    """Tags do arquivo que ainda não existem no inventário, com quantos equipamentos e a parecida já existente."""
+    have = {str(t).lower() for t in existing}
+    squash = {re.sub(r"[^a-z0-9]", "", t): t for t in have}
+    count: dict[str, int] = {}
+    for e in entries:
+        for t in e.tags:
+            if t.lower() not in have:
+                count[t.lower()] = count.get(t.lower(), 0) + 1
+    out = []
+    for t, n in sorted(count.items()):
+        sim = squash.get(re.sub(r"[^a-z0-9]", "", t))
+        out.append({"tag": t, "count": n, "similar": sim})
+    return out
+
+
+def inventory_tags(data: Any) -> set[str]:
+    """Todas as tags do devices.yaml (equipamentos, grupos e defaults)."""
+    out: set[str] = set()
+    if not isinstance(data, dict):
+        return out
+    nodes = [data.get("defaults") or {}, *((data.get("groups") or {}).values()), *(data.get("devices") or [])]
+    for n in nodes:
+        if isinstance(n, dict):
+            t = n.get("tags")
+            for x in ([t] if isinstance(t, str) else (t or [])):
+                out.update(y.lower() for y in re.split(r"[\s,;|+]+", str(x)) if y)
+    return out
 
 
 def _split(line: str, delim: str) -> list[str]:
@@ -139,8 +266,13 @@ def _valid_host(h: str) -> bool:
 
 def read_source(path: Path) -> tuple[str, str]:
     """Texto do TXT/CSV e a codificação usada: UTF-8 (com ou sem BOM) ou, se não for, Windows-1252 — o
-    padrão do "CSV (separado por vírgulas)" do Excel em português, que salva acentos nessa codificação."""
+    padrão do "CSV (separado por vírgulas)" do Excel em português, que salva acentos nessa codificação.
+    Planilha .xlsx: a 1ª aba, convertida."""
     raw = path.read_bytes()
+    if path.suffix.lower() in (".xlsx", ".xlsm"):
+        return xlsx_to_text(raw), "planilha .xlsx"
+    if path.suffix.lower() == ".xls":
+        raise ImportFileError("planilha .xls antiga não é aceita — no Excel, Salvar como > .xlsx ou CSV")
     try:
         return raw.decode("utf-8-sig"), "UTF-8"
     except UnicodeDecodeError:
@@ -148,10 +280,18 @@ def read_source(path: Path) -> tuple[str, str]:
 
 
 def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
-              normalize_tags: bool = True) -> ParseResult:
+              normalize_tags: bool = True, columns: list[str] | None = None,
+              skip_header: bool | None = None) -> ParseResult:
+    """columns: mapeamento explícito (uma chave de COLUMN_LABELS por coluna, "" = ignorar); skip_header: com
+    mapeamento explícito, se a 1ª linha é cabeçalho (None = detecta)."""
     lines = text.splitlines()
     res = ParseResult(delimiter=delimiter or detect_delimiter(lines))
-    order: list[str] = list(COLUMNS)
+    if columns is not None:
+        bad = [c for c in columns if c not in COLUMN_LABELS]
+        keys = [c for c in columns if c]
+        if bad or "name" not in keys or len(keys) != len(set(keys)):
+            raise ImportFileError("mapeamento de colunas inválido: precisa de 'nome' e cada campo uma vez só")
+    order: list[str] = list(columns) if columns is not None else list(COLUMNS)
     seen_names: dict[str, int] = {}
     seen_addr: dict[tuple[str, int], int] = {}
     first = True
@@ -164,11 +304,19 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
         if first:
             first = False
             hdr = _header_map(cells)
-            if hdr:
+            if columns is not None:
+                # cabeçalho: algum título bate com o campo escolhido para a coluna (ex.: "IP" na coluna ip)
+                looks_hdr = bool(hdr) or any(
+                    k and c.strip().lower().replace(" ", "_") in HEADER_ALIASES.get(k, ())
+                    for k, c in zip(columns, cells))
+                if skip_header or (skip_header is None and looks_hdr):
+                    res.header = cells
+                    continue
+            elif hdr:
                 order, res.header = hdr, cells
                 continue
         where = f"linha {no}"
-        if res.header is None and len(cells) > 5:
+        if res.header is None and columns is None and len(cells) > 5:
             # sem cabeçalho e sem a coluna porta (nome ip plataforma grupo site tags [credencial]): o 6º valor não é
             # número de porta e parece tag → a porta ficou de fora; as colunas seguintes andam uma casa
             p6 = cells[5].strip()
@@ -236,6 +384,7 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
             seen_addr.setdefault((host, port), no)
         res.entries.append(Entry(no, name, host, plat.strip().lower(), vals.get("group", ""), vals.get("site", ""),
                                  port, vals.get("role", ""), tags, cred))
+    res.order = order
     if no_port:
         lst = ", ".join(map(str, no_port[:10])) + (f" e mais {len(no_port) - 10}" if len(no_port) > 10 else "")
         res.warnings.insert(0, f"{len(no_port)} linha(s) sem a coluna porta (nome ip plataforma grupo site tags "

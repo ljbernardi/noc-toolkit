@@ -424,3 +424,56 @@ def test_import_creates_new_tags(tmp_path):
     assert rep.added == ["B"]
     b = [d for d in data["devices"] if d["name"] == "B"][0]
     assert list(b["tags"]) == ["su-rs-capital", "su-rs-litoral"]
+
+
+def _xlsx(rows) -> bytes:
+    import io
+    from openpyxl import Workbook
+    wb = Workbook()
+    for r in rows:
+        wb.active.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_xlsx_import_and_mapping(tmp_path):
+    from noc_toolkit.core.inventory_import import (ImportFileError, decode_upload, new_tags, read_source,
+                                                   suggest_columns)
+    data = _xlsx([["IP", "Nome", "Modelo", "Etiquetas"], ["10.0.0.1", "SW-A", "huawei_s", "su-rs-capital+nova"],
+                  ["10.0.0.2", "SW-B", "huawei_s", None], [None, None, None, None]])
+    text = decode_upload(data, "lista.xlsx")
+    assert text.splitlines()[0] == "IP;Nome;Modelo;Etiquetas" and len(text.splitlines()) == 3
+    sug = suggest_columns(text)
+    assert sug["ncols"] == 4 and sug["samples"][1] == ["SW-A", "SW-B"]
+    # cabeçalho não reconhecido (Modelo/Etiquetas): mapeamento explícito
+    r = parse_txt(text, columns=["host", "name", "platform", "tags"], skip_header=True)
+    assert not r.errors and [e.name for e in r.entries] == ["SW-A", "SW-B"] and r.entries[0].tags == ["su-rs-capital", "nova"]
+    with pytest.raises(ImportFileError, match="nome"):
+        parse_txt(text, columns=["host", "host", "platform", "tags"])
+    # porta numérica vinda como 22.0
+    t2 = decode_upload(_xlsx([["X", "10.0.0.3", "huawei", "g", "s", 2222.0]]), "a.xlsx")
+    assert parse_txt(t2).entries[0].port == 2222
+    p = tmp_path / "l.xlsx"
+    p.write_bytes(data)
+    assert read_source(p)[1] == "planilha .xlsx"
+    with pytest.raises(ImportFileError, match="xlsx válida"):
+        decode_upload(b"PK\x03\x04lixo", "x.xlsx")
+    with pytest.raises(ImportFileError, match=".xls antiga"):
+        decode_upload(b"\xd0\xcf\x11\xe0", "x.xls")
+    assert decode_upload(b"PK-SW-01 10.0.0.1 huawei\n", "a.txt").startswith("PK-SW-01")   # não confunde com zip
+    nt = new_tags(r.entries, {"su-rs-capital", "regiao-sul"})
+    assert [t["tag"] for t in nt] == ["nova"]
+    nt = new_tags(parse_txt("A 1.1.1.1 huawei g s 22 regiaosul\n").entries, {"regiao-sul"})
+    assert nt == [{"tag": "regiaosul", "count": 1, "similar": "regiao-sul"}]
+
+
+def test_cli_columns_and_xlsx(tmp_path, capsys):
+    inv = tmp_path / "devices.yaml"
+    src = tmp_path / "l.xlsx"
+    src.write_bytes(_xlsx([["Nome", "IP", "Modelo", "Etiquetas"], ["SW-A", "10.0.0.1", "huawei_s", "x+y"]]))
+    rc = main(["inventory-import", str(src), "--inventory", str(inv), "--columns", "nome,ip,plataforma,tags", "--no-hostkeys"])
+    out = capsys.readouterr().out
+    assert rc == 0 and "Tags novas (serão criadas): x (1), y (1)" in out
+    assert "SW-A" in inv.read_text()
+    assert main(["inventory-import", str(src), "--inventory", str(inv), "--columns", "nome,abc"]) == 3

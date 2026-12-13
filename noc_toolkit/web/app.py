@@ -1078,7 +1078,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if request.method == "POST":
             if not is_admin():
                 abort(403)
-            from ..core.inventory_import import ImportFileError, apply_entries, parse_txt
+            from ..core.inventory_import import (COLUMN_LABELS, ImportFileError, apply_entries, decode_upload,
+                                                 new_tags, parse_txt, suggest_columns)
             imp_dir = state_dir / "web_import"
             imp_dir.mkdir(parents=True, exist_ok=True)
             os.chmod(imp_dir, 0o700)
@@ -1087,9 +1088,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if up and up.filename:
                 data = up.read()
                 try:
-                    text = data.decode("utf-8-sig")
-                except UnicodeDecodeError:
-                    text = data.decode("cp1252", "replace")
+                    text = decode_upload(data, up.filename)
+                except ImportFileError as exc:
+                    flash(f"Arquivo não aceito: {exc}.", "error")
+                    return redirect(url_for("hosts_import"))
                 token = secrets.token_hex(16)
                 fd = os.open(imp_dir / f"{token}.txt", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -1099,28 +1101,52 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 text = (imp_dir / f"{token}.txt").read_text(encoding="utf-8")
                 fname = request.form.get("fname", "")[:200]
             else:
-                flash("Escolha o arquivo TXT ou CSV.", "error")
+                flash("Escolha o arquivo TXT, CSV ou XLSX.", "error")
                 return redirect(url_for("hosts_import"))
+            sug = suggest_columns(text)
+            cols = request.form.getlist("col")
+            mapped = bool(cols) and len(cols) == sug["ncols"]
+            has_header = request.form.get("has_header") == "1" if mapped else sug["header"]
             try:
-                res = parse_txt(text)
+                res = parse_txt(text, columns=cols if mapped else None, skip_header=has_header if mapped else None)
             except ImportFileError as exc:
+                if mapped:
+                    flash(f"{exc}.", "error")
+                    res = parse_txt(text)
+                    mapped = False
+                else:
+                    flash(f"Arquivo não aceito: {exc}.", "error")
+                    return redirect(url_for("hosts_import"))
+            except Exception as exc:  # noqa: BLE001
                 flash(f"Arquivo não aceito: {exc}.", "error")
                 return redirect(url_for("hosts_import"))
+            order = cols if mapped else (res.order if res.header else sug["order"])
             only_new = request.form.get("only_new") == "1"
             replace = request.form.get("replace_tags") == "1"
             preview = request.form.get("apply") != "1"
             if preview:
                 rep, _, _ = edit_inventory(inventory_path, lambda d: apply_entries(d, res.entries, only_new, replace),
                                            dry_run=True) if inventory_path.exists() else (None, None, None)
+                try:
+                    import yaml as _yaml
+                    from ..core.inventory_import import inventory_tags
+                    existing = inventory_tags(_yaml.safe_load(inventory_path.read_text(encoding="utf-8")) or {}) \
+                        if inventory_path.exists() else set()
+                except Exception:  # noqa: BLE001
+                    existing = set()
                 return render_template("import.html", res=res, rep=rep, only_new=only_new, replace=replace,
-                                       preview=True, token=token, fname=fname)
+                                       preview=True, token=token, fname=fname, sug=sug,
+                                       order=(order + [""] * sug["ncols"])[:sug["ncols"]], labels=COLUMN_LABELS,
+                                       has_header=has_header, mapped=mapped,
+                                       newtags=new_tags(res.entries, existing))
             try:
                 rep = inv_edit(lambda d: apply_entries(d, res.entries, only_new, replace))
             except (InventoryError, ValueError) as exc:
                 flash(f"Não importado: {exc}.", "error")
                 return redirect(url_for("hosts_import"))
             (imp_dir / f"{token}.txt").unlink(missing_ok=True)
-            audit("importacao", fname, added=len(rep.added), updated=len(rep.updated))
+            audit("importacao", fname, added=len(rep.added), updated=len(rep.updated),
+                  colunas=",".join(COLUMN_LABELS.get(c, c) for c in order) if mapped else "detectadas")
             flash(f"Importado: {len(rep.added)} novo(s), {len(rep.updated)} atualizado(s), "
                   f"{len(rep.unchanged)} sem mudança.", "ok")
             names = [*rep.added, *[n for n, _ in rep.updated]]

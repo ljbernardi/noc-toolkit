@@ -18,7 +18,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.67.1] - 2026-12-11
+## [0.68.0] - 2026-12-13
+
+### Adicionado
+- **Mapear as colunas na importação**: a prévia (Equipamentos → Importar) mostra cada coluna do arquivo com valores
+  de exemplo e uma lista para escolher o que ela é (nome, ip, plataforma, grupo, site, porta, funcao, tags,
+  credencial ou ignorar), além de "1ª linha é cabeçalho". Sugestão inicial pelo cabeçalho (inclusive com títulos
+  próprios: a coluna com IPs é reconhecida), pela ordem padrão ou sem a coluna porta. CLI: `--columns`.
+- **Tags novas na prévia**: lista as tags que serão criadas, com quantos equipamentos, e destaca com ≈ as parecidas
+  com uma já existente (`regiaosul` ≈ `regiao-sul`). Também na saída do `inventory-import`.
+- **Planilha `.xlsx` direto** no painel e no `inventory-import` (1ª aba, até 5 MB; `.xls` antigo recusado com
+  orientação). Nova dependência: `openpyxl`.
+
+ - 2026-12-11
 
 ### Corrigido
 - Importação de equipamentos sem a coluna porta (`nome ip plataforma grupo site tags`): as tags caíam na coluna
