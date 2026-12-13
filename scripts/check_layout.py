@@ -47,9 +47,12 @@ CHECK = """() => {
     }
     if (inside) continue;
     const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.right > W + 1) {
+    // texto que vaza da caixa (número grande, palavra longa): a caixa cabe, o conteúdo não
+    const textRight = el instanceof HTMLElement && getComputedStyle(el).overflowX === 'visible' && el.clientWidth > 0 && !el.children.length
+      ? r.left + el.scrollWidth : 0;
+    if (r.width > 0 && (r.right > W + 1 || textRight > W + 1)) {
       const cls = (el.className && el.className.baseVal === undefined) ? '.' + String(el.className).trim().split(/\\s+/).join('.') : '';
-      bad.push(el.tagName.toLowerCase() + cls + ' até ' + Math.round(r.right) + 'px');
+      bad.push(el.tagName.toLowerCase() + cls + ' até ' + Math.round(Math.max(r.right, textRight)) + 'px');
     }
   }
   return {sw: document.documentElement.scrollWidth, W, bad: bad.slice(0, 6)};
@@ -109,7 +112,7 @@ def main() -> int:
         shots.mkdir(parents=True, exist_ok=True)
     problems: list[str] = []
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path=args.browser or None, args=["--no-sandbox", "--no-proxy-server"])
+        b = p.chromium.launch(executable_path=args.browser or None, args=["--no-sandbox", "--no-proxy-server", "--disable-dev-shm-usage"])
         pg = b.new_page()
 
         def check(w: int, h: int, path: str, tag: str = "") -> None:
