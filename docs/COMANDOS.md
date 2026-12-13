@@ -2141,6 +2141,11 @@ noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd 
 Relatório executivo, Tags, Host Keys); **Configurações** (Agendamentos, Credenciais e, com acesso total, Usuários,
 Grupos, Backup e Auditoria). Os menus abrem ao passar o mouse ou com Tab/toque.
 
+**Telas:** o painel e os relatórios se ajustam do celular ao 4K. Até 900 px de largura (celular, tablet em pé), os
+menus viram o botão **☰**, que abre a lista completa (com usuário, tema, modo TV e Sair); tabelas largas rolam de lado
+dentro do próprio quadro. Em Full HD, QHD e 4K o conteúdo fica mais largo e tudo é ampliado proporcionalmente (o PDF
+não muda).
+
 Os campos de tag de **Gestão de equipamentos** (filtro, ação em lote e cadastro/edição), **Coletas** e **Agendamentos** têm o
 botão **Tags (N)**: lista as tags já usadas no inventário (dos equipamentos e dos grupos) com caixas de seleção —
 marcar ou desmarcar põe ou tira a tag do campo, que continua aceitando digitação (vírgula entre as tags). Ao lado de
