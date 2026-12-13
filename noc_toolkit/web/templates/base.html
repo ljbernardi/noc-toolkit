@@ -86,6 +86,48 @@ details summary{cursor:pointer;color:var(--accent)}
 .tagdd-list label.sim{background:var(--warn-bg)}.tagdd-sim{font-size:11px;color:var(--warn)}.tagdd-box{max-width:480px}
 details.pdfx{display:inline-block;vertical-align:top}details.pdfx[open]{display:block;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:4px;min-width:240px}
 .nw{white-space:nowrap}
+/* botão ☰ (telas estreitas) */
+.navtoggle{display:none;font-size:22px;line-height:1;padding:6px 12px;background:none;border:1px solid var(--line);border-radius:8px;color:var(--fg);cursor:pointer}
+.navtoggle .n{font-size:11px;vertical-align:top}
+img,svg,video{max-width:100%}
+pre,code{overflow-wrap:anywhere}
+/* celular e tablet em pé */
+@media (max-width:900px){
+  header.top{padding:8px 12px;gap:8px}
+  header.top .brand{min-width:0}header.top .brand>div{min-width:0}
+  header.top .org{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
+  .navtoggle{display:inline-block}
+  header.top nav.main,header.top .user{display:none;width:100%}
+  header.top.open nav.main{display:block;border-top:1px solid var(--line);padding-top:6px}
+  header.top.open .user{display:flex;border-top:1px solid var(--line);padding:8px 0 2px;margin-left:0}
+  nav.main>a,.menu-btn{display:block;width:100%;text-align:left;padding:10px 8px;font-size:15px}
+  .menu-btn{pointer-events:none;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;padding:12px 8px 4px;background:none!important}
+  .menu-btn .caret{display:none}
+  .menu .sub,.menu:hover .sub,.menu:focus-within .sub{display:block;position:static;box-shadow:none;border:0;padding:0 0 0 8px;min-width:0;background:none}
+  .menu .sub a{padding:10px 8px;font-size:15px;white-space:normal}
+  main{padding:12px}
+  h1{font-size:18px}
+  .card{padding:12px}
+  .row>div{min-width:min(160px,100%)}
+  th,td{padding:6px 7px}
+  .tbl{-webkit-overflow-scrolling:touch}
+  .tagdd-box{max-width:calc(100vw - 32px)}
+  .tagdd-list label{white-space:normal;overflow-wrap:anywhere}.tagdd-list{max-height:50vh}
+  input,select,textarea{max-width:100%}
+}
+@media (max-width:520px){
+  .row>div{flex-basis:100%}
+  .grid,.grid.kpis{grid-template-columns:1fr 1fr}.mods{grid-template-columns:1fr}
+  .mod .t{flex-wrap:wrap}
+  .kpi .v{font-size:22px}
+  .clock{font-size:26px}
+  .tagdd-box{position:fixed;left:16px;right:16px;top:auto;max-width:none;min-width:0}
+}
+@media (max-width:360px){.grid,.grid.kpis,.mods{grid-template-columns:1fr}}
+/* telas grandes: mais largura e tudo proporcionalmente maior (Full HD, QHD, 4K) */
+@media (min-width:1800px){html{zoom:1.1}main{max-width:1440px}}
+@media (min-width:2400px){html{zoom:1.35}main{max-width:1600px}}
+@media (min-width:3200px){html{zoom:1.75}main{max-width:1700px}}
 </style>
 </head>
 <body{% if tv_theme is defined %} class="tv"{% endif %}>
@@ -95,13 +137,14 @@ details.pdfx{display:inline-block;vertical-align:top}details.pdfx[open]{display:
     {% if ident.logo %}<img class="logo" src="{{ ident.logo }}" alt="">{% endif %}
     <div><div class="org">{{ ident.header }}</div><div class="app">NOC Automation Toolkit</div></div>
   </div>
+  <button type="button" class="navtoggle" aria-label="Menu" aria-expanded="false" aria-controls="mainnav" title="Menu">☰{% if hk_alerts %}<span class="n pill critical">{{ hk_alerts }}</span>{% endif %}</button>
   {% set ep = request.endpoint or '' %}
   {% set eq_on = ep.startswith(('run', 'host', 'report', 'tags')) or ep in ('identity_page', 'executive', 'ssh_keys') %}
   {% set cfg_on = ep.startswith(('schedule', 'credential')) or ep in ('users_page', 'groups_page', 'backup_page', 'audit_page') %}
-  <nav class="main">
+  <nav class="main" id="mainnav">
     <a href="{{ url_for('index') }}" class="{{ 'on' if ep == 'index' }}">Início</a>
     <div class="menu">
-      <button type="button" class="menu-btn{{ ' on' if eq_on }}" aria-haspopup="true">Equipamentos{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %} ▾</button>
+      <button type="button" class="menu-btn{{ ' on' if eq_on }}" aria-haspopup="true">Equipamentos{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %} <span class="caret">▾</span></button>
       <div class="sub">
         <a href="{{ url_for('runs') }}" class="{{ 'on' if ep.startswith('run') }}">Coletas</a>
         <a href="{{ url_for('identity_page') }}" class="{{ 'on' if ep == 'identity_page' }}">Identificação</a>
@@ -113,7 +156,7 @@ details.pdfx{display:inline-block;vertical-align:top}details.pdfx[open]{display:
       </div>
     </div>
     <div class="menu">
-      <button type="button" class="menu-btn{{ ' on' if cfg_on }}" aria-haspopup="true">Configurações ▾</button>
+      <button type="button" class="menu-btn{{ ' on' if cfg_on }}" aria-haspopup="true">Configurações <span class="caret">▾</span></button>
       <div class="sub">
         <a href="{{ url_for('schedules') }}" class="{{ 'on' if ep.startswith('schedule') }}">Agendamentos</a>
         <a href="{{ url_for('credentials') }}" class="{{ 'on' if ep.startswith('credential') }}">Credenciais</a>

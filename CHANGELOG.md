@@ -18,7 +18,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.69.0] - 2026-12-13
+## [0.70.0] - 2026-12-13
+
+### Adicionado
+- **Painel e relatórios responsivos, do celular ao 4K.** Até 900 px, os menus viram o botão **☰** (com o contador
+  de host keys trocadas), que abre a lista completa com Início, Equipamentos, Configurações, usuário, tema, modo TV e
+  Sair; formulários em uma coluna; cartões e indicadores reorganizados; tabelas rolam dentro do quadro; lista de tags
+  ajustada à tela. Em Full HD (≥ 1800 px), QHD (≥ 2400 px) e 4K (≥ 3200 px), conteúdo mais largo e ampliado
+  proporcionalmente. Conferido no Chrome em 360, 414, 768, 1280×720, 1920×1080 e 3840×2160 em todas as páginas do
+  painel, no login, no modo TV e nos relatórios de todos os módulos e no executivo, sem rolagem lateral da página.
+
+### Corrigido
+- Relatórios: tabelas largas (ex.: visão geral do BNG) eram cortadas pelo quadro; agora rolam. Relatório executivo:
+  os gráficos lado a lado não cabiam no celular. Link do arquivo de comandos sugeridos estourava a largura.
+
+ - 2026-12-13
 
 ### Adicionado
 - **Trocar tag nova pela existente na prévia da importação**: cada tag nova parecida com uma já existente

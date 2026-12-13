@@ -122,6 +122,15 @@ document.addEventListener('click', function (e) {
   });
 });
 document.querySelectorAll('.tagpick').forEach(nocTagSync);
+/* menu ☰ em telas estreitas */
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('.navtoggle');
+  if (!b) { return; }
+  var h = b.closest('header.top'), open = !h.classList.contains('open');
+  h.classList.toggle('open', open);
+  b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  b.firstChild.nodeValue = open ? '✕' : '☰';
+});
 """
 
 

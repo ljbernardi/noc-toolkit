@@ -947,3 +947,17 @@ def test_import_swap_similar_tag(inst):
     assert "regiaosul" not in d["SW-T1"].tags + d["SW-T2"].tags
     assert "regiaosul" not in (root / "inventory" / "devices.yaml").read_text()
     assert "regiaosul->regiao-sul" in (root / "logs" / "web-audit.log").read_text()
+
+
+def test_responsive_shell(inst):
+    """Menu ☰ em telas estreitas e escala para telas grandes (a conferência visual foi feita no Chrome headless)."""
+    _, app = inst
+    c = login(app)
+    page = c.get("/").get_data(as_text=True)
+    assert 'class="navtoggle"' in page and 'aria-controls="mainnav"' in page and 'id="mainnav"' in page
+    assert "@media (max-width:900px)" in page and "@media (min-width:3200px)" in page
+    assert "header.top.open nav.main{display:block" in page
+    assert "navtoggle" in c.get("/static/app.js").get_data(as_text=True)
+    from noc_toolkit.core.report import render_html  # noqa: F401 — relatórios: tabelas roláveis no celular
+    css = (Path(__file__).resolve().parents[1] / "noc_toolkit" / "templates" / "base.html").read_text()
+    assert "table{display:block;overflow-x:auto" in css and "@media screen and (min-width:3200px)" in css
