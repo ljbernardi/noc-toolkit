@@ -10,7 +10,7 @@
 </div>
 {% if fwsum and (fwsum.fails_24h or fwsum.blocks) %}<div class="flash {{ 'error' if fwsum.blocks or fwsum.fails_24h >= 20 else 'ok' }}" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
   <span><b>Firewall da aplicação:</b> {{ fwsum.fails_24h }} login(s) com falha nas últimas 24 h, de {{ fwsum.ips_24h }} IP(s){% if fwsum.blocks %} · <b>{{ fwsum.blocks|length }} bloqueado(s) agora</b>{% endif %}.
-  {% if fwsum.recent %}Mais tentativas: {% for r in fwsum.recent[:3] %}<span class="mono">{{ r.ip }}</span> ({{ r.fails }}){{ ', ' if not loop.last }}{% endfor %}.{% endif %}</span>
+  {% if fwsum.recent %}Mais tentativas: {% for r in fwsum.recent[:3] %}<span class="mono">{{ r.ip }}</span>{% if r.cc and r.cc != 'LAN' %} {{ r.cc }}{% endif %} ({{ r.fails }}){{ ', ' if not loop.last }}{% endfor %}.{% endif %}</span>
   <a href="{{ url_for('firewall_page') }}">Ver no Firewall da aplicação</a></div>{% endif %}
 {% if last %}
 <h2>Última execução de cada módulo</h2>

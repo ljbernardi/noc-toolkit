@@ -4,7 +4,8 @@
 #
 #   sudo scripts/install_server_ban.sh nftables          # timer que sincroniza a tabela "inet noc_toolkit"
 #   sudo scripts/install_server_ban.sh fail2ban          # jail que lê logs/web-firewall.log
-#   sudo scripts/install_server_ban.sh remove            # desliga os dois (tira a tabela e o jail)
+#   sudo scripts/install_server_ban.sh geo               # timer semanal: redes dos países e país de cada IP
+#   sudo scripts/install_server_ban.sh remove            # desliga tudo (tabela, jail e timer dos países)
 #   sudo scripts/install_server_ban.sh --dry-run nftables
 #
 # Depois, no config/settings.yaml, o mesmo método (vale sem reiniciar):
@@ -14,6 +15,7 @@
 # nftables: /usr/local/sbin/noc-toolkit-nft-sync (cópia root:root do scripts/nft_sync.py — o root nunca executa
 # código da pasta da instalação, que pertence ao usuário do serviço) + noc-toolkit-nft-sync.service/.timer (1 min).
 # fail2ban: /etc/fail2ban/filter.d/noc-toolkit.conf + /etc/fail2ban/jail.d/noc-toolkit.local (bantime = min_block).
+# geo: noc-toolkit-geo-update.service/.timer (segunda 4h, como o usuário do painel): web-firewall geo-update.
 # Opções: --dir PASTA, --user USUARIO (dono do log), --ports 80,443, --bantime 1d, --dry-run, -h.
 set -uo pipefail
 
@@ -30,12 +32,12 @@ while [ $# -gt 0 ]; do
     --ports) PORTS=$2; shift 2 ;;
     --bantime) BANTIME=$2; shift 2 ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    nftables|fail2ban|remove) METHOD=$1; shift ;;
+    -h|--help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    nftables|fail2ban|geo|remove) METHOD=$1; shift ;;
     *) echo "opção desconhecida: $1 (use nftables, fail2ban ou remove)" >&2; exit 2 ;;
   esac
 done
-[ -n "$METHOD" ] || { echo "Diga o método: nftables, fail2ban ou remove (-h para ajuda)" >&2; exit 2; }
+[ -n "$METHOD" ] || { echo "Diga o método: nftables, fail2ban, geo ou remove (-h para ajuda)" >&2; exit 2; }
 [ -n "$DIR" ] || DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 DIR=${DIR%/}
 [[ "$PORTS" =~ ^[0-9]+(,[0-9]+)*$ ]] || { echo "--ports inválido: $PORTS" >&2; exit 2; }
@@ -106,7 +108,39 @@ if [ "$METHOD" = "fail2ban" ] || [ "$METHOD" = "remove" ]; then
   fi
 fi
 
-if [ "$METHOD" != "remove" ]; then
+if [ "$METHOD" = "geo" ] || [ "$METHOD" = "remove" ]; then
+  step "Timer semanal dos países"
+  if [ "$METHOD" = "remove" ]; then
+    if has_systemctl; then run systemctl disable --now noc-toolkit-geo-update.timer; fi
+    run rm -f "$SYSTEMD_DIR/noc-toolkit-geo-update.service" "$SYSTEMD_DIR/noc-toolkit-geo-update.timer"
+  else
+    if [ "$SVC_USER" = "root" ] && [ "$DRY" -eq 0 ]; then
+      echo "ERRO: a instalação pertence ao root — o timer roda como o usuário do painel; use --user" >&2
+      exit 2
+    fi
+    SVC_GROUP=$(id -gn "$SVC_USER" 2>/dev/null || echo "$SVC_USER")
+    sed -e "s#^User=.*#User=$SVC_USER#" -e "s#^Group=.*#Group=$SVC_GROUP#" \
+        -e "s#^WorkingDirectory=.*#WorkingDirectory=$DIR#" \
+        -e "s#^ExecStart=.*#ExecStart=$DIR/.venv/bin/noc-toolkit web-firewall geo-update#" \
+        "$DIR/web/noc-toolkit-geo-update.service.example" | write "$SYSTEMD_DIR/noc-toolkit-geo-update.service" 644
+    write "$SYSTEMD_DIR/noc-toolkit-geo-update.timer" 644 < "$DIR/web/noc-toolkit-geo-update.timer.example"
+    if has_systemctl; then
+      run systemctl daemon-reload
+      run systemctl enable --now noc-toolkit-geo-update.timer
+      run systemctl start noc-toolkit-geo-update.service
+    else
+      info "systemctl não encontrado — cron do $SVC_USER: 0 4 * * 1 cd $DIR && .venv/bin/noc-toolkit web-firewall geo-update"
+    fi
+    info "conferir: systemctl list-timers noc-toolkit-geo-update.timer; journalctl -u noc-toolkit-geo-update"
+  fi
+fi
+
+if [ "$METHOD" = "geo" ]; then
+  step "Falta (no config/settings.yaml, vale sem reiniciar)"
+  info "web:"
+  info "  firewall:"
+  info "    geo: {allow_countries: [BR]}     # o país de cada IP aparece mesmo sem isso"
+elif [ "$METHOD" != "remove" ]; then
   step "Falta (no config/settings.yaml, vale sem reiniciar)"
   info "web:"
   info "  firewall:"

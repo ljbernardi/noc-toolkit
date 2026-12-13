@@ -289,6 +289,9 @@ def build_parser() -> argparse.ArgumentParser:
     wf.add_argument("--note", default="", help="motivo (block/allow)")
     wf.add_argument("--from-file", action="append", default=[], metavar="PAÍS=ARQUIVO",
                     help="geo-update: redes do país lidas de um arquivo (uma por linha), sem baixar; ex.: BR=br.txt")
+    wf.add_argument("--lookup-file", metavar="ARQUIVO",
+                    help="geo-update: base de países (CSV início,fim,país; .csv.gz do DB-IP lite) local, sem baixar")
+    wf.add_argument("--force", action="store_true", help="geo-update: baixa a base de países mesmo se já é deste mês")
     wf.add_argument("--print", dest="print_only", action="store_true",
                     help="nft-sync: só mostra as regras do nftables, sem aplicar")
 
@@ -694,21 +697,40 @@ def cmd_web_firewall(args) -> int:
             except OSError as exc:
                 print(f"ERRO: --from-file {spec}: {exc}", file=sys.stderr)
                 return EXIT_ERROR
+        from .web.geo import LOOKUP_SOURCE, update_lookup
         ccs = pol["geo"]["countries"] or list(files)
-        try:
-            res = geo_update(st / "geoip", ccs, pol["geo"]["source_v4"] or SOURCE_V4,
-                             pol["geo"]["source_v6"] or SOURCE_V6, files=files)
-        except GeoError as exc:
-            audit.write(log_dir, who, "cli", "firewall-paises-falhou", ",".join(ccs), erro=str(exc)[:200])
-            print(f"ERRO: {exc}", file=sys.stderr)
-            return EXIT_ERROR
-        audit.write(log_dir, who, "cli", "firewall-paises-atualizado", ",".join(res["countries"]),
-                    ipv4=res["total_v4"], ipv6=res["total_v6"])
-        for cc, d in res["per_country"].items():
-            print(f"  {cc}: {d['v4']} redes IPv4, {d['v6']} IPv6 ({d['source']})")
-        print(f"Redes permitidas gravadas em {st / 'geoip' / 'allow.json'}"
-              + ("" if pol["geo"]["countries"] else " — ligue com web.firewall.geo.allow_countries no settings.yaml"))
-        return EXIT_OK
+        rc = EXIT_OK
+        if ccs:
+            try:
+                res = geo_update(st / "geoip", ccs, pol["geo"]["source_v4"] or SOURCE_V4,
+                                 pol["geo"]["source_v6"] or SOURCE_V6, files=files)
+                audit.write(log_dir, who, "cli", "firewall-paises-atualizado", ",".join(res["countries"]),
+                            ipv4=res["total_v4"], ipv6=res["total_v6"])
+                for cc, d in res["per_country"].items():
+                    print(f"  {cc}: {d['v4']} redes IPv4, {d['v6']} IPv6 ({d['source']})")
+                print(f"Redes permitidas gravadas em {st / 'geoip' / 'allow.json'}"
+                      + ("" if pol["geo"]["countries"] else
+                         " — ligue com web.firewall.geo.allow_countries no settings.yaml"))
+            except GeoError as exc:
+                audit.write(log_dir, who, "cli", "firewall-paises-falhou", ",".join(ccs), erro=str(exc)[:200])
+                print(f"ERRO: {exc}", file=sys.stderr)
+                rc = EXIT_ERROR
+        else:
+            print("Bloqueio por país desligado (web.firewall.geo.allow_countries vazio): redes não baixadas.")
+        if pol["geo"]["lookup"] or args.lookup_file:
+            try:
+                data = Path(args.lookup_file).expanduser().read_bytes() if args.lookup_file else None
+                m = update_lookup(st / "geoip", pol["geo"]["lookup_source"] or LOOKUP_SOURCE, data=data,
+                                  force=args.force)
+                if m is None:
+                    print("Base de países (país de cada IP) já é deste mês.")
+                else:
+                    audit.write(log_dir, who, "cli", "firewall-base-paises", m["source"], ipv4=m["v4"], ipv6=m["v6"])
+                    print(f"Base de países atualizada: {m['v4']} faixas IPv4 e {m['v6']} IPv6 ({m['source']})")
+            except (GeoError, OSError) as exc:
+                print(f"ERRO: base de países: {exc}", file=sys.stderr)
+                rc = EXIT_ERROR
+        return rc
     if args.action == "nft-sync":
         bans = fw.server_bans()
         fw.sync_geo(pol)

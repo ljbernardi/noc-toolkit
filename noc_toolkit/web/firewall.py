@@ -70,7 +70,8 @@ def parse_policy(cfg: dict[str, Any] | None) -> tuple[dict[str, Any], list[str]]
     pol: dict[str, Any] = {"fails": FAILS_PER_STAGE, "stages": list(STAGES), "reset_after": DECAY,
                            "server": {"method": "none", "min_block": 86400, "manual": True, "ports": [80, 443],
                                       "status_file": STATUS_FILE},
-                           "geo": {"countries": [], "server": True, "source_v4": None, "source_v6": None}}
+                           "geo": {"countries": [], "server": True, "source_v4": None, "source_v6": None,
+                                   "lookup": True, "lookup_source": None}}
     f = cfg.get("fails", FAILS_PER_STAGE)
     if isinstance(f, int) and not isinstance(f, bool) and 1 <= f <= 1000:
         pol["fails"] = f
@@ -125,6 +126,12 @@ def parse_policy(cfg: dict[str, Any] | None) -> tuple[dict[str, Any], list[str]]
     except GeoError as exc:
         warn.append(f"web.firewall.geo.allow_countries: {exc} — bloqueio por país desligado")
     pol["geo"]["server"] = bool(geo.get("server", True))
+    pol["geo"]["lookup"] = bool(geo.get("lookup", True))
+    ls = geo.get("lookup_source")
+    if ls and (not str(ls).startswith("https://") or "{ym}" not in str(ls)):
+        warn.append("web.firewall.geo.lookup_source: precisa ser https:// com {ym} (ano-mês) — usando o padrão")
+    elif ls:
+        pol["geo"]["lookup_source"] = str(ls)
     for k in ("source_v4", "source_v6"):
         v = geo.get(k)
         if v and (not str(v).startswith("https://") or "{cc}" not in str(v) and "{CC}" not in str(v)):

@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 from typing import Any, Iterable
 
+LOOKUP_SOURCE = "https://download.db-ip.com/free/dbip-country-lite-{ym}.csv.gz"   # CC BY 4.0: "IP Geolocation by DB-IP"
+LOOKUP_FILE = "countries.bin"
 SOURCE_V4 = "https://www.ipdeny.com/ipblocks/data/aggregated/{cc}-aggregated.zone"
 SOURCE_V6 = "https://www.ipdeny.com/ipv6/ipaddresses/aggregated/{cc}-aggregated.zone"
 MIN_NETS = 20                       # menos que isso numa lista baixada = download quebrado
@@ -187,3 +189,164 @@ class GeoAllow:
         starts, ends = self._r4 if addr.version == 4 else self._r6
         i = bisect.bisect_right(starts, int(addr)) - 1
         return i >= 0 and int(addr) <= ends[i]
+
+
+# ---------------------------------------------------------------------------------------------- país de cada IP
+def _fetch_bytes(url: str, timeout: float) -> bytes:
+    from urllib.request import Request, urlopen
+    if not url.startswith("https://"):
+        raise GeoError(f"{url}: só https")
+    with urlopen(Request(url, headers={"User-Agent": "noc-toolkit"}), timeout=timeout) as r:   # noqa: S310
+        return r.read(80 * 1024 * 1024)
+
+
+def build_lookup(csv_bytes: bytes, dest: Path, source: str) -> dict[str, Any]:
+    """CSV 'início,fim,país' (DB-IP lite, gzip ou não) → arquivo binário compacto e ordenado (busca binária)."""
+    import csv
+    import gzip
+    import io
+    import struct
+    if csv_bytes[:2] == b"\x1f\x8b":
+        csv_bytes = gzip.decompress(csv_bytes)
+    r4: list[tuple[int, int, bytes]] = []
+    r6: list[tuple[bytes, bytes, bytes]] = []
+    bad = 0
+    for row in csv.reader(io.StringIO(csv_bytes.decode("utf-8", "replace"))):
+        if len(row) < 3:
+            continue
+        cc = row[2].strip().upper()
+        if not re.fullmatch(r"[A-Z]{2}", cc):
+            bad += 1
+            continue
+        try:
+            a, b = ipaddress.ip_address(row[0].strip()), ipaddress.ip_address(row[1].strip())
+        except ValueError:
+            bad += 1
+            continue
+        if a.version != b.version or int(b) < int(a):
+            bad += 1
+            continue
+        if a.version == 4:
+            r4.append((int(a), int(b), cc.encode()))
+        else:
+            r6.append((a.packed, b.packed, cc.encode()))
+    if len(r4) + len(r6) < 1000:
+        raise GeoError(f"base de países com só {len(r4) + len(r6)} faixa(s) — parece quebrada; nada mudou")
+    r4.sort()
+    r6.sort()
+    meta = {"updated": time.time(), "source": source, "v4": len(r4), "v6": len(r6), "invalid": bad}
+    head = json.dumps(meta).encode()
+    tmp = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(b"NOCGEO1\n" + struct.pack(">I", len(head)) + head)
+        fh.write(struct.pack(">II", len(r4), len(r6)))
+        for a, b, cc in r4:
+            fh.write(struct.pack(">II2s", a, b, cc))
+        for a, b, cc in r6:
+            fh.write(a + b + cc)
+    os.replace(tmp, dest)
+    return meta
+
+
+def update_lookup(geo_dir: Path, source: str = LOOKUP_SOURCE, data: bytes | None = None, timeout: float = 60,
+                  fetch=None, force: bool = False) -> dict[str, Any] | None:
+    """Baixa a base de países (mensal) se a local não for deste mês; None = já estava em dia."""
+    from datetime import date, timedelta
+    geo_dir.mkdir(parents=True, exist_ok=True)
+    dest = geo_dir / LOOKUP_FILE
+    if data is not None:
+        return build_lookup(data, dest, "arquivo")
+    cur = CountryLookup(geo_dir).meta()
+    today = date.today()
+    if cur and not force and date.fromtimestamp(cur["updated"]).strftime("%Y-%m") == today.strftime("%Y-%m"):
+        return None
+    fetch = fetch or _fetch_bytes
+    errors = []
+    for d in (today, today.replace(day=1) - timedelta(days=1)):       # no começo do mês o arquivo novo pode faltar
+        url = source.format(ym=d.strftime("%Y-%m"))
+        try:
+            return build_lookup(fetch(url, timeout), dest, url.split("/")[2])
+        except GeoError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{url}: {exc}")
+    raise GeoError("não consegui baixar a base de países (" + "; ".join(errors) + ")")
+
+
+class CountryLookup:
+    """País (código ISO de 2 letras) de qualquer IP, pela base local; carrega uma vez e recarrega se mudar."""
+
+    def __init__(self, geo_dir: Path):
+        self.path = Path(geo_dir) / LOOKUP_FILE
+        self._mt: int | None = None
+        self._meta: dict[str, Any] = {}
+
+    def _load(self) -> bool:
+        import array
+        import struct
+        try:
+            mt = self.path.stat().st_mtime_ns
+        except OSError:
+            self._mt, self._meta = None, {}
+            return False
+        if mt == self._mt:
+            return bool(self._meta)
+        try:
+            raw = self.path.read_bytes()
+            if not raw.startswith(b"NOCGEO1\n"):
+                raise ValueError("formato")
+            hl = struct.unpack(">I", raw[8:12])[0]
+            meta = json.loads(raw[12:12 + hl])
+            pos = 12 + hl
+            n4, n6 = struct.unpack(">II", raw[pos:pos + 8])
+            pos += 8
+            s4, e4, c4 = array.array("I"), array.array("I"), []
+            for a, b, cc in struct.iter_unpack(">II2s", raw[pos:pos + 10 * n4]):
+                s4.append(a)
+                e4.append(b)
+                c4.append(cc.decode())
+            pos += 10 * n4
+            s6, e6, c6 = [], [], []
+            for i in range(n6):
+                o = pos + 34 * i
+                s6.append(raw[o:o + 16])
+                e6.append(raw[o + 16:o + 32])
+                c6.append(raw[o + 32:o + 34].decode())
+        except (OSError, ValueError, struct.error):
+            self._meta = {}
+            return False
+        self._d = (s4, e4, c4, s6, e6, c6)
+        self._meta, self._mt = meta, mt
+        return True
+
+    def meta(self) -> dict[str, Any]:
+        return dict(self._meta) if self._load() else {}
+
+    def country(self, ip: str) -> str | None:
+        if not self._load():
+            return None
+        try:
+            addr = ipaddress.ip_address(ip)
+        except ValueError:
+            return None
+        if addr.is_private or addr.is_loopback or addr.is_link_local:
+            return "LAN"
+        s4, e4, c4, s6, e6, c6 = self._d
+        if addr.version == 4:
+            i = bisect.bisect_right(s4, int(addr)) - 1
+            return c4[i] if i >= 0 and int(addr) <= e4[i] else None
+        k = addr.packed
+        i = bisect.bisect_right(s6, k) - 1
+        return c6[i] if i >= 0 and k <= e6[i] else None
+
+
+_SHARED: dict[str, CountryLookup] = {}
+
+
+def country_of(geo_dir: Path, ip: str) -> str | None:
+    """Atalho com o carregamento compartilhado no processo (a tela e o comando chamam várias vezes)."""
+    k = str(geo_dir)
+    if k not in _SHARED:
+        _SHARED[k] = CountryLookup(geo_dir)
+    return _SHARED[k].country(ip)

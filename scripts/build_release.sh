@@ -30,7 +30,7 @@ EXTRA="noc-toolkit-$VERSION"
 git archive --format=tar.gz --prefix="$EXTRA/" -o "dist/$EXTRA-arquivos.tar.gz" HEAD \
   .env.example README.md CHANGELOG.md "${LOCK[@]}" config/settings.example.yaml config/schedule.example.yaml \
   inventory/devices.example.yaml inventory/devices.example.txt inventory/devices.example.csv \
-  web/index.php web/config.example.php web/nginx.conf.example web/nginx-web.conf.example web/noc-toolkit-web.service.example docs scripts/update.sh scripts/check_panel.sh scripts/install_panel.sh scripts/install_web.sh scripts/add_known_hosts.sh scripts/install_server_ban.sh scripts/nft_sync.py scripts/check_layout.py web/fail2ban web/noc-toolkit-nft-sync.service.example web/noc-toolkit-nft-sync.timer.example
+  web/index.php web/config.example.php web/nginx.conf.example web/nginx-web.conf.example web/noc-toolkit-web.service.example docs scripts/update.sh scripts/check_panel.sh scripts/install_panel.sh scripts/install_web.sh scripts/add_known_hosts.sh scripts/install_server_ban.sh scripts/nft_sync.py scripts/check_layout.py web/fail2ban web/noc-toolkit-nft-sync.service.example web/noc-toolkit-nft-sync.timer.example web/noc-toolkit-geo-update.service.example web/noc-toolkit-geo-update.timer.example
 
 # teste do pacote: ambiente limpo, fora do repositório
 VENV=$(mktemp -d)

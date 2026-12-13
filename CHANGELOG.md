@@ -18,7 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.73.0] - 2026-12-13
+## [0.74.0] - 2026-12-13
+
+### Adicionado
+- **Timer semanal das redes dos países**: `sudo scripts/install_server_ban.sh geo` instala
+  `noc-toolkit-geo-update.timer` (segunda 4h, como o usuário do painel) rodando `web-firewall geo-update`; `remove`
+  também o tira. `geo-update` sem países configurados não falha (só atualiza a base de países).
+- **País de cada IP** na lista de falhas de login, nos bloqueios ativos e no aviso da tela inicial (verde = país
+  permitido, laranja = fora). Base DB-IP lite (CC BY 4.0, atribuição na tela), mensal, compacta
+  (`state/geoip/countries.bin`, busca binária), baixada pelo mesmo `geo-update`/botão; `--lookup-file` para servidor
+  sem internet, `--force`; `web.firewall.geo.lookup: false` desliga.
+
+ - 2026-12-13
 
 ### Adicionado
 - **Bloqueio por país** (`web.firewall.geo.allow_countries`, ex.: `[BR]`): só esses países abrem o painel; os
