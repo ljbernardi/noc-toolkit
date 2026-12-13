@@ -44,6 +44,19 @@ Bloqueio também no servidor: {% if pol.server.method == 'none' %}<b>desligado</
 </div>
 </div>
 
+{% if pol.geo.countries or pol.geo.lookup %}
+<div class="card">
+  <h2 style="margin-top:0">Atualização automática das listas de países</h2>
+  {% set gb = {'ok': 'ok', 'error': 'critical', 'stale': 'critical', 'none': 'warning'}[gruns.state] %}
+  <p><span class="pill {{ gb }}">{{ {'ok': 'Em dia', 'error': 'Última falhou', 'stale': 'Parada', 'none': 'Sem agendamento'}[gruns.state] }}</span> <span class="small">{{ gruns.text }}.</span></p>
+  {% if gruns.last_auto %}<p class="small">Última automática: <b>{{ ts(gruns.last_auto.ts) }}</b> (há {{ human(now - gruns.last_auto.ts) }}) — {{ 'ok' if gruns.last_auto.ok else 'FALHOU' }}: {{ gruns.last_auto.details|join('; ') }}.</p>{% endif %}
+  <p class="small muted">Roda toda segunda por volta das 4h (até 30 min depois), como o usuário do painel. Instalar: <span class="mono">sudo scripts/install_server_ban.sh geo</span> · Log: <span class="mono">journalctl -u noc-toolkit-geo-update</span></p>
+  {% if gruns.recent %}<div class="tbl"><table><tr><th>Quando</th><th>Origem</th><th>Resultado</th><th>Detalhes</th></tr>
+  {% for r in gruns.recent %}<tr><td class="nw small">{{ ts(r.ts) }}</td><td class="small">{{ r.origin }}</td><td>{% if r.ok %}<span class="pill ok">ok</span>{% else %}<span class="pill critical">falhou</span>{% endif %}</td><td class="small">{{ r.details|join('; ') }}</td></tr>{% endfor %}
+  </table></div>{% endif %}
+</div>
+{% endif %}
+
 <h2>Bloqueios ativos</h2>
 {% if not s.blocks %}<p class="muted">Nenhum IP bloqueado agora.</p>{% else %}
 <div class="tbl"><table><tr><th>IP / rede</th><th>País</th><th>Tipo</th><th>Até</th><th>Detalhe</th><th></th></tr>

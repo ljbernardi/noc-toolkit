@@ -218,6 +218,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     from .geo import LOOKUP_SOURCE as GEO_LOOKUP
     from .geo import CountryLookup, GeoAllow, GeoError
     from .geo import update as geo_update
+    from .geo import record_run as geo_record_run
+    from .geo import runs_status as geo_runs_status
     from .geo import update_lookup as geo_update_lookup
     _polc: dict[str, Any] = {}
 
@@ -1564,6 +1566,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     flash(f"{k} na lista branca: nunca é bloqueado (as falhas continuam na auditoria).", "ok")
                 elif action == "geo-update":
                     pol = fw_policy()
+                    notes: list[str] = []
+                    ok_all = True
                     if pol["geo"]["countries"]:
                         try:
                             res = geo_update(state_dir / "geoip", pol["geo"]["countries"],
@@ -1572,9 +1576,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                   ipv6=res["total_v6"])
                             flash(f"Redes de {', '.join(res['countries'])} atualizadas: {res['total_v4']} IPv4 e "
                                   f"{res['total_v6']} IPv6.", "ok")
+                            notes.append(f"redes de {', '.join(res['countries'])}: {res['total_v4']} IPv4, "
+                                         f"{res['total_v6']} IPv6")
                         except GeoError as exc:
                             audit("firewall-paises-falhou", ",".join(pol["geo"]["countries"]), erro=str(exc)[:200])
                             flash(f"Lista de redes não atualizada: {exc}.", "error")
+                            notes.append(f"ERRO nas redes: {exc}")
+                            ok_all = False
                     if pol["geo"]["lookup"]:
                         try:
                             m = geo_update_lookup(state_dir / "geoip", pol["geo"]["lookup_source"] or GEO_LOOKUP,
@@ -1582,10 +1590,19 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                             if m:
                                 audit("firewall-base-paises", m["source"], ipv4=m["v4"], ipv6=m["v6"])
                                 flash(f"Base de países atualizada: {m['v4']} faixas IPv4 e {m['v6']} IPv6.", "ok")
+                                notes.append(f"base de países: {m['v4']} faixas IPv4, {m['v6']} IPv6")
                             else:
                                 flash("Base de países já é deste mês.", "ok")
+                                notes.append("base de países já era deste mês")
                         except GeoError as exc:
                             flash(f"Base de países não atualizada: {exc}.", "error")
+                            notes.append(f"ERRO na base de países: {exc}")
+                            ok_all = False
+                    try:
+                        geo_record_run(state_dir / "geoip", f"painel ({g.user['name']})", ok_all,
+                                       notes or ["nada a atualizar"])
+                    except OSError:
+                        pass
                 elif action == "remover":
                     if fw.disallow(key):
                         audit("firewall-lista-branca-remove", key)
@@ -1598,7 +1615,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         pol, warns = fw_policy_full()
         gmeta = geo.loaded()
         return render_template("firewall.html", s=fw_summary(), me_ip=me_ip, now=time.time(), human=human,
-                               ccmeta=geo_cc.meta(),
+                               ccmeta=geo_cc.meta(), gruns=geo_runs_status(state_dir / "geoip"),
                                gmeta=gmeta, me_geo=geo.allowed(me_ip) if pol["geo"]["countries"] else None,
                                sync=server_status(fw, pol, gmeta),
                                stage_label=lambda n: stage_label(pol, n), pol=pol, pol_text=policy_text(pol),

@@ -18,7 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.74.0] - 2026-12-13
+## [0.74.1] - 2026-12-13
+
+### Adicionado
+- **Situação da atualização automática dos países** na tela do Firewall: Em dia, Última falhou (com o erro),
+  Parada (mais de 8 dias sem rodar) ou Sem agendamento; data da última atualização automática e as 5 últimas de
+  qualquer origem (agendamento, linha de comando, botão do painel). Também no `web-firewall list`.
+
+ - 2026-12-13
 
 ### Adicionado
 - **Timer semanal das redes dos países**: `sudo scripts/install_server_ban.sh geo` instala

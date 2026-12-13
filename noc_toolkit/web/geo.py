@@ -350,3 +350,54 @@ def country_of(geo_dir: Path, ip: str) -> str | None:
     if k not in _SHARED:
         _SHARED[k] = CountryLookup(geo_dir)
     return _SHARED[k].country(ip)
+
+
+# ---------------------------------------------------------------------------------------------- histórico das atualizações
+RUNS_FILE = "updates.json"
+AUTO_STALE = 8 * 86400          # o agendamento é semanal: mais de 8 dias sem rodar = parado
+
+
+def run_origin() -> str:
+    """De onde veio o geo-update: o systemd (timer) define INVOCATION_ID para o serviço."""
+    return "agendamento" if os.environ.get("INVOCATION_ID") else "linha de comando"
+
+
+def record_run(geo_dir: Path, origin: str, ok: bool, details: list[str], keep: int = 30) -> None:
+    """Guarda o resultado de cada atualização (tela do Firewall: última automática, se falhou)."""
+    path = Path(geo_dir) / RUNS_FILE
+    try:
+        runs = json.loads(path.read_text(encoding="utf-8"))
+        runs = runs if isinstance(runs, list) else []
+    except (OSError, ValueError):
+        runs = []
+    runs.append({"ts": time.time(), "origin": origin, "ok": bool(ok), "details": [d[:300] for d in details][:10]})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{RUNS_FILE}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(runs[-keep:], fh, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def runs_status(geo_dir: Path, now: float | None = None) -> dict[str, Any]:
+    """Última atualização (qualquer origem), última do agendamento e a situação do agendamento."""
+    now = now or time.time()
+    try:
+        runs = json.loads((Path(geo_dir) / RUNS_FILE).read_text(encoding="utf-8"))
+        runs = [r for r in runs if isinstance(r, dict) and "ts" in r] if isinstance(runs, list) else []
+    except (OSError, ValueError):
+        runs = []
+    auto = [r for r in runs if r.get("origin") == "agendamento"]
+    last_auto = auto[-1] if auto else None
+    if not last_auto:
+        state, text = "none", ("o agendamento semanal ainda não rodou — instale com "
+                               "sudo scripts/install_server_ban.sh geo")
+    elif now - last_auto["ts"] > AUTO_STALE:
+        state, text = "stale", ("o agendamento não roda há mais de 8 dias — confira "
+                                "systemctl list-timers noc-toolkit-geo-update.timer")
+    elif not last_auto["ok"]:
+        state, text = "error", "a última atualização automática falhou"
+    else:
+        state, text = "ok", "o agendamento semanal está rodando"
+    return {"state": state, "text": text, "last": runs[-1] if runs else None, "last_auto": last_auto,
+            "recent": list(reversed(runs[-5:]))}

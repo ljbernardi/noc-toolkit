@@ -697,9 +697,10 @@ def cmd_web_firewall(args) -> int:
             except OSError as exc:
                 print(f"ERRO: --from-file {spec}: {exc}", file=sys.stderr)
                 return EXIT_ERROR
-        from .web.geo import LOOKUP_SOURCE, update_lookup
+        from .web.geo import LOOKUP_SOURCE, record_run, run_origin, update_lookup
         ccs = pol["geo"]["countries"] or list(files)
         rc = EXIT_OK
+        notes: list[str] = []
         if ccs:
             try:
                 res = geo_update(st / "geoip", ccs, pol["geo"]["source_v4"] or SOURCE_V4,
@@ -708,12 +709,14 @@ def cmd_web_firewall(args) -> int:
                             ipv4=res["total_v4"], ipv6=res["total_v6"])
                 for cc, d in res["per_country"].items():
                     print(f"  {cc}: {d['v4']} redes IPv4, {d['v6']} IPv6 ({d['source']})")
+                notes.append(f"redes de {', '.join(res['countries'])}: {res['total_v4']} IPv4, {res['total_v6']} IPv6")
                 print(f"Redes permitidas gravadas em {st / 'geoip' / 'allow.json'}"
                       + ("" if pol["geo"]["countries"] else
                          " — ligue com web.firewall.geo.allow_countries no settings.yaml"))
             except GeoError as exc:
                 audit.write(log_dir, who, "cli", "firewall-paises-falhou", ",".join(ccs), erro=str(exc)[:200])
                 print(f"ERRO: {exc}", file=sys.stderr)
+                notes.append(f"ERRO nas redes: {exc}")
                 rc = EXIT_ERROR
         else:
             print("Bloqueio por país desligado (web.firewall.geo.allow_countries vazio): redes não baixadas.")
@@ -724,12 +727,19 @@ def cmd_web_firewall(args) -> int:
                                   force=args.force)
                 if m is None:
                     print("Base de países (país de cada IP) já é deste mês.")
+                    notes.append("base de países já era deste mês")
                 else:
                     audit.write(log_dir, who, "cli", "firewall-base-paises", m["source"], ipv4=m["v4"], ipv6=m["v6"])
                     print(f"Base de países atualizada: {m['v4']} faixas IPv4 e {m['v6']} IPv6 ({m['source']})")
+                    notes.append(f"base de países: {m['v4']} faixas IPv4, {m['v6']} IPv6")
             except (GeoError, OSError) as exc:
                 print(f"ERRO: base de países: {exc}", file=sys.stderr)
+                notes.append(f"ERRO na base de países: {exc}")
                 rc = EXIT_ERROR
+        try:
+            record_run(st / "geoip", run_origin(), rc == EXIT_OK, notes or ["nada a atualizar"])
+        except OSError as exc:
+            print(f"AVISO: não gravei o histórico ({exc})", file=sys.stderr)
         return rc
     if args.action == "nft-sync":
         bans = fw.server_bans()
@@ -800,6 +810,13 @@ def cmd_web_firewall(args) -> int:
             print("Bloqueio por país: " + ("desligado" if not gc else
                   f"só {', '.join(gc)} — " + (f"{gmeta['total_v4']} redes IPv4 e {gmeta['total_v6']} IPv6"
                                               if gmeta else "SEM a lista de redes (ninguém bloqueado): rode geo-update")))
+            if gc or pol["geo"]["lookup"]:
+                from .web.geo import runs_status
+                rs = runs_status(st / "geoip")
+                la = rs["last_auto"]
+                print(f"Atualização automática dos países: {rs['text']}"
+                      + (f" (última: {_dt.fromtimestamp(la['ts']).strftime('%d/%m/%Y %H:%M')}, "
+                         f"{'ok' if la['ok'] else 'FALHOU'})" if la else ""))
             print(f"Falhas de login nas últimas 24 h: {s['fails_24h']} de {s['ips_24h']} IP(s)")
             print(f"Bloqueios ativos ({len(s['blocks'])}):")
             for b in s["blocks"]:
