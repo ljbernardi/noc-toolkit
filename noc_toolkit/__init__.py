@@ -1,3 +1,3 @@
 """NOC Automation Toolkit."""
 
-__version__ = "0.70.2"
+__version__ = "0.71.0"

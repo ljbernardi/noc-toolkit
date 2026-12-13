@@ -274,6 +274,16 @@ def build_parser() -> argparse.ArgumentParser:
     wb.add_argument("--threads", type=int, default=8, help="threads do servidor (padrão 8)")
     wb.add_argument("--schedule-file", metavar="ARQ", default="config/schedule.yaml",
                     help="arquivo de agendas editado pelo painel (padrão config/schedule.yaml)")
+    wf = sub.add_parser("web-firewall", parents=common, help="firewall do painel: bloqueios de IP e lista branca",
+                        description="Mesmo estado do menu Configurações → Firewall da aplicação (state/web_firewall.json). "
+                                    "Use para se desbloquear quando o painel recusar o seu IP.")
+    wf.add_argument("action", nargs="?", choices=["list", "unblock", "block", "allow", "disallow"], default="list",
+                    help="list (padrão), unblock IP, block IP|REDE, allow IP|REDE, disallow IP|REDE")
+    wf.add_argument("address", nargs="?", metavar="IP_OU_REDE", help="IP ou rede (CIDR)")
+    wf.add_argument("--duration", choices=["10m", "1h", "1d", "7d", "30d", "perm"], default="1h",
+                    help="block: por quanto tempo (padrão 1h; perm = sem prazo)")
+    wf.add_argument("--note", default="", help="motivo (block/allow)")
+
     wu = sub.add_parser("web-user", parents=common,
                         help="usuários do painel web: add, passwd, role, reset-2fa, del, list",
                         description="Gerencia os usuários do painel web (state/web_users.json, hash scrypt). "
@@ -643,6 +653,62 @@ def _web_store(args):
     settings_path, _ = _paths(args)
     st = Path(load_settings(settings_path)["general"].get("state_dir", "state")).expanduser()
     return UserStore((st if st.is_absolute() else Path.cwd() / st) / "web_users.json")
+
+
+def cmd_web_firewall(args) -> int:
+    """web-firewall: bloqueios de IP e lista branca do painel (o mesmo estado da tela)."""
+    import getpass
+    from datetime import datetime as _dt
+
+    from .core import audit
+    from .web.firewall import MANUAL_CHOICES, STAGE_LABEL, Firewall, FirewallError, human
+    settings_path, _ = _paths(args)
+    g = load_settings(settings_path)["general"]
+    st = Path(str(g.get("state_dir", "state"))).expanduser()
+    st = st if st.is_absolute() else Path.cwd() / st
+    log_dir = Path(str(g.get("log_dir", "logs"))).expanduser()
+    fw = Firewall(st / "web_firewall.json")
+    who = getpass.getuser()
+    if args.action != "list" and not args.address:
+        print(f"ERRO: {args.action} precisa do IP ou rede", file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        if args.action == "unblock":
+            if not fw.unblock(args.address):
+                print(f"{args.address}: não estava bloqueado (veja web-firewall list)")
+                return EXIT_OK
+            audit.write(log_dir, who, "cli", "firewall-desbloqueio", args.address)
+            print(f"{args.address} desbloqueado.")
+        elif args.action == "block":
+            k = fw.block(args.address, MANUAL_CHOICES[args.duration], who, args.note)
+            audit.write(log_dir, who, "cli", "firewall-bloqueio-manual", k, duracao=args.duration, nota=args.note)
+            print(f"{k} bloqueado ({'sem prazo' if args.duration == 'perm' else args.duration}).")
+        elif args.action == "allow":
+            k = fw.allow(args.address, who, args.note)
+            audit.write(log_dir, who, "cli", "firewall-lista-branca-add", k, nota=args.note)
+            print(f"{k} na lista branca.")
+        elif args.action == "disallow":
+            if fw.disallow(args.address):
+                audit.write(log_dir, who, "cli", "firewall-lista-branca-remove", args.address)
+                print(f"{args.address} saiu da lista branca.")
+            else:
+                print(f"{args.address} não está na lista branca.")
+        else:
+            s = fw.summary()
+            print(f"Falhas de login nas últimas 24 h: {s['fails_24h']} de {s['ips_24h']} IP(s)")
+            print(f"Bloqueios ativos ({len(s['blocks'])}):")
+            for b in s["blocks"]:
+                until = _dt.fromtimestamp(b["until"]).strftime("%d/%m/%Y %H:%M") if b["until"] else "sem prazo"
+                kind = f"automático ({STAGE_LABEL.get(b['stage'], '1 dia')})" if b["kind"] == "auto" else "manual"
+                left = f", falta {human(b['left'])}" if b.get("left") else ""
+                print(f"  {b['key']:<20} {kind:<22} até {until}{left}")
+            print(f"Lista branca ({len(s['allow'])}):")
+            for a in s["allow"]:
+                print(f"  {a['key']:<20} {a.get('note', '')}")
+    except FirewallError as exc:
+        print(f"ERRO: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    return EXIT_OK
 
 
 def cmd_web(args) -> int:
@@ -1563,7 +1629,7 @@ def _auto_hostkeys(args, names: list[str] | None, reason: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command not in ("web", "web-user", "backup", "restore", "hostkeys"):   # não precisam das senhas
+    if args.command not in ("web", "web-user", "web-firewall", "backup", "restore", "hostkeys"):   # não precisam das senhas
         _load_env(Path.cwd())
     try:
         settings_path, _ = _paths(args)
@@ -1591,6 +1657,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_hostkeys(args)
         if args.command == "web-user":
             return cmd_web_user(args)
+        if args.command == "web-firewall":
+            return cmd_web_firewall(args)
         if args.command in ("tag-rename", "tag-remove"):
             return cmd_tag_rename(args)
         if args.command == "keyring-set":

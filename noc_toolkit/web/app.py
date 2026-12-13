@@ -153,6 +153,24 @@ def _split_list(text: str) -> list[str]:
     return [x for x in re.split(r"[,\s;]+", text or "") if x]
 
 
+def _blocked_page(ip: str, until: str, left: str, manual: bool) -> tuple[str, int, dict[str, str]]:
+    """Página do IP bloqueado: sem menus, sem dados do painel."""
+    from html import escape
+    why = ("Este endereço foi bloqueado pelo administrador." if manual else
+           "Muitas tentativas de login com senha ou código errados a partir deste endereço.")
+    body = f"""<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Acesso bloqueado</title>
+<style>body{{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f4f6f9;color:#1d2430;display:flex;min-height:100vh;
+align-items:center;justify-content:center;padding:16px;box-sizing:border-box}}div{{background:#fff;border:1px solid #e1e6ee;
+border-radius:12px;padding:24px;max-width:440px}}h1{{font-size:19px;margin:0 0 10px;color:#c5221f}}
+@media (prefers-color-scheme:dark){{body{{background:#0f141b;color:#e4e9f0}}div{{background:#171e27;border-color:#263140}}}}</style>
+</head><body><div><h1>Acesso bloqueado pelo firewall da aplicação</h1><p>{escape(why)}</p>
+<p>Endereço: <b>{escape(ip)}</b><br>Liberado em: <b>{escape(until)}</b>{f" (daqui a {escape(left)})" if left else ""}</p>
+<p style="font-size:13px;opacity:.75">Se for você, aguarde ou peça a um administrador para desbloquear em
+Configurações → Firewall da aplicação.</p></div></body></html>"""
+    return body, 403, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}
+
+
 def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_path: Path | None = None,
                global_args: list[str] | None = None) -> Flask:
     root = root.resolve()
@@ -190,9 +208,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def need_enroll(u: dict[str, Any]) -> bool:
         return require_2fa_admin and u.get("role") == "admin" and not u.get("totp_enabled")
     throttle = Throttle()
+    from .firewall import MANUAL_CHOICES, STAGE_LABEL, Firewall, FirewallError, human
+    fw = Firewall(state_dir / "web_firewall.json")
     base_args = list(global_args or [])
     jobs = JobManager(root, state_dir / "web_jobs", base_args)
-    app.extensions["noc"] = {"users": users, "jobs": jobs, "root": root}
+    app.extensions["noc"] = {"users": users, "jobs": jobs, "root": root, "firewall": fw}
 
     # ------------------------------------------------------------------ utilidades
     def settings() -> dict[str, Any]:
@@ -218,6 +238,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except RuntimeError as exc:
             flash(f"Verificação de host keys não iniciada: {exc}. Rode depois em Host keys.", "error")
             return None
+
+    def _fw_fail(ip: str, name: str, kind: str) -> bool:
+        """Conta a falha no firewall; True quando ela bloqueou o IP agora (auditado)."""
+        blk = fw.fail(ip, name, kind)
+        if blk:
+            audit("firewall-bloqueio", ip, who=name, tempo=STAGE_LABEL.get(blk["stage"], human(blk["seconds"])),
+                  estagio=blk["stage"], ate=datetime.fromtimestamp(blk["until"]).isoformat(timespec="seconds"))
+        return bool(blk)
 
     def audit(action: str, target: str = "", who: str | None = None, **extra: Any) -> None:
         """who: nome tentado no login/2FA que falhou — sem logar ninguém (g.user fica vazio)."""
@@ -286,6 +314,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         g.user = None
         if (request.content_length or 0) > 2 * 1024 * 1024 and request.path != "/backup":
             abort(413)
+        blk = fw.blocked(request.remote_addr or "")
+        if blk and request.endpoint not in ("health", "favicon"):
+            until = "sem prazo (bloqueio manual)" if blk["until"] is None else \
+                datetime.fromtimestamp(blk["until"]).strftime("%d/%m/%Y %H:%M")
+            return _blocked_page(request.remote_addr or "?", until,
+                                 human(blk["until"] - time.time()) if blk["until"] else "", blk["kind"] == "manual")
         if request.endpoint in ("login", "app_js", "health", "mfa", "favicon"):
             if request.method == "POST" and not _csrf_ok():
                 # página de login aberta antes de reiniciar o serviço, ou o cookie não voltou: renova e explica
@@ -418,17 +452,19 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             name = request.form.get("user", "").strip().lower()[:64]
             pw = request.form.get("password", "")
             ip = request.remote_addr or "?"
-            wait = throttle.locked(f"u:{name}", f"ip:{ip}")
+            wait = throttle.locked(f"u:{name}")
             if wait:
                 flash(f"Muitas tentativas. Tente de novo em {wait // 60 + 1} min.", "error")
                 return render_template("login.html", first=first), 429
             u = users.verify(name, pw)
             if not u:
-                throttle.fail(f"u:{name}", f"ip:{ip}")
+                throttle.fail(f"u:{name}")
                 audit("login-falhou", name, who=name)
+                if _fw_fail(ip, name, "senha"):
+                    return redirect(url_for("login"))
                 flash("Usuário ou senha inválidos.", "error")
                 return render_template("login.html", first=first), 401
-            throttle.ok(f"u:{name}", f"ip:{ip}")
+            throttle.ok(f"u:{name}")
             nxt = request.args.get("next", "")
             nxt = nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index")
             session.clear()
@@ -439,6 +475,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 return redirect(url_for("mfa"))
             session.update(user=u["name"], rev=u["rev"], csrf=secrets.token_urlsafe(32))
             users.touch_login(u["name"])
+            fw.ok(ip)
             g.user = u
             audit("login", metodo="senha")
             return redirect(url_for("mfa_setup") if need_enroll(u) else nxt)
@@ -453,7 +490,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return redirect(url_for("login"))
         if request.method == "POST":
             ip = request.remote_addr or "?"
-            wait = throttle.locked(f"2fa:{name}", f"ip:{ip}")
+            wait = throttle.locked(f"2fa:{name}")
             if wait:
                 flash(f"Muitas tentativas. Tente de novo em {wait // 60 + 1} min.", "error")
                 return render_template("mfa.html"), 429
@@ -461,11 +498,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             how = users.totp_check(name, request.form.get("code", "")) if u and u["rev"] == session.get("prev") \
                 else None
             if not how:
-                throttle.fail(f"2fa:{name}", f"ip:{ip}")
+                throttle.fail(f"2fa:{name}")
                 audit("2fa-falhou", name, who=name)
+                if _fw_fail(ip, name, "2fa"):
+                    session.clear()
+                    return redirect(url_for("login"))
                 flash("Código inválido ou já usado.", "error")
                 return render_template("mfa.html"), 401
-            throttle.ok(f"2fa:{name}", f"ip:{ip}")
+            throttle.ok(f"2fa:{name}")
+            fw.ok(ip)
             nxt = session.get("nxt") or url_for("index")
             session.clear()
             session.permanent = True
@@ -701,7 +742,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
                                crit=sum(1 for r in last.values() if r["status"] == "critical"),
                                warn=sum(1 for r in last.values() if r["status"] == "warning"),
-                               jobs=visible_jobs(5), running=jobs.running(), WEEKDAYS=WEEKDAYS)
+                               jobs=visible_jobs(5), running=jobs.running(), WEEKDAYS=WEEKDAYS,
+                               fwsum=fw.summary() if is_admin() else None)
 
     @app.post("/preferencias/tema")
     def theme_pref():
@@ -1442,6 +1484,44 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return render_template("hostkeys.html", rows=rows, missing=missing, total=len(devs), files=used,
                                target=hk.target_file(s["ssh"]), last=st.get("last_check"), inv_err=inv_err,
                                auto=s["ssh"].get("auto_hostkeys", True), key_of=host_lookup_key)
+
+    # ------------------------------------------------------------------ firewall da aplicação
+    @app.route("/firewall", methods=["GET", "POST"])
+    @admin_required
+    def firewall_page():
+        me_ip = request.remote_addr or ""
+        if request.method == "POST":
+            action, key = request.form.get("action", ""), request.form.get("key", "").strip()
+            try:
+                if action == "desbloquear":
+                    if fw.unblock(key):
+                        audit("firewall-desbloqueio", key)
+                        flash(f"{key} desbloqueado.", "ok")
+                elif action == "bloquear":
+                    dur = request.form.get("duration", "1h")
+                    if dur not in MANUAL_CHOICES:
+                        abort(400)
+                    k = fw.block(key, MANUAL_CHOICES[dur], g.user["name"], request.form.get("note", ""),
+                                 protect=me_ip)
+                    audit("firewall-bloqueio-manual", k, duracao=dur, nota=request.form.get("note", "")[:200])
+                    flash(f"{k} bloqueado" + (" sem prazo." if MANUAL_CHOICES[dur] is None
+                                             else f" por {human(MANUAL_CHOICES[dur])}."), "ok")
+                elif action == "liberar":
+                    k = fw.allow(key, g.user["name"], request.form.get("note", ""))
+                    audit("firewall-lista-branca-add", k, nota=request.form.get("note", "")[:200])
+                    flash(f"{k} na lista branca: nunca é bloqueado (as falhas continuam na auditoria).", "ok")
+                elif action == "remover":
+                    if fw.disallow(key):
+                        audit("firewall-lista-branca-remove", key)
+                        flash(f"{key} saiu da lista branca.", "ok")
+                else:
+                    abort(400)
+            except FirewallError as exc:
+                flash(f"{exc}.", "error")
+            return redirect(url_for("firewall_page"))
+        return render_template("firewall.html", s=fw.summary(), me_ip=me_ip, now=time.time(), human=human,
+                               STAGE_LABEL=STAGE_LABEL, white_me=fw.whitelisted(me_ip),
+                               ts=lambda t: datetime.fromtimestamp(t).strftime("%d/%m %H:%M"))
 
     # ------------------------------------------------------------------ coletas
     @app.route("/coletas", methods=["GET", "POST"])
