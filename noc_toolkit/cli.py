@@ -218,7 +218,10 @@ def build_parser() -> argparse.ArgumentParser:
                                     "em cada equipamento e usada na conexão. As tags marcam equipamentos para "
                                     "rodar só neles (-t TAG); nos já cadastrados elas são somadas às existentes. "
                                     "Linha só com o nome (ip e plataforma vazios) marca um equipamento já cadastrado.")
-    ii.add_argument("file", metavar="ARQUIVO", help="arquivo TXT de entrada")
+    ii.add_argument("file", metavar="ARQUIVO", help="arquivo TXT/CSV ou planilha .xlsx (1ª aba)")
+    ii.add_argument("--columns", metavar="LISTA",
+                    help="o que é cada coluna, em ordem, separado por vírgula (nome,ip,plataforma,grupo,site,porta,"
+                         "funcao,tags,credencial; '-' = ignorar). Ex.: --columns ip,nome,plataforma,-,tags")
     ii.add_argument("--dry-run", action="store_true", help="mostra o resultado sem gravar")
     ii.add_argument("--no-backup", action="store_true", help="não cria devices.yaml.bak-<data>")
     ii.add_argument("--only-new", action="store_true", help="só adiciona; não altera equipamentos já cadastrados")
@@ -1422,11 +1425,26 @@ def cmd_inventory_import(args) -> int:
         print("ERRO: --default-port deve estar entre 1 e 65535", file=sys.stderr)
         return EXIT_ERROR
     delim = {"auto": None, "tab": "\t", "space": " "}.get(args.delimiter, args.delimiter)
-    from .core.inventory_import import read_source
-    text, encoding = read_source(src)
-    if encoding != "UTF-8":
-        print(f"{src}: lido como {encoding} (não é UTF-8)")
-    res = parse_txt(text, args.default_port, delim, normalize_tags=not args.no_normalize_tags)
+    from .core.inventory_import import COLUMN_LABELS, ImportFileError, read_source
+    cols = None
+    if args.columns:
+        by_label = {v: k for k, v in COLUMN_LABELS.items() if k}
+        by_label.update({k: k for k in COLUMN_LABELS if k})
+        by_label.update({"-": "", "ignorar": "", "": ""})
+        try:
+            cols = [by_label[c.strip().lower()] for c in args.columns.split(",")]
+        except KeyError as exc:
+            print(f"ERRO: --columns: coluna desconhecida {exc} — use {', '.join(v for k, v in COLUMN_LABELS.items() if k)}"
+                  " ou '-'", file=sys.stderr)
+            return EXIT_ERROR
+    try:
+        text, encoding = read_source(src)
+        if encoding != "UTF-8":
+            print(f"{src}: lido como {encoding}" + (" (não é UTF-8)" if "xlsx" not in encoding else ""))
+        res = parse_txt(text, args.default_port, delim, normalize_tags=not args.no_normalize_tags, columns=cols)
+    except ImportFileError as exc:
+        print(f"ERRO: {exc}", file=sys.stderr)
+        return EXIT_ERROR
     shown = {";": "ponto e vírgula", ",": "vírgula", "|": "barra vertical", "\t": "tabulação", " ": "espaços"}
     print(f"{src}: {len(res.entries)} equipamento(s) válido(s) · separador: {shown.get(res.delimiter, res.delimiter)}"
           f"{' · com cabeçalho' if res.header else ''}")
@@ -1440,6 +1458,17 @@ def cmd_inventory_import(args) -> int:
     if not res.entries:
         print("Nenhum equipamento para importar.", file=sys.stderr)
         return EXIT_ERROR
+    from .core.inventory_import import inventory_tags, new_tags
+    try:
+        import yaml as _yaml
+        existing = inventory_tags(_yaml.safe_load(inventory_path.read_text(encoding="utf-8")) or {}) \
+            if inventory_path.exists() else set()
+    except (OSError, _yaml.YAMLError):
+        existing = set()
+    nt = new_tags(res.entries, existing)
+    if nt:
+        print("Tags novas (serão criadas): " + ", ".join(
+            f"{t['tag']} ({t['count']})" + (f" ≈ já existe {t['similar']}" if t["similar"] else "") for t in nt))
 
     created = False
     if not inventory_path.exists():

@@ -868,3 +868,50 @@ def test_hostkeys_page_alert_accept_and_triggers(inst, monkeypatch):
     name = next((root / "state" / "backups").glob("*.tar.gz")).name
     post(c, "/backup", action="restaurar", name=name, password=ADMIN_PW, confirm="RESTAURAR")
     assert HK_STARTED == [["hostkeys", "scan"]]
+
+
+def test_import_xlsx_mapping_and_new_tags(inst):
+    root, app = inst
+    c = login(app)
+    import io
+    import re as _re
+    from openpyxl import Workbook
+    wb = Workbook()
+    for r in (["IP", "Equipamento", "Modelo", "Etiquetas"], ["10.50.0.1", "SW-X1", "huawei_s", "su-rs-capital+regiaosul"],
+              ["10.50.0.2", "SW-X2", "huawei_s", "su-rs-litoral"]):
+        wb.active.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    post(c, "/equipamentos/lote", sel=load_names(root)[0], action="add_tag", value="regiao-sul")
+    r = c.post("/equipamentos/importar", data={"csrf": c.csrf, "file": (io.BytesIO(buf.getvalue()), "lista.xlsx")},
+               content_type="multipart/form-data")
+    page = r.get_data(as_text=True)
+    token = _re.search(r'name="token" value="([^"]+)"', page).group(1)
+    assert page.count('<select name="col">') == 4 and "10.50.0.1" in page and '"Etiquetas"' in page
+    assert '<option value="host" selected>' in page                         # coluna de IPs reconhecida
+    # mapeia: ip, nome, plataforma, tags
+    r = c.post("/equipamentos/importar", data={"csrf": c.csrf, "token": token, "fname": "lista.xlsx",
+                                              "col": ["host", "name", "platform", "tags"], "has_header": "1"})
+    page = r.get_data(as_text=True)
+    assert "<b>2</b> linha(s) válidas" in page and "Tags novas" in page
+    assert "su-rs-capital" in page and "su-rs-litoral" in page and "já existe <b>regiao-sul</b>" in page
+    assert page.count('<input type="hidden" name="col"') == 4
+    # mapeamento inválido (sem nome)
+    r = c.post("/equipamentos/importar", data={"csrf": c.csrf, "token": token, "fname": "lista.xlsx",
+                                              "col": ["host", "", "platform", "tags"]}, follow_redirects=True)
+    assert "precisa de &#39;nome&#39;" in r.get_data(as_text=True) or "precisa de 'nome'" in r.get_data(as_text=True)
+    r = c.post("/equipamentos/importar", data={"csrf": c.csrf, "token": token, "fname": "lista.xlsx", "apply": "1",
+                                              "col": ["host", "name", "platform", "tags"], "has_header": "1"})
+    assert r.status_code == 302
+    from noc_toolkit.core.inventory import load_inventory
+    d = {x.name: x for x in load_inventory(root / "inventory" / "devices.yaml")}
+    assert d["SW-X1"].host == "10.50.0.1" and set(d["SW-X1"].tags) >= {"su-rs-capital", "regiaosul"}
+    assert HK_STARTED[-1] == ["hostkeys", "scan", "-d", "SW-X1", "-d", "SW-X2"]
+    r = c.post("/equipamentos/importar", data={"csrf": c.csrf, "file": (io.BytesIO(b"\xd0\xcf"), "v.xls")},
+               content_type="multipart/form-data", follow_redirects=True)
+    assert ".xls antiga" in r.get_data(as_text=True)
+
+
+def load_names(root):
+    from noc_toolkit.core.inventory import load_inventory
+    return [d.name for d in load_inventory(root / "inventory" / "devices.yaml")]

@@ -1732,11 +1732,11 @@ Arquivo gerado: `reports/executivo_quedas_<início>-<fim>_<data-hora>.html` (e `
 
 ## 14. `inventory-import` — gerar o inventário a partir de um TXT
 
-Cria ou atualiza o `devices.yaml` a partir de um arquivo texto com uma linha por equipamento: **nome, IP, plataforma, grupo, site, porta SSH, tags e credencial**. A porta fica gravada em cada equipamento (`port:`) e é a usada na conexão SSH por todos os módulos. As **tags** são marcações para rodar as verificações só naqueles equipamentos (`-t TAG`) — por exemplo os de uma senha específica ou de uma região.
+Cria ou atualiza o `devices.yaml` a partir de um arquivo texto (TXT/CSV) ou de uma **planilha Excel `.xlsx`** (1ª aba) com uma linha por equipamento: **nome, IP, plataforma, grupo, site, porta SSH, tags e credencial**. A porta fica gravada em cada equipamento (`port:`) e é a usada na conexão SSH por todos os módulos. As **tags** são marcações para rodar as verificações só naqueles equipamentos (`-t TAG`) — por exemplo os de uma senha específica ou de uma região.
 
 ```
 noc-toolkit inventory-import ARQUIVO [--dry-run] [--no-backup] [--only-new] [--replace-tags] [--no-normalize-tags] [--skip-invalid]
-                                     [--default-port N] [--delimiter auto|;|,|||tab|space]
+                                     [--default-port N] [--delimiter auto|;|,|||tab|space] [--columns LISTA]
 ```
 
 | Opção | Descrição | Padrão |
@@ -1748,6 +1748,7 @@ noc-toolkit inventory-import ARQUIVO [--dry-run] [--no-backup] [--only-new] [--r
 | `--replace-tags` | Nos já cadastrados, substitui as tags pelas do arquivo | desligado (as tags do arquivo são **somadas** às existentes) |
 | `--no-normalize-tags` | Grava as tags exatamente como estão no arquivo | desligado (grafia padrão: minúsculas, `_`, `.` e espaço viram `-` — `Regiao_Sul` → `regiao-sul`, com aviso) |
 | `--skip-invalid` | Importa as linhas válidas mesmo se houver linhas com erro | desligado (qualquer erro cancela a gravação) |
+| `--columns LISTA` | O que é cada coluna, em ordem, separado por vírgula: `nome`, `ip`, `plataforma`, `grupo`, `site`, `porta`, `funcao`, `tags`, `credencial` ou `-` (ignorar). Uma 1ª linha com títulos que batem com os campos é pulada. Ex.: `--columns ip,nome,plataforma,-,tags` | cabeçalho ou ordem padrão |
 | `--default-port N` | Porta SSH das linhas sem porta | 22 |
 | `--delimiter SEP` | Separador das colunas | detecta: `;`, tabulação, `\|`, `,` ou espaços |
 | `--no-hostkeys` | Não busca as host keys SSH dos importados depois de gravar (veja `hostkeys`) | busca, se `ssh.auto_hostkeys` |
@@ -1774,6 +1775,13 @@ OLT-NORTE-01    10.30.0.2      zte_c300          olt      "Filial Norte"
 - **Sem a coluna porta:** sem cabeçalho, uma linha `nome ip plataforma grupo site tags [credencial]` também é aceita —
   o 6º valor que não é número e tem letras vira tags, a porta fica a padrão (22) e a prévia avisa quais linhas.
 - **Tags novas** são criadas na hora (não há cadastro prévio de tags); depois aparecem no seletor de tags do painel.
+  A saída (e a prévia do painel) lista as tags novas com quantos equipamentos e avisa com **≈** quando uma é parecida
+  com uma que já existe (`regiaosul` ≈ `regiao-sul`) — corrija no arquivo antes de gravar.
+- **Planilha `.xlsx`:** lida direto (1ª aba; fórmulas pelo valor calculado; até 5 MB). `.xls` antigo não: salve como
+  `.xlsx` ou CSV.
+- **No painel** (Equipamentos → Importar), a prévia mostra cada coluna com 3 valores de exemplo e uma lista para
+  escolher o que ela é (ou "ignorar") — útil para planilhas com títulos próprios ("Modelo", "Etiquetas") ou outra
+  ordem. Marque se a 1ª linha é cabeçalho e clique em **Aplicar**.
 
 ### Marcar equipamentos já cadastrados (à mão ou por importação anterior)
 
