@@ -18,7 +18,24 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.70.2] - 2026-12-13
+## [0.71.0] - 2026-12-13
+
+### Adicionado
+- **Firewall da aplicação** (Configurações → Firewall da aplicação): bloqueio progressivo por IP para senha ou código
+  2FA errados — 5 falhas → 10 min, mais 5 → 1 hora, mais 5 → 1 dia (e 1 dia a cada 5 depois); um dia limpo ou um
+  login certo zera. IP bloqueado recebe "Acesso bloqueado" (403) em todo o painel. A tela mostra as falhas das
+  últimas 24 h por IP (usuários tentados), os bloqueios ativos com **Desbloquear**, bloqueio manual de IP/rede (10 min
+  a 30 dias ou sem prazo) e a **lista branca**. Protege contra se trancar (recusa rede com o próprio IP) e contra
+  bloquear redes enormes. Tudo auditado. CLI de recuperação: `noc-toolkit web-firewall`.
+- **Aviso na tela inicial** do administrador: logins com falha nas últimas 24 h, IPs com mais tentativas e
+  bloqueios ativos.
+- **Conferência de layout** cobre também a tela de login depois de senha errada e falha se aparecer menu nela.
+
+### Alterado
+- O bloqueio por usuário continua (5 erros → 15 min); o bloqueio por IP passou do contador em memória (15 min, se
+  perdia ao reiniciar) para o firewall persistente.
+
+ - 2026-12-13
 
 ### Corrigido
 - **Login com senha errada mostrava os menus** (Início, Equipamentos, Configurações, Sair) e o nome digitado como se

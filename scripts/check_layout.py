@@ -128,6 +128,14 @@ def main() -> int:
             pg.set_viewport_size({"width": w, "height": h})
             pg.goto(base + "/login")
             check(w, h, "/login")
+            # login com senha errada: a tela de erro também tem que caber — e sem menu nenhum
+            pg.fill("input[name=user]", "ninguem")
+            pg.fill("input[name=password]", "senha-errada")
+            pg.click("button")
+            pg.wait_for_load_state()
+            check(w, h, "/login", " (senha errada)")
+            if pg.locator("#mainnav, .navtoggle, .menu-btn").count():
+                problems.append(f"{w}x{h} /login (senha errada): menus aparecem sem a pessoa ter entrado")
         pg.goto(base + "/login")
         pg.fill("input[name=user]", USER)
         pg.fill("input[name=password]", PASSWORD)

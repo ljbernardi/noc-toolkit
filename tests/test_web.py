@@ -114,14 +114,66 @@ def test_login_required_and_headers(inst):
 
 
 def test_bad_password_and_throttle(inst):
+    """Senha errada no mesmo usuário vinda de IPs diferentes: trava o usuário (429)."""
     _, app = inst
-    c = app.test_client()
-    t = tok(c.get("/login"))
-    for _ in range(auth.MAX_FAILS):
-        r = c.post("/login", data={"csrf": t, "user": "admin", "password": "errada-errada"})
+    for i in range(auth.MAX_FAILS):
+        c = app.test_client()
+        c.environ_base["REMOTE_ADDR"] = f"198.51.100.{i + 1}"
+        r = c.post("/login", data={"csrf": tok(c.get("/login")), "user": "admin", "password": "errada-errada"})
         assert r.status_code == 401
-    r = c.post("/login", data={"csrf": t, "user": "admin", "password": ADMIN_PW})
+    c = app.test_client()
+    c.environ_base["REMOTE_ADDR"] = "198.51.100.99"
+    r = c.post("/login", data={"csrf": tok(c.get("/login")), "user": "admin", "password": ADMIN_PW})
     assert r.status_code == 429 and "Muitas tentativas" in r.get_data(as_text=True)
+
+
+def test_firewall_blocks_ip_and_admin_manages(inst):
+    root, app = inst
+    fw = app.extensions["noc"]["firewall"]
+    bad = app.test_client()
+    bad.environ_base["REMOTE_ADDR"] = "203.0.113.9"
+    for i in range(5):
+        r = bad.post("/login", data={"csrf": tok(bad.get("/login")), "user": f"u{i}", "password": "x"})
+    assert r.status_code == 302                                          # a 5ª bloqueou
+    r = bad.get("/login")
+    page = r.get_data(as_text=True)
+    assert r.status_code == 403 and "Acesso bloqueado pelo firewall" in page and "203.0.113.9" in page
+    assert 'id="mainnav"' not in page
+    assert bad.get("/").status_code == 403 and bad.get("/health").status_code == 200
+    log = (root / "logs" / "web-audit.log").read_text()
+    assert '"action": "firewall-bloqueio"' in log and '"tempo": "10 min"' in log
+    # o administrador (outro IP) vê, desbloqueia, põe na lista branca e bloqueia manualmente
+    c = login(app)
+    home = c.get("/").get_data(as_text=True)
+    assert "5 login(s) com falha nas últimas 24 h" in home and "1 bloqueado(s) agora" in home
+    page = c.get("/firewall").get_data(as_text=True)
+    assert "203.0.113.9" in page and "automático · 10 min" in page and "Firewall da aplicação" in page
+    assert ">Firewall da aplicação</a>" in c.get("/").get_data(as_text=True)
+    post(c, "/firewall", action="desbloquear", key="203.0.113.9")
+    assert bad.get("/login").status_code == 200
+    post(c, "/firewall", action="liberar", key="203.0.113.0/24", note="rede do NOC")
+    for i in range(12):
+        bad.post("/login", data={"csrf": tok(bad.get("/login")), "user": "x", "password": "x"})
+    assert bad.get("/login").status_code == 200                          # lista branca nunca bloqueia
+    post(c, "/firewall", action="remover", key="203.0.113.0/24")
+    post(c, "/firewall", action="bloquear", key="192.0.2.0/24", duration="perm", note="scanner")
+    other = app.test_client()
+    other.environ_base["REMOTE_ADDR"] = "192.0.2.55"
+    r = other.get("/login")
+    assert r.status_code == 403 and "bloqueado pelo administrador" in r.get_data(as_text=True)
+    # não deixa o admin se trancar nem bloquear redes enormes
+    r = c.post("/firewall", data={"csrf": c.csrf, "action": "bloquear", "key": "127.0.0.0/16", "duration": "1h"},
+               follow_redirects=True)
+    assert "inclui o seu próprio IP" in r.get_data(as_text=True)
+    r = c.post("/firewall", data={"csrf": c.csrf, "action": "bloquear", "key": "10.0.0.0/8", "duration": "1h"},
+               follow_redirects=True)
+    assert "larga demais" in r.get_data(as_text=True)
+    assert login(app, "leitor", READ_PW).get("/firewall").status_code == 403
+    log = (root / "logs" / "web-audit.log").read_text()
+    for act in ("firewall-desbloqueio", "firewall-lista-branca-add", "firewall-lista-branca-remove",
+                "firewall-bloqueio-manual"):
+        assert f'"action": "{act}"' in log, act
+    assert fw.blocked("192.0.2.55")["kind"] == "manual"
 
 
 def test_csrf_required(inst):

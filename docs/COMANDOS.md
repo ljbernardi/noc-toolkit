@@ -2208,8 +2208,17 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
 
 **Segurança:**
 
-- **Verificação em duas etapas (TOTP):** obrigatória para quem tem acesso total (`web.require_2fa_admin: true`) e opcional para leitura (em **Minha conta**). No primeiro login, o painel mostra o QR code para o **Google Authenticator, Authy**, Microsoft Authenticator ou FreeOTP (ou a chave para digitar) e, ao confirmar o primeiro código, **8 códigos de recuperação** de uso único, mostrados uma vez. Depois, cada login pede senha e o código de 6 dígitos (aceita o código anterior/seguinte — 30 s de folga no relógio — e nunca o mesmo código duas vezes). Perdeu o celular: um administrador usa **Redefinir 2FA** em Usuários, ou no servidor `noc-toolkit web-user reset-2fa NOME`; o usuário cadastra de novo no próximo login. 5 códigos errados bloqueiam por 15 min; a etapa do código expira em 5 min.
-- **Senhas dos usuários:** hash scrypt em `state/web_users.json` (600); mínimo de 10 caracteres, sem conter o nome do usuário. 5 erros seguidos (por usuário ou por IP) bloqueiam o login por 15 min.
+- **Verificação em duas etapas (TOTP):** obrigatória para quem tem acesso total (`web.require_2fa_admin: true`) e opcional para leitura (em **Minha conta**). No primeiro login, o painel mostra o QR code para o **Google Authenticator, Authy**, Microsoft Authenticator ou FreeOTP (ou a chave para digitar) e, ao confirmar o primeiro código, **8 códigos de recuperação** de uso único, mostrados uma vez. Depois, cada login pede senha e o código de 6 dígitos (aceita o código anterior/seguinte — 30 s de folga no relógio — e nunca o mesmo código duas vezes). Perdeu o celular: um administrador usa **Redefinir 2FA** em Usuários, ou no servidor `noc-toolkit web-user reset-2fa NOME`; o usuário cadastra de novo no próximo login. 5 códigos errados no mesmo usuário travam o código por 15 min (e contam no firewall da aplicação, por IP); a etapa do código expira em 5 min.
+- **Senhas dos usuários:** hash scrypt em `state/web_users.json` (600); mínimo de 10 caracteres, sem conter o nome do usuário. 5 erros seguidos no mesmo usuário travam o login dele por 15 min; por IP vale o **firewall da aplicação** (abaixo).
+- **Firewall da aplicação** (Configurações → **Firewall da aplicação**, só acesso total): bloqueio progressivo por IP
+  para senha ou código 2FA errados — **5 falhas → 10 min**, **mais 5 → 1 hora**, **mais 5 → 1 dia** (e 1 dia a
+  cada 5 falhas depois). Um dia sem falhas depois do último bloqueio, ou um login certo, zera a contagem. IP
+  bloqueado recebe uma página "Acesso bloqueado" (403) em todo o painel, sem menus. Na tela: falhas das últimas 24 h
+  por IP (usuários tentados), bloqueios ativos com **Desbloquear**, **bloqueio manual** de IP ou rede (10 min a 30
+  dias ou sem prazo; recusa redes maiores que /16 ou /48 e a que inclui o seu IP) e **lista branca** (IPs e redes
+  nunca bloqueados; as falhas continuam na Auditoria). A tela inicial do administrador avisa as falhas das últimas
+  24 h e os bloqueios. Estado em `state/web_firewall.json` (600); tudo auditado (`firewall-*`). O IP vem do
+  `X-Forwarded-For` do nginx (`web.behind_proxy: true`): mantenha o painel escutando só em 127.0.0.1.
 - **Sessão:** cookie `HttpOnly`, `SameSite=Strict`, assinado com `state/web_secret.key` (600, gerado na primeira vez); expira em `web.session_hours` (8 h). Trocar a senha ou o perfil de um usuário encerra as sessões dele. Com HTTPS, `web.cookie_secure: true`.
 - **Formulários:** token CSRF em todo POST; Content-Security-Policy sem recursos externos; `X-Frame-Options: DENY`.
 - **Senhas dos equipamentos:** gravadas só no `.env` (600), entre aspas, nunca exibidas nem registradas; o painel não carrega o `.env` — cada coleta o lê ao começar, então senha nova vale na próxima coleta.
@@ -2238,6 +2247,28 @@ web:
 O painel PHP (`web/index.php`, seção 12 do README) continua disponível como visualizador sem login; com o painel
 web, ele pode ser desativado.
 
+
+### `web-firewall` — bloqueios de IP e lista branca do painel
+
+O mesmo estado do menu Configurações → Firewall da aplicação. Útil para se desbloquear quando o painel recusar o seu
+IP (rode na pasta da instalação, como o usuário do serviço):
+
+```bash
+noc-toolkit web-firewall                           # = list: falhas 24 h, bloqueios ativos e lista branca
+noc-toolkit web-firewall unblock 203.0.113.9
+noc-toolkit web-firewall allow 10.10.0.0/16 --note "rede do NOC"
+noc-toolkit web-firewall disallow 10.10.0.0/16
+noc-toolkit web-firewall block 198.51.100.0/24 --duration 7d --note scanner
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `list` / `unblock` / `block` / `allow` / `disallow` | Ação | `list` |
+| `IP_OU_REDE` | IP ou rede (CIDR) para as ações | — |
+| `--duration` | `block`: `10m`, `1h`, `1d`, `7d`, `30d` ou `perm` (sem prazo) | `1h` |
+| `--note TEXTO` | Motivo (`block`/`allow`) | — |
+
+Tudo vai para a Auditoria com o usuário do sistema e IP `cli`.
 
 ### `backup` e `restore` — backup completo dos dados
 
