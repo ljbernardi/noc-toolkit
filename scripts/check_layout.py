@@ -90,6 +90,8 @@ def main() -> int:
     sizes = [tuple(int(x) for x in s.lower().split("x")) for s in args.sizes.split(",") if s]
 
     tmp = Path(tempfile.mkdtemp(prefix="noc-layout-"))
+    # o known_hosts da demonstração fica no HOME temporário; os navegadores do Playwright continuam no HOME real
+    os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / ".cache" / "ms-playwright"))
     os.environ["HOME"] = str(tmp)
     build_install(tmp)
     from werkzeug.serving import make_server
