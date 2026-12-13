@@ -71,12 +71,37 @@ jobs:
       - name: Scripts de shell (sintaxe)
         run: for f in scripts/*.sh; do bash -n "$f"; done
 
+  # Layout: todas as páginas do painel e os relatórios no celular (360 px) e em 4K, sem estourar a tela.
+  # As páginas são descobertas pelos links: página nova entra sozinha. Falhou? As capturas ficam nos artefatos.
+  layout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar (com o lock) e o navegador
+        run: |
+          pip install -q -c requirements.lock -e . "playwright==1.63.0"
+          python -m playwright install --with-deps chromium
+      - name: Conferir o layout (360 px e 4K)
+        run: python scripts/check_layout.py --sizes 360x740,3840x2160 --shots layout-falhas
+      - name: Capturas das páginas com problema
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: layout-falhas
+          path: layout-falhas/
+          if-no-files-found: ignore
+
   # Verificação única exigida pela proteção do main (o nome não muda quando a matriz de versões mudar)
   ci-ok:
     name: CI ok
     if: always()
-    needs: [test, panel-debian]
+    needs: [test, panel-debian, layout]
     runs-on: ubuntu-latest
     steps:
-      - name: Todas as versões do Python e do Debian passaram
-        run: test "${{ needs.test.result }}" = success && test "${{ needs.panel-debian.result }}" = success
+      - name: Todas as versões do Python e do Debian passaram, e o layout também
+        run: |
+          test "${{ needs.test.result }}" = success && test "${{ needs.panel-debian.result }}" = success \
+            && test "${{ needs.layout.result }}" = success

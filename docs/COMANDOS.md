@@ -2146,6 +2146,17 @@ menus viram o botão **☰**, que abre a lista completa (com usuário, tema, mod
 dentro do próprio quadro. Em Full HD, QHD e 4K o conteúdo fica mais largo e tudo é ampliado proporcionalmente (o PDF
 não muda).
 
+**Conferência de layout (CI).** A cada PR e versão, a CI roda `scripts/check_layout.py`: monta uma instalação de
+demonstração, entra no painel e percorre todas as páginas alcançáveis pelos links (página nova entra sozinha), os
+relatórios de todos os módulos, o executivo, o login e a prévia da importação, em **360 px** e **4K** — no celular,
+também com o menu ☰ e a lista de tags abertos. Se alguma página rolar para o lado ou um elemento passar da borda, a
+CI falha e as capturas ficam nos artefatos do job. Para rodar na sua máquina:
+
+```bash
+pip install playwright && python -m playwright install chromium
+python scripts/check_layout.py --sizes 360x740,1280x720,1920x1080,3840x2160 --shots /tmp/layout
+```
+
 Os campos de tag de **Gestão de equipamentos** (filtro, ação em lote e cadastro/edição), **Coletas** e **Agendamentos** têm o
 botão **Tags (N)**: lista as tags já usadas no inventário (dos equipamentos e dos grupos) com caixas de seleção —
 marcar ou desmarcar põe ou tira a tag do campo, que continua aceitando digitação (vírgula entre as tags). Ao lado de
