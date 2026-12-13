@@ -24,6 +24,12 @@ header.top .org{font-size:11px;color:var(--muted);text-transform:uppercase;lette
 header.top .app{font-weight:600}
 nav.main{display:flex;gap:2px;flex-wrap:wrap}nav.main a{padding:5px 8px;font-size:13.5px;border-radius:6px;color:var(--fg)}
 nav.main a.on,nav.main a:hover{background:var(--info-bg);color:var(--info);text-decoration:none}
+nav.main{align-items:center}.menu{position:relative}
+.menu-btn{background:none;border:0;color:var(--fg);padding:5px 8px;font-size:13.5px;border-radius:6px;cursor:pointer}
+.menu-btn.on,.menu-btn:hover,.menu:focus-within .menu-btn{background:var(--info-bg);color:var(--info)}
+.menu .sub{display:none;position:absolute;z-index:30;left:0;top:100%;min-width:220px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.18);padding:6px}
+.menu:hover .sub,.menu:focus-within .sub{display:block}
+.menu .sub a{display:block;padding:7px 10px;white-space:nowrap}
 .user{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;flex-wrap:wrap;margin-left:auto}
 .chipbtn{font:inherit;font-size:12.5px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;display:inline-block}
 .chipbtn:hover{border-color:var(--accent);text-decoration:none}
@@ -90,21 +96,33 @@ details.pdfx{display:inline-block;vertical-align:top}details.pdfx[open]{display:
     <div><div class="org">{{ ident.header }}</div><div class="app">NOC Automation Toolkit</div></div>
   </div>
   {% set ep = request.endpoint or '' %}
+  {% set eq_on = ep.startswith(('run', 'host', 'report', 'tags')) or ep in ('identity_page', 'executive', 'ssh_keys') %}
+  {% set cfg_on = ep.startswith(('schedule', 'credential')) or ep in ('users_page', 'groups_page', 'backup_page', 'audit_page') %}
   <nav class="main">
     <a href="{{ url_for('index') }}" class="{{ 'on' if ep == 'index' }}">Início</a>
-    <a href="{{ url_for('reports') }}" class="{{ 'on' if ep.startswith('report') }}">Relatórios</a>
-    {% if can_view('executivo') %}<a href="{{ url_for('executive') }}" class="{{ 'on' if ep == 'executive' }}">Executivo</a>{% endif %}
-    <a href="{{ url_for('hosts') }}" class="{{ 'on' if ep.startswith('host') }}">Equipamentos</a>
-    <a href="{{ url_for('tags') }}" class="{{ 'on' if ep.startswith('tags') }}">Tags</a>
-    <a href="{{ url_for('credentials') }}" class="{{ 'on' if ep.startswith('credential') }}">Credenciais</a>
-    <a href="{{ url_for('ssh_keys') }}" class="{{ 'on' if ep == 'ssh_keys' }}">Host keys{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %}</a>
-    <a href="{{ url_for('runs') }}" class="{{ 'on' if ep.startswith('run') }}">Coletas</a>
-    <a href="{{ url_for('schedules') }}" class="{{ 'on' if ep.startswith('schedule') }}">Agendas</a>
-    <a href="{{ url_for('identity_page') }}" class="{{ 'on' if ep == 'identity_page' }}">Identificação</a>
-    {% if is_admin %}<a href="{{ url_for('users_page') }}" class="{{ 'on' if ep == 'users_page' }}">Usuários</a>
-    <a href="{{ url_for('groups_page') }}" class="{{ 'on' if ep == 'groups_page' }}">Grupos</a>
-    <a href="{{ url_for('backup_page') }}" class="{{ 'on' if ep == 'backup_page' }}">Backup</a>
-    <a href="{{ url_for('audit_page') }}" class="{{ 'on' if ep == 'audit_page' }}">Auditoria</a>{% endif %}
+    <div class="menu">
+      <button type="button" class="menu-btn{{ ' on' if eq_on }}" aria-haspopup="true">Equipamentos{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %} ▾</button>
+      <div class="sub">
+        <a href="{{ url_for('runs') }}" class="{{ 'on' if ep.startswith('run') }}">Coletas</a>
+        <a href="{{ url_for('identity_page') }}" class="{{ 'on' if ep == 'identity_page' }}">Identificação</a>
+        <a href="{{ url_for('hosts') }}" class="{{ 'on' if ep.startswith('host') }}">Gestão de equipamentos</a>
+        <a href="{{ url_for('reports') }}" class="{{ 'on' if ep.startswith('report') }}">Relatório</a>
+        {% if can_view('executivo') %}<a href="{{ url_for('executive') }}" class="{{ 'on' if ep == 'executive' }}">Relatório executivo</a>{% endif %}
+        <a href="{{ url_for('tags') }}" class="{{ 'on' if ep.startswith('tags') }}">Tags</a>
+        <a href="{{ url_for('ssh_keys') }}" class="{{ 'on' if ep == 'ssh_keys' }}">Host Keys{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %}</a>
+      </div>
+    </div>
+    <div class="menu">
+      <button type="button" class="menu-btn{{ ' on' if cfg_on }}" aria-haspopup="true">Configurações ▾</button>
+      <div class="sub">
+        <a href="{{ url_for('schedules') }}" class="{{ 'on' if ep.startswith('schedule') }}">Agendamentos</a>
+        <a href="{{ url_for('credentials') }}" class="{{ 'on' if ep.startswith('credential') }}">Credenciais</a>
+        {% if is_admin %}<a href="{{ url_for('users_page') }}" class="{{ 'on' if ep == 'users_page' }}">Usuários</a>
+        <a href="{{ url_for('groups_page') }}" class="{{ 'on' if ep == 'groups_page' }}">Grupos</a>
+        <a href="{{ url_for('backup_page') }}" class="{{ 'on' if ep == 'backup_page' }}">Backup</a>
+        <a href="{{ url_for('audit_page') }}" class="{{ 'on' if ep == 'audit_page' }}">Auditoria</a>{% endif %}
+      </div>
+    </div>
   </nav>
   <div class="user">
     <a href="{{ url_for('account') }}">{{ me.name }}</a> <span class="pill {{ 'critical' if me.role == 'admin' else 'info' }}">{{ ROLES[me.role] }}</span>

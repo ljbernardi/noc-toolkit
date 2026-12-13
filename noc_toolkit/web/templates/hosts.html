@@ -1,6 +1,6 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, tag_picker with context %}{% block title %}Equipamentos{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, tag_picker with context %}{% block title %}Gestão de equipamentos{% endblock %}
 {% block body %}
-<h1>Equipamentos</h1>
+<h1>Gestão de equipamentos</h1>
 {% if inv_err %}<div class="flash error">Inventário com erro: {{ inv_err }}</div>{% endif %}
 <form class="row card" method="get">
   <div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="nome, IP, plataforma, site, função, credencial, tag" style="width:100%"></div>

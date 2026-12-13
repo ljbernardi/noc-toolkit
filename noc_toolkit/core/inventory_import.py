@@ -209,6 +209,37 @@ def new_tags(entries: list[Entry], existing: Iterable[str]) -> list[dict[str, An
     return out
 
 
+def parse_tag_map(items: Iterable[str]) -> dict[str, str]:
+    """["regiaosul=regiao-sul", ...] → {"regiaosul": "regiao-sul"} (normalizado; ignora vazios e a=a)."""
+    out: dict[str, str] = {}
+    for it in items:
+        if "=" not in str(it):
+            raise ImportFileError(f"troca de tag '{it}': use velha=nova")
+        a, b = (normalize_tag(x.strip()) for x in str(it).split("=", 1))
+        if not a or not b or not _TAG.match(a) or not _TAG.match(b):
+            raise ImportFileError(f"troca de tag '{it}' inválida")
+        if a != b:
+            out[a] = b
+    return out
+
+
+def apply_tag_map(entries: list[Entry], mapping: dict[str, str]) -> dict[str, int]:
+    """Troca as tags das entradas conforme o mapa (sem repetir); devolve quantos equipamentos tiveram cada troca."""
+    used: dict[str, int] = {}
+    if not mapping:
+        return used
+    for e in entries:
+        new: list[str] = []
+        for t in e.tags:
+            m = mapping.get(t.lower())
+            if m:
+                used[t.lower()] = used.get(t.lower(), 0) + 1
+            if (m or t) not in new:
+                new.append(m or t)
+        e.tags = new
+    return used
+
+
 def inventory_tags(data: Any) -> set[str]:
     """Todas as tags do devices.yaml (equipamentos, grupos e defaults)."""
     out: set[str] = set()

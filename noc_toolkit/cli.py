@@ -219,6 +219,9 @@ def build_parser() -> argparse.ArgumentParser:
                                     "rodar só neles (-t TAG); nos já cadastrados elas são somadas às existentes. "
                                     "Linha só com o nome (ip e plataforma vazios) marca um equipamento já cadastrado.")
     ii.add_argument("file", metavar="ARQUIVO", help="arquivo TXT/CSV ou planilha .xlsx (1ª aba)")
+    ii.add_argument("--map-tag", action="append", default=[], metavar="VELHA=NOVA",
+                    help="troca uma tag do arquivo por outra já existente, só nesta importação (repita para várias); "
+                         "ex.: --map-tag regiaosul=regiao-sul")
     ii.add_argument("--columns", metavar="LISTA",
                     help="o que é cada coluna, em ordem, separado por vírgula (nome,ip,plataforma,grupo,site,porta,"
                          "funcao,tags,credencial; '-' = ignorar). Ex.: --columns ip,nome,plataforma,-,tags")
@@ -1465,10 +1468,28 @@ def cmd_inventory_import(args) -> int:
             if inventory_path.exists() else set()
     except (OSError, _yaml.YAMLError):
         existing = set()
+    if args.map_tag:
+        from .core.inventory_import import apply_tag_map, parse_tag_map
+        try:
+            tmap = parse_tag_map(args.map_tag)
+        except ImportFileError as exc:
+            print(f"ERRO: --map-tag: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        missing = [b for b in tmap.values() if b not in existing]
+        if missing:
+            print(f"ERRO: --map-tag: a tag de destino não existe no inventário: {', '.join(missing)}", file=sys.stderr)
+            return EXIT_ERROR
+        used = apply_tag_map(res.entries, tmap)
+        for a, b in tmap.items():
+            print(f"  tag trocada: {a} → {b} em {used.get(a, 0)} equipamento(s) (só nesta importação)")
     nt = new_tags(res.entries, existing)
     if nt:
         print("Tags novas (serão criadas): " + ", ".join(
             f"{t['tag']} ({t['count']})" + (f" ≈ já existe {t['similar']}" if t["similar"] else "") for t in nt))
+        sims = [t for t in nt if t["similar"]]
+        if sims:
+            print("  Parecidas com tags existentes? Para usar a existente: "
+                  + " ".join(f"--map-tag {t['tag']}={t['similar']}" for t in sims))
 
     created = False
     if not inventory_path.exists():

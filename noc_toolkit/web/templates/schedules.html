@@ -1,6 +1,6 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Agendas{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Agendamentos{% endblock %}
 {% block body %}
-<h1>Agendas</h1>
+<h1>Agendamentos</h1>
 {{ readonly_note() }}
 {% if err %}<div class="flash error">schedule.yaml com erro: {{ err }}</div>{% endif %}
 <div class="card">
@@ -10,7 +10,7 @@
   {% else %}<span class="pill warning">crontab desatualizado</span> <span class="small muted">— as mudanças só valem depois de "Instalar no cron".</span>{% endif %}
   {% if is_admin %}
   <form class="inline" method="post" action="{{ url_for('schedule_install') }}" data-confirm="Atualizar o bloco do noc-toolkit no crontab deste usuário? O resto do crontab não é alterado.">{{ csrf_field() }} <button>Instalar no cron</button></form>
-  <a class="btn sec" href="{{ url_for('schedule_form') }}">+ Nova agenda</a>
+  <a class="btn sec" href="{{ url_for('schedule_form') }}">+ Novo agendamento</a>
   {% endif %}
   <p class="small muted">Arquivo <span class="mono">{{ path }}</span>. As linhas ficam num bloco marcado do crontab do usuário do serviço; o resto do crontab não é mexido.</p>
 </div>

@@ -521,7 +521,7 @@ def test_executive_menu(inst):
     root, app = inst
     c = login(app, "leitor", READ_PW)
     page = c.get("/executivo").get_data(as_text=True)
-    assert "Gerar relatório executivo" in page and ">Executivo</a>" in page
+    assert "Gerar relatório executivo" in page and ">Relatório executivo</a>" in page
     assert "Relatório executivo" in login(app).get("/coletas").get_data(as_text=True)   # continua em Coletas
     r = post(c, "/executivo", mode="days", days="30", modules="bgp", json="1")
     assert r.status_code == 302
@@ -665,7 +665,7 @@ def test_groups_permissions(inst, monkeypatch):
     assert "config-nao-salva" not in page                                 # segue o system
     assert c.get("/relatorios/system_health_20261211_100000.html").status_code == 403
     assert post(c, "/relatorios/system_health_20261211_100000.html/pdf").status_code == 403
-    assert c.get("/executivo").status_code == 403 and ">Executivo</a>" not in c.get("/").get_data(as_text=True)
+    assert c.get("/executivo").status_code == 403 and ">Relatório executivo</a>" not in c.get("/").get_data(as_text=True)
     started = []
     monkeypatch.setattr(app.extensions["noc"]["jobs"], "start",
                         lambda args, user, label: started.append(args) or "20261211-000000-abc123")
@@ -895,7 +895,7 @@ def test_import_xlsx_mapping_and_new_tags(inst):
     page = r.get_data(as_text=True)
     assert "<b>2</b> linha(s) válidas" in page and "Tags novas" in page
     assert "su-rs-capital" in page and "su-rs-litoral" in page and "já existe <b>regiao-sul</b>" in page
-    assert page.count('<input type="hidden" name="col"') == 4
+    assert page.count('<input type="hidden" name="col"') == 8          # importar + trocar tag
     # mapeamento inválido (sem nome)
     r = c.post("/equipamentos/importar", data={"csrf": c.csrf, "token": token, "fname": "lista.xlsx",
                                               "col": ["host", "", "platform", "tags"]}, follow_redirects=True)
@@ -915,3 +915,35 @@ def test_import_xlsx_mapping_and_new_tags(inst):
 def load_names(root):
     from noc_toolkit.core.inventory import load_inventory
     return [d.name for d in load_inventory(root / "inventory" / "devices.yaml")]
+
+
+def test_import_swap_similar_tag(inst):
+    root, app = inst
+    c = login(app)
+    import io
+    import re as _re
+    post(c, "/equipamentos/lote", sel=load_names(root)[0], action="add_tag", value="regiao-sul")
+    txt = b"SW-T1 10.60.0.1 huawei_s acesso POA 22 regiaosul+nova\nSW-T2 10.60.0.2 huawei_s acesso POA 22 regiaosul\n"
+    r = c.post("/equipamentos/importar", data={"csrf": c.csrf, "file": (io.BytesIO(txt), "l.txt")},
+               content_type="multipart/form-data")
+    page = r.get_data(as_text=True)
+    token = _re.search(r'name="token" value="([^"]+)"', page).group(1)
+    assert "Usar regiao-sul no lugar de regiaosul" in page and "data-confirm=\"Atenção: trocar a tag nova" in page
+    base = {"csrf": c.csrf, "token": token, "fname": "l.txt"}
+    page = c.post("/equipamentos/importar", data={**base, "tagmap": "regiaosul=regiao-sul"}).get_data(as_text=True)
+    assert "Trocas de tag nesta importação" in page and "regiaosul → <b>regiao-sul</b>" in page
+    assert "≈ já existe" not in page and "Usar regiao-sul" not in page                    # não é mais tag nova
+    assert 'name="tagmap" value="regiaosul=regiao-sul"' in page and "nova" in page
+    # destino precisa existir
+    page = c.post("/equipamentos/importar", data={**base, "tagmap": "regiaosul=inexistente"},
+                  follow_redirects=True).get_data(as_text=True)
+    assert "Troca ignorada" in page and "Trocas de tag nesta importação" not in page
+    # importa com a troca
+    r = c.post("/equipamentos/importar", data={**base, "tagmap": "regiaosul=regiao-sul", "apply": "1"})
+    assert r.status_code == 302
+    from noc_toolkit.core.inventory import load_inventory
+    d = {x.name: x for x in load_inventory(root / "inventory" / "devices.yaml")}
+    assert {"regiao-sul", "nova"} <= set(d["SW-T1"].tags) and "regiao-sul" in d["SW-T2"].tags
+    assert "regiaosul" not in d["SW-T1"].tags + d["SW-T2"].tags
+    assert "regiaosul" not in (root / "inventory" / "devices.yaml").read_text()
+    assert "regiaosul->regiao-sul" in (root / "logs" / "web-audit.log").read_text()

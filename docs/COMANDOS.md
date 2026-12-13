@@ -815,7 +815,7 @@ seção **"Plano de gerência"** com uma linha por equipamento. Comando não sup
 `modules.system.check_management: false` desliga (ou `system: {check_management: false}` no equipamento). Para
 aceitar o `| section` do IOS, o bloqueio de comandos passou a permitir esse filtro (só leitura).
 
-**Ajustar a criticidade de um item num equipamento:** no painel web (Equipamentos → editar → "Criticidade por item")
+**Ajustar a criticidade de um item num equipamento:** no painel web (Equipamentos → Gestão de equipamentos → editar → "Criticidade por item")
 ou no `devices.yaml`, por código do catálogo ou pelo **assunto exato** da ocorrência:
 
 ```yaml
@@ -1748,6 +1748,7 @@ noc-toolkit inventory-import ARQUIVO [--dry-run] [--no-backup] [--only-new] [--r
 | `--replace-tags` | Nos já cadastrados, substitui as tags pelas do arquivo | desligado (as tags do arquivo são **somadas** às existentes) |
 | `--no-normalize-tags` | Grava as tags exatamente como estão no arquivo | desligado (grafia padrão: minúsculas, `_`, `.` e espaço viram `-` — `Regiao_Sul` → `regiao-sul`, com aviso) |
 | `--skip-invalid` | Importa as linhas válidas mesmo se houver linhas com erro | desligado (qualquer erro cancela a gravação) |
+| `--map-tag VELHA=NOVA` | Troca uma tag do arquivo por uma já existente no inventário, só nesta importação (repita para várias) | — |
 | `--columns LISTA` | O que é cada coluna, em ordem, separado por vírgula: `nome`, `ip`, `plataforma`, `grupo`, `site`, `porta`, `funcao`, `tags`, `credencial` ou `-` (ignorar). Uma 1ª linha com títulos que batem com os campos é pulada. Ex.: `--columns ip,nome,plataforma,-,tags` | cabeçalho ou ordem padrão |
 | `--default-port N` | Porta SSH das linhas sem porta | 22 |
 | `--delimiter SEP` | Separador das colunas | detecta: `;`, tabulação, `\|`, `,` ou espaços |
@@ -1777,9 +1778,13 @@ OLT-NORTE-01    10.30.0.2      zte_c300          olt      "Filial Norte"
 - **Tags novas** são criadas na hora (não há cadastro prévio de tags); depois aparecem no seletor de tags do painel.
   A saída (e a prévia do painel) lista as tags novas com quantos equipamentos e avisa com **≈** quando uma é parecida
   com uma que já existe (`regiaosul` ≈ `regiao-sul`) — corrija no arquivo antes de gravar.
+- **Trocar tag nova por uma existente:** na prévia do painel, cada tag nova parecida com uma existente tem o botão
+  **Usar <existente> no lugar de <nova>** — pede confirmação, vale só para esta importação (o arquivo não muda), pode
+  ser desfeito antes de importar e fica na Auditoria. Na CLI: `--map-tag regiaosul=regiao-sul` (a tag de destino
+  precisa existir no inventário; a saída sugere o comando para as parecidas).
 - **Planilha `.xlsx`:** lida direto (1ª aba; fórmulas pelo valor calculado; até 5 MB). `.xls` antigo não: salve como
   `.xlsx` ou CSV.
-- **No painel** (Equipamentos → Importar), a prévia mostra cada coluna com 3 valores de exemplo e uma lista para
+- **No painel** (Equipamentos → Gestão de equipamentos → Importar), a prévia mostra cada coluna com 3 valores de exemplo e uma lista para
   escolher o que ela é (ou "ignorar") — útil para planilhas com títulos próprios ("Modelo", "Etiquetas") ou outra
   ordem. Marque se a 1ª linha é cabeçalho e clique em **Aplicar**.
 
@@ -1949,7 +1954,7 @@ known_hosts (`~/.ssh/known_hosts` e `ssh.known_hosts_file`, com hash ou `[ip]:po
 |---|---|
 | Sem chave gravada | Grava em `ssh.known_hosts_file` (exceto com `--no-add`) |
 | Chave igual à gravada | Nada (e limpa um alerta antigo, se houver) |
-| **Chave diferente** (ou o equipamento não oferece mais o tipo gravado) | **Não troca.** Registra o alerta em `state/hostkeys.json`: aparece no painel (faixa vermelha em todas as páginas e menu **Host keys**) e no `hostkeys list`. Código de saída 2 |
+| **Chave diferente** (ou o equipamento não oferece mais o tipo gravado) | **Não troca.** Registra o alerta em `state/hostkeys.json`: aparece no painel (faixa vermelha em todas as páginas e menu Equipamentos → **Host Keys**) e no `hostkeys list`. Código de saída 2 |
 | Sem resposta | Nada; código de saída 1 |
 
 ```bash
@@ -2041,7 +2046,7 @@ noc-toolkit identity --no-logo --dry-run                      # prévia, sem gra
 | `--dry-run` | Mostra o que mudaria, sem gravar | — |
 | `--no-backup` | Não cria o `settings.yaml.bak-<data>` | com backup |
 
-No painel web, o menu **Identificação** envia o logotipo e o favicon (gravados como `config/logo.<ext>` e
+No painel web, Equipamentos → **Identificação** envia o logotipo e o favicon (gravados como `config/logo.<ext>` e
 `config/favicon.<ext>`). No painel PHP, `'favicon'` no `web/config.php` tem prioridade sobre `general.favicon`.
 
 Para o painel mostrar o logotipo, o `www-data` precisa ler o arquivo (o `scripts/install_panel.sh` libera; deixe o
@@ -2132,7 +2137,11 @@ echo 'senha-longa-aqui' | noc-toolkit web-user add bot --password-stdin
 noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd (abaixo)
 ```
 
-Os campos de tag de **Equipamentos** (filtro, ação em lote e cadastro/edição), **Coletas** e **Agendas** têm o
+**Menus do painel:** **Início**; **Equipamentos** (Coletas, Identificação, Gestão de equipamentos, Relatório,
+Relatório executivo, Tags, Host Keys); **Configurações** (Agendamentos, Credenciais e, com acesso total, Usuários,
+Grupos, Backup e Auditoria). Os menus abrem ao passar o mouse ou com Tab/toque.
+
+Os campos de tag de **Gestão de equipamentos** (filtro, ação em lote e cadastro/edição), **Coletas** e **Agendamentos** têm o
 botão **Tags (N)**: lista as tags já usadas no inventário (dos equipamentos e dos grupos) com caixas de seleção —
 marcar ou desmarcar põe ou tira a tag do campo, que continua aceitando digitação (vírgula entre as tags). Ao lado de
 cada tag, **quantos equipamentos a usam** (incluindo os que herdam do grupo; 0 = só declarada no grupo, sem
@@ -2192,11 +2201,11 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
 - **Coletas:** `noc-toolkit <módulo>` com os filtros escolhidos (valores validados, sem shell), no máximo 2 ao mesmo tempo, log em `state/web_jobs/` (as últimas 200). Só leitura nos equipamentos, como na linha de comando.
 - **Crontab:** as agendas viram um bloco marcado (`# >>> noc-toolkit (painel web) ...`) no crontab do usuário do serviço; o resto do crontab não é alterado. "Instalar no cron" regrava só esse bloco.
 - **Início:** como o painel anterior — relatórios disponíveis (e quantos de demonstração), gerados nas últimas 24 h, módulos com relatório, módulos em CRÍTICO e em ALERTA na última execução; um card por módulo (status, data, "há X", resumo, filtros da execução como `#tag`, aviso de sem execução há mais de 24 h), os cards de peers BGP e interfaces ativas sem descrição e o gráfico de relatórios por dia (14 dias, com "Ver dados").
-- **Grupos por módulo** (menu **Grupos**, só acesso total): cada grupo libera módulos — `bgp`, `ospf-mpls`, `system` (inclui a configuração não salva), `environment`, `gpon`, `bng`, `cgnat` e o relatório executivo — com **ver** (relatórios, PDF e coletas do módulo) ou **executar** (também roda coletas do módulo; no executivo, gera). Os membros são marcados em **Usuários** (perfil leitura). Usuário em vários grupos recebe a soma; leitura **sem grupo** continua vendo tudo e gerando o executivo; acesso total ignora os grupos. Relatórios, Início, modo TV, PDF, Coletas e a tela da execução respeitam as permissões (acesso negado = 403). Inventário, credenciais, tags, identificação, agendas e usuários continuam só com acesso total.
-- **Criticidade por item** (Equipamentos → editar): ajusta a criticidade de um item só naquele equipamento (`severity_overrides`, veja o `system`); a lista mostra quantos ajustes o equipamento tem.
+- **Grupos por módulo** (Configurações → **Grupos**, só acesso total): cada grupo libera módulos — `bgp`, `ospf-mpls`, `system` (inclui a configuração não salva), `environment`, `gpon`, `bng`, `cgnat` e o relatório executivo — com **ver** (relatórios, PDF e coletas do módulo) ou **executar** (também roda coletas do módulo; no executivo, gera). Os membros são marcados em **Usuários** (perfil leitura). Usuário em vários grupos recebe a soma; leitura **sem grupo** continua vendo tudo e gerando o executivo; acesso total ignora os grupos. Relatórios, Início, modo TV, PDF, Coletas e a tela da execução respeitam as permissões (acesso negado = 403). Inventário, credenciais, tags, identificação, agendas e usuários continuam só com acesso total.
+- **Criticidade por item** (Gestão de equipamentos → editar): ajusta a criticidade de um item só naquele equipamento (`severity_overrides`, veja o `system`); a lista mostra quantos ajustes o equipamento tem.
 - **Tema e modo TV:** no menu, entre o tipo de acesso e **Sair**: o botão de tema alterna **Automático → Claro → Escuro** e fica salvo para cada usuário (vale em qualquer computador); **📺 modo TV** abre o Início para tela de parede — escuro, fonte maior, relógio, só o essencial (cards, última execução de cada módulo e os 10 últimos relatórios) e recarga automática a cada `web.tv_refresh` segundos (padrão 120; `?refresh=60` e `?theme=light` na URL). A sessão se renova a cada recarga, então a TV não sai do painel.
 - **Relatórios — busca por tag:** o texto livre procura também nas tags dos equipamentos do relatório e nos filtros da execução; `#tag` busca a tag exata; o seletor **Tag** lista todas; as tags aparecem em cada linha (clique filtra).
-- **PDF e executivo:** em **Relatórios**, cada relatório tem **Gerar PDF** (ou **Regerar PDF**), com título opcional no topo (até 50 caracteres), opção "só equipamentos com problema" e abertura do PDF **em nova aba** — mesmo Chromium/Chrome do `--pdf`. O menu **Executivo** gera o relatório executivo (últimos 24 h/7/15/30/60/90 dias ou intervalo de datas, módulos, PDF com título, JSON) e lista os já gerados; a opção continua também em **Coletas**. A tela da execução mostra botões para abrir o relatório, o PDF e o JSON gerados.
+- **PDF e executivo:** em Equipamentos → **Relatório**, cada relatório tem **Gerar PDF** (ou **Regerar PDF**), com título opcional no topo (até 50 caracteres), opção "só equipamentos com problema" e abertura do PDF **em nova aba** — mesmo Chromium/Chrome do `--pdf`. Equipamentos → **Relatório executivo** gera o relatório executivo (últimos 24 h/7/15/30/60/90 dias ou intervalo de datas, módulos, PDF com título, JSON) e lista os já gerados; a opção continua também em **Coletas**. A tela da execução mostra botões para abrir o relatório, o PDF e o JSON gerados.
 - **Auditoria:** cada login, falha de login e alteração vai para `logs/web-audit.log` (usuário, IP, ação, alvo — nunca senhas), visível em **Auditoria** para quem tem acesso total.
 
 Configuração opcional no `settings.yaml`:
@@ -2216,7 +2225,7 @@ web, ele pode ser desativado.
 
 ### `backup` e `restore` — backup completo dos dados
 
-Backup completo da aplicação em `.tar.gz`, pelo menu **Backup** do painel (acesso total) ou pela linha de comando:
+Backup completo da aplicação em `.tar.gz`, pelo menu Configurações → **Backup** do painel (acesso total) ou pela linha de comando:
 
 ```bash
 noc-toolkit backup                                   # state/backups/noc-toolkit-backup_AAAAMMDD_HHMMSS.tar.gz
@@ -2249,7 +2258,7 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
   gravada é trocada); em seguida roda o `hostkeys scan` em todos (grava as que faltam, alerta as trocadas).
 
 **Auditoria só-acréscimo.** Gerar, baixar, enviar, restaurar e apagar backup (e as falhas e senhas incorretas) ficam
-no menu **Auditoria**; pela linha de comando, com o usuário do sistema e IP `cli`. O log `logs/web-audit.log` não tem
+em Configurações → **Auditoria**; pela linha de comando, com o usuário do sistema e IP `cli`. O log `logs/web-audit.log` não tem
 função de apagar ou editar no painel nem na CLI, e **a restauração nunca o substitui** (a cópia do backup é só para
 consulta). Cada linha leva o SHA-256 da anterior (`prev`): o menu Auditoria mostra "Log íntegro" ou a linha onde o
 encadeamento quebra, se alguém mexer no arquivo por fora. O `scripts/install_web.sh` aplica `chattr +a` ao arquivo —
