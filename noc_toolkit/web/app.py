@@ -23,8 +23,8 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
                    url_for)
 
 from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inventory, normalize_tag
-from ..core.settings import (FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, identity, identity_mutator, load_settings, logo_check,
-                             logo_path)
+from ..core.settings import (FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
+                             identity_mutator, load_settings, logo_check, logo_path)
 from ..core.yamledit import edit_inventory
 from . import cronblock, envfile
 from .auth import ROLES, Throttle, UserError, UserStore
@@ -1442,6 +1442,17 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     flash(f"{k}: até 120 caracteres, sem quebra de linha.", "error")
                     return redirect(url_for("identity_page"))
                 want[k] = v or None
+            if request.form.get("default_color") == "1":
+                want["brand_color"] = None
+            elif request.form.get("brand_color"):
+                from ..core.settings import brand_color_check
+                c, why = brand_color_check(request.form.get("brand_color"))
+                if why:
+                    flash(why.replace("general.brand_color: ", "Cor: ") + ".", "error")
+                    return redirect(url_for("identity_page"))
+                cur_c = str((s.get("general") or {}).get("brand_color") or "").lower()
+                if c != cur_c and not (not cur_c and c == "#1a73e8"):     # #1a73e8 = o padrão, sem cor própria
+                    want["brand_color"] = c
             for key, label, types, limit in (("logo", "Logotipo", LOGO_TYPES, LOGO_MAX_BYTES),
                                              ("favicon", "Ícone da aba", FAVICON_TYPES, FAVICON_MAX_BYTES)):
                 up = request.files.get(key)
@@ -1475,7 +1486,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         g_ = s.get("general") or {}
         return render_template("identity.html", org=g_.get("organization") or "",
                                dept=g_.get("department") or g_.get("report_header") or "", logo=lp, warn=warn,
-                               favicon=fp, fwarn=fwarn)
+                               favicon=fp, fwarn=fwarn, cwarn=brand_colors(s)[1])
 
     # ------------------------------------------------------------------ host keys SSH
     @app.route("/host-keys", methods=["GET", "POST"])

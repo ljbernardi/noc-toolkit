@@ -20,6 +20,7 @@ DEFAULTS: dict[str, Any] = {
         "report_header": "",         # legado: vale como "department" quando este não está preenchido
         "logo": "",                  # PNG/JPG/SVG até 256 KB, relativo à instalação (ex.: config/logo.png)
         "favicon": "",               # ícone da aba (PNG/ICO/SVG até 64 KB); vazio = usa o logotipo
+        "brand_color": "",           # cor da empresa (#RRGGBB) em botões, links e destaques; vazio = azul padrão
         "output_dir": "reports",
         "log_dir": "logs",
         "state_dir": "state",        # histórico entre execuções (detecção de quedas/flaps)
@@ -122,6 +123,41 @@ def logo_data_uri(settings: dict[str, Any], key: str = "logo") -> tuple[str, str
     return f"data:{_IMAGES[key][0][p.suffix.lower()]};base64,{base64.b64encode(data).decode()}", None
 
 
+def _lum(rgb: tuple[int, int, int]) -> float:
+    def ch(c: int) -> float:
+        c2 = c / 255
+        return c2 / 12.92 if c2 <= 0.03928 else ((c2 + 0.055) / 1.055) ** 2.4
+    r, g, b = (ch(x) for x in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def brand_color_check(value: Any) -> tuple[str, str | None]:
+    """'#1A2b3c' → ('#1a2b3c', None); inválida ou clara demais para botão de texto branco → ('', motivo)."""
+    import re as _re
+    v = str(value or "").strip()
+    if not v:
+        return "", None
+    if not _re.fullmatch(r"#?[0-9a-fA-F]{6}", v):
+        return "", f"general.brand_color: '{v}' — use #RRGGBB (ex.: #e4007c)"
+    v = "#" + v.lstrip("#").lower()
+    rgb = tuple(int(v[i:i + 2], 16) for i in (1, 3, 5))
+    contrast = 1.05 / (_lum(rgb) + 0.05)            # contra o texto branco dos botões
+    if contrast < 3:
+        return "", (f"general.brand_color: {v} é clara demais (contraste {contrast:.1f}:1 com o texto branco dos "
+                    "botões; mínimo 3:1) — escolha um tom mais escuro")
+    return v, None
+
+
+def brand_colors(settings: dict[str, Any]) -> tuple[dict[str, str], str | None]:
+    """Cor da empresa para o tema claro e uma versão mais clara para o tema escuro (legível em fundo escuro)."""
+    c, why = brand_color_check((settings.get("general") or {}).get("brand_color"))
+    if not c:
+        return {}, why
+    rgb = [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+    dark = "#" + "".join(f"{round(x + (255 - x) * 0.45):02x}" for x in rgb)
+    return {"color": c, "color_dark": dark}, None
+
+
 def identity(settings: dict[str, Any], with_logo: bool = False) -> dict[str, str]:
     """Provedor e setor de general.organization/department — o "header" vai no topo de todos os relatórios.
 
@@ -133,7 +169,8 @@ def identity(settings: dict[str, Any], with_logo: bool = False) -> dict[str, str
     org = str(g.get("organization") or "").strip()
     dept = str(g.get("department") or g.get("report_header") or "").strip() or DEFAULT_DEPARTMENT
     out = {"organization": org, "department": dept, "header": f"{org} · {dept}" if org else dept, "logo": "",
-           "favicon": ""}
+           "favicon": "", "color": "", "color_dark": ""}
+    out.update(brand_colors(settings)[0])
     if with_logo:
         import logging
         out["logo"], warn = logo_data_uri(settings)
@@ -196,7 +233,7 @@ def module_settings(settings: dict[str, Any], name: str, defaults: dict[str, Any
     return deep_merge(defaults, settings.get("modules", {}).get(name, {}) or {})
 
 def identity_mutator(want: dict[str, str | None]):
-    """mutate() do yamledit para general.organization/department/logo/favicon (None remove); devolve as mudanças."""
+    """mutate() do yamledit para general.organization/department/logo/favicon/brand_color (None remove)."""
     def mutate(data):
         from ruamel.yaml.comments import CommentedMap
         if data is None or "general" not in data or data["general"] is None:

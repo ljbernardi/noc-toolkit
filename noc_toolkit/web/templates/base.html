@@ -130,6 +130,7 @@ pre,code{overflow-wrap:anywhere}
 @media (min-width:2400px){html{zoom:1.35}main{max-width:1600px}}
 @media (min-width:3200px){html{zoom:1.75}main{max-width:1700px}}
 </style>
+{% if ident.color %}<style>:root{--accent:{{ ident.color }}}:root[data-theme=dark]{--accent:{{ ident.color_dark }}}@media (prefers-color-scheme:dark){:root[data-theme=auto]{--accent:{{ ident.color_dark }}}}</style>{% endif %}
 </head>
 <body{% if tv_theme is defined %} class="tv"{% endif %}>
 {% block header %}{% if me %}

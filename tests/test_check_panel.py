@@ -120,9 +120,32 @@ def test_snap_wrapper_and_reports_fallback(tmp_path):
     wrapper.chmod(0o755)
     r = run(tmp_path, "disable_functions =\n", user="nobody-x",
             config=f"<?php return ['pdf_browser' => '{wrapper}', 'reports_dir' => '/opt/nao-existe/reports'];\n")
-    assert f"{wrapper} é o Chromium snap" in r.stdout and "google-chrome-stable_current_amd64.deb" in r.stdout
-    assert "reports_dir do web/config.php (/opt/nao-existe/reports) não existe — o painel usa" in r.stdout
-    assert "pasta de relatórios não existe" not in r.stdout
+    # a saída inteira na mensagem: se falhar na CI de novo, dá para ver o que o script leu
+    assert f"{wrapper} é o Chromium snap" in r.stdout and "google-chrome-stable_current_amd64.deb" in r.stdout, r.stdout
+    assert "reports_dir do web/config.php (/opt/nao-existe/reports) não existe — o painel usa" in r.stdout, r.stdout
+    assert "pasta de relatórios não existe" not in r.stdout, r.stdout
+
+
+def test_cfg_get_ignores_php_warnings(tmp_path):
+    """Avisos do PHP (extensão, JIT, opcache) não podem virar parte do valor lido do web/config.php."""
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    real = shutil.which("php")
+    if not real:
+        pytest.skip("php-cli não instalado")
+    (fake / "php").write_text(f'#!/bin/sh\ncase " $* " in *" -n "*) ;; *) echo "PHP Warning: JIT is incompatible";; esac\n'
+                              f'exec {real} "$@"\n')
+    (fake / "php").chmod(0o755)
+    wrapper = tmp_path / "chromium-browser"
+    wrapper.write_text('#!/bin/sh\nexec /snap/bin/chromium "$@"\n')
+    wrapper.chmod(0o755)
+    old = os.environ["PATH"]
+    os.environ["PATH"] = f"{fake}:{old}"
+    try:
+        r = run(tmp_path, "disable_functions =\n", user="nobody-x", config=f"<?php return ['pdf_browser' => '{wrapper}'];\n")
+    finally:
+        os.environ["PATH"] = old
+    assert f"{wrapper} é o Chromium snap" in r.stdout, r.stdout
 
 
 def test_reports_missing_hint(tmp_path):
