@@ -18,7 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.74.3] - 2026-12-13
+## [0.74.4] - 2026-12-13
+
+### Alterado
+- Menu **Identificação** saiu de Equipamentos e foi para **Configurações**, com o nome **Identificação da Empresa**
+  (título da página também). Mesmo endereço (`/identificacao`) e mesmas permissões.
+
+ - 2026-12-13
 
 ### Corrigido
 - `scripts/install_server_ban.sh` (e `scripts/check_layout.py`) chegavam sem permissão de execução

@@ -1,6 +1,6 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Identificação{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Identificação da Empresa{% endblock %}
 {% block body %}
-<h1>Identificação</h1>
+<h1>Identificação da Empresa</h1>
 {{ readonly_note() }}
 <div class="card" style="max-width:640px">
 <form method="post" enctype="multipart/form-data">{{ csrf_field() }}
