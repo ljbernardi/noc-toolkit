@@ -298,7 +298,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     )
     if web_cfg.get("behind_proxy", True):
         from werkzeug.middleware.proxy_fix import ProxyFix
-        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # type: ignore[method-assign]
+        from .clientip import ClientIP
+        # IP do cliente: X-Forwarded-For ou X-Real-IP, só vindos do nginx (loopback/web.trusted_proxies)
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=0, x_proto=1, x_host=1)  # type: ignore[method-assign]
+        app.wsgi_app = ClientIP(app.wsgi_app, web_cfg.get("trusted_proxies") or [],  # type: ignore[method-assign]
+                                int(web_cfg.get("proxy_hops", 1) or 1))
 
     users = UserStore(state_dir / "web_users.json")
     require_2fa_admin = bool(web_cfg.get("require_2fa_admin", True))
@@ -592,7 +596,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 upd = updater.status()
             except Exception:  # noqa: BLE001
                 upd = None
+        from .clientip import PEER_KEY, SOURCE_KEY, is_loopback
+        ip_warn = None
+        if is_admin() and web_cfg.get("behind_proxy", True) and request.environ.get(SOURCE_KEY) == "direto" \
+                and is_loopback(request.remote_addr or "") and request.environ.get(PEER_KEY) \
+                and request.host.split(":")[0].strip("[]") not in ("127.0.0.1", "localhost", "::1"):
+            # acesso direto na porta do painel (túnel SSH) não passa pelo nginx: aí 127.0.0.1 é o certo
+            ip_warn = request.remote_addr
         return {"csrf": session["csrf"], "me": me, "is_admin": is_admin(), "ident": ident, "upd": upd,
+                "ip_warn": ip_warn,
                 "install_root": str(root),
                 "hk_alerts": hk_alerts,
                 "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,

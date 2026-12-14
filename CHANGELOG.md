@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.87.1] - 2026-12-14
+
+### Corrigido
+- **IP do cliente** na auditoria, no firewall e no bloqueio por país: aceita `X-Forwarded-For` (último salto, ou `web.proxy_hops`) e, na falta, `X-Real-IP`, só quando a conexão vem do nginx (loopback) ou de `web.trusted_proxies`.
+- Quando o nginx não repassa o IP (tudo aparece como 127.0.0.1), quem tem acesso total vê um aviso no topo do painel com as linhas exatas para o `location` do nginx.
+- Firewall: falhas de login vindas de 127.0.0.1 nunca bloqueiam — com o nginx sem repassar o IP, isso travaria todos os usuários.
+- `web/nginx-web.conf.example`: acrescentado `proxy_set_header X-Real-IP $remote_addr;`.
+
 ## [0.87.0] - 2026-12-14
 
 ### Adicionado

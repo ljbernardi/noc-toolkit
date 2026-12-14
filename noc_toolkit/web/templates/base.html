@@ -220,6 +220,11 @@ pre,code{overflow-wrap:anywhere}
 </header>
 {% endif %}{% endblock %}
 <main>
+{% if ip_warn %}<details class="flash error ipwarn"><summary><b>O nginx não está repassando o IP do cliente</b> — a auditoria, o firewall e o bloqueio por país estão vendo só {{ ip_warn }}. Ver como corrigir</summary>
+<p class="small">No site do painel no nginx (ex.: <span class="mono">/etc/nginx/sites-available/noc-toolkit-web</span>), em <b>cada</b> <span class="mono">location</span> com <span class="mono">proxy_pass</span>, acrescente:</p>
+<pre class="log">proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header X-Real-IP $remote_addr;</pre>
+<p class="small">Depois: <span class="mono">sudo nginx -t &amp;&amp; sudo systemctl reload nginx</span> e recarregue esta página — o aviso some quando o IP chegar. Se houver outro proxy/balanceador na frente do nginx, use <span class="mono">$proxy_add_x_forwarded_for</span> e <span class="mono">web.proxy_hops: 2</span>. Enquanto isso, falhas de login vindas de {{ ip_warn }} não bloqueiam (travaria todos).</p></details>{% endif %}
 {% if upd and upd.newer %}<details class="flash info updbar"><summary><b>Versão nova disponível: v{{ upd.latest }}</b> (instalada: v{{ upd.current }}) — ver como atualizar</summary>
 <pre class="log" style="margin:8px 0 4px">cd {{ install_root }} && git pull && pip install -c requirements.lock -e .
 sudo systemctl restart noc-toolkit-web</pre><span class="small muted">Só quem tem acesso total vê este aviso. Novidades no CHANGELOG.md. Desligar: <span class="mono">web.update_check: false</span>.</span></details>{% endif %}

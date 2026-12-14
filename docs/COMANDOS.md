@@ -2234,7 +2234,7 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
   dias ou sem prazo; recusa redes maiores que /16 ou /48 e a que inclui o seu IP) e **lista branca** (IPs e redes
   nunca bloqueados; as falhas continuam na Auditoria). A tela inicial do administrador avisa as falhas das últimas
   24 h e os bloqueios. Estado em `state/web_firewall.json` (600); tudo auditado (`firewall-*`). O IP vem do
-  `X-Forwarded-For` do nginx (`web.behind_proxy: true`): mantenha o painel escutando só em 127.0.0.1.
+  `X-Forwarded-For` do nginx (`web.behind_proxy: true`): mantenha o painel escutando só em 127.0.0.1. O IP vem do `X-Forwarded-For` (ou, na falta, do `X-Real-IP`) e só é aceito quando a conexão vem do próprio nginx (loopback) ou de `web.trusted_proxies` — um cliente direto não forja o IP. Se o nginx não repassar nenhum dos dois, quem tem acesso total vê um aviso no topo do painel com as linhas para pôr no `location` (`proxy_set_header X-Forwarded-For $remote_addr;` e `proxy_set_header X-Real-IP $remote_addr;`), e as falhas de login vindas de 127.0.0.1 não bloqueiam (travaria todos). Acesso direto na porta do painel (túnel SSH) não gera o aviso.
 - **Sessão:** cookie `HttpOnly`, `SameSite=Strict`, assinado com `state/web_secret.key` (600, gerado na primeira vez); expira em `web.session_hours` (8 h). Trocar a senha ou o perfil de um usuário encerra as sessões dele. Com HTTPS, `web.cookie_secure: true`.
 - **Formulários:** token CSRF em todo POST; Content-Security-Policy sem recursos externos; `X-Frame-Options: DENY`.
 - **Senhas dos equipamentos:** gravadas só no `.env` (600), entre aspas, nunca exibidas nem registradas; o painel não carrega o `.env` — cada coleta o lê ao começar, então senha nova vale na próxima coleta.
@@ -2267,7 +2267,9 @@ Configuração opcional no `settings.yaml`:
 web:
   session_hours: 8        # duração da sessão
   cookie_secure: false    # true com HTTPS no nginx
-  behind_proxy: true      # confia no X-Forwarded-For/Proto do nginx (1 salto)
+  behind_proxy: true      # IP do cliente pelo X-Forwarded-For (ou X-Real-IP) do nginx
+  trusted_proxies: []     # além do loopback, proxies cujos cabeçalhos valem (ex.: [10.9.0.5/32])
+  proxy_hops: 1           # proxies na frente do painel (2 = balanceador + nginx, com $proxy_add_x_forwarded_for)
   require_2fa_admin: true # acesso total exige o aplicativo autenticador
   tv_refresh: 120         # modo TV: recarrega a cada N segundos (30 a 3600)
   update_check: true      # aviso de versão nova para quem tem acesso total (git ls-remote a cada 6 h)
