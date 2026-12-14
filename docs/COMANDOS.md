@@ -2046,7 +2046,7 @@ noc-toolkit identity --no-logo --dry-run                      # prévia, sem gra
 | `--dry-run` | Mostra o que mudaria, sem gravar | — |
 | `--no-backup` | Não cria o `settings.yaml.bak-<data>` | com backup |
 
-No painel web, Equipamentos → **Identificação** envia o logotipo e o favicon (gravados como `config/logo.<ext>` e
+No painel web, Configurações → **Identificação da Empresa** envia o logotipo e o favicon (gravados como `config/logo.<ext>` e
 `config/favicon.<ext>`). No painel PHP, `'favicon'` no `web/config.php` tem prioridade sobre `general.favicon`.
 
 Para o painel mostrar o logotipo, o `www-data` precisa ler o arquivo (o `scripts/install_panel.sh` libera; deixe o
@@ -2137,9 +2137,9 @@ echo 'senha-longa-aqui' | noc-toolkit web-user add bot --password-stdin
 noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd (abaixo)
 ```
 
-**Menus do painel:** **Início**; **Equipamentos** (Coletas, Identificação, Gestão de equipamentos, Relatório,
-Relatório executivo, Tags, Host Keys); **Configurações** (Agendamentos, Credenciais e, com acesso total, Usuários,
-Grupos, Backup e Auditoria). Os menus abrem ao passar o mouse ou com Tab/toque.
+**Menus do painel:** **Início**; **Equipamentos** (Coletas, Gestão de equipamentos, Relatório, Relatório
+executivo, Tags, Host Keys); **Configurações** (Agendamentos, Credenciais, Identificação da Empresa e, com acesso
+total, Usuários, Grupos, Backup, Firewall da aplicação e Auditoria). Os menus abrem ao passar o mouse ou com Tab/toque.
 
 **Telas:** o painel e os relatórios se ajustam do celular ao 4K. Até 900 px de largura (celular, tablet em pé), os
 menus viram o botão **☰**, que abre a lista completa (com usuário, tema, modo TV e Sair); tabelas largas rolam de lado

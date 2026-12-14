@@ -1122,3 +1122,14 @@ def test_firewall_shows_geo_update_status(inst):
     r = c.post("/firewall", data={"csrf": c.csrf, "action": "geo-update"}, follow_redirects=True)
     page = r.get_data(as_text=True)
     assert "painel (admin)" in page                                    # o botão também entra no histórico
+
+
+def test_identity_in_settings_menu(inst):
+    _, app = inst
+    page = login(app).get("/").get_data(as_text=True)
+    eq = page[page.index("Equipamentos <span") if "Equipamentos <span" in page else page.index(">Equipamentos"):]
+    eq = eq[:eq.index("Configurações")]
+    cfg = page[page.index("Configurações <span"):page.index("</nav>")]
+    assert "identificacao" not in eq and "Identificação da Empresa</a>" in cfg
+    assert "<h1>Identificação da Empresa</h1>" in login(app).get("/identificacao").get_data(as_text=True)
+    assert "Identificação da Empresa</a>" in login(app, "leitor", READ_PW).get("/").get_data(as_text=True)

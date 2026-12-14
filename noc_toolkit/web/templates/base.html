@@ -140,15 +140,14 @@ pre,code{overflow-wrap:anywhere}
   </div>
   <button type="button" class="navtoggle" aria-label="Menu" aria-expanded="false" aria-controls="mainnav" title="Menu">☰{% if hk_alerts %}<span class="n pill critical">{{ hk_alerts }}</span>{% endif %}</button>
   {% set ep = request.endpoint or '' %}
-  {% set eq_on = ep.startswith(('run', 'host', 'report', 'tags')) or ep in ('identity_page', 'executive', 'ssh_keys') %}
-  {% set cfg_on = ep.startswith(('schedule', 'credential')) or ep in ('users_page', 'groups_page', 'backup_page', 'audit_page', 'firewall_page') %}
+  {% set eq_on = ep.startswith(('run', 'host', 'report', 'tags')) or ep in ('executive', 'ssh_keys') %}
+  {% set cfg_on = ep.startswith(('schedule', 'credential')) or ep in ('identity_page', 'users_page', 'groups_page', 'backup_page', 'audit_page', 'firewall_page') %}
   <nav class="main" id="mainnav">
     <a href="{{ url_for('index') }}" class="{{ 'on' if ep == 'index' }}">Início</a>
     <div class="menu">
       <button type="button" class="menu-btn{{ ' on' if eq_on }}" aria-haspopup="true">Equipamentos{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %} <span class="caret">▾</span></button>
       <div class="sub">
         <a href="{{ url_for('runs') }}" class="{{ 'on' if ep.startswith('run') }}">Coletas</a>
-        <a href="{{ url_for('identity_page') }}" class="{{ 'on' if ep == 'identity_page' }}">Identificação</a>
         <a href="{{ url_for('hosts') }}" class="{{ 'on' if ep.startswith('host') }}">Gestão de equipamentos</a>
         <a href="{{ url_for('reports') }}" class="{{ 'on' if ep.startswith('report') }}">Relatório</a>
         {% if can_view('executivo') %}<a href="{{ url_for('executive') }}" class="{{ 'on' if ep == 'executive' }}">Relatório executivo</a>{% endif %}
@@ -161,6 +160,7 @@ pre,code{overflow-wrap:anywhere}
       <div class="sub">
         <a href="{{ url_for('schedules') }}" class="{{ 'on' if ep.startswith('schedule') }}">Agendamentos</a>
         <a href="{{ url_for('credentials') }}" class="{{ 'on' if ep.startswith('credential') }}">Credenciais</a>
+        <a href="{{ url_for('identity_page') }}" class="{{ 'on' if ep == 'identity_page' }}">Identificação da Empresa</a>
         {% if is_admin %}<a href="{{ url_for('users_page') }}" class="{{ 'on' if ep == 'users_page' }}">Usuários</a>
         <a href="{{ url_for('groups_page') }}" class="{{ 'on' if ep == 'groups_page' }}">Grupos</a>
         <a href="{{ url_for('backup_page') }}" class="{{ 'on' if ep == 'backup_page' }}">Backup</a>
