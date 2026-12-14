@@ -546,7 +546,7 @@ noc-toolkit ospf-mpls --demo --open                  # exemplo com 8 equipamento
 | **OSPF Full sem sessão LDP com o mesmo router-id** | ALERTA |
 | **Adjacência IGP (OSPF ou IS-IS) num enlace sem adjacência LDP** | ALERTA |
 
-O sincronismo só é avaliado quando o equipamento tem LDP (ao menos uma sessão, ou `ldp.required: true`). Exceções vão em `ldp.sync_exclude` (router-ids) e `ldp.sync_exclude_interfaces`. A checagem por interface usa a adjacência LDP de cada enlace: `display mpls ldp adjacency` (Huawei), `show ldp neighbor` (Junos) ou as fontes de descoberta do `show mpls ldp neighbor` (Cisco e Datacom). Os nomes de interface são normalizados entre comandos (ex.: `GE0/3/1` = `GigabitEthernet0/3/1`, `Te0/0/0/0` = `TenGigE0/0/0/0`).
+O sincronismo só é avaliado quando o equipamento tem LDP (ao menos uma sessão, ou `ldp.required: true`). Exceções vão em `ldp.sync_exclude` (router-ids) e `ldp.sync_exclude_interfaces`. A checagem por interface usa a adjacência LDP de cada enlace: `display mpls ldp adjacency` (Huawei), `show ldp neighbor` (Junos) ou as fontes de descoberta do `show mpls ldp neighbor` (Cisco e Datacom). Os nomes de interface são normalizados entre comandos (ex.: `GE0/3/1` = `GigabitEthernet0/3/1`, `Te0/0/0/0` = `TenGigE0/0/0/0`). No Huawei com o formato sem interface (`SN SourceAddr PeerID VrfID AdjAge RcvdHello Type`), o cruzamento é pelo **endereço do vizinho no enlace** (SourceAddr = endereço do vizinho OSPF); só adjacências locais (Type L) contam, e as marcadas com `*` (sendo removidas) não.
 
 **RSVP-TE**
 
@@ -784,6 +784,8 @@ noc-toolkit system [filtros] [-C CHECK ...] [--hours H] [-w N] [-o DIR] [--json]
 | `cisco_xr` | `show processes cpu \| include CPU utilization` | `show memory summary` | `show filesystem` | `show logging last 300` | `show alarms brief system active` |
 | `cisco_nxos` | `show system resources` | (mesmo comando) | `dir bootflash:` | `show logging last 300` | — |
 | `datacom` | `show system cpu` ⚠ | `show system memory` ⚠ | — | `show log \| nomore` ⚠ | — |
+
+No Huawei, `display alarm active` é lido nos dois formatos: severidade por extenso numa linha (`Major`, `Minor`...) e o de colunas fixas com **Level numérico** (legenda `1:Critical 2:Major 3:Minor 4:Warning`) e data/hora e descrição quebradas em várias linhas — a descrição é remontada pela coluna e a data/hora vai entre colchetes no fim.
 
 ⚠ = formato ainda não validado em equipamento real (o parser é genérico). No Datacom, disco não é verificado: listar arquivos não é um comando `show`. Um comando que não existir na versão do equipamento vira INFO "comando não suportado"; uma saída com dados que nada reconheceu vira ALERTA "saída não reconhecida".
 

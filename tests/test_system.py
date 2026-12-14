@@ -295,3 +295,18 @@ def test_report_shows_top_consumers():
     run = RunResult("system", "System Health Check", started_at=datetime(2026, 12, 10, 11, 0), results=[dr])
     html = render_html(m, run, s)
     assert "<b>Maiores consumidores agora:</b>" in html and '<span class="mono">BGP</span> 41%' in html
+
+
+def test_huawei_alarm_active_level_columns_wrapped():
+    from pathlib import Path
+    from noc_toolkit.modules.system.parsers import parse_alarms
+    p = Path(__file__).resolve().parents[1] / "noc_toolkit/modules/system/samples/huawei_alarm_level.txt"
+    for text in (p.read_text(), "\n".join(ln.rstrip() for ln in p.read_text().splitlines())):   # com e sem espaços no fim
+        alarms, ok = parse_alarms(text)
+        assert ok and [a.severity_text for a in alarms] == ["Critical", "Critical", "Minor"]
+        assert alarms[0].description.startswith(
+            "The optical module was not authorized by Huawei.(InterfaceIndex=7,InterfaceName=100GE0/6/1)")
+        assert "[2024-04-01 15:48:49-03:00]" in alarms[0].description
+        assert "EntityPhysicalIndex=16777216, EntPhysicalIndex=16777216" in alarms[1].description
+        assert "Reason=IPU in the chassis is not full)" in alarms[1].description
+        assert "ifName=GigabitEthernet0/3/1)" in alarms[2].description

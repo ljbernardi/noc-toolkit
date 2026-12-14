@@ -216,3 +216,20 @@ def test_nomore_pipe_allowed():
     assert_read_only("show ip ospf neighbor | nomore")
     with pytest.raises(UnsafeCommandError):
         assert_read_only("show ip ospf neighbor | save /tmp/x")
+
+
+def test_huawei_ldp_adjacency_source_addr_format():
+    from pathlib import Path
+    from noc_toolkit.core.models import Device
+    from noc_toolkit.modules.ospf_mpls.evaluator import _evaluate_ldp
+    from noc_toolkit.modules.ospf_mpls.parsers import LdpSession, OspfNeighbor, parse_ldp_adjacency
+    p = Path(__file__).resolve().parents[1] / "noc_toolkit/modules/ospf_mpls/samples/huawei_ldp_adjacency_source.txt"
+    adj = parse_ldp_adjacency("huawei", p.read_text())
+    assert [(a.peer, a.address) for a in adj] == [("198.51.100.76", "192.0.2.249"), ("198.51.100.89", "192.0.2.254")]
+    nb = [OspfNeighbor("198.51.100.76", "FULL", address="192.0.2.249", interface="Vlanif10"),
+          OspfNeighbor("198.51.100.89", "FULL", address="192.0.2.250", interface="Vlanif20"),   # outro enlace
+          OspfNeighbor("198.51.100.90", "FULL", address="192.0.2.241", interface="Vlanif30")]   # "*" sendo removida
+    sess = [LdpSession(peer=x, state="OPERATIONAL") for x in ("198.51.100.76", "198.51.100.89", "198.51.100.90")]
+    findings = []
+    _evaluate_ldp(Device("PE", "10.0.0.1", "huawei"), nb, sess, adj, {}, findings, True, True)
+    assert [n.ldp_adjacency for n in nb] == [True, False, False]

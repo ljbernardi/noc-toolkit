@@ -18,6 +18,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.85.2] - 2026-12-14
+
+### Corrigido
+- System (Huawei), `display alarm active` no formato de colunas fixas com **Level numérico** (legenda `1:Critical 2:Major 3:Minor 4:Warning`) e data/hora/descrição quebradas em várias linhas: antes "saída não reconhecida"; agora cada alarme sai com a severidade certa, a descrição remontada e a data/hora.
+- IGP & MPLS (Huawei), `display mpls ldp adjacency` no formato `SN SourceAddr PeerID VrfID AdjAge RcvdHello Type` (sem interface): antes "nada foi reconhecido (possível falso OK)"; agora as adjacências locais são lidas e cruzadas com o IGP pelo endereço do vizinho no enlace (remotas e as marcadas com `*` não contam).
+
 ## [0.85.1] - 2026-12-14
 
 ### Corrigido

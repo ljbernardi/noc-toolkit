@@ -153,14 +153,23 @@ def _evaluate_ldp(device: Device, neighbors: list[OspfNeighbor], sessions: list[
     operational = {normalize_ip(s.peer) for s in sessions if s.operational}
     active = ldp_collected and (bool(sessions) or lv.get("required"))
     adj_ifaces = {norm_if(a.interface) for a in adjacencies if a.interface}
+    # Huawei sem coluna de interface: a adjacência local traz o endereço do vizinho no enlace (SourceAddr)
+    adj_addrs = {normalize_ip(a.address) for a in adjacencies if not a.interface and a.address}
+    adj_peers = {normalize_ip(a.peer) for a in adjacencies if not a.interface}
+
+    def has_adj(n: OspfNeighbor) -> bool:
+        if norm_if(n.interface) in adj_ifaces:
+            return True
+        if n.address:
+            return normalize_ip(n.address) in adj_addrs
+        return n.protocol == "ospf" and normalize_ip(n.router_id) in adj_peers
     adj_active = active and adj_collected and bool(cfg.get("check_ldp_interface_sync", True))
     warned_ifaces: set[str] = set()
     for n in neighbors:
         k = normalize_ip(n.router_id)
         relevant = n.full and not n.ignored and n.protocol in ("ospf", "isis")
         n.ldp_peer = (k in operational) if (active and relevant and n.protocol == "ospf") else None
-        n.ldp_adjacency = (norm_if(n.interface) in adj_ifaces) if (adj_active and relevant and n.interface) \
-            else None
+        n.ldp_adjacency = has_adj(n) if (adj_active and relevant and (n.interface or n.address)) else None
         if not relevant or k in sync_exclude or norm_if(n.interface) in if_exclude:
             continue
         if n.ldp_peer is False and cfg.get("check_ldp_ospf_sync", True):

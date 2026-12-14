@@ -1,0 +1,16 @@
+1:Critical  2:Major  3:Minor  4:Warning
+--------------------------------------------------------------------------------
+Sequence   AlarmId    Level Date Time  Description                              
+--------------------------------------------------------------------------------
+37357      0x81300BB  1     2024-04-01 The optical module was not authorized by 
+                             15:48:49- Huawei.(InterfaceIndex=7,InterfaceName=10
+                            03:00      0GE0/6/1)                                
+8          0x81300B4  1     2022-09-14 The chassis failed partially. (EntityPhys
+                             03:17:18- icalIndex=16777216, EntPhysicalIndex=1677
+                            03:00      7216, EntPhysicalName=chassis, EntityTrap
+                                       FaultID=131330, Reason=IPU in the chassis
+                                        is not full)                            
+9          0x8520003  3     2026-12-06 The interface status changes.(ifName=Giga
+                             07:45:04- bitEthernet0/3/1)                        
+                            03:00                                               
+--------------------------------------------------------------------------------

@@ -407,8 +407,63 @@ _ALARM_SEV = re.compile(r"(?<![\w:])(critical|major|minor|warning)(?![\w:])", re
 _TIME_PREFIX = re.compile(r"^.*?\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2})?(?:\s+[A-Z]{2,5}\b)?\s*")
 
 
+_LEVEL_LEGEND = re.compile(r"(\d)\s*:\s*(critical|major|minor|warning)", re.I)
+
+
+def parse_huawei_alarm_columns(out: str) -> list[Alarm] | None:
+    """Huawei `display alarm active` em colunas de largura fixa com quebra de linha (NE/linha S mais novos):
+
+        1:Critical  2:Major  3:Minor  4:Warning
+        Sequence   AlarmId    Level Date Time  Description
+        37357      0x81300BB  1     2024-04-01 The optical module was not authorized by
+                                     15:48:49- Huawei.(InterfaceIndex=7,InterfaceName=10
+                                    03:00      0GE0/6/1)
+
+    Level numérico (legenda na 1ª linha); data/hora e descrição continuam nas linhas de baixo, cortadas no meio
+    da palavra — a descrição é remontada pela coluna. None = não é esse formato.
+    """
+    lines = out.splitlines()
+    hdr = next((i for i, ln in enumerate(lines)
+                if re.search(r"\bSequence\b", ln) and re.search(r"\bDescription\b", ln)), None)
+    if hdr is None or not re.search(r"\bLevel\b", lines[hdr]) and not _LEVEL_LEGEND.search(out):
+        return None
+    head = lines[hdr]
+    dcol = head.index("Description")
+    width = max(len(head.rstrip("\n")) - dcol, 30) if len(head) > dcol + len("Description") + 2 else 80 - dcol
+    legend = {m[1]: m[2].capitalize() for m in _LEVEL_LEGEND.finditer(out)} or \
+        {"1": "Critical", "2": "Major", "3": "Minor", "4": "Warning"}
+    recs: list[dict[str, Any]] = []
+    for ln in lines[hdr + 1:]:
+        if re.match(r"^\s*-{5,}\s*$", ln) or not ln.strip():
+            continue
+        m = re.match(r"^(\d+)\s+(0x[0-9A-Fa-f]+)\s+(\S+)\s+(.*)$", ln[:dcol])
+        if m:
+            recs.append({"lvl": m[3], "date": [m[4].strip()], "desc": [ln[dcol:]], "raw": [ln.rstrip()]})
+        elif recs and ln.startswith(" "):
+            left = ln[:dcol].strip()
+            if left:
+                recs[-1]["date"].append(left)
+            recs[-1]["desc"].append(ln[dcol:])
+            recs[-1]["raw"].append(ln.rstrip())
+    alarms = []
+    for r in recs:
+        text = ""
+        for seg in r["desc"]:
+            seg = seg[:width]
+            full = len(seg) >= width and not seg.endswith(" ")
+            text += seg.rstrip() + ("" if full else " ")
+        word = legend.get(r["lvl"], r["lvl"] if _ALARM_SEV.fullmatch(r["lvl"]) else "Warning").capitalize()
+        when = "".join(x if x.endswith("-") else x + " " for x in r["date"]).strip()
+        alarms.append(Alarm(word, re.sub(r"\s{2,}", " ", text).strip() + (f" [{when}]" if when else ""),
+                            "\n".join(r["raw"])))
+    return alarms
+
+
 def parse_alarms(out: str) -> tuple[list[Alarm], bool]:
     """(alarmes, saída_reconhecida). "No alarms currently active" é reconhecida e vazia."""
+    cols = parse_huawei_alarm_columns(out)
+    if cols is not None:
+        return cols, True
     alarms: list[Alarm] = []
     recognized = bool(re.search(r"no (active )?alarms?\b|0 alarms|alarms currently active|severity|class|totals",
                                 out, re.I))
