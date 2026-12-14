@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.76.0] - 2026-12-13
+
+### Adicionado
+- Início com duas abas: **Última leitura** (visão atual) e **Totais do servidor** (`/?view=totais`).
+- Totais do servidor: problemas de todos os relatórios gerados até agora, cada problema contado uma vez (módulo + equipamento + objeto + descrição, números normalizados), com pior severidade, quantidade de ocorrências, primeira/última vez, situação aberto/resolvido e link para o relatório.
+- Cards, totais por módulo e ranking de equipamentos com mais problemas (clique filtra o equipamento).
+- Filtro por tag com todas as tags já criadas; com duas ou mais marcadas, escolha entre **OU** e **E**. Filtro na URL.
+
 ## [0.75.0] - 2026-12-13
 
 ### Adicionado

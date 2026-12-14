@@ -1,0 +1,122 @@
+"""Totais do servidor: todos os problemas (crítico/alerta) de todos os relatórios gerados, sem repetir o mesmo.
+
+Cada relatório de módulo tem a tabela "Ocorrências" (linhas com severidade, equipamento, objeto e descrição). Um
+problema é identificado por módulo + equipamento + objeto + descrição com os números trocados por "#" — "CPU 87%" e
+"CPU 91%" no mesmo equipamento são o mesmo problema visto duas vezes, não dois. De cada problema guardamos a pior
+severidade, a primeira e a última vez que apareceu, em quantos relatórios e se ainda está aberto: aparece no
+relatório mais recente desse módulo que verificou o equipamento.
+
+Funciona com os relatórios antigos (lê o HTML que já existe); o resultado de cada arquivo fica em memória pela data
+de modificação, então só o relatório novo é lido de novo.
+"""
+from __future__ import annotations
+
+import html as _html
+import re
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Iterable
+
+ROW = re.compile(
+    r'<tr class="sev-(critical|warning)"[^>]*>\s*<td[^>]*>.*?</td>\s*'
+    r'<td[^>]*>\s*<a href="#device-[^"]*" data-jump="([^"]*)">.*?</a>\s*</td>\s*'
+    r'<td class="mono[^"]*">(.*?)</td>\s*<td>(.*?)</td>\s*</tr>', re.S)
+ANCHOR = re.compile(r'<details class="device" id="device-([^"]*)"')
+NUM = re.compile(r"\d+(?:[.,:]\d+)*")
+SEV_RANK = {"warning": 1, "critical": 2}
+
+_cache: dict[tuple[str, float], tuple[list[tuple[str, str, str, str]], set[str]]] = {}
+
+
+def _text(s: str) -> str:
+    return " ".join(_html.unescape(re.sub(r"<[^>]+>", "", s)).split())
+
+
+def norm(message: str) -> str:
+    """Descrição sem os números (porcentagens, contadores, horas): a "identidade" do problema."""
+    return NUM.sub("#", message.lower()).strip()
+
+
+def parse_report(path: Path, mtime: float) -> tuple[list[tuple[str, str, str, str]], set[str]]:
+    """(ocorrências [(severidade, equipamento, objeto, descrição)], equipamentos verificados) de um relatório."""
+    key = (str(path), mtime)
+    if key in _cache:
+        return _cache[key]
+    try:
+        doc = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return [], set()
+    rows = [(m.group(1), _html.unescape(m.group(2)), _text(m.group(3)), _text(m.group(4))) for m in ROW.finditer(doc)]
+    devs = {_html.unescape(m.group(1)) for m in ANCHOR.finditer(doc)} | {r[1] for r in rows}
+    if len(_cache) > 20000:
+        _cache.clear()
+    _cache[key] = (rows, devs)
+    return rows, devs
+
+
+def tag_match(dev_tags: Iterable[str], wanted: list[str], op: str) -> bool:
+    if not wanted:
+        return True
+    have = {t.lower() for t in dev_tags}
+    return all(t in have for t in wanted) if op == "and" else any(t in have for t in wanted)
+
+
+def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tags: list[str] | None = None,
+              op: str = "or") -> dict[str, Any]:
+    """reports: [{"path", "mtime", "module", "ts", "name"}] (relatórios de módulo, sem demonstração)."""
+    tags = [t.lower() for t in (tags or []) if t]
+    op = "and" if op == "and" else "or"
+    probs: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+    checked: dict[tuple[str, str], datetime] = {}          # (módulo, equipamento) → última verificação
+    used = 0
+    first_ts = last_ts = None
+    for r in sorted(reports, key=lambda x: x["ts"]):
+        rows, devs = parse_report(r["path"], r["mtime"])
+        devs_in = {d for d in devs if tag_match(dev_tags.get(d, []), tags, op)}
+        if not devs_in:
+            continue
+        used += 1
+        first_ts = first_ts or r["ts"]
+        last_ts = r["ts"]
+        for d in devs_in:
+            checked[(r["module"], d)] = r["ts"]
+        seen_here: set[tuple[str, str, str, str]] = set()
+        for sev, dev, subj, msg in rows:
+            if dev not in devs_in:
+                continue
+            k = (r["module"], dev, subj, norm(msg))
+            if k in seen_here:
+                continue
+            seen_here.add(k)
+            p = probs.get(k)
+            if p is None:
+                probs[k] = {"module": r["module"], "device": dev, "subject": subj, "message": msg, "severity": sev,
+                            "first": r["ts"], "last": r["ts"], "count": 1, "report": r["name"]}
+            else:
+                p["count"] += 1
+                p["last"], p["message"], p["report"] = r["ts"], msg, r["name"]
+                if SEV_RANK[sev] > SEV_RANK[p["severity"]]:
+                    p["severity"] = sev
+    items = list(probs.values())
+    for p in items:
+        p["open"] = checked.get((p["module"], p["device"])) == p["last"]
+        p["tags"] = sorted(dev_tags.get(p["device"], []))
+    items.sort(key=lambda p: (not p["open"], -SEV_RANK[p["severity"]], -p["count"], p["device"]))
+    by_mod: dict[str, dict[str, int]] = {}
+    by_dev: dict[str, dict[str, int]] = {}
+    for p in items:
+        for bucket, k in ((by_mod, p["module"]), (by_dev, p["device"])):
+            b = bucket.setdefault(k, {"critical": 0, "warning": 0, "open": 0, "total": 0})
+            b[p["severity"]] += 1
+            b["total"] += 1
+            b["open"] += 1 if p["open"] else 0
+    return {
+        "problems": items, "total": len(items),
+        "critical": sum(1 for p in items if p["severity"] == "critical"),
+        "warning": sum(1 for p in items if p["severity"] == "warning"),
+        "open": sum(1 for p in items if p["open"]),
+        "devices": len(by_dev), "reports": used, "first": first_ts, "last": last_ts,
+        "by_module": dict(sorted(by_mod.items(), key=lambda kv: -kv[1]["total"])),
+        "by_device": sorted(by_dev.items(), key=lambda kv: (-kv[1]["critical"], -kv[1]["total"]))[:15],
+        "tags": tags, "op": op,
+    }
