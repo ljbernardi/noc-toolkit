@@ -83,6 +83,17 @@ details summary{cursor:pointer;color:var(--accent)}
 .tot-tag{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;margin:0;font-weight:normal;cursor:pointer;background:var(--card)}
 .tot-tag.on{border-color:var(--accent);background:var(--info-bg)}.tot-tag input{margin:0}
 .tot-op label.radio{display:block;font-weight:normal;margin:4px 0}
+.msel-wrap{flex:1;min-width:180px;max-width:290px}
+.msel{position:relative}.msel>summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:6px 26px 6px 8px;background:var(--bg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.msel>summary::-webkit-details-marker{display:none}.msel>summary::after{content:"▾";position:absolute;right:9px;color:var(--muted)}
+.msel[open]>summary{border-color:var(--accent)}.msel .msel-t{color:var(--muted)}.msel.has .msel-sum{font-weight:600;color:var(--accent)}
+.msel-box{position:absolute;z-index:30;left:0;top:calc(100% + 4px);min-width:100%;width:max-content;max-width:min(360px,90vw);background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:8px}
+.msel-q{width:100%;margin-bottom:6px}.msel-list{max-height:260px;overflow:auto}
+.msel-o{display:flex;align-items:center;gap:6px;font-weight:normal;margin:0;padding:4px 6px;border-radius:4px;cursor:pointer}.msel-o:hover{background:var(--info-bg)}.msel-o input{margin:0}
+.msel-act{border-top:1px solid var(--line);margin-top:6px;padding-top:6px;text-align:right}
+button.link{background:none;border:0;color:var(--accent);padding:0;cursor:pointer;font:inherit}
+.rep-op{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin-top:10px}.rep-op[hidden]{display:none}.rep-op label.radio{font-weight:normal;margin:0}
+.probs>summary{cursor:pointer}.psec{margin:18px 0 6px;font-size:1em}.pref td{opacity:.8}
 .colmap select{min-width:110px}.colmap th{vertical-align:top}.tag.warn{background:var(--warn-bg);color:var(--warn)}
 .tagpick{position:relative;display:flex;gap:6px;align-items:center}.tagpick>input{flex:1;min-width:0}
 .tagdd summary{cursor:pointer;font-size:12px;white-space:nowrap;list-style:none;border:1px solid var(--line);border-radius:6px;padding:6px 8px;color:var(--accent);background:var(--card)}

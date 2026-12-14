@@ -641,7 +641,7 @@ def test_reports_tag_search(inst):
     assert names(q="#regiao-sul") == ["bgp_health_20261211_100000.html"]               # exata
     assert names(tag="regiao-norte") == ["system_health_20261211_100000.html"]        # tag do filtro da execução
     assert names(tag="borda", q="bgp") == ["bgp_health_20261211_100000.html"]
-    assert '<option value="regiao-sul" >#regiao-sul</option>' in c.get("/relatorios").get_data(as_text=True)
+    assert '<input type="checkbox" name="t" value="regiao-sul">' in c.get("/relatorios").get_data(as_text=True)
 
 
 def test_pdf_browser_skips_snap(tmp_path, monkeypatch):
@@ -1184,3 +1184,45 @@ def test_home_totals_view(inst):
     assert 'class="tot-op" hidden' not in page and 'value="and" checked' in page
     assert "<b>E</b>" in page
     assert "nocTotSync" in c.get("/static/app.js").get_data(as_text=True)
+
+
+def test_reports_multiselect_filters(inst):
+    root, app = inst
+    from noc_toolkit.core.inventory import load_inventory
+    devs = load_inventory(root / "inventory" / "devices.yaml")
+    a, b = devs[0], devs[1]
+    ta = sorted(a.tags)[0]
+    tb = next(x for x in sorted({t for d in devs for t in d.tags}) if x not in a.tags)
+    rep = root / "reports"
+    rep.mkdir(exist_ok=True)
+
+    def mk(name, rows, devices):
+        body = "".join(f'<tr class="sev-{s}"><td>x</td><td><a href="#device-{d}" data-jump="{d}">{d}</a></td>'
+                       f'<td class="mono">{o}</td><td>{m}</td></tr>' for s, d, o, m in rows)
+        (rep / name).write_text('<div class="banner critical">x</div><h1>T</h1><table>' + body + "</table>" +
+                                "".join(f'<details class="device" id="device-{d}"></details>' for d in devices))
+    mk("system_health_20261201_080000.html", [("critical", a.name, "10.0.0.1", "Timeout — inalcançável")], [a.name])
+    mk("environment_health_20261201_081000.html", [("critical", a.name, "10.0.0.1", "Timeout — inalcançável")],
+       [a.name])
+    mk("bgp_health_20261201_082000.html", [("critical", b.name, "10.9.9.9", "peer caído")], [b.name])
+    c = login(app)
+
+    def names(qs):
+        return sorted(re.findall(r"([a-z-]+_health_\d{8}_\d{6}\.html)</div>", c.get("/relatorios?" + qs)
+                                 .get_data(as_text=True)))
+    page = c.get("/relatorios").get_data(as_text=True)
+    assert f'name="h" value="{a.name}"' in page and 'name="modulo" value="bgp"' in page
+    assert 'class="rep-op" hidden' in page and page.count("REPETIDO") == 1
+    assert "Mesmo problema já listado em" in page
+    assert names(f"h={a.name}") == ["environment_health_20261201_081000.html", "system_health_20261201_080000.html"]
+    assert len(names(f"h={a.name}&h={b.name}")) == 3                                  # hosts: OU
+    assert names("modulo=bgp&modulo=system") == ["bgp_health_20261201_082000.html",
+                                                  "system_health_20261201_080000.html"]  # módulos: OU
+    assert names(f"t={tb}") == ["bgp_health_20261201_082000.html"] or b.name not in [d.name for d in devs
+                                                                                     if tb in d.tags]
+    page = c.get(f"/relatorios?t={ta}&t={tb}&op=and").get_data(as_text=True)
+    assert 'class="rep-op" hidden' not in page and 'value="and" checked' in page
+    both = {d.name for d in devs if ta in d.tags and tb in d.tags}
+    got = set(re.findall(r'<tr id="p\d+"><td>.*?</td><td class="nw"><a [^>]*>([^<]+)</a>', page))
+    assert got <= both
+    assert "nocMselSync" in c.get("/static/app.js").get_data(as_text=True)

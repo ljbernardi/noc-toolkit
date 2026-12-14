@@ -18,6 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.77.0] - 2026-12-13
+
+### Adicionado
+- Relatórios: Tags, Equipamentos e Módulos viram listas de seleção com checkbox (busca e "limpar"); vários de cada.
+- Com duas ou mais tags, opção **OU** / **E**; vários equipamentos ou módulos = OU.
+- "Problemas da última leitura": problemas do relatório mais recente de cada módulo do filtro; o mesmo problema do mesmo equipamento em mais de um módulo é listado só no primeiro e referenciado nos outros (REPETIDO → link).
+
+### Alterado
+- O seletor único de Tag e o de Módulo foram substituídos pelas listas; `?tag=` e `?modulo=` continuam funcionando.
+
 ## [0.76.0] - 2026-12-13
 
 ### Adicionado
