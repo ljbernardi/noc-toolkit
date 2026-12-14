@@ -45,7 +45,8 @@ ssh:
 # web:
 #   session_hours: 8
 #   cookie_secure: false        # true com HTTPS no nginx
-#   behind_proxy: true
+#   behind_proxy: true            # IP do cliente pelo X-Forwarded-For/X-Real-IP do nginx
+#   proxy_hops: 1                 # 2 se houver balanceador na frente do nginx
 #   require_2fa_admin: true     # acesso total exige o aplicativo autenticador (Google Authenticator, Authy)
 #   update_check: true          # avisa quem tem acesso total quando sai versão nova (git ls-remote)
 #   module_priority: [system, environment, bgp, ospf-mpls, gpon, bng, cgnat]   # Relatórios: o problema repetido

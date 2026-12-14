@@ -1689,3 +1689,51 @@ def test_totals_result_and_files_are_cached(inst, monkeypatch):
     os.utime(f, (f.stat().st_atime, f.stat().st_mtime + 5))
     c.get("/?view=totais")
     assert calls["agg"] == 2                                       # relatório mudou: recalcula
+
+
+def test_client_ip_from_proxy_headers(inst):
+    root, app = inst
+    import json
+    c = login(app)
+    audit_file = root / "logs" / "web-audit.log"
+
+    def last_ip():
+        return json.loads(audit_file.read_text().splitlines()[-1])["ip"]
+    post_kw = dict(organization="Prov X", department="NOC")
+    c.post("/identificacao", data={"csrf": c.csrf, **post_kw}, headers={"X-Forwarded-For": "203.0.113.7"})
+    assert last_ip() == "203.0.113.7"
+    c.post("/identificacao", data={"csrf": c.csrf, **post_kw}, headers={"X-Real-IP": "198.51.100.9"})
+    assert last_ip() == "198.51.100.9"
+    c.post("/identificacao", data={"csrf": c.csrf, **post_kw},
+           headers={"X-Forwarded-For": "1.2.3.4, 203.0.113.8"})                 # o último é o que o nginx viu
+    assert last_ip() == "203.0.113.8"
+    # sem cabeçalho, pelo nginx (Host do site): aviso para o admin; acesso direto na porta (túnel): sem aviso
+    ck = c.get_cookie("noc_session")
+    c.set_cookie("noc_session", ck.value, domain="noc.exemplo.net")
+    base = "http://noc.exemplo.net"
+    page = c.get("/", base_url=base).get_data(as_text=True)
+    assert "O nginx não está repassando o IP do cliente" in page and "X-Real-IP $remote_addr" in page
+    page = c.get("/", base_url=base, headers={"X-Forwarded-For": "203.0.113.7"}).get_data(as_text=True)
+    assert "não está repassando" not in page and "Sair" in page
+    assert "não está repassando" not in c.get("/").get_data(as_text=True)          # Host localhost (túnel)
+
+
+def test_client_ip_not_spoofable_and_loopback_never_banned(tmp_path):
+    from noc_toolkit.web.clientip import ClientIP
+    from noc_toolkit.web.firewall import Firewall
+    seen = {}
+
+    def app(env, sr):
+        seen["ip"] = env["REMOTE_ADDR"]
+        return []
+    mw = ClientIP(app, trusted=["10.9.0.0/24"], hops=1)
+    mw({"REMOTE_ADDR": "203.0.113.50", "HTTP_X_FORWARDED_FOR": "1.1.1.1"}, None)
+    assert seen["ip"] == "203.0.113.50"                                        # cliente direto não forja
+    mw({"REMOTE_ADDR": "10.9.0.5", "HTTP_X_FORWARDED_FOR": "203.0.113.51"}, None)
+    assert seen["ip"] == "203.0.113.51"                                        # proxy confiável
+    mw({"REMOTE_ADDR": "127.0.0.1", "HTTP_X_FORWARDED_FOR": "lixo"}, None)
+    assert seen["ip"] == "127.0.0.1"
+    ClientIP(app, hops=2)({"REMOTE_ADDR": "127.0.0.1", "HTTP_X_FORWARDED_FOR": "203.0.113.60, 10.0.0.2"}, None)
+    assert seen["ip"] == "203.0.113.60"
+    fw = Firewall(tmp_path / "fw.json")
+    assert all(fw.fail("127.0.0.1", "x") is None for _ in range(30)) and fw.blocked("127.0.0.1") is None

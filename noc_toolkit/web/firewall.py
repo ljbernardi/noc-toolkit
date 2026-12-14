@@ -343,8 +343,8 @@ class Firewall:
             rec["fails"] = rec.get("fails", 0) + 1
             rec["total"] = rec.get("total", 0) + 1
             rec["last"], rec["user"] = now, user[:64]
-            if self.whitelisted(ip, data) or rec["fails"] < pol["fails"]:
-                return None
+            if self.whitelisted(ip, data) or rec["fails"] < pol["fails"] or _loopback(ip):
+                return None          # loopback = o próprio nginx sem repassar o IP: bloquear travaria todo mundo
             stage = min(rec.get("stage", 0), len(stages) - 1)
             rec.update(until=now + stages[stage], stage=min(rec.get("stage", 0) + 1, len(stages)), fails=0)
             blk = {"ip": ip, "until": rec["until"], "stage": rec["stage"], "seconds": stages[stage],
@@ -534,3 +534,10 @@ def server_status(fw: "Firewall", pol: dict[str, Any], geo_meta: dict[str, Any] 
         return {**base, "state": "pending", "text": "mudanças ainda não aplicadas — entram na próxima sincronização "
                                                     "(até 1 min)"}
     return {**base, "state": "ok", "text": "as regras no nftables batem com o painel (bloqueios, país e portas)"}
+
+
+def _loopback(ip: str) -> bool:
+    try:
+        return ipaddress.ip_address(ip).is_loopback
+    except ValueError:
+        return False
