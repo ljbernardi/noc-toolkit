@@ -450,8 +450,28 @@ def parse_juniper_ldp_adj_xml(output: str) -> list[LdpAdjacency]:
     return out
 
 
+def parse_huawei_ldp_adj_source(output: str) -> list[LdpAdjacency] | None:
+    """Huawei (VRP mais novo / linha S): colunas SN SourceAddr PeerID VrfID AdjAge RcvdHello Type, sem interface.
+
+    Linha com "*" (adjacência sendo removida) não conta. A adjacência local (Type L) traz o endereço do vizinho no enlace (SourceAddr) — é por ele que se cruza com a
+    adjacência do IGP. Remotas (R, LDP estendido/targeted) não contam para o enlace. None = não é esse formato.
+    """
+    if not re.search(r"\bSourceAddr\b.*\bPeerID\b", output, re.I):
+        return None
+    out = []
+    for line in output.splitlines():
+        m = re.match(r"^\s*\d+\s+(\d+(?:\.\d+){3})\s+(\d+(?:\.\d+){3})(?::\d+)?\s+\S+\s+\S+\s+\d+\s+([LR])\b",
+                     line)
+        if m and m[3] == "L":
+            out.append(LdpAdjacency(peer=m[2], interface="", address=m[1]))
+    return out
+
+
 def parse_table_ldp_adj(output: str) -> list[LdpAdjacency]:
     """Huawei `display mpls ldp adjacency` e similares: identificador LDP + interface (remotas ignoradas)."""
+    by_src = parse_huawei_ldp_adj_source(output)
+    if by_src is not None:
+        return by_src
     out = []
     for line in output.splitlines():
         tokens = line.split()
