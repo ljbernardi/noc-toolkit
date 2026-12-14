@@ -8,6 +8,8 @@ from typing import Any
 
 import yaml
 
+from .utils import yaml_load
+
 
 class ConfigError(Exception):
     pass
@@ -298,7 +300,7 @@ def load_settings(path: Path | None) -> dict[str, Any]:
     data: dict[str, Any] = {}
     if path and path.exists():
         with path.open(encoding="utf-8") as fh:
-            data = yaml.safe_load(fh) or {}
+            data = yaml_load(fh) or {}
         if not isinstance(data, dict):
             raise ConfigError(f"{path}: formato inválido (esperado um mapa YAML)")
         bad = _find_forbidden(data)

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import sched_missed with context %}
+{% extends "base.html" %}{% from "_m.html" import sched_missed, pager with context %}
 {% macro runpill(st) %}<span class="pill {{ {'ok': 'ok', 'alerta': 'warning', 'crítico': 'critical', 'erro': 'critical', 'interrompida': 'critical', 'rodando': 'rodando'}.get(st, 'info') }}">{{ st|upper }}</span>{% endmacro %}
 {% macro origin_label(o) %}{% if o == 'cron' %}agendamento (cron){% elif (o or '').startswith('painel:') %}painel — {{ o[7:] }}{% else %}{{ o or '—' }}{% endif %}{% endmacro %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Agendamentos{% endblock %}
 {% block body %}
@@ -45,12 +45,14 @@
   <div style="flex:0;min-width:160px"><label for="rs">Resultado</label><select name="resultado" id="rs"><option value="">todos</option>{% for v in ('ok', 'alerta', 'crítico', 'erro', 'interrompida', 'rodando') %}<option{{ ' selected' if v == sel_res }}>{{ v }}</option>{% endfor %}</select></div>
   <div style="flex:0"><button class="sec">Filtrar</button></div>
 </form>
+{{ pager(P, '#execucoes') }}
 <div class="tbl"><table><tr><th>Início</th><th>Agenda</th><th>Origem</th><th>Resultado</th><th>Duração</th><th>Módulos</th></tr>
 {% for r in runs %}<tr class="{{ 'sev-critical' if r.status in ('erro', 'interrompida') else '' }}"><td class="nw">{{ r.start_dt.strftime('%d/%m/%Y %H:%M:%S') }}</td><td><b>{{ r.job }}</b><div class="small muted">{{ r.filters }}</div></td>
 <td class="small">{{ origin_label(r.origin) }}</td><td>{{ runpill(r.status) }}</td><td class="nw small">{{ '%.0f s'|format(r.seconds) if r.seconds is not none else '—' }}</td>
 <td class="small">{% for m in r.results %}<div>{{ runpill(m.status) }} {{ REPORT_MODULES.get(m.module, m.module) }}{% if m.report %} · <a href="{{ url_for('report_file', name=m.report) }}" target="_blank" rel="noopener">relatório</a>{% endif %} <span class="muted">{{ '%.0f s'|format(m.seconds) }}</span></div>{% else %}{{ r.modules|join(', ') }}{% endfor %}</td></tr>
 {% else %}<tr><td colspan="6" class="muted">Nenhuma execução registrada{{ ' com esse filtro' if sel_job or sel_res }}. As agendas passam a registrar a partir desta versão.</td></tr>{% endfor %}
 </table></div>
+{{ pager(P, '#execucoes') }}
 <details style="margin-top:12px"><summary>Linhas do cron</summary>
 <h2>Esperado (a partir do schedule.yaml)</h2><pre class="log">{{ expected or '(nenhuma)' }}</pre>
 <h2>Instalado</h2><pre class="log">{{ installed or '(nenhum bloco do noc-toolkit no crontab)' }}</pre></details>

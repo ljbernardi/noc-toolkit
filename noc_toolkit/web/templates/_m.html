@@ -40,3 +40,17 @@
 <ul>{% for x in A.missed %}<li><b>{{ x.job }}</b> — prevista para {{ x.expected.strftime('%d/%m %H:%M') }}{% if x.last %}; última execução registrada: {{ x.last.start_dt.strftime('%d/%m %H:%M') }} ({{ x.last.status }}){% else %}; nenhuma execução registrada{% endif %}</li>{% endfor %}</ul>
 <span class="small">{% if A.cron == 'nao_instalado' %}Motivo provável: <b>as agendas não estão instaladas no cron</b> — clique em "Instalar no cron".{% elif A.cron == 'desatualizado' %}Motivo provável: <b>o cron está desatualizado</b> em relação ao schedule.yaml — reinstale.{% elif A.cron == 'erro' %}Não consegui ler o crontab do usuário do serviço.{% else %}O cron está instalado: veja a saída do cron (servidor desligado na hora, serviço cron parado, erro antes de começar).{% endif %}
 {% if not full %} <a href="{{ url_for('schedules') }}#execucoes">Ver agendamentos</a>{% elif is_admin %} <a href="{{ url_for('schedule_log') }}">Ver a saída do cron</a>{% endif %}</span></div>{% endif %}{% endmacro %}
+
+{% macro pager(P, anchor='') -%}
+{%- if P and P.total -%}
+<nav class="pager" aria-label="Paginação{{ ' de ' ~ P.name if P.name }}">
+  <span class="pg-count">Mostrando <b>{{ P.start }}–{{ P.end }}</b> de <b>{{ '{:,}'.format(P.total)|replace(',', '.') }}</b>{{ ' ' ~ P.name if P.name }}</span>
+  <span class="pg-per">Por página: {% for v in ('20', '50', 'todos') %}{% if P.per == v %}<b>{{ v|capitalize if v == 'todos' else v }}</b>{% else %}<a href="{{ page_url(pp=v, pg=None) }}{{ anchor }}">{{ v|capitalize if v == 'todos' else v }}</a>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}</span>
+  {% if P.pages > 1 %}<span class="pg-nav">
+    {% if P.page > 1 %}<a href="{{ page_url(pg=1) }}{{ anchor }}" title="primeira">«</a> <a href="{{ page_url(pg=P.page - 1) }}{{ anchor }}" title="anterior">‹</a>{% else %}<span class="muted">« ‹</span>{% endif %}
+    {% for n in range(1, P.pages + 1) %}{% if n == 1 or n == P.pages or (n - P.page)|abs <= 2 %}{% if n == P.page %}<b class="pg-cur">{{ n }}</b>{% else %}<a href="{{ page_url(pg=n) }}{{ anchor }}">{{ n }}</a>{% endif %}{% elif (n - P.page)|abs == 3 %}<span class="muted">…</span>{% endif %}{% endfor %}
+    {% if P.page < P.pages %}<a href="{{ page_url(pg=P.page + 1) }}{{ anchor }}" title="próxima">›</a> <a href="{{ page_url(pg=P.pages) }}{{ anchor }}" title="última">»</a>{% else %}<span class="muted">› »</span>{% endif %}
+  </span>{% endif %}
+</nav>
+{%- elif P -%}<p class="small muted pager">Nenhum item{{ ' ' ~ P.name if P.name }}.</p>{%- endif -%}
+{%- endmacro %}

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, tag_picker with context %}{% block title %}Gestão de equipamentos{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, tag_picker, pager with context %}{% block title %}Gestão de equipamentos{% endblock %}
 {% block body %}
 <h1>Gestão de equipamentos</h1>
 {% if inv_err %}<div class="flash error">Inventário com erro: {{ inv_err }}</div>{% endif %}
@@ -23,6 +23,7 @@
   <div style="flex:0"><button>Aplicar</button></div>
 </div>
 {% endif %}
+{{ pager(P) }}
 <div class="tbl"><table>
 <tr>{% if is_admin %}<th><input type="checkbox" id="sel-all" title="todos"></th>{% endif %}<th>Nome</th><th>Host</th><th>Plataforma</th><th>Grupo</th><th>Site</th><th>Função</th><th>Credencial</th><th>Tags</th>{% if is_admin %}<th></th>{% endif %}</tr>
 {% for d in rows %}{% set r = raw.get(d.name, {}) %}
@@ -34,5 +35,6 @@
 {% if is_admin %}<td><a href="{{ url_for('host_form', name=d.name) }}">editar</a></td>{% endif %}</tr>
 {% endfor %}
 </table></div>
+{{ pager(P) }}
 </form>
 {% endblock %}

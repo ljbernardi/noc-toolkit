@@ -143,11 +143,18 @@ def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tag
     evo: list[dict[str, Any]] = []
     day: date | None = None
 
+    snaps: dict[date, dict[tuple[str, str, str, str], str]] = {}
+
     def snap(d: date) -> None:
         sev: dict[tuple[str, str, str, str], str] = {}
         for probs_ in current.values():
             sev.update(probs_)
-        evo.append({"d": d, "open": len(sev), "critical": sum(1 for v in sev.values() if v == "critical")})
+        by_m: dict[str, int] = {}
+        for k in sev:
+            by_m[k[0]] = by_m.get(k[0], 0) + 1
+        evo.append({"d": d, "open": len(sev), "critical": sum(1 for v in sev.values() if v == "critical"),
+                    "by_module": by_m})
+        snaps[d] = sev
 
     def advance(to: date) -> None:
         nonlocal day
@@ -215,7 +222,41 @@ def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tag
             b[p["severity"]] += 1
             b["total"] += 1
             b["open"] += 1 if p["open"] else 0
+    # de onde veio a alta (ou a queda): 1º x último dia do período, por equipamento e por tipo de problema
+    growth: dict[str, list[dict[str, Any]]] = {"devices": [], "types": []}
+    if len(evo) >= 2:
+        a, b = snaps.get(evo[0]["d"], {}), snaps.get(evo[-1]["d"], {})
+        for label, keyf in (("devices", lambda k: (k[1],)), ("types", lambda k: (k[0], k[3]))):
+            ca: dict[tuple, int] = {}
+            cb: dict[tuple, int] = {}
+            for k in a:
+                ca[keyf(k)] = ca.get(keyf(k), 0) + 1
+            for k in b:
+                cb[keyf(k)] = cb.get(keyf(k), 0) + 1
+            delta = sorted(((cb.get(x, 0) - ca.get(x, 0), x) for x in set(ca) | set(cb)), key=lambda t: (-t[0], t[1]))
+            growth[label] = [{"key": x, "delta": dlt, "before": ca.get(x, 0), "after": cb.get(x, 0)}
+                             for dlt, x in delta[:5] if dlt > 0]
+        sample = {(k[0], k[3]): k for k in b}
+        for g_ in growth["types"]:
+            k = sample.get(g_["key"])
+            g_["example"] = probs[k]["message"] if k in probs else g_["key"][1]
+    # problemas mais repetidos: mesmo tipo (módulo + descrição sem números) em vários equipamentos, só abertos
+    rep_: dict[tuple[str, str], dict[str, Any]] = {}
+    for p in items:
+        if not p["open"]:
+            continue
+        r_ = rep_.setdefault((p["module"], norm(p["message"])),
+                             {"module": p["module"], "example": p["message"], "subject": p["subject"], "count": 0,
+                              "devices": set(), "critical": 0})
+        r_["count"] += 1
+        r_["devices"].add(p["device"])
+        r_["critical"] += 1 if p["severity"] == "critical" else 0
+    repeated = sorted(rep_.values(), key=lambda r_: (-r_["count"], r_["module"]))[:15]
+    for r_ in repeated:
+        r_["n_devices"] = len(r_["devices"])
+        r_["devices"] = sorted(r_["devices"])[:6]
     return {
+        "growth": growth, "repeated": repeated,
         "problems": items, "total": len(items),
         "critical": sum(1 for p in items if p["severity"] == "critical"),
         "warning": sum(1 for p in items if p["severity"] == "warning"),
@@ -281,3 +322,24 @@ def consolidate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], t
             "critical": sum(1 for p in uniq if p["severity"] == "critical"),
             "warning": sum(1 for p in uniq if p["severity"] == "warning"),
             "refs": sum(s["refs"] for s in sections), "devices": len({p["device"] for p in uniq})}
+
+
+_agg_cache: dict[tuple, dict[str, Any]] = {}
+
+
+def aggregate_cached(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tags: list[str] | None = None,
+                     op: str = "or", status: str = "", since: datetime | None = None) -> dict[str, Any]:
+    """aggregate() com o resultado guardado enquanto relatórios, inventário (tags) e filtros não mudam.
+
+    A chave inclui o dia de hoje (a evolução vai até hoje). Cópia rasa: quem chama pode trocar chaves do topo.
+    """
+    key = (tuple(sorted((r["name"], r["mtime"]) for r in reports)),
+           tuple(sorted((d, tuple(t)) for d, t in dev_tags.items())), tuple(tags or []), op, status,
+           since.isoformat() if since else "", date.today().isoformat())
+    hit = _agg_cache.get(key)
+    if hit is None:
+        hit = aggregate(reports, dev_tags, tags, op, status, since)
+        if len(_agg_cache) >= 12:
+            _agg_cache.pop(next(iter(_agg_cache)))
+        _agg_cache[key] = hit
+    return dict(hit)

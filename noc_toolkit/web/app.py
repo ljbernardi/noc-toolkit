@@ -6,6 +6,7 @@ nunca exibidas; as alterações de YAML mantêm comentários, criam backup e sã
 """
 from __future__ import annotations
 
+import copy
 import hmac
 import html as _html
 import json
@@ -26,6 +27,7 @@ from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inv
 from ..core.settings import (COLOR_THEMES, color_theme, theme_css, with_user_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
                              identity_mutator, load_settings, logo_check, logo_path)
 from ..core.yamledit import edit_inventory
+from ..core.utils import yaml_load
 from . import cronblock, envfile
 from .auth import ROLES, Throttle, UserError, UserStore
 from .jobs import JobManager
@@ -42,6 +44,7 @@ REPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-
 REPORT_CSP_PANEL = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
                     "connect-src 'self'; img-src data:; form-action 'self'")
 TOTAL_PERIODS = (7, 15, 30, 45, 60, 90)
+SERIES_COLORS = ("#2f6fdf", "#e3832a", "#1f9a6b", "#c23b5a", "#7d5bd6", "#1597a8", "#b2861d")
 MARK_COMMENTS = ("Manutenção programada", "Falso positivo", "Equipamento em desativação",
                  "Chamado aberto com a operadora", "Corrigido em campo", "Aguardando janela de manutenção")
 MARK_MODULES = ("bgp", "ospf-mpls", "system", "environment", "gpon", "bng", "cgnat")
@@ -350,8 +353,24 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     app.extensions["noc"] = {"users": users, "jobs": jobs, "root": root, "firewall": fw, "updater": updater}
 
     # ------------------------------------------------------------------ utilidades
+    _file_cache: dict[str, tuple[Any, Any]] = {}
+
+    def _cached(kind: str, path: Path, loader: Callable[[], Any]) -> Any:
+        """Lê de novo só quando o arquivo muda (mtime/tamanho); devolve uma cópia (quem chama pode alterar)."""
+        try:
+            st = path.stat()
+            sig: Any = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            sig = None
+        hit = _file_cache.get(kind)
+        if hit is None or hit[0] != sig or sig is None:
+            val = loader()                       # exceções sobem como antes (nada fica em cache)
+            _file_cache[kind] = (sig, val)
+            hit = _file_cache[kind]
+        return copy.deepcopy(hit[1])
+
     def settings() -> dict[str, Any]:
-        return load_settings(settings_path)
+        return _cached("settings", settings_path, lambda: load_settings(settings_path))
 
     def reports_dir() -> Path:
         return rel(settings()["general"].get("output_dir", "reports"))
@@ -391,7 +410,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     def devices_safe() -> tuple[list[Any], str | None]:
         try:
-            return load_inventory(inventory_path), None
+            return _cached("inventory", inventory_path, lambda: load_inventory(inventory_path)), None
         except InventoryError as exc:
             return [], str(exc)
 
@@ -420,7 +439,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def raw_inventory() -> dict[str, Any]:
         import yaml
         try:
-            return yaml.safe_load(inventory_path.read_text(encoding="utf-8")) or {}
+            return _cached("raw_inventory", inventory_path,
+                           lambda: yaml_load(inventory_path.read_text(encoding="utf-8")) or {})
         except OSError:
             return {}
 
@@ -516,6 +536,39 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["Cache-Control"] = "no-store"
         return resp
+
+    # ------------------------------------------------------------------ paginação (20 / 50 / todos)
+    PER_PAGE = ("20", "50", "todos")
+
+    def paginate(items: list[Any], name: str = "") -> tuple[list[Any], dict[str, Any]]:
+        """Página atual da lista + dados do paginador. Escolha de itens por página fica na sessão do usuário."""
+        per = request.args.get("pp", "")
+        if per in PER_PAGE:
+            session["pp"] = per
+        else:
+            per = session.get("pp", "20") if session.get("pp") in PER_PAGE else "20"
+        total = len(items)
+        size = (total or 1) if per == "todos" else int(per)
+        pages = max(1, -(-total // size))
+        try:
+            page = min(max(1, int(request.args.get("pg", "1"))), pages)
+        except ValueError:
+            page = 1
+        start = (page - 1) * size
+        chunk = items[start:start + size]
+        return chunk, {"total": total, "page": page, "pages": pages, "per": per, "start": start + 1 if total else 0,
+                       "end": start + len(chunk), "name": name}
+
+    def page_url(**changes: Any) -> str:
+        """URL da página atual com os mesmos filtros, trocando só o que for passado (pg, pp...)."""
+        from urllib.parse import urlencode
+        args = [(k, v) for k, v in request.args.items(multi=True) if k not in changes]
+        for k, v in changes.items():
+            if v not in (None, ""):
+                args.append((k, str(v)))
+        return request.path + ("?" + urlencode(args) if args else "")
+
+    app.jinja_env.globals["page_url"] = page_url
 
     @app.context_processor
     def _ctx() -> dict[str, Any]:
@@ -842,7 +895,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         sit = request.args.get("sit", "")
         return {"tags": tags, "op": "and" if request.args.get("op") == "and" else "or",
                 "days": days if days in TOTAL_PERIODS else 0,
-                "sit": sit if sit in ("abertos", "resolvidos") else "", "dev": request.args.get("dev", "")}
+                "sit": sit if sit in ("abertos", "resolvidos") else "", "dev": request.args.get("dev", ""),
+                "evo": "modulo" if request.args.get("evo") == "modulo" else ""}
 
     def _totals_data(rows: list[dict[str, Any]], real: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
         tp = _totals_params()
@@ -864,8 +918,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         devs, _ = devices_safe()
         since = datetime.combine(datetime.now().date() - timedelta(days=tp["days"] - 1), datetime.min.time()) \
             if tp["days"] else None
-        t = _totals.aggregate(reps, {d.name: [x.lower() for x in d.tags] for d in devs}, tp["tags"], tp["op"],
-                              status=tp["sit"], since=since)
+        t = _totals.aggregate_cached(reps, {d.name: [x.lower() for x in d.tags] for d in devs}, tp["tags"],
+                                     tp["op"], status=tp["sit"], since=since)
         t["demo_only"] = not real and bool(rows)
         evo = t["evolution"][-(tp["days"] or 90):]
         t["evolution"] = evo
@@ -877,7 +931,17 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             slot = (W - L - 16) / max(len(evo) - 1, 1)
             def pt(i: int, v: int) -> tuple[float, float]:
                 return round(L + slot * i, 1), round(H - B - (H - B - T) * v / top, 1)
-            t["evo_chart"] = {"W": W, "H": H, "L": L, "B": B, "T": T, "top": top, "step": step,
+            series = []
+            if tp["evo"] == "modulo":            # uma linha por módulo (os 7 de maior volume)
+                mods_ = sorted({m for e in evo for m in e["by_module"]},
+                               key=lambda m: -max(e["by_module"].get(m, 0) for e in evo))[:7]
+                for i_, m in enumerate(mods_):
+                    vals = [e["by_module"].get(m, 0) for e in evo]
+                    series.append({"module": m, "label": MODULE_LABELS.get(m, REPORT_MODULES.get(m, m)),
+                                   "color": SERIES_COLORS[i_ % len(SERIES_COLORS)], "last": vals[-1],
+                                   "first": vals[0], "line": " ".join(f"{x},{y}" for x, y in
+                                                                      (pt(i, v) for i, v in enumerate(vals)))})
+            t["evo_chart"] = {"W": W, "H": H, "L": L, "B": B, "T": T, "top": top, "step": step, "series": series,
                               "open": " ".join(f"{x},{y}" for x, y in (pt(i, e["open"]) for i, e in enumerate(evo))),
                               "crit": " ".join(f"{x},{y}" for x, y in (pt(i, e["critical"]) for i, e in enumerate(evo))),
                               "pts": [{"x": pt(i, e["open"])[0], "y": pt(i, e["open"])[1], "yc": pt(i, e["critical"])[1],
@@ -981,11 +1045,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                    refresh=refresh, tv_theme=tv_theme, running=jobs.running())
         view = "totais" if request.args.get("view") == "totais" else "ultima"
         totals, tp = (_totals_data(rows, real) if view == "totais" else (None, _totals_params()))
+        tpage, TP = [], None
+        if totals:
+            items = [p for p in totals["problems"] if not tp["dev"] or p["device"] == tp["dev"]]
+            tpage, TP = paginate(items, "problema(s)")
         sched_alerts = schedule_alerts() if is_admin() else None
         return render_template("index.html", sched_alerts=sched_alerts, rows=rows, real=real, last=last, desc=desc,
                                chart=chart,
                                view=view, totals=totals, sel_tags=tp["tags"], op=tp["op"], tp=tp, meta=inv_meta(),
-                               PERIODS=TOTAL_PERIODS,
+                               PERIODS=TOTAL_PERIODS, tpage=tpage, TP=TP, MODULE_LABELS=MODULE_LABELS,
                                dev=request.args.get("dev", ""), REPORT_MODULES=REPORT_MODULES,
                                count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
                                crit=sum(1 for r in last.values() if r["status"] == "critical"),
@@ -1130,7 +1198,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def reports():
         """Lista de relatórios com filtros de seleção múltipla: tags (OU/E), equipamentos (OU), módulos (OU), período."""
         ctx = _reports_ctx()
-        ctx["rows"] = ctx["rows"][:500]
+        ctx["rows"], ctx["LP"] = paginate(ctx["rows"], "relatório(s)")
         saved = ((g.user.get("prefs") or {}).get("filters") or {})
         return render_template("reports.html", saved=sorted(saved.items(), key=lambda kv: kv[0].lower()),
                                PERIODS_REP=PERIODS_REP, **ctx)
@@ -1349,7 +1417,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             rows = [r for r in rows if r["active"] or r["status"] == "nao_validado"]
         rows.sort(key=lambda r: r["at_iso"], reverse=True)
         rows.sort(key=lambda r: (0 if r["status"] == "nao_validado" else 1 if r["active"] else 2))
-        return render_template("marks.html", rows=rows, show=show, ACTIONS=MARK_ACTIONS, MSTATUS=MARK_STATUS,
+        rows, P = paginate(rows, "tratativa(s)")
+        return render_template("marks.html", rows=rows, P=P, show=show, ACTIONS=MARK_ACTIONS, MSTATUS=MARK_STATUS,
                                LV={"critical": "CRÍTICO", "warning": "ALERTA", "info": "INFO"},
                                MODLAB=MODULE_LABELS, can_mark=lambda m: is_admin() or can_exec(m))
 
@@ -1504,7 +1573,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                                               d.credential, *d.tags]).lower())
                 and (not want or want & {t.lower() for t in d.tags})]
         raw = {str(x.get("name")): x for x in (raw_inventory().get("devices") or []) if isinstance(x, dict)}
-        return render_template("hosts.html", rows=rows, total=len(devs), q=q, tag=tag, inv_err=inv_err, raw=raw,
+        rows, P = paginate(rows, "equipamento(s)")
+        return render_template("hosts.html", rows=rows, P=P, total=len(devs), q=q, tag=tag, inv_err=inv_err, raw=raw,
                                meta=inv_meta(), inv_path=inventory_path)
 
     def _device_form() -> dict[str, Any]:
@@ -2373,9 +2443,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         sel_job, sel_res = request.args.get("agenda", ""), request.args.get("resultado", "")
         dur_chart = _duration_chart(runs, sel_job)
         shown = [r for r in runs if (not sel_job or r.get("job") == sel_job) and (not sel_res or r["status"] == sel_res)]
+        runs_page, runs_P = paginate(shown, "execução(ões)")
         return render_template("schedules.html", jobs=jl, err=err, installed=installed, cron_err=cron_err,
                                in_sync=(installed or "") == expected, expected=expected, path=schedule_path,
-                               runs=shown[:200], last_runs=last, sel_job=sel_job, sel_res=sel_res,
+                               runs=runs_page, P=runs_P,
+                               last_runs=last, sel_job=sel_job, sel_res=sel_res,
                                dur=dur_chart, alerts=schedule_alerts(force=True),
                                run_jobs=sorted({r.get("job", "") for r in runs} | {j.name for j in (jl or [])}))
 
@@ -2657,7 +2729,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         q = request.args.get("q", "").strip().lower()
         if q:
             rows = [r for r in rows if q in json.dumps(r, ensure_ascii=False).lower()]
-        return render_template("audit.html", rows=list(reversed(rows[-500:])), check=check, q=q,
+        page, P = paginate(list(reversed(rows)), "registro(s)")
+        return render_template("audit.html", rows=page, P=P, check=check, q=q,
                                total=len(rows), path=log_dir / _audit.FILE)
 
     # ------------------------------------------------------------------ backup e restauração

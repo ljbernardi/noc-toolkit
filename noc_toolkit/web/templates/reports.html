@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, pdf_form, chips, status_pill, msel with context %}{% block title %}Relatórios{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pdf_form, chips, status_pill, msel, pager with context %}{% block title %}Relatórios{% endblock %}
 {% block body %}
 <h1>Relatórios</h1>
 {% if saved or filtered %}<div class="savedf">
@@ -49,7 +49,8 @@
 {% else %}<p class="muted">Nenhum problema nos relatórios do filtro.</p>{% endfor %}
 </details>
 
-<p class="muted small">{{ total }} relatório(s){% if total > rows|length %}; mostrando {{ rows|length }}{% endif %}.</p>
+<h2 id="lista" style="margin-top:18px">Relatórios</h2>
+{{ pager(LP, '#lista') }}
 <div class="tbl"><table><tr><th>Data</th><th>Relatório</th><th>Status</th><th>Resumo</th><th>Arquivos</th></tr>
 {% for r in rows %}<tr><td class="nw">{{ r.ts.strftime('%d/%m/%Y %H:%M') }}</td>
 <td><a href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">{{ r.title }}</a><div class="small muted mono">{{ r.name }}</div></td>
@@ -57,4 +58,5 @@
 <td class="small">{{ ('Período ' ~ r.period ~ (' · ' ~ r.summary if r.summary else '')) if r.period else r.summary[:200] }}{{ chips(r) }}{% if r.dtags %}<div>{% for t in r.dtags[:12] %}<a class="tag" href="{{ url_for('reports', t=t) }}">#{{ t }}</a>{% endfor %}{% if r.dtags|length > 12 %} <span class="muted">+{{ r.dtags|length - 12 }}</span>{% endif %}</div>{% endif %}</td>
 <td class="small nw">{% if r.pdf %}<a href="{{ url_for('report_file', name=r.pdf) }}" target="_blank" rel="noopener">PDF</a> {% endif %}{{ pdf_form(r) }} {% if r.json %}<a href="{{ url_for('report_file', name=r.json) }}" target="_blank" rel="noopener">JSON</a> {% endif %}{% if r.txt %}<a href="{{ url_for('report_file', name=r.txt) }}" target="_blank" rel="noopener">Comandos</a>{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="muted">Nenhum relatório no filtro.</td></tr>{% endfor %}
 </table></div>
+{{ pager(LP, '#lista') }}
 {% endblock %}

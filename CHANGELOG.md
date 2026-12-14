@@ -18,6 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.87.0] - 2026-12-14
+
+### Adicionado
+- Totais do servidor: gráfico de evolução **Total / Por módulo**; **De onde veio a alta** (equipamentos e tipos de problema que mais cresceram no período); **Problemas mais repetidos** (mesmo tipo em vários equipamentos).
+- **Paginação** com 20 / 50 / Todos e contador "Mostrando X–Y de N" em Totais, Relatórios, Tratativas, Execuções das agendas, Auditoria e Equipamentos (a escolha fica na sessão).
+
+### Alterado
+- **Desempenho dos Totais:** resultado guardado em memória enquanto relatórios, tags e filtros não mudam; `settings.yaml` e inventário só são relidos quando mudam (antes, várias leituras do YAML por página); YAML lido com libyaml. Página dos Totais ~6× menor (só a página atual da lista). Num volume de 71 relatórios / 5.000 problemas: de ~0,5 s para ~0,01 s nas aberturas seguintes.
+- Auditoria: sem o limite de 500 registros (paginada).
+
 ## [0.86.1] - 2026-12-14
 
 ### Corrigido
