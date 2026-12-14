@@ -190,3 +190,34 @@ def test_install_server_ban_fake_root(tmp_path):
     r = run("remove")
     assert r.returncode == 0 and not (tmp_path / "f2b" / "jail.d" / "noc-toolkit.local").exists()
     assert not (tmp_path / "sbin" / "noc-toolkit-nft-sync").exists()
+
+
+def test_install_server_ban_reads_current_config(tmp_path):
+    """O fim do instalador confere o settings.yaml de verdade (não repete o trecho se já está configurado)."""
+    if os.geteuid() != 0:
+        pytest.skip("precisa de root")
+    inst = tmp_path / "noc"
+    for d in ("scripts", "web", ".venv/bin", "state"):
+        (inst / d).mkdir(parents=True)
+    for f in ("scripts/nft_sync.py", "scripts/install_server_ban.sh", "web/noc-toolkit-nft-sync.service.example",
+              "web/noc-toolkit-nft-sync.timer.example"):
+        (inst / f).write_bytes((ROOT / f).read_bytes())
+    fake = inst / ".venv" / "bin" / "noc-toolkit"
+    for d in ("systemd", "sbin", "bin"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "bin" / "systemctl").write_text("#!/bin/sh\nexit 0\n")
+    (tmp_path / "bin" / "systemctl").chmod(0o755)
+    env = dict(os.environ, SYSTEMD_DIR=str(tmp_path / "systemd"), SBIN=str(tmp_path / "sbin"),
+               PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+
+    def run():
+        return subprocess.run(["bash", str(inst / "scripts" / "install_server_ban.sh"), "--dir", str(inst), "--user",
+                               "root", "nftables"], env=env, capture_output=True, text=True)
+    fake.write_text("#!/bin/sh\necho 'Bloqueio no servidor: nftables a partir de 1 dia — 0 endereço(s) agora'\n")
+    fake.chmod(0o755)
+    out = run().stdout
+    assert "OK: o config/settings.yaml já está com server_ban.method: nftables" in out and "cole no" not in out
+    fake.write_text("#!/bin/sh\necho 'Bloqueio no servidor: desligado'\n")
+    out = run().stdout
+    assert "ainda NÃO está com server_ban.method: nftables" in out
+    assert "\nweb:\n  firewall:\n    server_ban:\n      method: nftables\n" in out          # coluna 0

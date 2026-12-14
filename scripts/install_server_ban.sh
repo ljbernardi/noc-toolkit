@@ -135,16 +135,41 @@ if [ "$METHOD" = "geo" ] || [ "$METHOD" = "remove" ]; then
   fi
 fi
 
-if [ "$METHOD" = "geo" ]; then
-  step "Falta (no config/settings.yaml, vale sem reiniciar)"
-  info "web:"
-  info "  firewall:"
-  info "    geo: {allow_countries: [BR]}     # o país de cada IP aparece mesmo sem isso"
-elif [ "$METHOD" != "remove" ]; then
-  step "Falta (no config/settings.yaml, vale sem reiniciar)"
-  info "web:"
-  info "  firewall:"
-  info "    server_ban: {method: $METHOD, min_block: $BANTIME}"
+# ------------------------------------------------------------------ configuração: confere o que já está valendo
+# Lê o config/settings.yaml pelo próprio toolkit, como o usuário do serviço (o root não executa código da instalação).
+current() {
+  [ "$DRY" -eq 0 ] && [ -x "$DIR/.venv/bin/noc-toolkit" ] || return 1
+  local cmd=(env -C "$DIR" "$DIR/.venv/bin/noc-toolkit" web-firewall list)
+  if [ "$SVC_USER" != "root" ] && command -v runuser >/dev/null 2>&1; then
+    runuser -u "$SVC_USER" -- "${cmd[@]}" 2>&1
+  else
+    "${cmd[@]}" 2>&1
+  fi
+}
+snippet() {   # trecho para colar no config/settings.yaml — na COLUNA 0, sem espaço antes de "web:"
+  printf '\n----- cole no config/settings.yaml (coluna 0; se já existir "web:", ponha só o "firewall:" dentro dele) -----\n'
+  printf '%s\n' "$@"
+  printf -- '-----\n'
+}
+
+if [ "$METHOD" != "remove" ]; then
+  step "Configuração (config/settings.yaml, vale sem reiniciar)"
+  out=$(current) || out=""
+  [ -n "$out" ] && printf '%s\n' "$out" | grep -E '^(AVISO|Bloqueio no servidor|Bloqueio por país|Atualização automática)' | sed 's/^/  /'
+  if [ "$METHOD" = "geo" ]; then
+    if printf '%s' "$out" | grep -q '^Bloqueio por país: só '; then
+      info "OK: bloqueio por país já configurado. O país de cada IP aparece de qualquer forma."
+    else
+      info "Bloqueio por país desligado (opcional — o país de cada IP aparece mesmo assim). Para ligar:"
+      snippet "web:" "  firewall:" "    geo:" "      allow_countries: [BR]"
+    fi
+  elif printf '%s' "$out" | grep -q "^Bloqueio no servidor: $METHOD"; then
+    info "OK: o config/settings.yaml já está com server_ban.method: $METHOD — nada a fazer."
+  else
+    [ -n "$out" ] && info "O config/settings.yaml ainda NÃO está com server_ban.method: $METHOD (veja acima)."
+    snippet "web:" "  firewall:" "    server_ban:" "      method: $METHOD" "      min_block: $BANTIME"
+    info "conferir depois: cd $DIR && .venv/bin/noc-toolkit web-firewall list"
+  fi
 else
   step "Falta"
   info "no config/settings.yaml: web.firewall.server_ban.method: none"
