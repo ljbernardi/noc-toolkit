@@ -122,6 +122,23 @@ document.addEventListener('click', function (e) {
   });
 });
 document.querySelectorAll('.tagpick').forEach(nocTagSync);
+/* totais do painel: tags marcadas, OU/E só com mais de uma, busca nas tags */
+function nocTotSync(f) {
+  var n = f.querySelectorAll('.tot-tags input:checked').length, op = f.querySelector('.tot-op');
+  if (op) { op.hidden = n < 2; }
+  f.querySelectorAll('.tot-tag').forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
+}
+document.addEventListener('change', function (e) {
+  var f = e.target.closest && e.target.closest('#totfilter');
+  if (f && e.target.matches('.tot-tags input')) { nocTotSync(f); }
+});
+document.addEventListener('input', function (e) {
+  if (!e.target.matches || !e.target.matches('.tot-q')) { return; }
+  var q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('#totfilter .tot-tag').forEach(function (l) {
+    l.style.display = !q || l.textContent.toLowerCase().indexOf(q) >= 0 ? '' : 'none';
+  });
+});
 /* menu ☰ em telas estreitas */
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('.navtoggle');
@@ -785,7 +802,29 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                    crit=sum(1 for r in last.values() if r["status"] == "critical"),
                                    warn=sum(1 for r in last.values() if r["status"] == "warning"),
                                    refresh=refresh, tv_theme=tv_theme, running=jobs.running())
+        view = "totais" if request.args.get("view") == "totais" else "ultima"
+        totals = None
+        sel_tags: list[str] = []
+        op = "and" if request.args.get("op") == "and" else "or"
+        if view == "totais":
+            from .totals import aggregate
+            raw_tags = [request.args.get("tag", ""), *request.args.getlist("t")]
+            sel_tags = sorted({t.strip().lower() for x in raw_tags for t in re.split(r"[,;]+", x) if t.strip()})
+            src = [r for r in (real or rows) if r["module"] != "executivo"]
+            rdir = reports_dir()
+            reps = []
+            for r in src:
+                p = rdir / r["name"]
+                try:
+                    reps.append({**r, "path": p, "mtime": p.stat().st_mtime})
+                except OSError:
+                    continue
+            devs, _ = devices_safe()
+            totals = aggregate(reps, {d.name: [t.lower() for t in d.tags] for d in devs}, sel_tags, op)
+            totals["demo_only"] = not real and bool(rows)
         return render_template("index.html", rows=rows, real=real, last=last, desc=desc, chart=chart,
+                               view=view, totals=totals, sel_tags=sel_tags, op=op, meta=inv_meta(),
+                               dev=request.args.get("dev", ""), REPORT_MODULES=REPORT_MODULES,
                                count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
                                crit=sum(1 for r in last.values() if r["status"] == "critical"),
                                warn=sum(1 for r in last.values() if r["status"] == "warning"),

@@ -1,5 +1,10 @@
 {% extends "base.html" %}{% from "_m.html" import chips, status_pill with context %}{% block title %}Início{% endblock %}
 {% block body %}
+<div class="viewtabs" role="tablist">
+  <a role="tab" href="{{ url_for('index') }}" class="{{ 'on' if view != 'totais' }}" aria-selected="{{ 'true' if view != 'totais' else 'false' }}">Última leitura</a>
+  <a role="tab" href="{{ url_for('index', view='totais') }}" class="{{ 'on' if view == 'totais' }}" aria-selected="{{ 'true' if view == 'totais' else 'false' }}">Totais do servidor</a>
+</div>
+{% if view == 'totais' %}{% include "_totals.html" %}{% else %}
 {% if not rows %}<div class="flash ok">Nenhum relatório ainda. {% if is_admin %}<a href="{{ url_for('runs') }}">Rode uma coleta</a> ou {% endif %}<a href="{{ url_for('executive') }}">gere o executivo</a>.</div>{% endif %}
 <div class="grid kpis">
   <div class="card kpi"><div class="v">{{ rows|length }}</div><div class="l">Relatórios disponíveis<br>{{ rows|length - real|length }} de demonstração</div></div>
@@ -54,6 +59,7 @@
     </table></div>
   </details>
 </div>
+{% endif %}
 <h2>Coletas recentes {% if running %}<span class="pill rodando">{{ running }} rodando</span>{% endif %}</h2>
 {% include "_jobs.html" %}
 {% endblock %}

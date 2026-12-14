@@ -1,0 +1,58 @@
+{% set T = totals %}
+<p class="muted small">Todos os problemas (crítico e alerta) de todos os relatórios gerados até agora{% if T.first %}, de {{ T.first.strftime('%d/%m/%Y %H:%M') }} a {{ T.last.strftime('%d/%m/%Y %H:%M') }}{% endif %}, <b>cada problema contado uma vez só</b>: mesmo módulo, equipamento, objeto e descrição (números à parte — "CPU 87%" e "CPU 91%" no mesmo equipamento são o mesmo problema). <b>Aberto</b> = apareceu no relatório mais recente que verificou o equipamento.{% if T.demo_only %} Só há relatórios de demonstração: os totais usam eles.{% endif %}</p>
+
+<form class="card" method="get" id="totfilter">
+  <input type="hidden" name="view" value="totais">
+  <div class="row" style="align-items:flex-start">
+    <div style="flex:3">
+      <label>Filtrar por tag {% if meta.tags %}<span class="muted">({{ meta.tags|length }} tags)</span>{% endif %}</label>
+      {% if not meta.tags %}<p class="small muted">Nenhuma tag cadastrada nos equipamentos.</p>{% else %}
+      {% if meta.tags|length > 12 %}<input type="search" class="tot-q" placeholder="procurar tag" style="max-width:260px">{% endif %}
+      <div class="tot-tags">{% for t in meta.tags %}<label class="tot-tag{{ ' on' if t in sel_tags }}"><input type="checkbox" name="t" value="{{ t }}"{{ ' checked' if t in sel_tags }}> {{ t }} <span class="muted">{{ meta.tag_counts.get(t, 0) }}</span></label>{% endfor %}</div>
+      {% endif %}
+    </div>
+    <div style="flex:1;min-width:200px">
+      <div class="tot-op" {% if sel_tags|length < 2 %}hidden{% endif %}>
+        <label>Mais de uma tag</label>
+        <label class="radio"><input type="radio" name="op" value="or"{{ ' checked' if op != 'and' }}> <b>OU</b> — equipamentos com qualquer uma</label>
+        <label class="radio"><input type="radio" name="op" value="and"{{ ' checked' if op == 'and' }}> <b>E</b> — só os que têm todas</label>
+      </div>
+      <p><button>Filtrar</button> {% if sel_tags %}<a class="btn sec" href="{{ url_for('index', view='totais') }}">Limpar</a>{% endif %}</p>
+    </div>
+  </div>
+  {% if sel_tags %}<p class="small">Filtro: {% for t in sel_tags %}<span class="tag">{{ t }}</span>{% if not loop.last %} <b>{{ 'E' if op == 'and' else 'OU' }}</b> {% endif %}{% endfor %}</p>{% endif %}
+</form>
+
+<div class="grid kpis">
+  <div class="card kpi"><div class="v {{ 'crit' if T.total else 'okv' }}">{{ T.total }}</div><div class="l">Problemas diferentes<br>em {{ T.reports }} relatório(s)</div></div>
+  <div class="card kpi"><div class="v {{ 'crit' if T.critical else 'okv' }}">{{ T.critical }}</div><div class="l">Críticos</div></div>
+  <div class="card kpi"><div class="v {{ 'warn' if T.warning else 'okv' }}">{{ T.warning }}</div><div class="l">Alertas</div></div>
+  <div class="card kpi"><div class="v {{ 'crit' if T.open else 'okv' }}">{{ T.open }}</div><div class="l">Ainda abertos<br>{{ T.total - T.open }} resolvido(s)</div></div>
+  <div class="card kpi"><div class="v">{{ T.devices }}</div><div class="l">Equipamentos com problema</div></div>
+</div>
+
+{% if T.total %}
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))">
+<div class="card"><h2 style="margin-top:0">Por módulo</h2>
+<div class="tbl"><table><tr><th>Módulo</th><th>Críticos</th><th>Alertas</th><th>Abertos</th><th>Total</th></tr>
+{% for m, b in T.by_module.items() %}<tr><td>{{ (REPORT_MODULES.get(m) or REPORT_MODULES.get(m|replace('_', '-')) or m) }}</td><td>{{ b.critical }}</td><td>{{ b.warning }}</td><td>{{ b.open }}</td><td><b>{{ b.total }}</b></td></tr>{% endfor %}
+</table></div></div>
+<div class="card"><h2 style="margin-top:0">Equipamentos com mais problemas</h2>
+<div class="tbl"><table><tr><th>Equipamento</th><th>Críticos</th><th>Alertas</th><th>Abertos</th></tr>
+{% for d, b in T.by_device %}<tr><td><a href="{{ url_for('index', view='totais', t=sel_tags, op=op, dev=d) }}#problemas">{{ d }}</a></td><td>{{ b.critical }}</td><td>{{ b.warning }}</td><td>{{ b.open }}</td></tr>{% endfor %}
+</table></div></div>
+</div>
+
+<h2 id="problemas">Problemas{% if dev %} de {{ dev }} <a class="small" href="{{ url_for('index', view='totais', t=sel_tags, op=op) }}#problemas">(todos)</a>{% endif %}</h2>
+{% set items = T.problems|selectattr('device', 'equalto', dev)|list if dev else T.problems %}
+<div class="tbl"><table><tr><th>Situação</th><th>Severidade</th><th>Módulo</th><th>Equipamento</th><th>Objeto</th><th>Descrição (última vez)</th><th>Vezes</th><th>Primeira</th><th>Última</th></tr>
+{% for p in items[:500] %}<tr class="sev-{{ p.severity }}">
+<td>{% if p.open %}<span class="pill critical">aberto</span>{% else %}<span class="pill ok">resolvido</span>{% endif %}</td>
+<td><span class="pill {{ p.severity }}">{{ 'CRÍTICO' if p.severity == 'critical' else 'ALERTA' }}</span></td>
+<td class="small">{{ (REPORT_MODULES.get(p.module) or REPORT_MODULES.get(p.module|replace('_', '-')) or p.module) }}</td><td class="nw">{{ p.device }}</td><td class="mono small">{{ p.subject }}</td>
+<td class="small">{{ p.message }} <a href="{{ url_for('report_file', name=p.report) }}#device-{{ p.device }}" title="Abrir o relatório">↗</a></td>
+<td>{{ p.count }}</td><td class="nw small">{{ p.first.strftime('%d/%m %H:%M') }}</td><td class="nw small">{{ p.last.strftime('%d/%m %H:%M') }}</td></tr>{% endfor %}
+</table></div>
+{% if items|length > 500 %}<p class="small muted">Mostrando 500 de {{ items|length }} — filtre por tag para ver menos.</p>{% endif %}
+{% elif T.reports %}<div class="flash ok">Nenhum problema crítico ou de alerta nos {{ T.reports }} relatório(s){{ ' com essas tags' if sel_tags }}.</div>
+{% else %}<div class="flash ok">Nenhum relatório{{ ' com equipamentos dessas tags' if sel_tags else '' }} ainda.</div>{% endif %}

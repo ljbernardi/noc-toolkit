@@ -1152,3 +1152,35 @@ def test_identity_brand_color(inst):
     assert "<style>:root{--accent:#e4007c}:root[data-theme=dark]{--accent:#f073b7}" in home
     post(c, "/identificacao", organization="Prov X", department="NOC", default_color="1")
     assert "--accent:#e4007c" not in c.get("/").get_data(as_text=True)
+
+
+def test_home_totals_view(inst):
+    root, app = inst
+    from noc_toolkit.core.inventory import load_inventory
+    devs = load_inventory(root / "inventory" / "devices.yaml")
+    a, b = devs[0], devs[1]
+    ta = sorted(a.tags)[0]
+    tb = next(x for x in sorted({t for d in devs for t in d.tags}) if x != ta)
+    rep = root / "reports"
+    rep.mkdir(exist_ok=True)
+
+    def mk(name, rows, devices):
+        body = "".join(f'<tr class="sev-{s}"><td>x</td><td><a href="#device-{d}" data-jump="{d}">{d}</a></td>'
+                       f'<td class="mono">{o}</td><td>{m}</td></tr>' for s, d, o, m in rows)
+        (rep / name).write_text('<div class="banner warning">x</div><h1>T</h1><table>' + body + "</table>" +
+                                "".join(f'<details class="device" id="device-{d}"></details>' for d in devices))
+    mk("system_health_20261201_080000.html", [("warning", a.name, "CPU", "CPU 85%")], [a.name, b.name])
+    mk("system_health_20261202_080000.html", [("critical", a.name, "CPU", "CPU 97%"),
+                                               ("warning", b.name, "Disco", "disco 91%")], [a.name, b.name])
+    c = login(app)
+    page = c.get("/").get_data(as_text=True)
+    assert "Última leitura</a>" in page and "Totais do servidor</a>" in page and "Relatórios disponíveis" in page
+    page = c.get("/?view=totais").get_data(as_text=True)
+    assert "Problemas diferentes" in page and ">2</div>" in page and "Relatórios disponíveis" not in page
+    assert f'<input type="checkbox" name="t" value="{ta}"' in page and 'class="tot-op" hidden' in page
+    page = c.get(f"/?view=totais&t={ta}").get_data(as_text=True)
+    assert a.name in page and "Filtro:" in page
+    page = c.get(f"/?view=totais&t={ta}&t={tb}&op=and").get_data(as_text=True)
+    assert 'class="tot-op" hidden' not in page and 'value="and" checked' in page
+    assert "<b>E</b>" in page
+    assert "nocTotSync" in c.get("/static/app.js").get_data(as_text=True)
