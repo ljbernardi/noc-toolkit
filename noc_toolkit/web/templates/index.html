@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_m.html" import chips, status_pill with context %}{% block title %}Início{% endblock %}
 {% block body %}
+{% from "_m.html" import sched_missed with context %}{{ sched_missed(sched_alerts) }}
 <div class="viewtabs" role="tablist">
   <a role="tab" href="{{ url_for('index') }}" class="{{ 'on' if view != 'totais' }}" aria-selected="{{ 'true' if view != 'totais' else 'false' }}">Última leitura</a>
   <a role="tab" href="{{ url_for('index', view='totais') }}" class="{{ 'on' if view == 'totais' }}" aria-selected="{{ 'true' if view == 'totais' else 'false' }}">Totais do servidor</a>

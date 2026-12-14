@@ -18,6 +18,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.85.0] - 2026-12-14
+
+### Adicionado
+- **Aviso de agenda que não rodou** (Início e Agendamentos, para quem tem acesso total): agenda ativa que passou do horário previsto (+20 min) sem execução registrada, com o horário previsto, a última execução e o motivo provável (cron não instalado, desatualizado ou ilegível).
+- **Gráfico de duração das agendas** (últimos 30 dias, uma linha por agenda, com média/máximo/última e destaque nas execuções com erro ou crítico).
+
 ## [0.84.0] - 2026-12-14
 
 ### Adicionado

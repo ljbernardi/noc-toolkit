@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_m.html" import sched_missed with context %}
 {% macro runpill(st) %}<span class="pill {{ {'ok': 'ok', 'alerta': 'warning', 'crítico': 'critical', 'erro': 'critical', 'interrompida': 'critical', 'rodando': 'rodando'}.get(st, 'info') }}">{{ st|upper }}</span>{% endmacro %}
 {% macro origin_label(o) %}{% if o == 'cron' %}agendamento (cron){% elif (o or '').startswith('painel:') %}painel — {{ o[7:] }}{% else %}{{ o or '—' }}{% endif %}{% endmacro %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Agendamentos{% endblock %}
 {% block body %}
@@ -26,6 +26,19 @@
 <form class="inline" method="post" action="{{ url_for('schedule_delete', name=j.name) }}" data-confirm="Apagar a agenda {{ j.name }}?">{{ csrf_field() }}<button class="link">apagar</button></form></td>{% endif %}</tr>{% endfor %}
 </table></div>
 <h2 id="execucoes">Execuções das agendas</h2>
+{{ sched_missed(alerts, full=True) }}
+{% if dur %}<div class="card chart evo durc">
+  <h3 style="margin-top:0">Duração das execuções — últimos {{ dur.days }} dias{% if sel_job %} · {{ sel_job }}{% endif %}</h3>
+  <p class="small" style="margin:0 0 6px">{% for s in dur.series %}<span class="lg"><i class="sw" style="background:{{ s.color }}"></i>{{ s.job }} <span class="muted">— média {{ s.avg }}, máx. {{ s.max }}, última {{ s.last }} ({{ s.n }} exec.)</span></span>{% endfor %}{% if dur.omitted %} <span class="muted">+{{ dur.omitted }} agenda(s) — filtre para ver</span>{% endif %}</p>
+  <svg viewBox="0 0 {{ dur.W }} {{ dur.H }}" role="img" aria-label="Duração das execuções das agendas">
+  {% for t in dur.ticks %}<line x1="{{ dur.L }}" x2="{{ dur.W - 10 }}" y1="{{ t.y }}" y2="{{ t.y }}" class="grid"/><text x="{{ dur.L - 8 }}" y="{{ t.y + 4 }}" class="tick" text-anchor="end">{{ t.label }}</text>{% endfor %}
+  {% for t in dur.xt %}<text x="{{ t.x }}" y="{{ dur.H - dur.B + 18 }}" class="tick" text-anchor="middle">{{ t.label }}</text>{% endfor %}
+  {% for s in dur.series %}<polyline fill="none" stroke="{{ s.color }}" stroke-width="2" stroke-linejoin="round" points="{{ s.line }}"/>
+    {% for p in s.pts %}<g class="pt"><title>{{ s.job }} · {{ p.t.strftime('%d/%m %H:%M') }}: {{ p.v }} ({{ p.st }})</title><circle cx="{{ p.x }}" cy="{{ p.y }}" r="7" fill="transparent"/><circle cx="{{ p.x }}" cy="{{ p.y }}" r="3" fill="{{ s.color }}" class="{{ 'bad' if p.st in ('erro', 'crítico') }}"/></g>{% endfor %}
+  {% endfor %}
+  </svg>
+  <p class="small muted" style="margin:4px 0 0">Cada ponto é uma execução concluída (passe o mouse para ver data, duração e resultado). Use o filtro "Agenda" abaixo para ver uma só.</p>
+</div>{% endif %}
 <p class="small muted">Cada execução de agenda (pelo cron, pelo botão "rodar agora" ou no terminal) fica registrada em <span class="mono">state/schedule_runs.jsonl</span>, com o resultado de cada módulo e o relatório gerado. <b>Interrompida</b> = começou e não terminou em 6 h (processo morto ou servidor reiniciado).{% if is_admin %} <a href="{{ url_for('schedule_log') }}">Ver a saída do cron (logs/schedule.log)</a>{% endif %}</p>
 <form method="get" class="row" style="align-items:flex-end;margin-bottom:8px">
   <div style="flex:0;min-width:180px"><label for="rj">Agenda</label><select name="agenda" id="rj"><option value="">todas</option>{% for n in run_jobs %}<option{{ ' selected' if n == sel_job }}>{{ n }}</option>{% endfor %}</select></div>

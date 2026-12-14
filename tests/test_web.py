@@ -1562,3 +1562,47 @@ def test_update_check_reads_git_tags(tmp_path):
     import pytest
     with pytest.raises(RuntimeError):
         latest_from_git(tmp_path)
+
+
+def test_cron_and_missed_schedules():
+    from datetime import datetime, timedelta
+    from noc_toolkit.core.schedlog import Cron, missed
+    from noc_toolkit.core.schedule import Job
+    mon = datetime(2026, 12, 14, 10, 0)                                    # segunda-feira
+    assert Cron("10 3 * * 1-5").last_before(mon) == datetime(2026, 12, 14, 3, 10)
+    assert Cron("0 6,18 * * mon-fri").last_before(datetime(2026, 12, 13, 12)) == datetime(2026, 12, 11, 18, 0)
+    assert Cron("*/30 * * * *").last_before(datetime(2026, 12, 14, 10, 17)) == datetime(2026, 12, 14, 10, 0)
+    assert Cron("0 0 1 * 0").match(datetime(2026, 12, 1)) and Cron("0 0 1 * 0").match(datetime(2026, 12, 6))
+    jobs = [Job("a", ["system"], cron=["10 3 * * *"]), Job("b", ["bgp"], cron=["0 8 * * *"]),
+            Job("c", ["bgp"], cron=["0 9 * * *"], enabled=False), Job("d", ["bgp"], cron=["50 9 * * *"])]
+    runs = [{"job": "b", "start_dt": datetime(2026, 12, 14, 8, 0, 20), "status": "ok"},
+            {"job": "a", "start_dt": datetime(2026, 12, 13, 3, 10), "status": "ok"},
+            {"job": "d", "start_dt": datetime(2026, 12, 13, 9, 50), "status": "ok"}]
+    m = missed(jobs, runs, mon, since=datetime(2026, 12, 1))
+    assert [x["job"] for x in m] == ["a"] and m[0]["expected"] == datetime(2026, 12, 14, 3, 10)
+    assert m[0]["last"]["start_dt"].day == 13                    # "d" de hoje (09:50) ainda está na tolerância
+    assert missed(jobs, runs, mon, since=datetime(2026, 12, 14, 5)) == []   # antes de começar a registrar
+
+
+def test_schedule_missed_alert_and_duration_chart(inst):
+    root, app = inst
+    from datetime import datetime, timedelta
+    from noc_toolkit.core.schedlog import SchedLog
+    (root / "config" / "schedule.yaml").write_text(
+        "jobs:\n  - name: madrugada\n    modules: [system]\n    cron: ['*/5 * * * *']\n"
+        "  - name: diaria\n    modules: [bgp]\n    at: ['00:00']\n")
+    log = SchedLog(root / "state" / "schedule_runs.jsonl")
+    log.path.parent.mkdir(exist_ok=True)
+    log.path.with_name(log.path.name + ".since").write_text((datetime.now() - timedelta(days=3)).isoformat())
+    for d in (3, 2, 1):
+        start = datetime.now() - timedelta(days=d)
+        rid = log.start("diaria", ["bgp"], "")
+        log.end(rid, "diaria", [{"module": "bgp", "rc": 0, "report": "", "seconds": 60 * d}], start)
+    c = login(app)
+    home = c.get("/").get_data(as_text=True)
+    assert "agenda(s) não rodaram no horário previsto" in home and "<b>madrugada</b>" in home
+    assert "não estão instaladas no cron" in home or "Não consegui ler o crontab" in home
+    assert "não rodaram" not in login(app, "leitor", READ_PW).get("/").get_data(as_text=True)
+    page = c.get("/agendas").get_data(as_text=True)
+    assert "Duração das execuções" in page and "diaria" in page and "média" in page and "<polyline" in page
+    assert "Duração das execuções" not in c.get("/agendas?agenda=madrugada").get_data(as_text=True)
