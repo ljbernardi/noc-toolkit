@@ -20,6 +20,8 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 header.top{display:flex;align-items:center;gap:18px;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
 header.top .brand{display:flex;align-items:center;gap:12px;margin-right:auto}
 header.top .logo{max-height:38px;max-width:150px;object-fit:contain}
+.lg-dark{display:none}:root[data-theme=dark] .lg-light{display:none}:root[data-theme=dark] .lg-dark{display:inline-block}
+@media (prefers-color-scheme:dark){:root[data-theme=auto] .lg-light{display:none}:root[data-theme=auto] .lg-dark{display:inline-block}}
 header.top .org{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 header.top .app{font-weight:600}
 nav.main{display:flex;gap:2px;flex-wrap:wrap}nav.main a{padding:5px 8px;font-size:13.5px;border-radius:6px;color:var(--fg)}
@@ -160,13 +162,13 @@ pre,code{overflow-wrap:anywhere}
 @media (min-width:2400px){html{zoom:1.35}main{max-width:1600px}}
 @media (min-width:3200px){html{zoom:1.75}main{max-width:1700px}}
 </style>
-{% if ident.css_panel %}<style>{{ ident.css_panel|safe }}</style>{% elif ident.color %}<style>:root{--accent:{{ ident.color }}}:root[data-theme=dark]{--accent:{{ ident.color_dark }}}@media (prefers-color-scheme:dark){:root[data-theme=auto]{--accent:{{ ident.color_dark }}}}</style>{% endif %}
+{% if ident.css_panel %}<style id="theme-org">{{ ident.css_panel|safe }}</style>{% elif ident.color %}<style id="theme-org">:root{--accent:{{ ident.color }}}:root[data-theme=dark]{--accent:{{ ident.color_dark }}}@media (prefers-color-scheme:dark){:root[data-theme=auto]{--accent:{{ ident.color_dark }}}}</style>{% endif %}
 </head>
 <body{% if tv_theme is defined %} class="tv"{% endif %}>
 {% block header %}{% if me %}
 <header class="top">
   <div class="brand">
-    {% if ident.logo %}<img class="logo" src="{{ ident.logo }}" alt="">{% endif %}
+    {% if ident.logo %}<img class="logo{{ ' lg-light' if ident.logo_dark }}" src="{{ ident.logo }}" alt="">{% if ident.logo_dark %}<img class="logo lg-dark" src="{{ ident.logo_dark }}" alt="">{% endif %}{% endif %}
     <div><div class="org">{{ ident.header }}</div><div class="app">NOC Automation Toolkit</div></div>
   </div>
   <button type="button" class="navtoggle" aria-label="Menu" aria-expanded="false" aria-controls="mainnav" title="Menu">☰{% if hk_alerts %}<span class="n pill critical">{{ hk_alerts }}</span>{% endif %}</button>

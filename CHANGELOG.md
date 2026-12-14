@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.82.0] - 2026-12-14
+
+### Adicionado
+- **Tema por usuário:** Minha conta → Tema de cores — cada pessoa escolhe um tema só para si (ou "Tema da empresa"); vale no painel e nos relatórios abertos pelo painel. Arquivos e PDFs seguem o tema da empresa. Auditoria `tema-usuario`.
+- **Logotipo do modo escuro** (`general.logo_dark`): versão clara do logotipo para fundo escuro, trocada sozinha no painel, login, modo TV e relatórios conforme o tema; o PDF usa o normal. Upload em Identificação da Empresa; CLI `identity --logo-dark ARQUIVO` / `--no-logo-dark`.
+- **Prévia ao vivo dos temas:** clicar num tema (Identificação da Empresa ou Minha conta) já mostra o painel com ele; Gravar mantém.
+
 ## [0.81.0] - 2026-12-14
 
 ### Adicionado

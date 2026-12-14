@@ -222,7 +222,7 @@ def test_brand_color(tmp_path):
     run = RunResult(module="environment", title="Env", started_at=datetime(2026, 12, 13, 10),
                     finished_at=datetime(2026, 12, 13, 10))
     html = render_html(EnvironmentHealthModule(), run, s)
-    assert "<style>:root{--accent:#e4007c}" in html and "--accent:#f073b7" in html and "@media print" in html
+    assert "<style id=\"theme-org\">:root{--accent:#e4007c}" in html and "--accent:#f073b7" in html and "@media print" in html
     _cli("identity", "--no-color", cwd=tmp_path)
     assert "brand_color" not in cfg.read_text().split("general:")[1].split("\n\n")[0] or \
         "#e4007c" not in cfg.read_text()

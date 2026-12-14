@@ -23,7 +23,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
                    url_for)
 
 from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inventory, normalize_tag
-from ..core.settings import (COLOR_THEMES, color_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
+from ..core.settings import (COLOR_THEMES, color_theme, theme_css, with_user_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
                              identity_mutator, load_settings, logo_check, logo_path)
 from ..core.yamledit import edit_inventory
 from . import cronblock, envfile
@@ -176,6 +176,17 @@ document.addEventListener('click', function (e) {
 });
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') { document.querySelectorAll('.msel[open]').forEach(function (d) { d.open = false; }); }
+});
+/* temas de cores: prévia ao vivo ao clicar (desliga o tema gravado e aplica o escolhido; gravar mantém) */
+document.addEventListener('change', function (e) {
+  var box = e.target.closest && e.target.closest('[data-live-theme]');
+  if (!box || e.target.type !== 'radio') { return; }
+  box.querySelectorAll('.theme-opt').forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
+  var org = document.getElementById('theme-org'), live = document.getElementById('theme-live');
+  if (org) { org.media = 'not all'; }
+  if (!live) { live = document.createElement('style'); live.id = 'theme-live'; document.head.appendChild(live); }
+  live.textContent = e.target.getAttribute('data-css') || '';
+  var note = box.parentNode.querySelector('.live-note'); if (note) { note.hidden = false; }
 });
 /* menu ☰ em telas estreitas */
 document.addEventListener('click', function (e) {
@@ -485,6 +496,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             session["csrf"] = secrets.token_urlsafe(32)
         try:
             ident = identity(settings(), with_logo=True)
+            ident = with_user_theme(ident, ((g.get("user") or {}).get("prefs") or {}).get("color_theme", ""))
         except Exception:  # noqa: BLE001 — o painel abre mesmo com o settings.yaml quebrado
             ident = {"header": "NOC Automation Toolkit", "logo": "", "favicon": "", "organization": ""}
         from .. import __version__
@@ -683,7 +695,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     session["rev"] = users.get(g.user["name"])["rev"]
                     flash("Senha alterada.", "ok")
                     return redirect(url_for("account"))
-        return render_template("account.html")
+        return render_template("account.html", THEMES=COLOR_THEMES, org_theme=color_theme(settings())[0],
+                               THEME_CSS={k: theme_css(k, "panel") for k in COLOR_THEMES},
+                               my_theme=(g.user.get("prefs") or {}).get("color_theme", ""))
 
     # ------------------------------------------------------------------ relatórios
     _meta_cache: dict[tuple[str, float], dict[str, Any]] = {}
@@ -948,6 +962,18 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         back = request.form.get("back", "")
         return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("index"))
 
+    @app.post("/preferencias/cores")
+    def color_pref():
+        """Tema de cores só deste usuário no painel e nos relatórios abertos por ele ("" = o da empresa)."""
+        v = request.form.get("color_theme", "")
+        try:
+            users.set_pref(g.user["name"], "color_theme", v)
+        except UserError:
+            abort(400)
+        audit("tema-usuario", v or "empresa")
+        flash("Tema de cores atualizado (só para você)." if v else "Voltou a usar o tema da empresa.", "ok")
+        return redirect(url_for("account"))
+
     @app.get("/relatorios")
     def reports():
         """Lista de relatórios com filtros de seleção múltipla: tags (OU/E), equipamentos (OU) e módulos (OU)."""
@@ -1033,6 +1059,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                    f'data-comments="{_html.escape(json.dumps(mark_comments(), ensure_ascii=False))}"></script>')
             # a meta CSP do arquivo (feita para abrir do disco) bloquearia o script: no painel vale o cabeçalho
             doc = re.sub(r'<meta http-equiv="Content-Security-Policy" content="[^"]*">', "", doc, count=1)
+            ut = (g.user.get("prefs") or {}).get("color_theme", "")
+            if ut in COLOR_THEMES:            # tema escolhido pelo usuário vale também no relatório aberto pelo painel
+                doc = re.sub(r'<style id="theme-org">.*?</style>', "", doc, count=1, flags=re.S)
+                css = theme_css(ut, "report")
+                j = doc.find("</head>")
+                if css and j >= 0:
+                    doc = doc[:j] + f'<style id="theme-user">{css}</style>' + doc[j:]
             i = doc.rfind("</body>")
             doc = doc[:i] + tag + doc[i:] if i >= 0 else doc + tag
             resp = Response(doc, mimetype="text/html")
@@ -1767,6 +1800,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     want["color_theme"] = None if theme == "padrao" else theme
                     want["brand_color"] = None             # o tema substitui a cor avulsa antiga
             for key, label, types, limit in (("logo", "Logotipo", LOGO_TYPES, LOGO_MAX_BYTES),
+                                             ("logo_dark", "Logotipo do modo escuro", LOGO_TYPES, LOGO_MAX_BYTES),
                                              ("favicon", "Ícone da aba", FAVICON_TYPES, FAVICON_MAX_BYTES)):
                 up = request.files.get(key)
                 if up and up.filename:
@@ -1791,16 +1825,20 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     want[key] = None
             ch = settings_edit(identity_mutator(want))
             audit("identificacao", org, department=dept, logo="logo" in want, favicon="favicon" in want,
+                  logo_escuro="logo_dark" in want,
                   tema=want.get("color_theme", "padrao") if "color_theme" in want else "")
             flash("Identificação gravada (vale para os próximos relatórios)." if ch else "Nada a alterar.", "ok")
             return redirect(url_for("identity_page"))
-        lp, fp = logo_path(s), logo_path(s, "favicon")
+        lp, fp, dp = logo_path(s), logo_path(s, "favicon"), logo_path(s, "logo_dark")
+        dwarn = (logo_check(dp, "logo_dark") if dp.is_file() else f"{dp} não existe") if dp else None
         warn = (logo_check(lp) if lp.is_file() else f"{lp} não existe") if lp else None
         fwarn = (logo_check(fp, "favicon") if fp.is_file() else f"{fp} não existe") if fp else None
         g_ = s.get("general") or {}
         return render_template("identity.html", org=g_.get("organization") or "",
                                dept=g_.get("department") or g_.get("report_header") or "", logo=lp, warn=warn,
-                               favicon=fp, fwarn=fwarn, twarn=color_theme(s)[1], THEMES=COLOR_THEMES)
+                               favicon=fp, fwarn=fwarn, twarn=color_theme(s)[1], THEMES=COLOR_THEMES,
+                               logo_dark=dp, dwarn=dwarn, THEME_CSS={k: theme_css(k, "panel") for k in COLOR_THEMES},
+                               org_theme=color_theme(s)[0])
 
     # ------------------------------------------------------------------ host keys SSH
     @app.route("/host-keys", methods=["GET", "POST"])

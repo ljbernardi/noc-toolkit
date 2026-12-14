@@ -3,7 +3,7 @@
 {% block header %}
 <header class="top">
   <div class="brand">
-    {% if ident.logo %}<img class="logo" src="{{ ident.logo }}" alt="">{% endif %}
+    {% if ident.logo %}<img class="logo{{ ' lg-light' if ident.logo_dark }}" src="{{ ident.logo }}" alt="">{% if ident.logo_dark %}<img class="logo lg-dark" src="{{ ident.logo_dark }}" alt="">{% endif %}{% endif %}
     <div><div class="org">{{ ident.header }}</div><div class="app" style="font-size:22px">NOC Automation Toolkit — relatórios</div></div>
   </div>
   <div style="text-align:right">

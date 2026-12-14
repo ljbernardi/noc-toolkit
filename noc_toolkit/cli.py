@@ -255,6 +255,9 @@ def build_parser() -> argparse.ArgumentParser:
     idn.add_argument("--logo", metavar="ARQUIVO",
                      help="PNG/JPG/SVG/WEBP/GIF até 256 KB; relativo à instalação (ex.: config/logo.png)")
     idn.add_argument("--no-logo", action="store_true", help="remove o logotipo")
+    idn.add_argument("--logo-dark", metavar="ARQUIVO",
+                     help="logotipo para o modo escuro (versão clara, mesmo formato e limite do --logo)")
+    idn.add_argument("--no-logo-dark", action="store_true", help="remove o logotipo do modo escuro")
     idn.add_argument("--favicon", metavar="ARQUIVO",
                      help="ícone da aba (PNG/ICO/SVG/JPG/WEBP/GIF até 64 KB); sem ele, usa o logotipo")
     idn.add_argument("--no-favicon", action="store_true", help="remove o ícone próprio (volta a usar o logotipo)")
@@ -954,6 +957,16 @@ def cmd_identity(args) -> int:
         want["logo"] = args.logo
     if args.no_logo:
         want["logo"] = None
+    if args.logo_dark:
+        p = Path(args.logo_dark).expanduser()
+        full = p if p.is_absolute() else install_dir(settings) / p
+        why = logo_check(full, "logo_dark") if full.is_file() else f"general.logo_dark: {full} não existe"
+        if why:
+            print(f"ERRO: {why}", file=sys.stderr)
+            return EXIT_ERROR
+        want["logo_dark"] = args.logo_dark
+    if args.no_logo_dark:
+        want["logo_dark"] = None
     if args.favicon:
         p = Path(args.favicon).expanduser()
         full = p if p.is_absolute() else install_dir(settings) / p
@@ -987,6 +1000,12 @@ def cmd_identity(args) -> int:
         else:
             why = logo_check(lp) if lp.is_file() else f"{lp} não existe"
             print(f"Logotipo:   {lp}" + (f"  [AVISO] {why}" if why else ""))
+        dp = logo_path(settings, "logo_dark")
+        if dp is None:
+            print("Logo escuro: (o mesmo logotipo — general.logo_dark)")
+        else:
+            why = logo_check(dp, "logo_dark") if dp.is_file() else f"{dp} não existe"
+            print(f"Logo escuro: {dp}" + (f"  [AVISO] {why}" if why else ""))
         fp = logo_path(settings, "favicon")
         if fp is None:
             print("Favicon:    (o logotipo — general.favicon)")

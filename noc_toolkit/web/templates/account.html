@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Minha conta{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, theme_cards with context %}{% block title %}Minha conta{% endblock %}
 {% block body %}
 <h1>Minha conta</h1>
 <div class="card" style="max-width:460px">
@@ -8,6 +8,14 @@
     <label>Senha nova (mínimo 10 caracteres)</label><input type="password" name="new" autocomplete="new-password" required minlength="10" style="width:100%">
     <label>Confirme a senha nova</label><input type="password" name="confirm" autocomplete="new-password" required style="width:100%">
     <p><button>Trocar senha</button></p>
+  </form>
+</div>
+<h2>Tema de cores</h2>
+<div class="card" style="max-width:640px">
+  <p class="small muted">Só para você: vale no painel e nos relatórios abertos por ele. Os arquivos dos relatórios e os PDFs continuam com o tema da empresa. Claro/escuro continua no botão do menu.</p>
+  <form method="post" action="{{ url_for('color_pref') }}">{{ csrf_field() }}
+    {{ theme_cards('color_theme', THEMES, THEME_CSS, my_theme, empresa=org_theme) }}
+    <p><button>Gravar tema</button></p>
   </form>
 </div>
 <h2>Verificação em duas etapas (aplicativo autenticador)</h2>
