@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.80.0] - 2026-12-14
+
+### Adicionado
+- Totais do servidor: **período** (tudo ou últimos 7, 15, 30, 45, 60, 90 dias) e **situação** (todos, só abertos, só resolvidos).
+- Totais: **⬇ CSV** com a lista de problemas filtrada (`;`, UTF-8 com BOM, para o Excel); auditoria `exportar-totais`.
+- Totais: gráfico **Evolução — problemas abertos por dia** (abertos e críticos abertos), com tendência ▼ melhorando / ▲ piorando e "Ver dados".
+- Cache em disco da leitura dos relatórios (`state/cache/relatorios/`), invalidado pelo mtime e limpo de hora em hora.
+- Tratar ▾: **Desfazer** no aviso de confirmação; **comentários prontos** (`web.marks_comments`); histórico expansível em cada linha da tela Tratativas.
+
 ## [0.79.0] - 2026-12-14
 
 ### Adicionado

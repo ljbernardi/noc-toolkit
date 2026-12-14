@@ -41,6 +41,9 @@ REPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-
 # relatório aberto no painel com o script das tratativas (mesma origem; nada de terceiros)
 REPORT_CSP_PANEL = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
                     "connect-src 'self'; img-src data:; form-action 'self'")
+TOTAL_PERIODS = (7, 15, 30, 45, 60, 90)
+MARK_COMMENTS = ("Manutenção programada", "Falso positivo", "Equipamento em desativação",
+                 "Chamado aberto com a operadora", "Corrigido em campo", "Aguardando janela de manutenção")
 MARK_MODULES = ("bgp", "ospf-mpls", "system", "environment", "gpon", "bng", "cgnat")
 MODULE_LABELS = {"bgp": "BGP", "ospf-mpls": "IGP & MPLS", "system": "System", "environment": "Environment",
                  "gpon": "GPON", "bng": "BNG", "cgnat": "CGNAT", "executivo": "Executivo",
@@ -135,6 +138,9 @@ function nocTotSync(f) {
 document.addEventListener('change', function (e) {
   var f = e.target.closest && e.target.closest('#totfilter');
   if (f && e.target.matches('.tot-tags input')) { nocTotSync(f); }
+  if (e.target.matches && e.target.matches('.seg input')) {
+    e.target.closest('.segs').querySelectorAll('.seg').forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
+  }
 });
 document.addEventListener('input', function (e) {
   if (!e.target.matches || !e.target.matches('.tot-q')) { return; }
@@ -773,6 +779,90 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         d = s // 86400
         return f"há {d} dia" + ("" if d == 1 else "s")
 
+    # ------------------------------------------------------------------ totais do servidor (Início)
+    from . import totals as _totals
+    _totals.configure(state_dir / "cache" / "relatorios")
+    _prune_at = [0.0]
+
+    def _totals_params() -> dict[str, Any]:
+        raw_tags = [request.args.get("tag", ""), *request.args.getlist("t")]
+        tags = sorted({t.strip().lower() for x in raw_tags for t in re.split(r"[,;]+", x) if t.strip()})
+        try:
+            days = int(request.args.get("dias", "0"))
+        except ValueError:
+            days = 0
+        sit = request.args.get("sit", "")
+        return {"tags": tags, "op": "and" if request.args.get("op") == "and" else "or",
+                "days": days if days in TOTAL_PERIODS else 0,
+                "sit": sit if sit in ("abertos", "resolvidos") else "", "dev": request.args.get("dev", "")}
+
+    def _totals_data(rows: list[dict[str, Any]], real: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
+        tp = _totals_params()
+        src = [r for r in (real or rows) if r["module"] != "executivo"]
+        rdir = reports_dir()
+        reps = []
+        for r in src:
+            p = rdir / r["name"]
+            try:
+                reps.append({**r, "path": p, "mtime": p.stat().st_mtime})
+            except OSError:
+                continue
+        if time.time() - _prune_at[0] > 3600:              # limpa do cache os relatórios apagados
+            _prune_at[0] = time.time()
+            try:
+                _totals.prune(x.name for x in rdir.glob("*.html"))
+            except OSError:
+                pass
+        devs, _ = devices_safe()
+        since = datetime.combine(datetime.now().date() - timedelta(days=tp["days"] - 1), datetime.min.time()) \
+            if tp["days"] else None
+        t = _totals.aggregate(reps, {d.name: [x.lower() for x in d.tags] for d in devs}, tp["tags"], tp["op"],
+                              status=tp["sit"], since=since)
+        t["demo_only"] = not real and bool(rows)
+        evo = t["evolution"][-(tp["days"] or 90):]
+        t["evolution"] = evo
+        if evo:
+            top = max([e["open"] for e in evo] + [1])
+            step = next(x for x in (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 10**9) if top / x <= 5)
+            top = -(-top // step) * step
+            W, H, L, B, T = 1100, 220, 44, 30, 12
+            slot = (W - L - 16) / max(len(evo) - 1, 1)
+            def pt(i: int, v: int) -> tuple[float, float]:
+                return round(L + slot * i, 1), round(H - B - (H - B - T) * v / top, 1)
+            t["evo_chart"] = {"W": W, "H": H, "L": L, "B": B, "T": T, "top": top, "step": step,
+                              "open": " ".join(f"{x},{y}" for x, y in (pt(i, e["open"]) for i, e in enumerate(evo))),
+                              "crit": " ".join(f"{x},{y}" for x, y in (pt(i, e["critical"]) for i, e in enumerate(evo))),
+                              "pts": [{"x": pt(i, e["open"])[0], "y": pt(i, e["open"])[1], "yc": pt(i, e["critical"])[1],
+                                       "e": e, "label": i % max(1, len(evo) // 10) == 0 or i == len(evo) - 1}
+                                      for i, e in enumerate(evo)], "slot": slot}
+            a, b = evo[0]["open"], evo[-1]["open"]
+            t["trend"] = {"first": a, "last": b, "delta": b - a, "first_d": evo[0]["d"], "last_d": evo[-1]["d"]}
+        return t, tp
+
+    @app.get("/totais.csv")
+    def totals_csv():
+        import csv
+        import io
+        allrows = list_reports()
+        real = [r for r in allrows if not r["demo"]]
+        t, tp = _totals_data(allrows, real)
+        items = [p for p in t["problems"] if not tp["dev"] or p["device"] == tp["dev"]]
+        buf = io.StringIO()
+        buf.write("\ufeff")                                   # BOM: o Excel abre com acentos certos
+        w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
+        w.writerow(["situacao", "severidade", "modulo", "equipamento", "tags", "objeto", "descricao", "vezes",
+                    "primeira", "ultima", "relatorio"])
+        for p in items:
+            w.writerow(["aberto" if p["open"] else "resolvido", "CRÍTICO" if p["severity"] == "critical" else "ALERTA",
+                        REPORT_MODULES.get(p["module"], p["module"]), p["device"], " ".join(p["tags"]),
+                        p["subject"], p["message"], p["count"], p["first"].strftime("%d/%m/%Y %H:%M"),
+                        p["last"].strftime("%d/%m/%Y %H:%M"), p["report"]])
+        audit("exportar-totais", f"{len(items)} problema(s)", tags=",".join(tp["tags"]), dias=tp["days"],
+              situacao=tp["sit"])
+        name = f"totais_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"
+        return Response(buf.getvalue(), mimetype="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
     @app.get("/")
     def index():
         tv = request.args.get("tv", "0") not in ("", "0")
@@ -835,27 +925,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                    warn=sum(1 for r in last.values() if r["status"] == "warning"),
                                    refresh=refresh, tv_theme=tv_theme, running=jobs.running())
         view = "totais" if request.args.get("view") == "totais" else "ultima"
-        totals = None
-        sel_tags: list[str] = []
-        op = "and" if request.args.get("op") == "and" else "or"
-        if view == "totais":
-            from .totals import aggregate
-            raw_tags = [request.args.get("tag", ""), *request.args.getlist("t")]
-            sel_tags = sorted({t.strip().lower() for x in raw_tags for t in re.split(r"[,;]+", x) if t.strip()})
-            src = [r for r in (real or rows) if r["module"] != "executivo"]
-            rdir = reports_dir()
-            reps = []
-            for r in src:
-                p = rdir / r["name"]
-                try:
-                    reps.append({**r, "path": p, "mtime": p.stat().st_mtime})
-                except OSError:
-                    continue
-            devs, _ = devices_safe()
-            totals = aggregate(reps, {d.name: [t.lower() for t in d.tags] for d in devs}, sel_tags, op)
-            totals["demo_only"] = not real and bool(rows)
+        totals, tp = (_totals_data(rows, real) if view == "totais" else (None, _totals_params()))
         return render_template("index.html", rows=rows, real=real, last=last, desc=desc, chart=chart,
-                               view=view, totals=totals, sel_tags=sel_tags, op=op, meta=inv_meta(),
+                               view=view, totals=totals, sel_tags=tp["tags"], op=tp["op"], tp=tp, meta=inv_meta(),
+                               PERIODS=TOTAL_PERIODS,
                                dev=request.args.get("dev", ""), REPORT_MODULES=REPORT_MODULES,
                                count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
                                crit=sum(1 for r in last.values() if r["status"] == "critical"),
@@ -956,7 +1029,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             tag = (f'<script src="{url_for("marks_js")}" data-base="{url_for("marks_page")}" '
                    f'data-list="{url_for("marks_page")}" data-report="{_html.escape(name)}" '
                    f'data-csrf="{_html.escape(session.get("csrf", ""))}" '
-                   f'data-can="{1 if (is_admin() or can_exec(mod)) else 0}"></script>')
+                   f'data-can="{1 if (is_admin() or can_exec(mod)) else 0}" '
+                   f'data-comments="{_html.escape(json.dumps(mark_comments(), ensure_ascii=False))}"></script>')
             # a meta CSP do arquivo (feita para abrir do disco) bloquearia o script: no painel vale o cabeçalho
             doc = re.sub(r'<meta http-equiv="Content-Security-Policy" content="[^"]*">', "", doc, count=1)
             i = doc.rfind("</body>")
@@ -1017,6 +1091,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         out["history"] = [{**{k: h.get(k, "") for k in ("action", "level", "status", "by", "note", "comment")},
                            "at_fmt": fmt(h.get("at", ""))} for h in (m.get("history") or []) if isinstance(h, dict)]
         return out
+
+    def mark_comments() -> list[str]:
+        """Comentários prontos da janela "Tratar" (web.marks_comments no settings.yaml; [] desliga)."""
+        raw = (settings().get("web") or {}).get("marks_comments", MARK_COMMENTS)
+        if not isinstance(raw, list):
+            return list(MARK_COMMENTS)
+        return [" ".join(str(c).split())[:80] for c in raw if str(c).strip()][:12]
 
     def _wants_json() -> bool:
         return request.headers.get("X-Requested-With") == "fetch" or \
