@@ -8,6 +8,7 @@ general:
   # logo: config/logo.png            # PNG/JPG/SVG até 256 KB, no topo dos relatórios e do painel (noc-toolkit identity --logo)
   # logo_dark: config/logo_dark.png   # logotipo para o modo escuro (versão clara); vazio = usa o logo (identity --logo-dark)
   # color_theme: rosa                # tema de cores do painel e relatórios: padrao, rosa, roxo, azul (identity --theme)
+  # tv_color_theme: azul             # tema só do modo TV (tela de parede); vazio = igual ao da empresa
   # brand_color: "#e4007c"          # cor avulsa (legado; o tema prevalece) — identity --color
   # favicon: config/favicon.png      # ícone da aba (PNG/ICO/SVG até 64 KB); vazio = usa o logotipo (identity --favicon)
   keep_days: 90                      # noc-toolkit cleanup: mantém os relatórios dos últimos N dias
@@ -46,6 +47,7 @@ ssh:
 #   cookie_secure: false        # true com HTTPS no nginx
 #   behind_proxy: true
 #   require_2fa_admin: true     # acesso total exige o aplicativo autenticador (Google Authenticator, Authy)
+#   update_check: true          # avisa quem tem acesso total quando sai versão nova (git ls-remote)
 #   module_priority: [system, environment, bgp, ospf-mpls, gpon, bng, cgnat]   # Relatórios: o problema repetido
 #                               # em vários módulos fica no primeiro desta lista (os que faltarem vêm depois)
 #   firewall:                   # Configurações → Firewall da aplicação (mudanças valem sem reiniciar)

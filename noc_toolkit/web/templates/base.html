@@ -65,7 +65,7 @@ th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;le
 .pill.critical,.pill.crítico,.pill.erro,.pill.interrompida{background:var(--crit-bg);color:var(--crit)}.pill.info,.pill.rodando{background:var(--info-bg);color:var(--info)}
 .tag{display:inline-block;background:var(--info-bg);color:var(--info);border-radius:4px;padding:0 6px;margin:1px;font-size:12px}
 .muted{color:var(--muted)}.small{font-size:12px}.mono{font-family:ui-monospace,Consolas,monospace}
-.flash{padding:10px 14px;border-radius:8px;margin-bottom:12px}.flash.ok{background:var(--ok-bg);color:var(--ok)}.flash.error{background:var(--crit-bg);color:var(--crit)}
+.flash{padding:10px 14px;border-radius:8px;margin-bottom:12px}.flash.ok{background:var(--ok-bg);color:var(--ok)}.flash.error{background:var(--crit-bg);color:var(--crit)}.flash.info{background:var(--info-bg);color:var(--fg);border:1px solid var(--info)}.updbar summary{cursor:pointer}
 form.inline{display:inline}
 input,select,textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
 input[type=checkbox]{width:auto}
@@ -215,6 +215,9 @@ pre,code{overflow-wrap:anywhere}
 </header>
 {% endif %}{% endblock %}
 <main>
+{% if upd and upd.newer %}<details class="flash info updbar"><summary><b>Versão nova disponível: v{{ upd.latest }}</b> (instalada: v{{ upd.current }}) — ver como atualizar</summary>
+<pre class="log" style="margin:8px 0 4px">cd {{ install_root }} && git pull && pip install -c requirements.lock -e .
+sudo systemctl restart noc-toolkit-web</pre><span class="small muted">Só quem tem acesso total vê este aviso. Novidades no CHANGELOG.md. Desligar: <span class="mono">web.update_check: false</span>.</span></details>{% endif %}
 {% if hk_alerts and request.endpoint != 'ssh_keys' %}<div class="flash error"><b>⚠ Host key SSH trocada em {{ hk_alerts }} equipamento(s)</b> — a coleta nesses equipamentos é recusada até alguém conferir. <a href="{{ url_for('ssh_keys') }}">Revisar em Host keys</a>.</div>{% endif %}
 {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
 {% block body %}{% endblock %}

@@ -1459,3 +1459,106 @@ def test_reports_period_saved_filters_priority_and_export(inst, monkeypatch):
     r = c.get("/relatorios/problemas.pdf?periodo=24h&titulo=Chamado 12345")
     assert r.status_code == 200 and r.data.startswith(b"%PDF") and "Chamado%2012345.pdf" in r.headers["Content-Disposition"]
     assert "Chamado 12345" in seen["html"] and "REPETIDO" in seen["html"] and "período: Últimas 24 h" in seen["html"]
+
+
+def test_theme_preview_tv_theme_update_notice(inst):
+    root, app = inst
+    rep = root / "reports"
+    rep.mkdir(exist_ok=True)
+    name = "system_health_20261214_080000.html"
+    (rep / name).write_text('<html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'">'
+                            '<style id="theme-org">:root{--accent:#0050a0}</style></head><body><h1>System Health Check'
+                            '</h1></body></html>')
+    c = login(app)
+    page = c.get("/identificacao").get_data(as_text=True)
+    assert 'class="theme-preview-link" href="/identificacao/previa?tema=padrao"' in page
+    assert 'name="tv_color_theme" value=""' in page and "Igual ao da empresa" in page
+    r = c.get("/identificacao/previa?tema=roxo")
+    doc = r.get_data(as_text=True)
+    assert r.status_code == 200 and "--accent:#660099" in doc and "#0050a0" not in doc and "nada foi gravado" in doc
+    assert "script-src 'unsafe-inline'" in r.headers["Content-Security-Policy"]
+    assert "#0050a0" in (rep / name).read_text()
+    assert c.get("/identificacao/previa?tema=verde").status_code == 404
+    # tema do modo TV: só na TV
+    post(c, "/identificacao", organization="Prov X", department="NOC", color_theme="azul", tv_color_theme="rosa")
+    assert "tv_color_theme: rosa" in (root / "config" / "settings.yaml").read_text()
+    assert "--accent:#c2185b" in c.get("/?tv=1").get_data(as_text=True)
+    home = c.get("/").get_data(as_text=True)
+    assert "--accent:#0050a0" in home and "--accent:#c2185b" not in home
+    post(c, "/preferencias/cores", color_theme="roxo")                    # tema pessoal não muda a TV
+    assert "--accent:#c2185b" in c.get("/?tv=1").get_data(as_text=True)
+    # aviso de versão nova: só acesso total
+    upd = app.extensions["noc"]["updater"]
+    upd.fetch = lambda root: "99.0.0"
+    upd.path.unlink(missing_ok=True)
+    upd.status(wait=True)
+    page = c.get("/").get_data(as_text=True)
+    assert "Versão nova disponível: v99.0.0" in page and "git pull" in page
+    assert "Versão nova disponível" not in login(app, "leitor", READ_PW).get("/").get_data(as_text=True)
+    upd.fetch = lambda root: "0.0.1"
+    upd.path.unlink()
+    upd.status(wait=True)
+    assert "Versão nova disponível" not in c.get("/").get_data(as_text=True)
+
+
+def test_schedule_runs_logged(inst, tmp_path):
+    root, app = inst
+    from noc_toolkit.core.schedlog import SchedLog
+    from datetime import datetime, timedelta
+    log = SchedLog(root / "state" / "schedule_runs.jsonl")
+    rid = log.start("diaria-core", ["system", "bgp"], "tags=core")
+    log.end(rid, "diaria-core", [{"module": "system", "rc": 2, "report": "system_health_20261214_080000.html",
+                                 "seconds": 12.5}, {"module": "bgp", "rc": 0, "report": "", "seconds": 3}],
+            datetime.now() - timedelta(seconds=16))
+    log.start("noturna", ["gpon"], "todos")                                  # sem fim: rodando
+    import json
+    old = {"id": "x1", "event": "start", "job": "velha", "modules": ["bgp"], "filters": "",
+           "at": (datetime.now() - timedelta(hours=8)).isoformat(timespec="seconds"), "origin": "painel:ana"}
+    with log.path.open("a") as fh:
+        fh.write(json.dumps(old) + "\n")
+    runs = {r["job"]: r for r in log.runs()}
+    assert runs["diaria-core"]["status"] == "crítico" and runs["noturna"]["status"] == "rodando"
+    assert runs["velha"]["status"] == "interrompida"
+    c = login(app)
+    page = c.get("/agendas").get_data(as_text=True)
+    assert "Execuções das agendas" in page and "diaria-core" in page and "INTERROMPIDA" in page
+    assert "painel — ana" in page and "CRÍTICO" in page
+    tbl = c.get("/agendas?resultado=crítico").get_data(as_text=True).split("<th>Início</th>")[1]
+    assert "diaria-core" in tbl and "<b>noturna</b>" not in tbl
+    (root / "logs").mkdir(exist_ok=True)
+    (root / "logs" / "schedule.log").write_text("=== diaria-core · system\nnoc-toolkit system --tag core\n")
+    assert "noc-toolkit system --tag core" in c.get("/agendas/log").get_data(as_text=True)
+    assert login(app, "leitor", READ_PW).get("/agendas/log").status_code == 403
+
+
+def test_schedule_run_cli_writes_log(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    from noc_toolkit.core.schedlog import SchedLog
+    ROOT = Path(__file__).resolve().parents[1]
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "schedule.yaml").write_text("jobs:\n  - name: teste\n    modules: [system]\n    at: ['03:00']\n")
+    env = {**os.environ, "PYTHONPATH": str(ROOT), "HOME": str(tmp_path), "NOC_TOOLKIT_ORIGIN": "painel:ana"}
+    subprocess.run([sys.executable, "-m", "noc_toolkit", "schedule", "run", "--file", "config/schedule.yaml",
+                    "teste"], cwd=tmp_path, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
+    runs = SchedLog(tmp_path / "state" / "schedule_runs.jsonl").runs()
+    assert runs and runs[0]["job"] == "teste" and runs[0]["origin"] == "painel:ana" and runs[0]["end"]
+    assert runs[0]["results"][0]["module"] == "system"
+
+
+def test_update_check_reads_git_tags(tmp_path):
+    import subprocess
+    from noc_toolkit.web.update_check import latest_from_git, _ver
+    origin, clone = tmp_path / "origin", tmp_path / "clone"
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main"]
+    subprocess.run(git + ["init", "-q", str(origin)], check=True)
+    subprocess.run(git + ["-C", str(origin), "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    for t in ("v0.9.0", "v0.10.2", "v0.10.10", "nightly"):
+        subprocess.run(git + ["-C", str(origin), "tag", t], check=True)
+    subprocess.run(git + ["clone", "-q", str(origin), str(clone)], check=True)
+    assert latest_from_git(clone) == "0.10.10" and _ver("0.10.10") > _ver("0.9.0")
+    import pytest
+    with pytest.raises(RuntimeError):
+        latest_from_git(tmp_path)
