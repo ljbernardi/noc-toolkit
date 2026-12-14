@@ -247,6 +247,23 @@ Configurações → Firewall da aplicação.</p></div></body></html>"""
     return body, 403, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}
 
 
+def nice_step(top: float, steps: tuple[int, ...] | None = None, max_lines: int = 5) -> int:
+    """Passo "redondo" do eixo Y para até max_lines linhas (1, 2, 2,5, 5 × 10^n), para qualquer tamanho de valor.
+
+    Antes a lista parava em 1000: com 5.000+ problemas o passo caía em 10^9 e o gráfico virava uma linha no zero.
+    """
+    top = max(float(top), 1.0)
+    for s in steps or ():
+        if top / s <= max_lines:
+            return int(s)
+    mag = 1
+    while True:
+        for m in (1, 2, 5):
+            if m * mag >= 1 and top / (m * mag) <= max_lines:
+                return m * mag
+        mag *= 10
+
+
 def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_path: Path | None = None,
                global_args: list[str] | None = None) -> Flask:
     root = root.resolve()
@@ -854,9 +871,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         t["evolution"] = evo
         if evo:
             top = max([e["open"] for e in evo] + [1])
-            step = next(x for x in (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 10**9) if top / x <= 5)
+            step = nice_step(top)
             top = -(-top // step) * step
-            W, H, L, B, T = 1100, 220, 44, 30, 12
+            W, H, L, B, T = 1100, 220, 64, 30, 12
             slot = (W - L - 16) / max(len(evo) - 1, 1)
             def pt(i: int, v: int) -> tuple[float, float]:
                 return round(L + slot * i, 1), round(H - B - (H - B - T) * v / top, 1)
@@ -938,7 +955,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 x["n"] += 1
                 x[r["status"]] = x.get(r["status"], 0) + 1
         top = max([x["n"] for x in days] + [1])
-        step = next(s for s in (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 10**9) if top / s <= 5)
+        step = nice_step(top)
         top = -(-top // step) * step
         chart = {"W": 1100, "H": 200, "L": 36, "B": 34, "T": 10, "top": top, "step": step, "days": days}
         chart["slot"] = (chart["W"] - chart["L"] - 10) / len(days)
@@ -2379,7 +2396,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         t0, t1 = min(p[0] for p in allp), max(p[0] for p in allp)
         span = max((t1 - t0).total_seconds(), 3600)
         top = max(p[1] for p in allp) or 1
-        step = next(x for x in (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10**9) if top / x <= 5)
+        step = nice_step(top, (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 86400))
         top = -(-top // step) * step
         W, H, L, B, T, Rm = 1100, 230, 84, 30, 12, 16
         def X(t: datetime) -> float:
