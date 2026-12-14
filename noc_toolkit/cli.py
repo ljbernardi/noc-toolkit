@@ -1853,7 +1853,14 @@ def _auto_hostkeys(args, names: list[str] | None, reason: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args, extra = parser.parse_known_args(argv)
+    # Python < 3.12: "schedule run --file X TAREFA" não junta a TAREFA depois da opção aos posicionais (o cron e o
+    # painel usam essa ordem) — junta aqui; qualquer outra sobra continua sendo erro, como no parse_args.
+    if extra and args.command == "schedule" and not any(x.startswith("-") for x in extra):
+        args.jobs = list(args.jobs or []) + extra
+    elif extra:
+        parser.error("unrecognized arguments: " + " ".join(extra))
     if args.command not in ("web", "web-user", "web-firewall", "backup", "restore", "hostkeys"):   # não precisam das senhas
         _load_env(Path.cwd())
     try:
