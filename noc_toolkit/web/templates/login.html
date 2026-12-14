@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Entrar{% endblock %}{% block header %}{% endblock %}
 {% block body %}
 <div class="card" style="max-width:380px;margin:60px auto">
-  {% if ident.logo %}<p><img src="{{ ident.logo }}" alt="" style="max-height:50px"></p>{% endif %}
+  {% if ident.logo %}<p><img class="{{ 'lg-light' if ident.logo_dark }}" src="{{ ident.logo }}" alt="" style="max-height:50px">{% if ident.logo_dark %}<img class="lg-dark" src="{{ ident.logo_dark }}" alt="" style="max-height:50px">{% endif %}</p>{% endif %}
   <div class="muted small">{{ ident.header }}</div>
   <h1>NOC Automation Toolkit</h1>
   {% if first %}

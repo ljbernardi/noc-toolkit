@@ -1147,7 +1147,7 @@ def test_identity_color_themes(inst):
     assert 'type="color"' not in page
     for k in ("padrao", "rosa", "roxo", "azul"):
         assert f'name="color_theme" value="{k}"' in page
-    assert 'value="padrao" checked' in page and "tons de rosa/magenta" in page and "tons de roxo" in page
+    assert re.search(r'value="padrao" data-css="[^"]*" checked', page) and "tons de rosa/magenta" in page and "tons de roxo" in page
     # cor avulsa antiga continua valendo até escolher um tema
     cfg.write_text(cfg.read_text().replace("general:\n", "general:\n  brand_color: '#e4007c'\n", 1))
     assert "--accent:#e4007c" in c.get("/").get_data(as_text=True)
@@ -1158,7 +1158,7 @@ def test_identity_color_themes(inst):
     home = c.get("/").get_data(as_text=True)
     assert ":root{--bg:#f8f5fb;--card:#ffffff" in home and "--accent:#660099" in home
     assert ":root[data-theme=dark]{--bg:#120d18" in home and "[data-theme=auto]{--bg:#120d18" in home
-    assert 'value="roxo" checked' in c.get("/identificacao").get_data(as_text=True)
+    assert re.search(r'value="roxo" data-css="[^"]*" checked', c.get("/identificacao").get_data(as_text=True))
     r = c.post("/identificacao", data={"csrf": c.csrf, "organization": "Prov X", "department": "NOC",
                                       "color_theme": "verde"}, follow_redirects=True)
     assert "Tema de cores inválido" in r.get_data(as_text=True)
@@ -1348,3 +1348,48 @@ def test_totals_period_status_csv_chart(inst):
     assert c.get("/?view=totais&dias=13").status_code == 200                      # período inválido = tudo
     page = c.get("/relatorios/" + sorted(p.name for p in rep.glob("*.html"))[-1]).get_data(as_text=True)
     assert "Manutenção programada" in page                                       # comentários prontos
+
+
+def test_user_theme_dark_logo_and_live_preview(inst):
+    import io
+    root, app = inst
+    cfg = root / "config" / "settings.yaml"
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>'
+    c = login(app)
+    # tema da empresa: azul; logotipo normal + do modo escuro
+    r = c.post("/identificacao", data={"csrf": c.csrf, "organization": "Prov X", "department": "NOC",
+                                      "color_theme": "azul", "logo": (io.BytesIO(svg), "l.svg"),
+                                      "logo_dark": (io.BytesIO(svg.replace(b"/>", b' fill="#fff"/>')), "d.svg")},
+               content_type="multipart/form-data")
+    assert r.status_code == 302
+    txt = cfg.read_text()
+    assert "color_theme: azul" in txt and "logo_dark: config/logo_dark.svg" in txt
+    home = c.get("/").get_data(as_text=True)
+    assert 'class="logo lg-light"' in home and 'class="logo lg-dark"' in home and '<style id="theme-org">' in home
+    assert "--accent:#0050a0" in home
+    page = c.get("/identificacao").get_data(as_text=True)
+    assert 'data-live-theme' in page and 'value="azul" data-css=":root{' in page and "theme-live" in \
+        c.get("/static/app.js").get_data(as_text=True)
+    # tema só do usuário: rosa no painel e nos relatórios abertos por ele
+    acc = c.get("/conta").get_data(as_text=True)
+    assert "Tema da empresa" in acc and "hoje: Azul" in acc and 'name="color_theme" value="" ' in acc
+    post(c, "/preferencias/cores", color_theme="rosa")
+    home = c.get("/").get_data(as_text=True)
+    assert "--accent:#c2185b" in home and "--accent:#0050a0" not in home
+    assert 'value="azul" data-css' in c.get("/identificacao").get_data(as_text=True)      # empresa segue azul
+    rep = root / "reports"
+    rep.mkdir(exist_ok=True)
+    name = "system_health_20261214_080000.html"
+    (rep / name).write_text('<html><head><style id="theme-org">:root{--accent:#0050a0}</style></head>'
+                            '<body><h1>System Health Check</h1></body></html>')
+    doc = c.get(f"/relatorios/{name}").get_data(as_text=True)
+    assert '<style id="theme-user">' in doc and "--accent:#c2185b" in doc and "#0050a0" not in doc
+    assert "#0050a0" in (rep / name).read_text()                                     # arquivo não muda
+    post(c, "/preferencias/cores", color_theme="")
+    assert "--accent:#0050a0" in c.get("/").get_data(as_text=True)
+    r = c.post("/preferencias/cores", data={"csrf": c.csrf, "color_theme": "verde"})
+    assert r.status_code == 400
+    # remover o logotipo escuro
+    post(c, "/identificacao", organization="Prov X", department="NOC", remove_logo_dark="1")
+    assert "logo_dark" not in cfg.read_text().split("# logo_dark")[0].split("general:")[1].split("\n\n")[0] or \
+        "lg-dark" not in c.get("/").get_data(as_text=True).split("<main>")[0]

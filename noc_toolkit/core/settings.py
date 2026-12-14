@@ -74,7 +74,8 @@ LOGO_MAX_BYTES = 256 * 1024
 FAVICON_TYPES = {**LOGO_TYPES, ".ico": "image/x-icon"}
 FAVICON_MAX_BYTES = 64 * 1024
 _IMAGES = {"logo": (LOGO_TYPES, LOGO_MAX_BYTES, "PNG, JPG, SVG, WEBP ou GIF"),
-           "favicon": (FAVICON_TYPES, FAVICON_MAX_BYTES, "PNG, ICO, SVG, JPG, WEBP ou GIF")}
+           "favicon": (FAVICON_TYPES, FAVICON_MAX_BYTES, "PNG, ICO, SVG, JPG, WEBP ou GIF"),
+           "logo_dark": (LOGO_TYPES, LOGO_MAX_BYTES, "PNG, JPG, SVG, WEBP ou GIF")}
 
 
 def install_dir(settings: dict[str, Any]) -> Path:
@@ -236,7 +237,8 @@ def identity(settings: dict[str, Any], with_logo: bool = False) -> dict[str, str
     org = str(g.get("organization") or "").strip()
     dept = str(g.get("department") or g.get("report_header") or "").strip() or DEFAULT_DEPARTMENT
     out = {"organization": org, "department": dept, "header": f"{org} · {dept}" if org else dept, "logo": "",
-           "favicon": "", "color": "", "color_dark": "", "theme": "padrao", "css_panel": "", "css_report": ""}
+           "favicon": "", "logo_dark": "", "color": "", "color_dark": "", "theme": "padrao", "css_panel": "",
+           "css_report": ""}
     theme = color_theme(settings)[0]
     if theme != "padrao":                      # o tema escolhido vale no lugar da cor avulsa (brand_color)
         out.update(theme=theme, css_panel=theme_css(theme, "panel"), css_report=theme_css(theme, "report"))
@@ -247,9 +249,19 @@ def identity(settings: dict[str, Any], with_logo: bool = False) -> dict[str, str
         out["logo"], warn = logo_data_uri(settings)
         fav, fwarn = logo_data_uri(settings, "favicon")
         out["favicon"] = fav or out["logo"]
-        for w in (warn, fwarn):
+        out["logo_dark"], dwarn = logo_data_uri(settings, "logo_dark") if out["logo"] else ("", None)
+        for w in (warn, fwarn, dwarn):
             if w:
                 logging.getLogger(__name__).warning(w)
+    return out
+
+
+def with_user_theme(ident: dict[str, Any], name: str) -> dict[str, Any]:
+    """Identidade com o tema escolhido pelo usuário no lugar do da empresa (só a aparência; "" = o da empresa)."""
+    if not name or name not in COLOR_THEMES:
+        return ident
+    out = dict(ident, theme=name, color="", color_dark="", user_theme=name)
+    out["css_panel"], out["css_report"] = theme_css(name, "panel"), theme_css(name, "report")
     return out
 
 
@@ -304,7 +316,7 @@ def module_settings(settings: dict[str, Any], name: str, defaults: dict[str, Any
     return deep_merge(defaults, settings.get("modules", {}).get(name, {}) or {})
 
 def identity_mutator(want: dict[str, str | None]):
-    """mutate() do yamledit para general.organization/department/logo/favicon/brand_color/color_theme (None remove)."""
+    """mutate() do yamledit: general.organization/department/logo/logo_dark/favicon/brand_color/color_theme."""
     def mutate(data):
         from ruamel.yaml.comments import CommentedMap
         if data is None or "general" not in data or data["general"] is None:

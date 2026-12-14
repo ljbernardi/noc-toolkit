@@ -2040,6 +2040,8 @@ noc-toolkit identity --no-logo --dry-run                      # prévia, sem gra
 | `-d`, `--department SETOR` | Setor que roda o toolkit | `CGR — Centro de Gerência de Rede` |
 | `--logo ARQUIVO` | PNG, JPG, SVG, WEBP ou GIF de até 256 KB, embutido em cada relatório (o HTML continua um arquivo só); caminho relativo à instalação (a pasta acima de `config/`) | sem logotipo |
 | `--no-logo` | Remove o logotipo | — |
+| `--logo-dark ARQUIVO` | Logotipo para o modo escuro (`general.logo_dark`): uma versão clara do logotipo, legível em fundo escuro; mesmo formato e limite do `--logo`. Painel e relatórios trocam sozinhos conforme o tema; o PDF usa o normal | o mesmo logotipo |
+| `--no-logo-dark` | Remove o logotipo do modo escuro | — |
 | `--favicon ARQUIVO` | Ícone da aba do navegador (relatórios, painel web e painel PHP): PNG, ICO, SVG, JPG, WEBP ou GIF de até 64 KB, de preferência quadrado (32×32 a 256×256) | o logotipo |
 | `--no-favicon` | Remove o ícone próprio (a aba volta a usar o logotipo) | — |
 | `--theme NOME` | Tema de cores do painel e dos relatórios (`general.color_theme`), cada um com versão clara e escura: `padrao` (azul), `rosa` (tons de rosa/magenta), `roxo` (tons de roxo), `azul` (azul-marinho). Troca fundo, cartões, bordas, textos e destaques; substitui a cor avulsa (`--color`). No painel: Configurações → Identificação da Empresa | `padrao` |
@@ -2049,7 +2051,7 @@ noc-toolkit identity --no-logo --dry-run                      # prévia, sem gra
 | `--dry-run` | Mostra o que mudaria, sem gravar | — |
 | `--no-backup` | Não cria o `settings.yaml.bak-<data>` | com backup |
 
-No painel web, Configurações → **Identificação da Empresa** reúne nome, setor, logotipo, favicon e o **tema de cores** (Padrão, Rosa, Roxo ou Azul, com prévia do claro e do escuro); envia o logotipo e o favicon (gravados como `config/logo.<ext>` e
+No painel web, Configurações → **Identificação da Empresa** reúne nome, setor, logotipo (e o do **modo escuro**), favicon e o **tema de cores** da empresa (Padrão, Rosa, Roxo ou Azul, com prévia do claro e do escuro; clicar num tema já mostra o painel com ele, e Gravar mantém). Em **Minha conta → Tema de cores**, cada usuário pode escolher outro tema só para si (vale no painel e nos relatórios abertos pelo painel; arquivos e PDFs seguem o da empresa) ou voltar ao **Tema da empresa**; envia o logotipo e o favicon (gravados como `config/logo.<ext>` e
 `config/favicon.<ext>`). No painel PHP, `'favicon'` no `web/config.php` tem prioridade sobre `general.favicon`.
 
 Para o painel mostrar o logotipo, o `www-data` precisa ler o arquivo (o `scripts/install_panel.sh` libera; deixe o

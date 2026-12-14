@@ -22,3 +22,14 @@
 <div class="msel-box">{% if options|length > 8 %}<input type="search" class="msel-q" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}">{% endif %}
 <div class="msel-list">{% for o in options %}<label class="msel-o"><input type="checkbox" name="{{ name }}" value="{{ o }}"{{ ' checked' if o in selected }}> <span>{{ labels.get(o, o) }}</span>{% if counts.get(o) is not none %} <span class="muted small">{{ counts.get(o) }}</span>{% endif %}</label>{% else %}<p class="small muted">Nada para escolher.</p>{% endfor %}</div>
 <div class="msel-act"><button type="button" class="link msel-clear">limpar</button></div></div></details>{% endmacro %}
+
+{% macro theme_cards(name, THEMES, THEME_CSS, current, disabled=False, empresa=None) %}<div class="themes" data-live-theme>
+{% if empresa %}<label class="theme-opt{{ ' on' if current == '' }}"><input type="radio" name="{{ name }}" value="" data-css="{{ THEME_CSS.get(empresa, '') }}"{{ ' checked' if current == '' }}{{ ' disabled' if disabled }}>
+  {% set sw = THEMES[empresa].swatch %}<span class="sw"><span class="half" style="background:{{ sw[0] }}"><i style="background:{{ sw[1] }}"></i><b style="background:{{ sw[2] }}"></b></span><span class="half" style="background:{{ sw[3] }}"><i style="background:{{ sw[4] }}"></i><b style="background:{{ sw[5] }}"></b></span></span>
+  <span><b>Tema da empresa</b><br><span class="small muted">hoje: {{ THEMES[empresa].label }}</span></span></label>{% endif %}
+{% for k, t in THEMES.items() %}{% set sw = t.swatch %}
+  <label class="theme-opt{{ ' on' if current == k }}"><input type="radio" name="{{ name }}" value="{{ k }}" data-css="{{ THEME_CSS.get(k, '') }}"{{ ' checked' if current == k }}{{ ' disabled' if disabled }}>
+    <span class="sw"><span class="half" style="background:{{ sw[0] }}"><i style="background:{{ sw[1] }}"></i><b style="background:{{ sw[2] }}"></b></span><span class="half" style="background:{{ sw[3] }}"><i style="background:{{ sw[4] }}"></i><b style="background:{{ sw[5] }}"></b></span></span>
+    <span><b>{{ t.label }}</b><br><span class="small muted">{{ t.hint }}</span></span></label>{% endfor %}
+</div>
+<p class="small muted live-note" hidden>Prévia: o painel já mostra o tema escolhido — grave para manter.</p>{% endmacro %}
