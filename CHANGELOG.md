@@ -18,7 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.74.1] - 2026-12-13
+## [0.74.2] - 2026-12-13
+
+### Corrigido
+- `scripts/install_server_ban.sh` terminava sempre com "Falta (no config/settings.yaml…)", mesmo com tudo já
+  configurado — parecia erro. Agora lê a configuração de verdade (pelo toolkit, como o usuário do serviço) e diz
+  **OK** quando o `server_ban.method` já é o instalado; senão mostra o que está valendo e o trecho para colar
+  **na coluna 0** (o trecho antigo vinha com 2 espaços na frente e, colado assim, virava parte de outra seção).
+
+ - 2026-12-13
 
 ### Adicionado
 - **Situação da atualização automática dos países** na tela do Firewall: Em dia, Última falhou (com o erro),
