@@ -18,6 +18,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.80.1] - 2026-12-14
+
+### Corrigido
+- Cards do topo dos relatórios: a largura mínima de cada coluna passa a ser a do maior número (ex.: 110.597.565), calculada ao abrir, ao redimensionar e antes de imprimir; os cards que não cabem na linha descem para a próxima. Sem JavaScript, o número quebra dentro do card em vez de vazar.
+
 ## [0.80.0] - 2026-12-14
 
 ### Adicionado
