@@ -139,6 +139,34 @@ document.addEventListener('input', function (e) {
     l.style.display = !q || l.textContent.toLowerCase().indexOf(q) >= 0 ? '' : 'none';
   });
 });
+/* seleção múltipla com checkbox (Relatórios): resumo, busca, limpar, OU/E com 2+ tags */
+function nocMselSync(d) {
+  var n = d.querySelectorAll('.msel-list input:checked').length, sum = d.querySelector('.msel-sum');
+  if (sum) { sum.textContent = n ? n + ' selecionado(s)' : sum.getAttribute('data-all'); }
+  d.classList.toggle('has', n > 0);
+  var f = d.closest('form'), op = f && f.querySelector('.rep-op');
+  if (op) { op.hidden = f.querySelectorAll('input[name=t]:checked').length < 2; }
+}
+document.querySelectorAll('.msel').forEach(nocMselSync);
+document.addEventListener('change', function (e) {
+  var d = e.target.closest && e.target.closest('.msel');
+  if (d) { nocMselSync(d); }
+});
+document.addEventListener('input', function (e) {
+  if (!e.target.matches || !e.target.matches('.msel-q')) { return; }
+  var q = e.target.value.trim().toLowerCase();
+  e.target.closest('.msel').querySelectorAll('.msel-o').forEach(function (l) {
+    l.style.display = !q || l.textContent.toLowerCase().indexOf(q) >= 0 ? '' : 'none';
+  });
+});
+document.addEventListener('click', function (e) {
+  var c = e.target.closest && e.target.closest('.msel-clear');
+  if (c) { var d = c.closest('.msel'); d.querySelectorAll('.msel-list input').forEach(function (i) { i.checked = false; }); nocMselSync(d); return; }
+  document.querySelectorAll('.msel[open]').forEach(function (d) { if (!d.contains(e.target)) { d.open = false; } });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') { document.querySelectorAll('.msel[open]').forEach(function (d) { d.open = false; }); }
+});
 /* menu ☰ em telas estreitas */
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('.navtoggle');
@@ -845,24 +873,65 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     @app.get("/relatorios")
     def reports():
+        """Lista de relatórios com filtros de seleção múltipla: tags (OU/E), equipamentos (OU) e módulos (OU)."""
+        from .totals import consolidate, parse_report, tag_match
         q = request.args.get("q", "").strip().lower()
-        mod = request.args.get("modulo", "")
-        tag = request.args.get("tag", "").strip().lower().lstrip("#")
+        def multi(*names: str) -> list[str]:
+            vals = [v for n in names for v in request.args.getlist(n)]
+            return sorted({x.strip() for v in vals for x in re.split(r"[,;]+", v) if x.strip()})
+        mods_sel = multi("modulo")
+        tags_sel = sorted({t.lower().lstrip("#") for t in multi("t", "tag")})
+        hosts_sel = multi("h")
+        op = "and" if request.args.get("op") == "and" else "or"
         allrows = list_reports()
+        devs, _ = devices_safe()
+        dev_tags = {d.name: [t.lower() for t in d.tags] for d in devs}
+        rdir = reports_dir()
         exact = q.startswith("#") and len(q) > 1
+
+        def report_devs(r: dict[str, Any]) -> set[str]:
+            p = rdir / r["name"]
+            try:
+                return parse_report(p, p.stat().st_mtime)[1]
+            except OSError:
+                return set()
+
         def hit(r: dict[str, Any]) -> bool:
-            if mod and r["module"] != mod:
+            if mods_sel and r["module"] not in mods_sel:
                 return False
-            if tag and tag not in r["tags"]:
-                return False
+            if hosts_sel or tags_sel:
+                rdevs = report_devs(r)
+                if hosts_sel and not rdevs & set(hosts_sel):
+                    return False
+                if tags_sel:
+                    cand = rdevs & set(hosts_sel) if hosts_sel else rdevs
+                    by_dev = any(tag_match(dev_tags.get(d, []), tags_sel, op) for d in cand)
+                    if not by_dev and not tag_match(r["tags"], tags_sel, op):
+                        return False
             if exact:
                 return q[1:] in r["tags"]
             return not q or q in " ".join([r["name"], r["title"], r["summary"], *r["tags"]]).lower()
         rows = [r for r in allrows if hit(r)]
-        mods = sorted({r["module"] for r in allrows}, key=lambda m: (MODULE_LABELS.get(m, m)))
-        tags = sorted({t for r in allrows for t in r["tags"]})
-        return render_template("reports.html", rows=rows[:500], total=len(rows), q=q, mod=mod, mods=mods,
-                               tag=tag, tags=tags)
+        mods = sorted({r["module"] for r in allrows} | set(mods_sel),
+                      key=lambda m: (list(REPORT_MODULES).index(m) if m in REPORT_MODULES else 99, m))
+        tags = sorted({t for r in allrows for t in r["tags"]} | set(inv_meta()["tags"]))
+        hosts = sorted({d.name for d in devs} | set(hosts_sel), key=str.lower)
+        # problemas da última leitura de cada módulo filtrado, sem repetir o mesmo problema do mesmo host
+        src = [r for r in rows if r["module"] != "executivo"]
+        src = [r for r in src if not r["demo"]] or src
+        reps = []
+        for r in src:
+            p = rdir / r["name"]
+            try:
+                reps.append({**r, "path": p, "mtime": p.stat().st_mtime})
+            except OSError:
+                continue
+        probs = consolidate(reps, dev_tags, tags_sel, op, hosts_sel, list(REPORT_MODULES))
+        filtered = bool(q or mods_sel or tags_sel or hosts_sel)
+        return render_template("reports.html", rows=rows[:500], total=len(rows), q=q, mods=mods, mods_sel=mods_sel,
+                               tags=tags, tags_sel=tags_sel, hosts=hosts, hosts_sel=hosts_sel, op=op,
+                               probs=probs, filtered=filtered, tag_counts=inv_meta()["tag_counts"],
+                               mod_labels={m: REPORT_MODULES.get(m, m) for m in mods})
 
     @app.get("/relatorios/<name>")
     def report_file(name: str):

@@ -16,3 +16,9 @@
 <div class="tagdd-list">{% for t in tags %}{% set n = (meta.tag_counts or {}).get(t, 0) %}{% set sim = (meta.tag_similar or {}).get(t) %}<label{% if sim %} class="sim" title="Parecida com {{ sim|join(', ') }} — talvez seja a mesma tag escrita de outro jeito (corrija em Tags)"{% endif %}><input type="checkbox" value="{{ t }}"> {{ t }}{% if sim %} <span class="tagdd-sim">≈ {{ sim|join(', ') }}</span>{% endif %}<span class="tagdd-c" title="equipamentos com esta tag (inclui as herdadas do grupo)">{{ n }}</span></label>{% endfor %}</div>
 <div class="tagdd-foot"><button type="button" class="sec tagdd-clear">Limpar</button>{% if meta.tag_similar %} <span class="small muted">≈ = tags parecidas</span>{% endif %}</div></div></details>{% endif %}
 </div>{% endmacro %}
+
+{% macro msel(name, title, options, selected, labels={}, counts={}, placeholder='procurar') %}<details class="msel">
+<summary><span class="msel-t">{{ title }}</span> <span class="msel-sum" data-all="todos">{% if selected %}{{ selected|length }} selecionado(s){% else %}todos{% endif %}</span></summary>
+<div class="msel-box">{% if options|length > 8 %}<input type="search" class="msel-q" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}">{% endif %}
+<div class="msel-list">{% for o in options %}<label class="msel-o"><input type="checkbox" name="{{ name }}" value="{{ o }}"{{ ' checked' if o in selected }}> <span>{{ labels.get(o, o) }}</span>{% if counts.get(o) is not none %} <span class="muted small">{{ counts.get(o) }}</span>{% endif %}</label>{% else %}<p class="small muted">Nada para escolher.</p>{% endfor %}</div>
+<div class="msel-act"><button type="button" class="link msel-clear">limpar</button></div></div></details>{% endmacro %}

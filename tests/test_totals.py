@@ -64,3 +64,35 @@ def test_parser_matches_real_reports(tmp_path):
         expected = len(re.findall(r'<tr class="sev-(?:critical|warning)"[^>]*>(?:(?!</tr>).)*?data-jump=', doc, re.S))
         assert rows and len(rows) == expected, f.name                  # toda linha de ocorrência foi lida
         assert {r[1] for r in rows} <= devs
+
+
+def test_consolidate_cross_module_dedupe(tmp_path):
+    from noc_toolkit.web.totals import consolidate
+    t0 = datetime(2026, 12, 1, 8)
+    s_old = _report(tmp_path / "system_health_20261130_080000.html", [("warning", "SW-A", "CPU", "CPU 85%")], ["SW-A"])
+    s = _report(tmp_path / "system_health_20261201_080000.html",
+                [("critical", "SW-A", "10.0.0.1", "Timeout — inalcançável"), ("warning", "SW-B", "CPU", "CPU 90%")],
+                ["SW-A", "SW-B"])
+    e = _report(tmp_path / "environment_health_20261201_081000.html",
+                [("critical", "SW-A", "10.0.0.1", "Timeout — inalcançável"), ("warning", "SW-B", "Gi0/1", "sem descrição")],
+                ["SW-A", "SW-B"])
+    b = _report(tmp_path / "bgp_health_20261201_082000.html", [("critical", "SW-C", "10.9.9.9", "peer caído")], ["SW-C"])
+    reps = [{"path": p, "mtime": p.stat().st_mtime, "module": m, "ts": ts, "name": p.name}
+            for p, m, ts in ((s_old, "system", t0 - timedelta(days=1)), (s, "system", t0),
+                             (e, "environment", t0), (b, "bgp", t0))]
+    order = ["bgp", "ospf-mpls", "system", "environment"]
+    tags = {"SW-A": ["core"], "SW-B": ["core", "sul"], "SW-C": ["sul"]}
+    c = consolidate(reps, tags, order=order)
+    assert [x["module"] for x in c["sections"]] == ["bgp", "system", "environment"]   # ordem dos módulos
+    sysi = c["sections"][1]["rows"]
+    assert all(p["subject"] != "CPU" or p["message"] == "CPU 90%" for p in sysi)       # só o relatório mais recente
+    env = c["sections"][2]["rows"]
+    ref = next(p for p in env if p["ref"])
+    assert ref["device"] == "SW-A" and ref["ref"]["module"] == "system" and ref["ref"]["also"] == ["environment"]
+    assert c["total"] == 4 and c["refs"] == 1                                       # timeout contado uma vez
+    assert {p["device"] for s_ in consolidate(reps, tags, hosts=["SW-A", "SW-C"], order=order)["sections"]
+            for p in s_["rows"]} == {"SW-A", "SW-C"}                                 # hosts = OU
+    assert {p["device"] for s_ in consolidate(reps, tags, ["core", "sul"], "and", order=order)["sections"]
+            for p in s_["rows"]} == {"SW-B"}
+    assert {p["device"] for s_ in consolidate(reps, tags, ["core", "sul"], "or", order=order)["sections"]
+            for p in s_["rows"]} == {"SW-A", "SW-B", "SW-C"}

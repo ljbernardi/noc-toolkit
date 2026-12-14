@@ -120,3 +120,58 @@ def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tag
         "by_device": sorted(by_dev.items(), key=lambda kv: (-kv[1]["critical"], -kv[1]["total"]))[:15],
         "tags": tags, "op": op,
     }
+
+
+def consolidate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tags: list[str] | None = None,
+                op: str = "or", hosts: list[str] | None = None, order: list[str] | None = None) -> dict[str, Any]:
+    """Problemas do relatório mais recente de cada módulo, sem repetir o mesmo problema do mesmo equipamento.
+
+    Um equipamento inalcançável aparece no System e no Environment com a mesma descrição: fica listado só no
+    primeiro módulo (na ordem ``order``); nos outros entra uma referência ao primeiro. "O mesmo" = equipamento +
+    objeto + descrição sem os números. Hosts selecionados = OU; tags = OU/E conforme ``op``.
+    """
+    tags = [t.lower() for t in (tags or []) if t]
+    hosts_set = set(hosts or [])
+    op = "and" if op == "and" else "or"
+    rank = {m: i for i, m in enumerate(order or [])}
+    latest: dict[str, dict[str, Any]] = {}
+    for r in reports:
+        cur = latest.get(r["module"])
+        if cur is None or (r["ts"], r["name"]) > (cur["ts"], cur["name"]):
+            latest[r["module"]] = r
+    first: dict[tuple[str, str, str], dict[str, Any]] = {}
+    sections = []
+    n = 0
+    for mod in sorted(latest, key=lambda m: (rank.get(m, len(rank)), m)):
+        r = latest[mod]
+        rows, _ = parse_report(r["path"], r["mtime"])
+        items, seen = [], set()
+        for sev, dev, subj, msg in rows:
+            if hosts_set and dev not in hosts_set:
+                continue
+            if not tag_match(dev_tags.get(dev, []), tags, op):
+                continue
+            k = (dev, norm(subj), norm(msg))
+            if k in seen:
+                continue
+            seen.add(k)
+            ref = first.get(k)
+            if ref is None:
+                n += 1
+                it = {"id": f"p{n}", "module": mod, "device": dev, "subject": subj, "message": msg, "severity": sev,
+                      "report": r["name"], "ref": None, "also": []}
+                first[k] = it
+            else:
+                it = {"module": mod, "device": dev, "subject": subj, "message": msg, "severity": sev,
+                      "report": r["name"], "ref": ref}
+                ref["also"].append(mod)
+            items.append(it)
+        items.sort(key=lambda p: (p["ref"] is not None, -SEV_RANK[p["severity"]], p["device"]))
+        sections.append({"module": mod, "report": r["name"], "ts": r["ts"], "rows": items,
+                         "new": sum(1 for p in items if p["ref"] is None),
+                         "refs": sum(1 for p in items if p["ref"] is not None)})
+    uniq = list(first.values())
+    return {"sections": [s for s in sections if s["rows"]], "modules": len(sections), "total": len(uniq),
+            "critical": sum(1 for p in uniq if p["severity"] == "critical"),
+            "warning": sum(1 for p in uniq if p["severity"] == "warning"),
+            "refs": sum(s["refs"] for s in sections), "devices": len({p["device"] for p in uniq})}
