@@ -46,6 +46,8 @@ ssh:
 #   cookie_secure: false        # true com HTTPS no nginx
 #   behind_proxy: true
 #   require_2fa_admin: true     # acesso total exige o aplicativo autenticador (Google Authenticator, Authy)
+#   module_priority: [system, environment, bgp, ospf-mpls, gpon, bng, cgnat]   # Relatórios: o problema repetido
+#                               # em vários módulos fica no primeiro desta lista (os que faltarem vêm depois)
 #   firewall:                   # Configurações → Firewall da aplicação (mudanças valem sem reiniciar)
 #     fails: 5                  # falhas de login (senha ou 2FA) por IP para cada bloqueio
 #     stages: [10m, 1h, 1d]     # tempo de cada bloqueio (s, m, h, d, w); o último se repete

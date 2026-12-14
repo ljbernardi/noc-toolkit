@@ -1393,3 +1393,69 @@ def test_user_theme_dark_logo_and_live_preview(inst):
     post(c, "/identificacao", organization="Prov X", department="NOC", remove_logo_dark="1")
     assert "logo_dark" not in cfg.read_text().split("# logo_dark")[0].split("general:")[1].split("\n\n")[0] or \
         "lg-dark" not in c.get("/").get_data(as_text=True).split("<main>")[0]
+
+
+def test_reports_period_saved_filters_priority_and_export(inst, monkeypatch):
+    root, app = inst
+    from datetime import datetime, timedelta
+    rep = root / "reports"
+    rep.mkdir(exist_ok=True)
+    now = datetime.now()
+
+    def mk(mod, ts, rows):
+        name = f"{mod}_health_{ts.strftime('%Y%m%d_%H%M%S')}.html"
+        body = "".join(f'<tr class="sev-{s}"><td>x</td><td><a href="#device-{d}" data-jump="{d}">{d}</a></td>'
+                       f'<td class="mono">{o}</td><td>{m}</td></tr>' for s, d, o, m in rows)
+        (rep / name).write_text('<div class="banner critical">x</div><h1>T</h1><table>' + body + "</table>"
+                                '<details class="device" id="device-SW-A"></details>')
+        return name
+    old = mk("system", now - timedelta(days=10), [("warning", "SW-A", "CPU", "CPU velho 80%")])
+    s1 = mk("system", now - timedelta(hours=2), [("critical", "SW-A", "10.0.0.1", "Timeout — inalcançável")])
+    e1 = mk("environment", now - timedelta(hours=1), [("critical", "SW-A", "10.0.0.1", "Timeout — inalcançável")])
+    c = login(app)
+
+    def names(qs):
+        return sorted(re.findall(r"([a-z-]+_health_\d{8}_\d{6}\.html)</div>", c.get("/relatorios?" + qs)
+                                 .get_data(as_text=True)))
+    assert old not in names("periodo=24h") and s1 in names("periodo=24h") and old in names("periodo=30d")
+    d = (now - timedelta(days=10)).strftime("%Y-%m-%d")
+    assert names(f"periodo=datas&de={d}&ate={d}") == [old]
+    page = c.get("/relatorios?periodo=datas&de=" + d).get_data(as_text=True)
+    assert 'value="datas" selected' in page and "rep-datas" in page and "período" in page
+    # ordem padrão: System antes do Environment → o repetido fica no Environment
+    page = c.get("/relatorios?periodo=24h").get_data(as_text=True)
+    assert page.index("System Health Check <span") < page.index("REPETIDO")
+    assert "System → Environment" in page or "System Health Check → Environment Health Check" in page
+    cfg = root / "config" / "settings.yaml"
+    cfg.write_text(cfg.read_text() + "\n" if "web:" not in cfg.read_text() else cfg.read_text())
+    txt = cfg.read_text()
+    txt = txt.replace("web:\n", "web:\n  module_priority: [environment, bgp]\n", 1) if "\nweb:\n" in txt else \
+        txt + "\nweb:\n  module_priority: [environment, bgp]\n"
+    cfg.write_text(txt)
+    page = c.get("/relatorios?periodo=24h").get_data(as_text=True)
+    sec_env = page.index("Environment Health Check <span")
+    assert sec_env < page.index("System Health Check <span") and page.index("REPETIDO") > page.index("System Health Check <span")
+    # filtros salvos por usuário
+    post(c, "/relatorios/filtros", label="Core Sul", qs="periodo=24h&h=SW-A&bogus=1")
+    page = c.get("/relatorios").get_data(as_text=True)
+    assert ">Core Sul</a>" in page and 'href="/relatorios?periodo=24h&amp;h=SW-A"' in page and "bogus" not in page
+    assert ">Core Sul</a>" not in login(app, "leitor", READ_PW).get("/relatorios").get_data(as_text=True)
+    post(c, "/relatorios/filtros", label="Core Sul", delete="1")
+    assert ">Core Sul</a>" not in c.get("/relatorios").get_data(as_text=True)
+    # exportar CSV (só os problemas únicos, com "também em")
+    r = c.get("/relatorios/problemas.csv?periodo=24h")
+    txt = r.get_data(as_text=True)
+    assert txt.startswith("﻿severidade;modulo") and txt.count("Timeout") == 1 and "System Health Check" in txt
+    assert "Environment Health Check" in txt.split("\r\n")[1] or "System Health Check" in txt.split("\r\n")[1]
+    # PDF: sem Chromium aqui, simula o gerador
+    from noc_toolkit.core import pdf as pdfmod
+    seen = {}
+
+    def fake(html, path, settings, **kw):
+        seen["html"], seen["title"] = html, kw.get("title")
+        path.write_bytes(b"%PDF-1.4 fake")
+        return path
+    monkeypatch.setattr(pdfmod, "html_to_pdf", fake)
+    r = c.get("/relatorios/problemas.pdf?periodo=24h&titulo=Chamado 12345")
+    assert r.status_code == 200 and r.data.startswith(b"%PDF") and "Chamado%2012345.pdf" in r.headers["Content-Disposition"]
+    assert "Chamado 12345" in seen["html"] and "REPETIDO" in seen["html"] and "período: Últimas 24 h" in seen["html"]
