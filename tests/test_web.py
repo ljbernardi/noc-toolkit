@@ -1248,7 +1248,9 @@ def test_report_marks_flow(inst):
     page = c.get(f"/relatorios/{name}").get_data(as_text=True)
     assert 'src="/static/tratativas.js"' in page and 'data-can="1"' in page
     csrf = re.search(r'data-csrf="([^"]+)"', page).group(1)
-    assert "Tratar" in c.get("/static/tratativas.js").get_data(as_text=True)
+    js = c.get("/static/tratativas.js").get_data(as_text=True)
+    assert "Tratar" in js and "var(--panel" in js and "var(--text" in js    # cores do tema do relatório
+    assert "var(--card" not in js and "var(--fg" not in js
     hdr = {"X-Requested-With": "fetch"}
     r = c.post("/tratativas/marcar", headers=hdr, data={"csrf": csrf, "report": name, "k": k, "device": "SW-X",
                "subject": "CPU", "message": "CPU 91%", "severity": "warning", "action": "severity", "level": "warning"})

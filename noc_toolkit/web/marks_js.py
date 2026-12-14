@@ -15,17 +15,18 @@ MARKS_JS = r"""
   var css = document.createElement('style');
   css.textContent = [
     '.mk-btn{float:right;margin-left:8px;font:12px/1.2 inherit;padding:2px 8px;border-radius:6px;cursor:pointer;',
-    'border:1px solid var(--line,#ccc);background:var(--card,#fff);color:var(--accent,#1d4e89)}',
+    'border:1px solid var(--border,#ccc);background:var(--panel,#fff);color:var(--accent,#1d4e89)}',
     '.mk-btn:hover{border-color:var(--accent,#1d4e89)}',
-    '.mk-pop{position:absolute;z-index:50;width:320px;max-width:92vw;background:var(--card,#fff);color:var(--fg,#222);',
-    'border:1px solid var(--line,#ccc);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:12px;font-size:13px}',
+    '.mk-pop{position:absolute;z-index:50;width:320px;max-width:92vw;background:var(--panel,#fff);color:var(--text,#1b2230);accent-color:var(--accent,#1d4e89);',
+    'border:1px solid var(--border,#ccc);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:12px;font-size:13px}',
     '.mk-pop h4{margin:0 0 8px;font-size:13px}.mk-pop label{display:block;margin:5px 0;cursor:pointer}',
-    '.mk-pop select,.mk-pop input[type=text]{font:inherit;padding:4px 6px;border:1px solid var(--line,#ccc);border-radius:6px;',
-    'background:var(--bg,#fff);color:inherit}.mk-pop input[type=text]{width:100%;box-sizing:border-box;margin-top:6px}',
+    '.mk-pop select,.mk-pop input[type=text]{font:inherit;padding:4px 6px;border:1px solid var(--border,#ccc);border-radius:6px;',
+    'background:var(--bg,#fff);color:var(--text,#1b2230)}.mk-pop input[type=text]{width:100%;box-sizing:border-box;margin-top:6px}'+
+    '.mk-pop input[type=text]::placeholder{color:var(--muted,#5e6a7b)}.mk-pop .muted{color:var(--muted,#5e6a7b)}',
     '.mk-pop .act{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}',
     '.mk-pop button{font:inherit;padding:5px 12px;border-radius:6px;cursor:pointer;border:1px solid var(--accent,#1d4e89)}',
-    '.mk-pop button.ok{background:var(--accent,#1d4e89);color:#fff}.mk-pop button.sec{background:transparent;color:var(--accent,#1d4e89)}',
-    '.mk-pop .err{color:var(--critical,#c02626);margin-top:6px}.mk-pop .muted{opacity:.75}',
+    '.mk-pop button.ok{background:var(--accent,#1d4e89);color:var(--panel,#fff);font-weight:600}.mk-pop button.sec{background:transparent;color:var(--accent,#1d4e89)}',
+    '.mk-pop .err{color:var(--critical,#c02626);margin-top:6px}',
     '.mk-badge{display:block;margin-top:4px;font-size:12px;color:var(--info,#245fc0)}',
     '@media print{.mk-btn,.mk-pop,.mk-badge{display:none!important}}'].join('');
   document.head.appendChild(css);
