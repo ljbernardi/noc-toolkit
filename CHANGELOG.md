@@ -18,6 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.79.0] - 2026-12-14
+
+### Adicionado
+- Janela do **Tratar ▾**: aviso de confirmação no canto da tela ao salvar ou remover ("Tratativa salva…", "Marcação removida…").
+- Atalhos: **Enter** salva, **Esc** cancela; o foco já vai para as opções ao abrir.
+- **Histórico do problema** na própria janela: marcações anteriores com ação, situação (aguardando, validado, não validado, removida), quem, quando, comentário e observação. O histórico passa a guardar o comentário.
+
 ## [0.78.1] - 2026-12-14
 
 ### Corrigido

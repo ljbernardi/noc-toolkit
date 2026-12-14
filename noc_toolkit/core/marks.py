@@ -116,7 +116,7 @@ class MarkStore:
             old = marks.get(key)
             if old:
                 m["history"] = (old.get("history") or [])[-19:] + [
-                    {k: old.get(k) for k in ("action", "level", "status", "by", "at", "note")}]
+                    {k: old.get(k) for k in ("action", "level", "status", "by", "at", "note", "comment")}]
             marks[key] = m
         return m
 
