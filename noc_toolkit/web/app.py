@@ -38,6 +38,10 @@ FIELD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.\-/]{0,63}$")
 PANEL_CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; "
              "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 REPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+# relatório aberto no painel com o script das tratativas (mesma origem; nada de terceiros)
+REPORT_CSP_PANEL = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
+                    "connect-src 'self'; img-src data:; form-action 'self'")
+MARK_MODULES = ("bgp", "ospf-mpls", "system", "environment", "gpon", "bng", "cgnat")
 MODULE_LABELS = {"bgp": "BGP", "ospf-mpls": "IGP & MPLS", "system": "System", "environment": "Environment",
                  "gpon": "GPON", "bng": "BNG", "cgnat": "CGNAT", "executivo": "Executivo",
                  "config-nao-salva": "Configuração não salva"}
@@ -945,6 +949,21 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         ext = name.rsplit(".", 1)[1]
         mime = {"html": "text/html", "json": "application/json", "pdf": "application/pdf",
                 "txt": "text/plain"}[ext]
+        mod = _report_module(name)
+        if ext == "html" and mod in MARK_MODULES and request.args.get("baixar") != "1":
+            # relatório aberto no painel: acrescenta o botão "Tratar" (o arquivo em disco não muda)
+            doc = p.read_text(encoding="utf-8", errors="replace")
+            tag = (f'<script src="{url_for("marks_js")}" data-base="{url_for("marks_page")}" '
+                   f'data-list="{url_for("marks_page")}" data-report="{_html.escape(name)}" '
+                   f'data-csrf="{_html.escape(session.get("csrf", ""))}" '
+                   f'data-can="{1 if (is_admin() or can_exec(mod)) else 0}"></script>')
+            # a meta CSP do arquivo (feita para abrir do disco) bloquearia o script: no painel vale o cabeçalho
+            doc = re.sub(r'<meta http-equiv="Content-Security-Policy" content="[^"]*">', "", doc, count=1)
+            i = doc.rfind("</body>")
+            doc = doc[:i] + tag + doc[i:] if i >= 0 else doc + tag
+            resp = Response(doc, mimetype="text/html")
+            resp.headers["Content-Security-Policy"] = REPORT_CSP_PANEL
+            return resp
         resp = send_file(p, mimetype=mime, as_attachment=request.args.get("baixar") == "1", download_name=name,
                          max_age=0)
         if ext == "html":
@@ -979,6 +998,109 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         flash(f"PDF gerado: {pdf.name}.", "ok")
         back = request.form.get("back", "")
         return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("reports"))
+
+    # ------------------------------------------------------------------ tratativas (resolvido / ignorar / criticidade)
+    from ..core.marks import ACTIONS as MARK_ACTIONS, STATUS_LABEL as MARK_STATUS, MarkStore, issue_key
+    marks_store = MarkStore(state_dir / "tratativas.json", group=gen.get("state_group"))
+
+    def _mark_view(m: dict[str, Any]) -> dict[str, Any]:
+        out = {k: m.get(k, "") for k in ("key", "module", "device", "subject", "message", "severity_orig", "action",
+                                         "level", "by", "comment", "active", "status", "note", "report",
+                                         "checked_report")}
+        out["at_iso"] = m.get("at", "")
+        try:
+            out["at_fmt"] = datetime.fromisoformat(m.get("at", "")).strftime("%d/%m/%Y %H:%M")
+        except ValueError:
+            out["at_fmt"] = ""
+        return out
+
+    def _wants_json() -> bool:
+        return request.headers.get("X-Requested-With") == "fetch" or \
+            "application/json" in request.headers.get("Accept", "")
+
+    def _mark_reply(ok: bool, error: str = "", mark: dict[str, Any] | None = None, code: int = 200):
+        if _wants_json():
+            return Response(json.dumps({"ok": ok, "error": error, "mark": mark}, ensure_ascii=False),
+                            status=code if not ok else 200, mimetype="application/json")
+        flash(error if not ok else "Tratativa registrada.", "error" if not ok else "ok")
+        return redirect(url_for("marks_page"))
+
+    @app.get("/static/tratativas.js")
+    def marks_js():
+        from .marks_js import MARKS_JS
+        return Response(MARKS_JS, mimetype="application/javascript")
+
+    @app.get("/tratativas")
+    def marks_page():
+        show = request.args.get("ver", "ativas")
+        rows = [_mark_view(m) for m in marks_store.load().values() if can_view(m.get("module", ""))]
+        if show == "ativas":
+            rows = [r for r in rows if r["active"] or r["status"] == "nao_validado"]
+        rows.sort(key=lambda r: r["at_iso"], reverse=True)
+        rows.sort(key=lambda r: (0 if r["status"] == "nao_validado" else 1 if r["active"] else 2))
+        return render_template("marks.html", rows=rows, show=show, ACTIONS=MARK_ACTIONS, MSTATUS=MARK_STATUS,
+                               LV={"critical": "CRÍTICO", "warning": "ALERTA", "info": "INFO"},
+                               MODLAB=MODULE_LABELS, can_mark=lambda m: is_admin() or can_exec(m))
+
+    @app.get("/tratativas/estado")
+    def marks_state():
+        name = request.args.get("r", "")
+        if not REPORT_NAME.match(name) or _report_module(name) not in MARK_MODULES:
+            abort(404)
+        mod = _report_module(name)
+        if not can_view(mod):
+            abort(403)
+        try:
+            gen_at = datetime.fromtimestamp((reports_dir() / name).stat().st_mtime).isoformat(timespec="seconds")
+        except OSError:
+            gen_at = ""
+        marks = {k: _mark_view(m) for k, m in marks_store.load().items() if m.get("module") == mod}
+        return Response(json.dumps({"generated": gen_at, "marks": marks}, ensure_ascii=False),
+                        mimetype="application/json")
+
+    @app.post("/tratativas/marcar")
+    def marks_set():
+        name = request.form.get("report", "")
+        if not REPORT_NAME.match(name) or _report_module(name) not in MARK_MODULES:
+            return _mark_reply(False, "relatório inválido", code=400)
+        mod = _report_module(name)
+        if not (is_admin() or can_exec(mod)):
+            return _mark_reply(False, "seu perfil não pode tratar problemas deste módulo", code=403)
+        path = reports_dir() / name
+        try:
+            doc = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return _mark_reply(False, "relatório não encontrado", code=404)
+        f = {k: " ".join(request.form.get(k, "").split())[:500] for k in ("device", "subject", "message")}
+        if not f["device"] or f'data-jump="{_html.escape(f["device"], quote=True)}"' not in doc:
+            return _mark_reply(False, "equipamento não encontrado no relatório", code=400)
+        k = request.form.get("k", "")
+        if not (re.fullmatch(r"[0-9a-f]{20}", k) and f'data-k="{k}"' in doc):
+            k = issue_key(mod, f["device"], f["subject"], f["message"])
+        try:
+            m = marks_store.set(key=k, module=mod, report=name, by=g.user["name"],
+                                severity=request.form.get("severity", ""), action=request.form.get("action", ""),
+                                level=request.form.get("level", ""), comment=request.form.get("comment", ""), **f)
+        except ValueError as exc:
+            return _mark_reply(False, str(exc), code=400)
+        except OSError as exc:
+            return _mark_reply(False, f"não foi possível gravar state/tratativas.json: {exc.strerror or exc}", code=500)
+        audit("tratativa", f'{f["device"]} · {f["subject"]}', modulo=mod, acao=m["action"], nivel=m["level"],
+              relatorio=name, comentario=m["comment"])
+        return _mark_reply(True, mark=_mark_view(m))
+
+    @app.post("/tratativas/remover")
+    def marks_remove():
+        k = request.form.get("k", "")
+        cur = marks_store.load().get(k) if re.fullmatch(r"[0-9a-f]{20}", k) else None
+        if not cur:
+            return _mark_reply(False, "marcação não encontrada", code=404)
+        if not (is_admin() or can_exec(cur.get("module", ""))):
+            return _mark_reply(False, "seu perfil não pode tratar problemas deste módulo", code=403)
+        m = marks_store.remove(k, g.user["name"])
+        audit("tratativa-removida", f'{cur.get("device")} · {cur.get("subject")}', modulo=cur.get("module"),
+              acao=cur.get("action"))
+        return _mark_reply(True, mark=_mark_view(m) if m else None)
 
     # ------------------------------------------------------------------ relatório executivo
     @app.route("/executivo", methods=["GET", "POST"])

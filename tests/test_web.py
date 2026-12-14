@@ -421,7 +421,11 @@ def test_reports_served_safely(inst):
     page = c.get("/relatorios").get_data(as_text=True)
     assert "System Health Check" in page and "2 alertas" in page
     r = c.get("/relatorios/system_health_20261211_100000.html")
-    assert r.status_code == 200 and "script-src 'unsafe-inline'" in r.headers["Content-Security-Policy"]
+    csp = r.headers["Content-Security-Policy"]
+    assert r.status_code == 200 and "script-src 'self' 'unsafe-inline'" in csp and "connect-src 'self'" in csp
+    assert "default-src 'none'" in csp and 'data-can="0"' in r.get_data(as_text=True)    # leitor não trata
+    r = c.get("/relatorios/system_health_20261211_100000.html?baixar=1")
+    assert "script-src 'unsafe-inline'" in r.headers["Content-Security-Policy"] and b"tratativas" not in r.data
     assert c.get("/relatorios/..%2Fconfig%2Fsettings.yaml").status_code == 404
     assert c.get("/relatorios/.env").status_code == 404
 
@@ -1226,3 +1230,51 @@ def test_reports_multiselect_filters(inst):
     got = set(re.findall(r'<tr id="p\d+"><td>.*?</td><td class="nw"><a [^>]*>([^<]+)</a>', page))
     assert got <= both
     assert "nocMselSync" in c.get("/static/app.js").get_data(as_text=True)
+
+
+def test_report_marks_flow(inst):
+    root, app = inst
+    rep = root / "reports"
+    rep.mkdir(exist_ok=True)
+    from noc_toolkit.core.marks import issue_key
+    k = issue_key("system", "SW-X", "CPU", "CPU 91%")
+    name = "system_health_20261214_080000.html"
+    (rep / name).write_text(
+        '<html><body><h1>System Health Check</h1><div class="banner warning">x</div><table>'
+        f'<tr class="sev-warning" data-k="{k}"><td><span class="pill warning">ALERTA</span></td>'
+        '<td class="nw"><a href="#device-SW-X" data-jump="SW-X">SW-X</a></td><td class="mono">CPU</td>'
+        '<td>CPU 91%</td></tr></table></body></html>')
+    c = login(app)
+    page = c.get(f"/relatorios/{name}").get_data(as_text=True)
+    assert 'src="/static/tratativas.js"' in page and 'data-can="1"' in page
+    csrf = re.search(r'data-csrf="([^"]+)"', page).group(1)
+    assert "Tratar" in c.get("/static/tratativas.js").get_data(as_text=True)
+    hdr = {"X-Requested-With": "fetch"}
+    r = c.post("/tratativas/marcar", headers=hdr, data={"csrf": csrf, "report": name, "k": k, "device": "SW-X",
+               "subject": "CPU", "message": "CPU 91%", "severity": "warning", "action": "severity", "level": "warning"})
+    assert r.status_code == 400 and "igual" in r.get_json()["error"]
+    r = c.post("/tratativas/marcar", headers=hdr, data={"csrf": csrf, "report": name, "k": k, "device": "SW-Y",
+               "subject": "CPU", "message": "x", "severity": "warning", "action": "ignore"})
+    assert r.status_code == 400                                              # equipamento fora do relatório
+    r = c.post("/tratativas/marcar", headers=hdr, data={"csrf": csrf, "report": name, "k": k, "device": "SW-X",
+               "subject": "CPU", "message": "CPU 91%", "severity": "warning", "action": "resolved", "comment": "trocado"})
+    j = r.get_json()
+    assert j["ok"] and j["mark"]["key"] == k and j["mark"]["status"] == "pendente" and j["mark"]["by"] == "admin"
+    st = c.get(f"/tratativas/estado?r={name}").get_json()
+    assert st["marks"][k]["action"] == "resolved"
+    page = c.get("/tratativas").get_data(as_text=True)
+    assert "AGUARDANDO" in page and "SW-X" in page and "trocado" in page
+    audit = (root / "logs" / "audit.jsonl").read_text() if (root / "logs" / "audit.jsonl").exists() else ""
+    assert not audit or "tratativa" in audit
+    # leitor (sem executar) vê, mas não marca
+    c2 = login(app, "leitor", READ_PW)
+    page = c2.get(f"/relatorios/{name}").get_data(as_text=True)
+    csrf2 = re.search(r'data-csrf="([^"]+)"', page).group(1)
+    assert 'data-can="0"' in page
+    r = c2.post("/tratativas/marcar", headers=hdr, data={"csrf": csrf2, "report": name, "k": k, "device": "SW-X",
+                "subject": "CPU", "message": "CPU 91%", "severity": "warning", "action": "ignore"})
+    assert r.status_code == 403
+    assert c2.post("/tratativas/remover", headers=hdr, data={"csrf": csrf2, "k": k}).status_code == 403
+    r = c.post("/tratativas/remover", data={"csrf": csrf, "k": k})
+    assert r.status_code == 302
+    assert "REMOVIDO" in c.get("/tratativas?ver=todas").get_data(as_text=True)

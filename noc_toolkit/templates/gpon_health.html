@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_marks.html" import fpill, fnote %}
 {% macro statuspill(s) -%}<span class="pill {{ s.css }}">{{ s.label }}</span>{%- endmacro %}
 {% macro d(v) -%}{{ '%.2f'|format(v) if v is not none else '—' }}{%- endmacro %}
 {% macro dist(p) -%}
@@ -30,15 +31,15 @@
 </div>
 
 <h2>Ocorrências</h2>
-{% set issues = run.findings | selectattr('severity', 'ge', 2) | list %}
+{% set issues = run.findings | selectattr('shown') | list %}
 {% if issues %}
 <div class="panel"><table>
   <thead><tr><th>Severidade</th><th>OLT</th><th>PON</th><th>Descrição</th></tr></thead>
   <tbody>
   {% for f in issues %}
-    <tr class="sev-{{ f.severity.css }}"><td>{{ statuspill(f.severity) }}</td>
+    <tr class="sev-{{ f.severity.css }}" data-k="{{ f.key }}"><td>{{ fpill(f) }}</td>
       <td class="nw"><a href="#device-{{ f.device }}" data-jump="{{ f.device }}">{{ f.device }}</a></td>
-      <td class="mono nw">{{ f.subject }}</td><td>{{ f.message }}</td></tr>
+      <td class="mono nw">{{ f.subject }}</td><td>{{ f.message }}{{ fnote(f) }}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

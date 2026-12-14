@@ -1,0 +1,8 @@
+{# tratativas do painel (core/marks.py): seta de criticidade alterada e aviso de "resolvido" não validado #}
+{% macro fpill(f) -%}
+<span class="nw"><span class="pill {{ f.severity.css }}">{{ f.severity.label }}</span>
+{%- if f.mark and f.mark.dir %} <span class="mk-arrow {{ f.mark.dir }}" tabindex="0" role="img" aria-label="{{ f.mark.tip }}" data-tip="{{ f.mark.tip }}">{{ '▲' if f.mark.dir == 'up' else '▼' }}</span>{% endif %}</span>
+{%- endmacro %}
+{% macro fnote(f) -%}
+{%- if f.mark and f.mark.action == 'resolved' %}<div class="mk mk-note">⚠ Marcado como resolvido por {{ f.mark.by }} em {{ f.mark.at }}{% if f.mark.comment %} ({{ f.mark.comment }}){% endif %} — <b>solução não validada</b>: o problema continua.</div>{% endif %}
+{%- endmacro %}
