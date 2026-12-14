@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.83.0] - 2026-12-14
+
+### Adicionado
+- Relatórios: **exportar "Problemas da última leitura"** já filtrado em **CSV** (problemas únicos, com "também em") ou **PDF** com título opcional (ex.: "Chamado 12345"), logotipo, filtro aplicado e quem gerou. Auditoria `exportar-problemas`.
+- Relatórios: **período** — Tudo, últimas 24 h, 7 dias, 30 dias ou datas escolhidas (de/até), combinável com tags, equipamentos e módulos.
+- Relatórios: **filtros salvos com nome**, por usuário (até 30), no topo da tela.
+- `web.module_priority` no `settings.yaml`: ordem de prioridade dos módulos — decide em qual módulo o problema repetido fica listado (a ordem atual aparece na tela).
+
 ## [0.82.0] - 2026-12-14
 
 ### Adicionado

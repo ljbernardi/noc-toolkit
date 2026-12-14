@@ -1,12 +1,19 @@
 {% extends "base.html" %}{% from "_m.html" import csrf_field, pdf_form, chips, status_pill, msel with context %}{% block title %}Relatórios{% endblock %}
 {% block body %}
 <h1>Relatórios</h1>
+{% if saved or filtered %}<div class="savedf">
+  {% if saved %}<span class="small muted">Filtros salvos:</span>
+  {% for label, sq in saved %}<span class="sf{{ ' on' if sq == qs }}"><a href="{{ url_for('reports') }}{{ '?' ~ sq if sq }}">{{ label }}</a><form method="post" action="{{ url_for('report_filter_save') }}" class="inline" data-confirm="Apagar o filtro salvo &quot;{{ label }}&quot;?">{{ csrf_field() }}<input type="hidden" name="label" value="{{ label }}"><input type="hidden" name="delete" value="1"><button class="link" title="Apagar">✕</button></form></span>{% endfor %}{% endif %}
+  {% if filtered %}<form method="post" action="{{ url_for('report_filter_save') }}" class="inline sfsave">{{ csrf_field() }}<input type="hidden" name="qs" value="{{ qs }}"><input name="label" maxlength="40" placeholder="Nome (ex.: Core Sul)" required aria-label="Nome do filtro"><button class="sec">Salvar este filtro</button></form>{% endif %}
+</div>{% endif %}
 <form class="card" method="get" id="repfilter">
   <div class="row" style="align-items:flex-end">
     <div style="flex:2;min-width:220px"><label>Buscar (texto livre também procura nas tags; #tag = tag exata)</label><input name="q" value="{{ q }}" placeholder="nome, título, resumo ou #regiao-sul" style="width:100%"></div>
     <div class="msel-wrap"><label>Tags</label>{{ msel('t', 'Tags', tags, tags_sel, counts=tag_counts, placeholder='procurar tag') }}</div>
     <div class="msel-wrap"><label>Equipamentos</label>{{ msel('h', 'Hosts', hosts, hosts_sel, placeholder='procurar equipamento') }}</div>
     <div class="msel-wrap"><label>Módulos</label>{{ msel('modulo', 'Módulos', mods, mods_sel, labels=mod_labels) }}</div>
+    <div style="flex:0;min-width:170px"><label for="rep-per">Período</label><select name="periodo" id="rep-per" style="width:100%"><option value="">Tudo</option>{% for k, v in PERIODS_REP.items() %}<option value="{{ k }}"{{ ' selected' if periodo == k }}>{{ v[0] }}</option>{% endfor %}<option value="datas"{{ ' selected' if periodo == 'datas' }}>Datas escolhidas</option></select></div>
+    <div class="rep-datas nw" style="flex:0"{{ '' if periodo == 'datas' else ' hidden' }}><label>De / até</label><input type="date" name="de" value="{{ de }}" aria-label="De"> <input type="date" name="ate" value="{{ ate }}" aria-label="Até"></div>
     <div style="flex:0" class="nw"><button>Filtrar</button>{% if filtered %} <a class="btn sec" href="{{ url_for('reports') }}">Limpar</a>{% endif %}</div>
   </div>
   <div class="rep-op" {% if tags_sel|length < 2 %}hidden{% endif %}>
@@ -14,7 +21,7 @@
     <label class="radio"><input type="radio" name="op" value="or"{{ ' checked' if op != 'and' }}> <b>OU</b> — equipamentos com qualquer uma</label>
     <label class="radio"><input type="radio" name="op" value="and"{{ ' checked' if op == 'and' }}> <b>E</b> — só os que têm todas</label>
   </div>
-  {% if tags_sel or hosts_sel or mods_sel %}<p class="small" style="margin-bottom:0">Filtro:
+  {% if tags_sel or hosts_sel or mods_sel or per_txt %}<p class="small" style="margin-bottom:0">Filtro:{% if per_txt %} período <span class="tag">{{ per_txt }}</span>{% if tags_sel or hosts_sel or mods_sel %} · {% endif %}{% endif %}
     {% if tags_sel %}tags {% for t in tags_sel %}<span class="tag">#{{ t }}</span>{% if not loop.last %} <b>{{ 'E' if op == 'and' else 'OU' }}</b> {% endif %}{% endfor %}{% endif %}
     {% if hosts_sel %}{% if tags_sel %} · {% endif %}hosts {% for h in hosts_sel %}<span class="tag">{{ h }}</span>{% if not loop.last %} <b>OU</b> {% endif %}{% endfor %}{% endif %}
     {% if mods_sel %}{% if tags_sel or hosts_sel %} · {% endif %}módulos {% for m in mods_sel %}<span class="tag">{{ mod_labels.get(m, m) }}</span>{% if not loop.last %} <b>OU</b> {% endif %}{% endfor %}{% endif %}
@@ -25,7 +32,14 @@
 <details class="card probs" id="problemas"{{ ' open' if filtered }}>
 <summary><h2 style="display:inline;margin:0;font-size:1.1em">Problemas da última leitura</h2>
 <span class="muted small">— {{ P.total }} problema(s) diferente(s){% if P.total %}: {{ P.critical }} crítico(s), {{ P.warning }} alerta(s), {{ P.devices }} equipamento(s){% endif %}{% if P.refs %}; {{ P.refs }} repetido(s) em outro módulo{% endif %}</span></summary>
-<p class="small muted">Relatório mais recente de cada módulo do filtro. O mesmo problema do mesmo equipamento (mesmo objeto e descrição, números à parte) aparece só no <b>primeiro módulo</b>; nos outros fica uma referência a ele.</p>
+<p class="small muted">Relatório mais recente de cada módulo do filtro. O mesmo problema do mesmo equipamento (mesmo objeto e descrição, números à parte) aparece só no <b>primeiro módulo</b> da ordem de prioridade; nos outros fica uma referência a ele. Ordem: {% for m in order %}{{ mod_labels.get(m, m) }}{{ ' → ' if not loop.last }}{% endfor %} (<span class="mono">web.module_priority</span>).</p>
+{% if P.total %}<form class="pexport" method="get" action="{{ url_for('report_problems_pdf') }}" target="_blank">
+  {% for k, v in qs_pairs %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <span class="small"><b>Exportar para chamado:</b></span>
+  <a class="btn sec" href="{{ url_for('report_problems_csv') }}{{ '?' ~ qs if qs }}">⬇ CSV</a>
+  <input name="titulo" maxlength="50" placeholder="Título do PDF (opcional, ex.: Chamado 12345)" aria-label="Título do PDF">
+  <button class="sec">⬇ PDF</button>
+</form>{% endif %}
 {% for S in P.sections %}
 <h3 class="psec">{{ mod_labels.get(S.module, S.module) }} <span class="muted small">— {{ S.ts.strftime('%d/%m/%Y %H:%M') }} · {{ S.new }} problema(s){% if S.refs %} · {{ S.refs }} já listado(s) antes{% endif %} · <a href="{{ url_for('report_file', name=S.report) }}" target="_blank" rel="noopener">abrir relatório</a></span></h3>
 <div class="tbl"><table><tr><th>Severidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th></tr>

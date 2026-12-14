@@ -188,6 +188,10 @@ document.addEventListener('change', function (e) {
   live.textContent = e.target.getAttribute('data-css') || '';
   var note = box.parentNode.querySelector('.live-note'); if (note) { note.hidden = false; }
 });
+document.addEventListener('change', function (e) {
+  if (e.target.id !== 'rep-per') { return; }
+  var d = document.querySelector('.rep-datas'); if (d) { d.hidden = e.target.value !== 'datas'; }
+});
 /* menu ☰ em telas estreitas */
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('.navtoggle');
@@ -974,9 +978,28 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         flash("Tema de cores atualizado (só para você)." if v else "Voltou a usar o tema da empresa.", "ok")
         return redirect(url_for("account"))
 
-    @app.get("/relatorios")
-    def reports():
-        """Lista de relatórios com filtros de seleção múltipla: tags (OU/E), equipamentos (OU) e módulos (OU)."""
+    REPORT_FILTER_KEYS = ("q", "t", "tag", "op", "h", "modulo", "periodo", "de", "ate")
+    PERIODS_REP = {"24h": ("Últimas 24 h", timedelta(hours=24)), "7d": ("Últimos 7 dias", timedelta(days=7)),
+                   "30d": ("Últimos 30 dias", timedelta(days=30))}
+
+    def module_order() -> list[str]:
+        """Ordem de prioridade dos módulos (web.module_priority): decide onde o problema repetido fica listado."""
+        default = [m for m in REPORT_MODULES if m != "executivo"]
+        raw = (settings().get("web") or {}).get("module_priority") or []
+        if not isinstance(raw, list):
+            raw = []
+        first = [str(m).strip().lower() for m in raw if str(m).strip().lower() in default]
+        first = list(dict.fromkeys(first))
+        return first + [m for m in default if m not in first]
+
+    def _date(v: str) -> datetime | None:
+        try:
+            return datetime.strptime(v, "%Y-%m-%d")
+        except (TypeError, ValueError):
+            return None
+
+    def _reports_ctx() -> dict[str, Any]:
+        """Filtros da tela Relatórios (texto, tags OU/E, equipamentos, módulos, período) e o que eles mostram."""
         from .totals import consolidate, parse_report, tag_match
         q = request.args.get("q", "").strip().lower()
         def multi(*names: str) -> list[str]:
@@ -986,6 +1009,20 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         tags_sel = sorted({t.lower().lstrip("#") for t in multi("t", "tag")})
         hosts_sel = multi("h")
         op = "and" if request.args.get("op") == "and" else "or"
+        periodo = request.args.get("periodo", "")
+        de, ate = _date(request.args.get("de", "")), _date(request.args.get("ate", ""))
+        now = datetime.now()
+        since = until = None
+        if periodo in PERIODS_REP:
+            since = now - PERIODS_REP[periodo][1]
+        elif periodo == "datas" or (de or ate):
+            periodo = "datas"
+            since = de
+            until = ate + timedelta(days=1) if ate else None
+            if since and until and since >= until:
+                since, until = until - timedelta(days=1), since + timedelta(days=1)
+        else:
+            periodo = ""
         allrows = list_reports()
         devs, _ = devices_safe()
         dev_tags = {d.name: [t.lower() for t in d.tags] for d in devs}
@@ -1000,6 +1037,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 return set()
 
         def hit(r: dict[str, Any]) -> bool:
+            if since and r["ts"] < since or until and r["ts"] >= until:
+                return False
             if mods_sel and r["module"] not in mods_sel:
                 return False
             if hosts_sel or tags_sel:
@@ -1029,12 +1068,127 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 reps.append({**r, "path": p, "mtime": p.stat().st_mtime})
             except OSError:
                 continue
-        probs = consolidate(reps, dev_tags, tags_sel, op, hosts_sel, list(REPORT_MODULES))
-        filtered = bool(q or mods_sel or tags_sel or hosts_sel)
-        return render_template("reports.html", rows=rows[:500], total=len(rows), q=q, mods=mods, mods_sel=mods_sel,
-                               tags=tags, tags_sel=tags_sel, hosts=hosts, hosts_sel=hosts_sel, op=op,
-                               probs=probs, filtered=filtered, tag_counts=inv_meta()["tag_counts"],
-                               mod_labels={m: REPORT_MODULES.get(m, m) for m in mods})
+        order = module_order()
+        probs = consolidate(reps, dev_tags, tags_sel, op, hosts_sel, order)
+        query = [(k, v) for k in REPORT_FILTER_KEYS for v in request.args.getlist(k) if v.strip()]
+        if periodo != "datas":
+            query = [(k, v) for k, v in query if k not in ("de", "ate")]
+        if periodo == "":
+            query = [(k, v) for k, v in query if k != "periodo"]
+        from urllib.parse import urlencode
+        per_txt = (PERIODS_REP[periodo][0] if periodo in PERIODS_REP else
+                   f"de {de.strftime('%d/%m/%Y') if de else '…'} até {ate.strftime('%d/%m/%Y') if ate else 'hoje'}"
+                   if periodo == "datas" else "")
+        return dict(qs_pairs=query, rows=rows, total=len(rows), q=q, mods=mods, mods_sel=mods_sel, tags=tags, tags_sel=tags_sel,
+                    hosts=hosts, hosts_sel=hosts_sel, op=op, probs=probs, periodo=periodo,
+                    de=request.args.get("de", "") if periodo == "datas" else "",
+                    ate=request.args.get("ate", "") if periodo == "datas" else "", per_txt=per_txt,
+                    filtered=bool(q or mods_sel or tags_sel or hosts_sel or periodo), order=order,
+                    qs=urlencode(query), tag_counts=inv_meta()["tag_counts"],
+                    mod_labels={m: REPORT_MODULES.get(m, m) for m in set(mods) | set(order)})
+
+    @app.get("/relatorios")
+    def reports():
+        """Lista de relatórios com filtros de seleção múltipla: tags (OU/E), equipamentos (OU), módulos (OU), período."""
+        ctx = _reports_ctx()
+        ctx["rows"] = ctx["rows"][:500]
+        saved = ((g.user.get("prefs") or {}).get("filters") or {})
+        return render_template("reports.html", saved=sorted(saved.items(), key=lambda kv: kv[0].lower()),
+                               PERIODS_REP=PERIODS_REP, **ctx)
+
+    @app.post("/relatorios/filtros")
+    def report_filter_save():
+        from urllib.parse import parse_qsl, urlencode
+        label = request.form.get("label", "")
+        if request.form.get("delete") == "1":
+            if users.delete_filter(g.user["name"], label):
+                flash(f"Filtro \"{label}\" apagado.", "ok")
+            return redirect(url_for("reports"))
+        pairs = [(k, v) for k, v in parse_qsl(request.form.get("qs", ""), keep_blank_values=False)
+                 if k in REPORT_FILTER_KEYS][:200]
+        try:
+            users.save_filter(g.user["name"], label, urlencode(pairs))
+        except UserError as exc:
+            flash(f"Filtro não salvo: {exc}.", "error")
+            return redirect(url_for("reports") + ("?" + urlencode(pairs) if pairs else ""))
+        flash(f"Filtro \"{' '.join(label.split())[:40]}\" salvo.", "ok")
+        return redirect(url_for("reports") + ("?" + urlencode(pairs) if pairs else ""))
+
+    def _problems_flat(ctx: dict[str, Any]) -> list[dict[str, Any]]:
+        out = []
+        for S in ctx["probs"]["sections"]:
+            for p in S["rows"]:
+                if p["ref"] is None:
+                    out.append({**p, "module_label": ctx["mod_labels"].get(p["module"], p["module"]),
+                                "also_labels": [ctx["mod_labels"].get(m, m) for m in p["also"]], "ts": S["ts"]})
+        return out
+
+    def _filter_summary(ctx: dict[str, Any]) -> list[str]:
+        out = []
+        if ctx["q"]:
+            out.append(f"texto: {ctx['q']}")
+        if ctx["tags_sel"]:
+            out.append("tags: " + f" {'E' if ctx['op'] == 'and' else 'OU'} ".join("#" + t for t in ctx["tags_sel"]))
+        if ctx["hosts_sel"]:
+            out.append("equipamentos: " + " OU ".join(ctx["hosts_sel"]))
+        if ctx["mods_sel"]:
+            out.append("módulos: " + " OU ".join(ctx["mod_labels"].get(m, m) for m in ctx["mods_sel"]))
+        if ctx["per_txt"]:
+            out.append(f"período: {ctx['per_txt']}")
+        return out or ["sem filtro (todos os relatórios)"]
+
+    @app.get("/relatorios/problemas.csv")
+    def report_problems_csv():
+        import csv
+        import io
+        ctx = _reports_ctx()
+        items = _problems_flat(ctx)
+        buf = io.StringIO()
+        buf.write("\ufeff")
+        w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
+        w.writerow(["severidade", "modulo", "equipamento", "objeto", "descricao", "tambem_em", "leitura",
+                    "relatorio"])
+        for p in items:
+            w.writerow(["CRÍTICO" if p["severity"] == "critical" else "ALERTA", p["module_label"], p["device"],
+                        p["subject"], p["message"], ", ".join(p["also_labels"]), p["ts"].strftime("%d/%m/%Y %H:%M"),
+                        p["report"]])
+        audit("exportar-problemas", f"{len(items)} problema(s)", formato="csv", filtro="; ".join(_filter_summary(ctx)))
+        name = f"problemas_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"
+        return Response(buf.getvalue(), mimetype="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.get("/relatorios/problemas.pdf")
+    def report_problems_pdf():
+        from ..core.pdf import PdfError, html_to_pdf, safe_pdf_name
+        from ..core.report import report_theme
+        ctx = _reports_ctx()
+        title = request.args.get("titulo", "").strip()
+        try:
+            title = safe_pdf_name(title) if title else ""
+        except PdfError as exc:
+            flash(f"PDF não gerado: {exc}", "error")
+            return redirect(url_for("reports") + ("?" + ctx["qs"] if ctx["qs"] else "") + "#problemas")
+        s = settings()
+        org = identity(s, with_logo=True)
+        from .. import __version__
+        html = render_template("problems_export.html", P=ctx["probs"], mod_labels=ctx["mod_labels"],
+                               filtros=_filter_summary(ctx), org=org, now=datetime.now(), who=g.user["name"],
+                               version=__version__, title=title, theme_default=report_theme(s))
+        with tempfile.TemporaryDirectory(prefix="noc-problemas-") as td:
+            try:
+                pdf = html_to_pdf(html, Path(td) / "problemas.pdf", s, title=title or None)
+                data = pdf.read_bytes()
+            except PdfError as exc:
+                flash(f"PDF não gerado: {exc}", "error")
+                return redirect(url_for("reports") + ("?" + ctx["qs"] if ctx["qs"] else "") + "#problemas")
+        audit("exportar-problemas", f"{ctx['probs']['total']} problema(s)", formato="pdf", titulo=title,
+              filtro="; ".join(_filter_summary(ctx)))
+        from urllib.parse import quote
+        name = (title or f"problemas_{datetime.now().strftime('%Y%m%d_%H%M')}") + ".pdf"
+        ascii_name = name.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
+        return Response(data, mimetype="application/pdf",
+                        headers={"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; "
+                                                        f"filename*=UTF-8''{quote(name)}"})
 
     @app.get("/relatorios/<name>")
     def report_file(name: str):

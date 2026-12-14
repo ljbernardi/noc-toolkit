@@ -174,6 +174,32 @@ class UserStore(GroupMixin):
             u.setdefault("prefs", {})[key] = value
             self._save(data)
 
+    def save_filter(self, name: str, label: str, query: str) -> None:
+        """Filtro salvo da tela Relatórios (nome → query string), por usuário; mesmo nome substitui."""
+        label = " ".join(label.split())[:40]
+        if not label or len(query) > 2000:
+            raise UserError("nome do filtro vazio ou filtro grande demais")
+        with self._lock:
+            data = self._load()
+            u = data["users"].get(name)
+            if u is None:
+                raise UserError(f"usuário '{name}' não existe")
+            f = u.setdefault("prefs", {}).setdefault("filters", {})
+            if label not in f and len(f) >= 30:
+                raise UserError("limite de 30 filtros salvos — apague algum antes")
+            f[label] = query
+            self._save(data)
+
+    def delete_filter(self, name: str, label: str) -> bool:
+        with self._lock:
+            data = self._load()
+            f = ((data["users"].get(name) or {}).get("prefs") or {}).get("filters") or {}
+            if label not in f:
+                return False
+            del f[label]
+            self._save(data)
+            return True
+
     def touch_login(self, name: str) -> None:
         with self._lock:
             data = self._load()
