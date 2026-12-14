@@ -18,14 +18,14 @@
   {% if fwarn %}<p class="flash error">{{ fwarn }}</p>{% endif %}
   <input type="file" name="favicon" accept=".png,.ico,.svg,.jpg,.jpeg,.webp,.gif">
   {% if favicon %}<label><input type="checkbox" name="remove_favicon" value="1"> Remover o ícone próprio (volta a usar o logotipo)</label>{% endif %}
-  <label>Cor da empresa (botões, links e destaques do painel e dos relatórios)</label>
-  <div class="row" style="align-items:center">
-    <div style="flex:0;min-width:0"><input type="color" name="brand_color" value="{{ ident.color or '#1a73e8' }}" style="width:64px;height:38px;padding:2px"></div>
-    <div class="small">{% if ident.color %}<span class="mono">{{ ident.color }}</span> (no tema escuro, <span class="mono">{{ ident.color_dark }}</span>, mais clara para ler em fundo escuro){% else %}padrão (azul){% endif %}</div>
+  <label>Tema de cores (painel e relatórios; cada tema tem a versão clara e a escura — o botão Automático/Claro/Escuro continua valendo)</label>
+  <div class="themes">{% for k, t in THEMES.items() %}{% set sw = t.swatch %}
+    <label class="theme-opt{{ ' on' if ident.theme == k }}"><input type="radio" name="color_theme" value="{{ k }}"{{ ' checked' if ident.theme == k }}{{ ' disabled' if not is_admin }}>
+      <span class="sw"><span class="half" style="background:{{ sw[0] }}"><i style="background:{{ sw[1] }}"></i><b style="background:{{ sw[2] }}"></b></span><span class="half" style="background:{{ sw[3] }}"><i style="background:{{ sw[4] }}"></i><b style="background:{{ sw[5] }}"></b></span></span>
+      <span><b>{{ t.label }}</b><br><span class="small muted">{{ t.hint }}</span></span></label>{% endfor %}
   </div>
-  {% if cwarn %}<p class="flash error">{{ cwarn }}</p>{% endif %}
-  {% if ident.color %}<label><input type="checkbox" name="default_color" value="1"> Voltar à cor padrão</label>{% endif %}
-  <p class="small muted">Cores muito claras são recusadas: os botões têm texto branco (contraste mínimo 3:1).</p>
+  {% if twarn %}<p class="flash error">{{ twarn }}</p>{% endif %}
+  {% if ident.theme == 'padrao' and ident.color %}<p class="small muted">Hoje vale a cor avulsa <span class="mono">{{ ident.color }}</span> (<span class="mono">general.brand_color</span>). Escolher um tema a substitui.</p>{% endif %}
   {% if is_admin %}<p><button>Gravar</button></p>{% endif %}
 </fieldset>
 </form>

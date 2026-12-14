@@ -258,6 +258,8 @@ def build_parser() -> argparse.ArgumentParser:
     idn.add_argument("--favicon", metavar="ARQUIVO",
                      help="ícone da aba (PNG/ICO/SVG/JPG/WEBP/GIF até 64 KB); sem ele, usa o logotipo")
     idn.add_argument("--no-favicon", action="store_true", help="remove o ícone próprio (volta a usar o logotipo)")
+    idn.add_argument("--theme", choices=["padrao", "rosa", "roxo", "azul"],
+                     help="tema de cores do painel e dos relatórios (claro e escuro): padrao, rosa, roxo ou azul")
     idn.add_argument("--color", metavar="#RRGGBB",
                      help="cor da empresa em botões, links e destaques do painel e dos relatórios (ex.: #e4007c)")
     idn.add_argument("--no-color", action="store_true", help="volta à cor padrão (azul)")
@@ -971,6 +973,9 @@ def cmd_identity(args) -> int:
         want["brand_color"] = c
     if args.no_color:
         want["brand_color"] = None
+    if args.theme:
+        want["color_theme"] = None if args.theme == "padrao" else args.theme
+        want["brand_color"] = None
 
     if not want:
         lp = logo_path(settings)
@@ -992,6 +997,10 @@ def cmd_identity(args) -> int:
         bc, bwhy = brand_colors(settings)
         print(f"Cor:        {bc['color']} (tema escuro: {bc['color_dark']})" if bc else
               "Cor:        (padrão — general.brand_color)" + (f"  [AVISO] {bwhy}" if bwhy else ""))
+        from .core.settings import COLOR_THEMES, color_theme
+        th, twhy = color_theme(settings)
+        print(f"Tema:       {th} — {COLOR_THEMES[th]['label']} ({COLOR_THEMES[th]['hint']})"
+              + (f"  [AVISO] {twhy}" if twhy else ""))
         print(f"Arquivo:    {settings['_source']}")
         return EXIT_OK
     if not settings_path.is_file():
@@ -1174,8 +1183,13 @@ def cmd_check_config(args) -> int:
     if lp is not None:
         why = logo_check(lp) if lp.is_file() else f"general.logo: {lp} não existe"
         print(f"[AVISO] {why} — os relatórios saem sem logotipo" if why else f"[OK]  logotipo: {lp}")
-    from .core.settings import brand_colors as _bc
+    from .core.settings import brand_colors as _bc, color_theme as _ct
     _c, _cw = _bc(settings)
+    _th, _thw = _ct(settings)
+    if _thw:
+        print(f"[AVISO] {_thw} — usando o tema padrão")
+    elif _th != "padrao":
+        print(f"[OK]  tema de cores: {_th}")
     if _cw:
         print(f"[AVISO] {_cw} — usando a cor padrão")
     elif _c:

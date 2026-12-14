@@ -21,6 +21,7 @@ DEFAULTS: dict[str, Any] = {
         "logo": "",                  # PNG/JPG/SVG até 256 KB, relativo à instalação (ex.: config/logo.png)
         "favicon": "",               # ícone da aba (PNG/ICO/SVG até 64 KB); vazio = usa o logotipo
         "brand_color": "",           # cor da empresa (#RRGGBB) em botões, links e destaques; vazio = azul padrão
+        "color_theme": "",           # tema de cores do painel e dos relatórios: padrao | rosa | roxo | azul
         "output_dir": "reports",
         "log_dir": "logs",
         "state_dir": "state",        # histórico entre execuções (detecção de quedas/flaps)
@@ -158,6 +159,72 @@ def brand_colors(settings: dict[str, Any]) -> tuple[dict[str, str], str | None]:
     return {"color": c, "color_dark": dark}, None
 
 
+# ---------------------------------------------------------------------------------------------- temas de cores
+# Cada tema tem a versão clara e a escura (o botão Automático/Claro/Escuro continua valendo). Chaves neutras,
+# traduzidas para as variáveis do painel (--card, --fg, --line) e dos relatórios (--panel, --text, --border).
+COLOR_THEMES: dict[str, dict[str, Any]] = {
+    "padrao": {"label": "Padrão", "hint": "azul do NOC Toolkit", "light": {}, "dark": {},
+               "swatch": ("#f4f6f9", "#ffffff", "#1a73e8", "#0f141b", "#171e27", "#6ea8fe")},
+    "rosa": {"label": "Rosa", "hint": "tons de rosa/magenta",
+             "light": {"bg": "#fbf6f9", "surface": "#ffffff", "text": "#2a1a22", "muted": "#7a5d6b",
+                       "line": "#f0dbe5", "head": "#fdf0f6", "accent": "#c2185b", "info": "#ad1457",
+                       "info_bg": "#fce4ef"},
+             "dark": {"bg": "#160d12", "surface": "#21131b", "text": "#f3e6ec", "muted": "#b394a3",
+                      "line": "#3d2533", "head": "#2a1823", "accent": "#f472b6", "info": "#f9a8d4",
+                      "info_bg": "#3d1a2d"}},
+    "roxo": {"label": "Roxo", "hint": "tons de roxo",
+             "light": {"bg": "#f8f5fb", "surface": "#ffffff", "text": "#231a2b", "muted": "#6d6078",
+                       "line": "#e7dcf0", "head": "#f6effb", "accent": "#660099", "info": "#6a1b9a",
+                       "info_bg": "#f2e7fa"},
+             "dark": {"bg": "#120d18", "surface": "#1b1424", "text": "#ece6f3", "muted": "#a99bb8",
+                      "line": "#33264a", "head": "#22192f", "accent": "#c084fc", "info": "#d8b4fe",
+                      "info_bg": "#2e1a45"}},
+    "azul": {"label": "Azul", "hint": "tons de azul-marinho",
+             "light": {"bg": "#f3f6fa", "surface": "#ffffff", "text": "#142033", "muted": "#5a6b82",
+                       "line": "#d8e2ee", "head": "#eef3f9", "accent": "#0050a0", "info": "#004691",
+                       "info_bg": "#e3edf9"},
+             "dark": {"bg": "#0a1220", "surface": "#111b2c", "text": "#e3eaf3", "muted": "#8fa1b8",
+                      "line": "#21324d", "head": "#162238", "accent": "#5ea0ef", "info": "#8dbdf5",
+                      "info_bg": "#142a48"}},
+}
+for _t in COLOR_THEMES.values():
+    if "swatch" not in _t:
+        _t["swatch"] = (_t["light"]["bg"], _t["light"]["surface"], _t["light"]["accent"],
+                        _t["dark"]["bg"], _t["dark"]["surface"], _t["dark"]["accent"])
+_VARS = {"panel": {"bg": "--bg", "surface": "--card", "text": "--fg", "muted": "--muted", "line": "--line",
+                   "accent": "--accent", "info": "--info", "info_bg": "--info-bg"},
+         "report": {"bg": "--bg", "surface": "--panel", "text": "--text", "muted": "--muted", "line": "--border",
+                    "head": "--head", "accent": "--accent", "info": "--info", "info_bg": "--info-bg"}}
+
+
+def color_theme(settings: dict[str, Any]) -> tuple[str, str | None]:
+    """Nome do tema (general.color_theme); inválido → ("padrao", aviso)."""
+    v = str((settings.get("general") or {}).get("color_theme") or "").strip().lower()
+    if not v:
+        return "padrao", None
+    if v not in COLOR_THEMES:
+        return "padrao", f"general.color_theme: '{v}' não existe (use {', '.join(COLOR_THEMES)})"
+    return v, None
+
+
+def theme_css(name: str, target: str) -> str:
+    """CSS que troca as variáveis do painel ("panel") ou do relatório ("report") pelo tema, claro e escuro."""
+    t = COLOR_THEMES.get(name) or {}
+    if not t.get("light"):
+        return ""
+    m = _VARS[target]
+
+    def decl(d: dict[str, str], imp: str = "", skip: tuple[str, ...] = ()) -> str:
+        return ";".join(f"{m[k]}:{v}{imp}" for k, v in d.items() if k in m and k not in skip)
+    lt, dk = decl(t["light"]), decl(t["dark"])
+    if target == "panel":
+        return (f":root{{{lt}}}:root[data-theme=dark]{{{dk}}}"
+                f"@media (prefers-color-scheme:dark){{:root[data-theme=auto]{{{dk}}}}}")
+    return (f":root{{{lt}}}@media (prefers-color-scheme: dark){{:root:not([data-theme=light]){{{dk}}}}}"
+            f":root[data-theme=dark]{{{dk}}}"
+            f"@media print{{:root{{{decl(t['light'], ' !important', ('bg', 'surface'))}}}}}")
+
+
 def identity(settings: dict[str, Any], with_logo: bool = False) -> dict[str, str]:
     """Provedor e setor de general.organization/department — o "header" vai no topo de todos os relatórios.
 
@@ -169,8 +236,12 @@ def identity(settings: dict[str, Any], with_logo: bool = False) -> dict[str, str
     org = str(g.get("organization") or "").strip()
     dept = str(g.get("department") or g.get("report_header") or "").strip() or DEFAULT_DEPARTMENT
     out = {"organization": org, "department": dept, "header": f"{org} · {dept}" if org else dept, "logo": "",
-           "favicon": "", "color": "", "color_dark": ""}
-    out.update(brand_colors(settings)[0])
+           "favicon": "", "color": "", "color_dark": "", "theme": "padrao", "css_panel": "", "css_report": ""}
+    theme = color_theme(settings)[0]
+    if theme != "padrao":                      # o tema escolhido vale no lugar da cor avulsa (brand_color)
+        out.update(theme=theme, css_panel=theme_css(theme, "panel"), css_report=theme_css(theme, "report"))
+    else:
+        out.update(brand_colors(settings)[0])
     if with_logo:
         import logging
         out["logo"], warn = logo_data_uri(settings)
@@ -233,7 +304,7 @@ def module_settings(settings: dict[str, Any], name: str, defaults: dict[str, Any
     return deep_merge(defaults, settings.get("modules", {}).get(name, {}) or {})
 
 def identity_mutator(want: dict[str, str | None]):
-    """mutate() do yamledit para general.organization/department/logo/favicon/brand_color (None remove)."""
+    """mutate() do yamledit para general.organization/department/logo/favicon/brand_color/color_theme (None remove)."""
     def mutate(data):
         from ruamel.yaml.comments import CommentedMap
         if data is None or "general" not in data or data["general"] is None:
