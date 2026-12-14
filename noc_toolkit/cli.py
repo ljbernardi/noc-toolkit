@@ -1333,6 +1333,18 @@ def cmd_run_module(args) -> int:
              module.demo_state(run.started_at) if args.demo else None)
     module.post_run(run, settings, state)
 
+    from .core import marks as _marks
+    html_target = report_path(output_dir, run, "html")
+    try:
+        mk = _marks.store_for(settings).apply(run, html_target.name)
+    except OSError as exc:
+        log.warning("Tratativas não aplicadas (state/tratativas.json): %s", exc)
+    else:
+        if not args.quiet and any(mk.values()):
+            print(f"Tratativas: {mk['ignored']} ignorado(s), {mk['severity']} com criticidade alterada, "
+                  f"{mk['validated']} resolvido(s) validado(s), {mk['not_validated']} não validado(s)",
+                  file=sys.stderr)
+
     if store:
         n = store.apply(module, run)
         store.record_run(module, run, module.summarize(run))
@@ -1342,7 +1354,6 @@ def cmd_run_module(args) -> int:
             print(f"Histórico: {n} mudança(s) desde a última verificação", file=sys.stderr)
 
     from .core import descsuggest, savedconfig
-    html_target = report_path(output_dir, run, "html")
     desc_path = descsuggest.write(module, run, settings, html_target)
     html = render_html(module, run, settings, include_raw=args.include_raw,
                        extra={"desc_file": desc_path.name if desc_path else None})

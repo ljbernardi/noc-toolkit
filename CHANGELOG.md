@@ -18,6 +18,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.78.0] - 2026-12-14
+
+### Adicionado
+- Tratativa dos problemas: botão **Tratar ▾** em cada ocorrência do relatório aberto pelo painel (acesso total ou grupo com "executar").
+  - **Resolvido**: a próxima execução valida; se o problema continua, volta no relatório e a tratativa vira "Solução não validada, verifique o relatório XYZ." com link.
+  - **Ignorar**: sai das ocorrências e da contagem e vai para "Problemas Suprimidos/Ignorados" no fim do relatório.
+  - **Alterar criticidade**: só no equipamento marcado; o relatório mostra ▲/▼ com legenda (quem alterou, de/para) ao passar o mouse.
+- Tela **Equipamentos → Tratativas** (ativas, não validadas e histórico; Remover). Auditoria `tratativa` / `tratativa-removida`.
+- `state/tratativas.json` (660, grupo `general.state_group`).
+
+### Alterado
+- Relatório servido pelo painel: CSP do cabeçalho permite o script do próprio painel (`script-src 'self'`, `connect-src 'self'`); o arquivo em disco continua com a CSP estrita.
+
 ## [0.77.0] - 2026-12-13
 
 ### Adicionado

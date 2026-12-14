@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_marks.html" import fpill, fnote %}
 {% macro sevcss(s) -%}{%- if s is none -%}info{%- elif s <= 2 -%}critical{%- elif s <= 4 -%}warning{%- else -%}info{%- endif -%}{%- endmacro %}
 {% macro meter(res, comp=True) -%}
   {%- if res -%}
@@ -36,16 +37,16 @@
 </div>
 
 <h2>Ocorrências</h2>
-{% set issues = run.findings | selectattr('severity', 'ge', 2) | list %}
+{% set issues = run.findings | selectattr('shown') | list %}
 {% if issues %}
 <div class="panel">
 <table>
   <thead><tr><th>Severidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th></tr></thead>
   <tbody>
   {% for f in issues %}
-    <tr class="sev-{{ f.severity.css }}"><td><span class="pill {{ f.severity.css }}">{{ f.severity.label }}</span></td>
+    <tr class="sev-{{ f.severity.css }}" data-k="{{ f.key }}"><td>{{ fpill(f) }}</td>
       <td class="nw"><a href="#device-{{ f.device }}" data-jump="{{ f.device }}">{{ f.device }}</a></td>
-      <td class="mono">{{ f.subject }}</td><td>{{ f.message }}</td></tr>
+      <td class="mono">{{ f.subject }}</td><td>{{ f.message }}{{ fnote(f) }}</td></tr>
   {% endfor %}
   </tbody>
 </table>

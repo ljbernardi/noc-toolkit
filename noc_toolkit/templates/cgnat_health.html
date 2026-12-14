@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_marks.html" import fpill, fnote %}
 {% macro statuspill(s) -%}<span class="pill {{ s.css }}">{{ s.label }}</span>{%- endmacro %}
 {% macro n(v) -%}{%- if v is none -%}—{%- else -%}{{ "{:,}".format(v).replace(",", ".") }}{%- endif -%}{%- endmacro %}
 {% macro meter(pct, sev) -%}
@@ -36,15 +37,15 @@
 {% if summary.first_read %}<p class="muted">Primeira leitura de parte dos contadores: o aumento de falhas aparece a partir da próxima execução.</p>{% endif %}
 
 <h2>Ocorrências</h2>
-{% set issues = run.findings | selectattr('severity', 'ge', 2) | list %}
+{% set issues = run.findings | selectattr('shown') | list %}
 {% if issues %}
 <div class="panel"><table>
   <thead><tr><th>Severidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th></tr></thead>
   <tbody>
   {% for f in issues %}
-    <tr class="sev-{{ f.severity.css }}"><td>{{ statuspill(f.severity) }}</td>
+    <tr class="sev-{{ f.severity.css }}" data-k="{{ f.key }}"><td>{{ fpill(f) }}</td>
       <td class="nw"><a href="#device-{{ f.device }}" data-jump="{{ f.device }}">{{ f.device }}</a></td>
-      <td class="mono">{{ f.subject }}</td><td>{{ f.message }}</td></tr>
+      <td class="mono">{{ f.subject }}</td><td>{{ f.message }}{{ fnote(f) }}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

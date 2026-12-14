@@ -159,7 +159,7 @@ pre,code{overflow-wrap:anywhere}
   </div>
   <button type="button" class="navtoggle" aria-label="Menu" aria-expanded="false" aria-controls="mainnav" title="Menu">☰{% if hk_alerts %}<span class="n pill critical">{{ hk_alerts }}</span>{% endif %}</button>
   {% set ep = request.endpoint or '' %}
-  {% set eq_on = ep.startswith(('run', 'host', 'report', 'tags')) or ep in ('executive', 'ssh_keys') %}
+  {% set eq_on = ep.startswith(('run', 'host', 'report', 'tags', 'marks')) or ep in ('executive', 'ssh_keys') %}
   {% set cfg_on = ep.startswith(('schedule', 'credential')) or ep in ('identity_page', 'users_page', 'groups_page', 'backup_page', 'audit_page', 'firewall_page') %}
   <nav class="main" id="mainnav">
     <a href="{{ url_for('index') }}" class="{{ 'on' if ep == 'index' }}">Início</a>
@@ -169,6 +169,7 @@ pre,code{overflow-wrap:anywhere}
         <a href="{{ url_for('runs') }}" class="{{ 'on' if ep.startswith('run') }}">Coletas</a>
         <a href="{{ url_for('hosts') }}" class="{{ 'on' if ep.startswith('host') }}">Gestão de equipamentos</a>
         <a href="{{ url_for('reports') }}" class="{{ 'on' if ep.startswith('report') }}">Relatório</a>
+        <a href="{{ url_for('marks_page') }}" class="{{ 'on' if ep.startswith('marks') }}">Tratativas</a>
         {% if can_view('executivo') %}<a href="{{ url_for('executive') }}" class="{{ 'on' if ep == 'executive' }}">Relatório executivo</a>{% endif %}
         <a href="{{ url_for('tags') }}" class="{{ 'on' if ep.startswith('tags') }}">Tags</a>
         <a href="{{ url_for('ssh_keys') }}" class="{{ 'on' if ep == 'ssh_keys' }}">Host Keys{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %}</a>

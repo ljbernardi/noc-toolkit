@@ -47,6 +47,13 @@ class Finding:
     subject: str
     message: str
     code: str = ""          # item estável (ex.: mgmt.telnet) — usado no ajuste de criticidade por equipamento
+    key: str = ""           # identidade do problema (core/marks.py) — usada nas tratativas do painel
+    mark: dict[str, Any] | None = None   # tratativa aplicada (ignorado, criticidade alterada, resolvido não validado)
+
+    @property
+    def shown(self) -> bool:
+        """Entra na tabela de ocorrências: alerta/crítico, ou rebaixado manualmente (aparece com a seta)."""
+        return self.severity >= Severity.WARNING or bool(self.mark and self.mark.get("dir"))
 
 
 @dataclass
@@ -82,6 +89,7 @@ class RunResult:
     filters: dict[str, Any] = field(default_factory=dict)
     demo: bool = False
     results: list[DeviceResult] = field(default_factory=list)
+    suppressed: list[Finding] = field(default_factory=list)   # marcados como "ignorar" no painel
 
     @property
     def duration(self) -> float:
