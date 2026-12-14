@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Tratativas{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pager with context %}{% block title %}Tratativas{% endblock %}
 {% block body %}
 <h1>Tratativas</h1>
 <p class="muted">Problemas marcados nos relatórios (botão <b>Tratar ▾</b> em cada ocorrência, com o relatório aberto pelo painel). Valem para o mesmo problema no mesmo equipamento e passam a valer na <b>próxima execução</b> do módulo:</p>
@@ -8,6 +8,7 @@
 <li><b>Alterar criticidade</b> — só naquele equipamento; o relatório mostra ▲ (aumentou) ou ▼ (reduziu) com quem alterou ao passar o mouse.</li>
 </ul>
 <p><a class="btn{{ '' if show == 'ativas' else ' sec' }}" href="{{ url_for('marks_page') }}">Ativas e não validadas</a> <a class="btn{{ '' if show == 'todas' else ' sec' }}" href="{{ url_for('marks_page', ver='todas') }}">Todas (histórico)</a></p>
+{{ pager(P) }}
 <div class="tbl"><table class="marks">
 <tr><th>Situação</th><th>Tratativa</th><th>Problema</th><th>Observação</th><th></th></tr>
 {% for r in rows %}
@@ -23,4 +24,5 @@
 </tr>
 {% else %}<tr><td colspan="5" class="muted">Nenhuma tratativa {{ 'ativa' if show == 'ativas' else 'registrada' }}. Abra um relatório e use <b>Tratar ▾</b> numa ocorrência.</td></tr>{% endfor %}
 </table></div>
+{{ pager(P) }}
 {% endblock %}

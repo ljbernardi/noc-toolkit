@@ -1606,3 +1606,86 @@ def test_schedule_missed_alert_and_duration_chart(inst):
     page = c.get("/agendas").get_data(as_text=True)
     assert "Duração das execuções" in page and "diaria" in page and "média" in page and "<polyline" in page
     assert "Duração das execuções" not in c.get("/agendas?agenda=madrugada").get_data(as_text=True)
+
+
+def test_pagination_counter_and_per_page(inst):
+    root, app = inst
+    from datetime import datetime, timedelta
+    rep = root / "reports"
+    rep.mkdir(exist_ok=True)
+    now = datetime.now()
+    for i in range(45):
+        ts = now - timedelta(minutes=i)
+        (rep / f"system_health_{ts:%Y%m%d_%H%M%S}.html").write_text("<h1>System</h1>")
+    c = login(app)
+    page = c.get("/relatorios").get_data(as_text=True)
+    assert "Mostrando <b>1–20</b> de <b>45</b> relatório(s)" in page and page.count("_health_") >= 20
+    assert 'href="/relatorios?pg=2#lista"' in page and "<b>20</b>" in page
+    page = c.get("/relatorios?pg=3").get_data(as_text=True)
+    assert "Mostrando <b>41–45</b> de <b>45</b>" in page
+    page = c.get("/relatorios?pp=50").get_data(as_text=True)
+    assert "Mostrando <b>1–45</b> de <b>45</b>" in page
+    assert "Mostrando <b>1–45</b>" in c.get("/relatorios").get_data(as_text=True)      # escolha fica na sessão
+    assert "Mostrando <b>1–45</b>" in c.get("/relatorios?pp=todos").get_data(as_text=True)
+    assert "Mostrando <b>1–20</b>" in c.get("/relatorios?pp=20&pg=99").get_data(as_text=True).replace("21–40", "")\
+        or "Mostrando <b>41–45</b>" in c.get("/relatorios?pp=20&pg=99").get_data(as_text=True)
+    for url in ("/auditoria", "/equipamentos", "/tratativas", "/agendas"):
+        assert c.get(url).status_code == 200
+
+
+def test_totals_growth_repeated_and_module_chart(inst):
+    root, app = inst
+    from datetime import datetime, timedelta
+    rep = root / "reports"
+    rep.mkdir(exist_ok=True)
+    now = datetime.now()
+
+    def mk(mod, ts, rows):
+        body = "".join(f'<tr class="sev-{s}"><td>x</td><td><a href="#device-{d}" data-jump="{d}">{d}</a></td>'
+                       f'<td class="mono">{o}</td><td>{m}</td></tr>' for s, d, o, m in rows)
+        devs = "".join(f'<details class="device" id="device-SW-{x}"></details>' for x in "ABC")
+        (rep / f"{mod}_health_{ts:%Y%m%d_%H%M%S}.html").write_text(f"<h1>T</h1><table>{body}</table>{devs}")
+    mk("environment", now - timedelta(days=2), [("warning", "SW-A", "Gi0/1", "sem descrição")])
+    mk("environment", now - timedelta(hours=1), [("warning", d, f"Gi0/{i}", "sem descrição")
+                                                  for d in ("SW-A", "SW-B", "SW-C") for i in range(1, 4)])
+    mk("system", now - timedelta(hours=1), [("critical", "SW-A", "CPU", "CPU 95%")])
+    c = login(app)
+    page = c.get("/?view=totais").get_data(as_text=True)
+    assert "De onde veio a alta" in page and "+3" in page and "Problemas mais repetidos" in page
+    assert "<b>9</b>" in page and "SW-A, SW-B, SW-C" in page
+    page = c.get("/?view=totais&evo=modulo").get_data(as_text=True)
+    assert 'class="seg on" href="/?evo=modulo&amp;view=totais#evolucao"' in page or "Por módulo</a>" in page
+    assert page.count('<polyline class="ln" style="stroke:') == 2 and "Environment" in page
+
+
+def test_totals_result_and_files_are_cached(inst, monkeypatch):
+    root, app = inst
+    from noc_toolkit.web import totals as T
+    from noc_toolkit.core import inventory as inv
+    rep = root / "reports"
+    rep.mkdir(exist_ok=True)
+    (rep / "system_health_20261214_080000.html").write_text(
+        '<table><tr class="sev-warning"><td>x</td><td><a href="#device-SW-A" data-jump="SW-A">SW-A</a></td>'
+        '<td class="mono">CPU</td><td>CPU 85%</td></tr></table>')
+    calls = {"agg": 0, "inv": 0}
+    real_agg, real_inv = T.aggregate, inv.load_inventory
+    monkeypatch.setattr(T, "aggregate", lambda *a, **k: (calls.__setitem__("agg", calls["agg"] + 1), real_agg(*a, **k))[1])
+    import noc_toolkit.web.app as webapp
+    monkeypatch.setattr(webapp, "load_inventory", lambda p: (calls.__setitem__("inv", calls["inv"] + 1), real_inv(p))[1])
+    T._agg_cache.clear()
+    c = login(app)
+    for _ in range(3):
+        assert c.get("/?view=totais").status_code == 200
+    assert calls["agg"] == 1
+    n = calls["inv"]
+    c.get("/?view=totais")
+    assert calls["inv"] == n                                                      # inventário em cache (mtime)
+    inv_file = root / "inventory" / "devices.yaml"
+    inv_file.write_text(inv_file.read_text() + "\n")
+    c.get("/?view=totais")
+    assert calls["inv"] == n + 1 and calls["agg"] == 1             # relê o inventário; tags iguais = mesmo total
+    import os
+    f = rep / "system_health_20261214_080000.html"
+    os.utime(f, (f.stat().st_atime, f.stat().st_mtime + 5))
+    c.get("/?view=totais")
+    assert calls["agg"] == 2                                       # relatório mudou: recalcula

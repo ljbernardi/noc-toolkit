@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ipaddress
+from typing import Any
 import re
 
 _UNITS = {"y": 31_536_000, "w": 604_800, "d": 86_400, "h": 3_600, "m": 60, "s": 1}
@@ -89,3 +90,10 @@ def unparsed_excerpt(output: str) -> str:
         text, cut = text[:UNPARSED_MAX_CHARS], True
     return text + (f"\n... (cortado; {len(lines)} linhas no total — use --include-raw para a saída completa)"
                    if cut else "")
+
+
+def yaml_load(text_or_stream: Any) -> Any:
+    """yaml.safe_load com o carregador em C (libyaml) quando existe — até 10× mais rápido em inventários grandes."""
+    import yaml
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    return yaml.load(text_or_stream, Loader=loader)  # noqa: S506 — SafeLoader/CSafeLoader

@@ -6,6 +6,8 @@ from typing import Any, Iterable
 
 import yaml
 
+from .utils import yaml_load
+
 from .models import Device
 from .settings import ConfigError, _find_forbidden, deep_merge
 
@@ -104,7 +106,7 @@ def load_inventory(path: Path) -> list[Device]:
     if not path.exists():
         raise InventoryError(f"Inventário não encontrado: {path}")
     with path.open(encoding="utf-8") as fh:
-        data = yaml.safe_load(fh) or {}
+        data = yaml_load(fh) or {}
     bad = _find_forbidden(data)
     if bad:
         raise InventoryError(f"{path}: senhas não são aceitas no inventário ({', '.join(bad)}).")

@@ -27,6 +27,8 @@ from typing import Any, Iterable
 
 import yaml
 
+from .utils import yaml_load
+
 FILTER_FIELDS = {          # campo do schedule.yaml → opção da CLI
     "device": "-d", "site": "-s", "role": "-r", "tags": "-t", "platform": "-p", "credential": "-c",
 }
@@ -160,7 +162,7 @@ def load_schedule(path: Path, modules: Iterable[str]) -> list[Job]:
         raise ScheduleError(f"arquivo de agendamento não encontrado: {path} "
                             f"(copie config/schedule.example.yaml)")
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = yaml_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         raise ScheduleError(f"{path}: YAML inválido: {exc}") from exc
     try:
