@@ -18,6 +18,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.78.1] - 2026-12-14
+
+### Corrigido
+- Janela do **Tratar ▾** segue o tema do relatório (claro/escuro): fundo, texto, bordas, campo de comentário, opções e botões usam as cores do tema.
+
 ## [0.78.0] - 2026-12-14
 
 ### Adicionado
