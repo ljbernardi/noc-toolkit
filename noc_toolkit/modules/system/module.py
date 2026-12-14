@@ -64,6 +64,8 @@ class SystemHealthModule(BaseModule):
         "log_reference": "now",             # now | latest (usa o último evento do log como "agora")
         "log_ignore": [],                   # regex; eventos ignorados
         "alarm_ignore": ["Rescue configuration is not set", "Autorecovery information needs to be saved"],
+        "alarm_new_hours": 24,
+        "expected_alarms": [],
         "junos_mounts": [],                 # regex de pontos de montagem (vazio = padrão: /, /var, /config, /tmp, /.mount)
         "commands": {},                     # {plataforma: {cpu|memory|disk|logs|alarms: [comandos]}}
     }
@@ -257,11 +259,27 @@ class SystemHealthModule(BaseModule):
                                               f"{last.text[:160]}")
 
         # Alarmes ativos
-        a_ignore = [re.compile(re.escape(p) if not _is_regex(p) else p, re.I) for p in cfg.get("alarm_ignore") or []]
+        def pats(v: Any) -> list[re.Pattern[str]]:
+            return [re.compile(re.escape(p) if not _is_regex(p) else p, re.I) for p in v or [] if str(p).strip()]
+        # global (settings.yaml) + do equipamento (inventário: vars.system.alarm_ignore substitui a lista no merge)
+        glob = module_settings(settings, self.name, self.default_settings).get("alarm_ignore")
+        a_ignore = pats(cfg.get("alarm_ignore")) + pats(glob)
+        a_expected = pats(cfg.get("expected_alarms"))
+        ref = datetime.now()
+        new_h = float(cfg.get("alarm_new_hours", 24))
         for a in data["alarms"]:
-            a.ignored = any(p.search(a.raw) for p in a_ignore)
-            if not a.ignored:
-                add(a.level, f"Alarme {a.severity_text}", a.description[:200])
+            text = f"{a.raw}\n{a.description}"
+            a.ignored = any(p.search(text) for p in a_ignore)
+            a.expected = not a.ignored and any(p.search(text) for p in a_expected)
+            if a.since:
+                a.age_days = max(0.0, (ref - a.since).total_seconds() / 86400)
+            if a.ignored or a.expected:
+                continue
+            age = ""
+            if a.age_days is not None:
+                age = (" — NOVO (menos de %d h)" % new_h if a.age_days * 24 < new_h
+                       else f" — ativo há {int(a.age_days)} dia(s), desde {a.since:%d/%m/%Y}")
+            add(a.level, f"Alarme {a.severity_text}", a.description[:200] + age)
         return f
 
     # ------------------------------------------------------------------ resumo
@@ -276,7 +294,7 @@ class SystemHealthModule(BaseModule):
 
         findings = run.findings
         window = [e for r in run.results for e in r.data.get("log_window", [])]
-        alarms = [a for r in run.results for a in r.data.get("alarms", []) if not a.ignored]
+        alarms = [a for r in run.results for a in r.data.get("alarms", []) if not a.ignored and not a.expected]
         return {
             "devices_total": len(run.results),
             "devices_ok": sum(1 for r in run.results if r.severity <= Severity.INFO),

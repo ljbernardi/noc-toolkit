@@ -18,6 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.86.0] - 2026-12-14
+
+### Adicionado
+- System: **idade do alarme** — coluna "Desde" (data/hora de início lida da saída) com "há N dia(s)" ou **novo** (menos de `alarm_new_hours`, padrão 24 h); a ocorrência diz "NOVO" ou "ativo há N dia(s), desde DD/MM/AAAA".
+- System: **alarme esperado por equipamento** (`system.expected_alarms` no inventário) — aparece como ESPERADO, sem alerta e fora dos cards. O `alarm_ignore` do equipamento passa a somar com o global.
+- Relatórios (System, Environment, GPON, BNG, CGNAT): **⬇ baixar amostra** em cada saída não reconhecida — `.txt` com módulo, equipamento, comando, data e saída, pronto para enviar.
+
+### Alterado
+- Huawei `display alarm active` em colunas: a data/hora sai na coluna "Desde" em vez de entre colchetes na descrição.
+
 ## [0.85.2] - 2026-12-14
 
 ### Corrigido

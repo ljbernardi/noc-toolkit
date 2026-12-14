@@ -396,6 +396,9 @@ class Alarm:
     description: str
     raw: str
     ignored: bool = False
+    since: datetime | None = None     # quando o alarme começou (data/hora da própria saída), se houver
+    expected: bool = False            # alarme esperado neste equipamento (inventário: system.expected_alarms)
+    age_days: float | None = None     # idade na hora da coleta
 
     @property
     def level(self) -> Severity:
@@ -405,6 +408,20 @@ class Alarm:
 
 _ALARM_SEV = re.compile(r"(?<![\w:])(critical|major|minor|warning)(?![\w:])", re.I)
 _TIME_PREFIX = re.compile(r"^.*?\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2})?(?:\s+[A-Z]{2,5}\b)?\s*")
+
+
+_ALARM_WHEN = re.compile(r"(\d{4})[-/](\d{2})[-/](\d{2})[ T]+(\d{1,2}):(\d{2}):(\d{2})")
+
+
+def alarm_since(text: str) -> datetime | None:
+    """Primeira data/hora "AAAA-MM-DD HH:MM:SS" do alarme (o fuso "-03:00" que vier depois é ignorado)."""
+    m = _ALARM_WHEN.search(text)
+    if not m:
+        return None
+    try:
+        return datetime(*(int(x) for x in m.groups()))
+    except ValueError:
+        return None
 
 
 _LEVEL_LEGEND = re.compile(r"(\d)\s*:\s*(critical|major|minor|warning)", re.I)
@@ -454,8 +471,8 @@ def parse_huawei_alarm_columns(out: str) -> list[Alarm] | None:
             text += seg.rstrip() + ("" if full else " ")
         word = legend.get(r["lvl"], r["lvl"] if _ALARM_SEV.fullmatch(r["lvl"]) else "Warning").capitalize()
         when = "".join(x if x.endswith("-") else x + " " for x in r["date"]).strip()
-        alarms.append(Alarm(word, re.sub(r"\s{2,}", " ", text).strip() + (f" [{when}]" if when else ""),
-                            "\n".join(r["raw"])))
+        alarms.append(Alarm(word, re.sub(r"\s{2,}", " ", text).strip(), "\n".join(r["raw"]),
+                            since=alarm_since(when)))
     return alarms
 
 
@@ -477,7 +494,8 @@ def parse_alarms(out: str) -> tuple[list[Alarm], bool]:
         desc = _TIME_PREFIX.sub("", right, count=1) if re.search(r"\d{1,2}:\d{2}:\d{2}", right) else right
         if not desc:
             desc = line.strip()
-        alarms.append(Alarm(m[1].capitalize(), re.sub(r"\s{2,}", " ", desc).strip(), line.rstrip()))
+        alarms.append(Alarm(m[1].capitalize(), re.sub(r"\s{2,}", " ", desc).strip(), line.rstrip(),
+                            since=alarm_since(line)))
     return alarms, recognized or bool(alarms)
 
 

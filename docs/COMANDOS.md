@@ -902,6 +902,7 @@ modules:
     alarm_ignore:                   # texto ou regex
       - "Rescue configuration is not set"
       - "Autorecovery information needs to be saved"
+    alarm_new_hours: 24             # alarme com menos de N horas aparece como NOVO
     junos_mounts: []
     commands: {}
 
@@ -911,13 +912,19 @@ modules:
     system:
       cpu_warning: 60
       log_ignore: ["ARP_RATE_LIMIT"]
+      expected_alarms:              # alarmes aceitos SÓ neste equipamento (aparecem como ESPERADO, sem alerta)
+        - "IPU in the chassis is not full"
+      alarm_ignore: ["optical module was not authorized"]   # somado à lista global (não a substitui)
 ```
 
 ### Relatório HTML
 
 - **Cards:** equipamentos OK, inalcançáveis, maior uso de CPU, memória e disco (com equipamento e componente), alarmes ativos, eventos críticos no log, críticos e alertas.
 - **Uso de recursos:** uma linha por equipamento com barras de CPU, memória e disco (maior valor), alarmes e contagem de eventos crit/err/warn na janela.
-- **Por equipamento:** recursos por componente (RE, nó, partição), alarmes ativos (os ignorados aparecem marcados), resumo dos logs por mnemônico e a lista dos eventos da janela.
+- **Por equipamento:** recursos por componente (RE, nó, partição), alarmes ativos (os ignorados aparecem como IGNORADO e os esperados do equipamento como ESPERADO), resumo dos logs por mnemônico e a lista dos eventos da janela.
+- **Idade do alarme:** quando a saída traz data/hora (Huawei, nos dois formatos), a coluna **Desde** mostra o início e "há N dia(s)"; com menos de `alarm_new_hours` (24 h) aparece **novo**. A ocorrência diz "NOVO (menos de 24 h)" ou "ativo há N dia(s), desde DD/MM/AAAA".
+- **Alarme esperado por equipamento:** `system.expected_alarms` no inventário (texto ou regex) — o alarme continua listado como ESPERADO, mas não gera alerta nem conta nos cards; o `alarm_ignore` do equipamento agora soma com o global.
+- **Saída não reconhecida:** em "Saída bruta dos comandos não reconhecidos", cada comando tem **⬇ baixar amostra** — um `.txt` com o módulo, o equipamento (plataforma/linha), o comando, a data da coleta e a saída, pronto para enviar (funciona no relatório aberto do disco também; não aparece na impressão). Vale para System, Environment, GPON, BNG e CGNAT.
 
 ### Variações
 

@@ -141,6 +141,7 @@ modules:
     alarm_ignore:                   # texto ou regex de alarmes conhecidos (aparecem como IGNORADO)
       - "Rescue configuration is not set"
       - "Autorecovery information needs to be saved"
+    alarm_new_hours: 24             # alarme mais novo que isso aparece como NOVO (coluna "Desde")
     junos_mounts: []                # regex de pontos de montagem avaliados no Junos (vazio = /, /var, /config, /tmp)
     # Sobrescreve comandos por plataforma e tipo (cpu, memory, disk, logs, alarms):
     # commands:

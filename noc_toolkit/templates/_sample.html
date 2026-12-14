@@ -1,0 +1,8 @@
+{# saída não reconhecida: arquivo .txt pronto para enviar (tudo dentro do próprio relatório, sem servidor) #}
+{% macro sample_link(r, cmd, out) -%}
+{%- set head = "# NOC Automation Toolkit v" ~ version ~ " — amostra de saída não reconhecida\n# módulo: " ~ run.module
+   ~ "\n# equipamento: " ~ r.device.name ~ " (" ~ r.device.platform ~ ((" / " ~ r.device.series) if r.device.series else "")
+   ~ ")\n# comando: " ~ cmd ~ "\n# coletado em: " ~ run.started_at.strftime('%d/%m/%Y %H:%M') ~ "\n\n" -%}
+{%- set fname = "amostra_" ~ run.module ~ "_" ~ (r.device.name|replace(" ", "_")) ~ "_" ~ (cmd|lower|replace(" ", "-")|replace("|", "")|replace("/", "-"))[:40] ~ ".txt" -%}
+<a class="sample-dl" download="{{ fname }}" href="data:text/plain;charset=utf-8,{{ (head ~ out)|urlencode }}" title="Baixa um arquivo com o comando, o equipamento e a saída — envie para ajustar o leitor">⬇ baixar amostra</a>
+{%- endmacro %}
