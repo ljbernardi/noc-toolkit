@@ -113,3 +113,13 @@ def test_cli_report_end_to_end(tmp_path):
     m = {x["action"]: x for x in st.load().values()}
     assert m["resolved"]["status"] == "nao_validado"
     assert m["resolved"]["checked_report"] == next(out2.glob("system_health_*.html")).name
+
+
+def test_report_cards_fit_largest_number(tmp_path):
+    """Cards do relatório: coluna mínima = maior número (--cardw); sem JS o número quebra dentro do card."""
+    env = {**os.environ, "PYTHONPATH": str(ROOT), "HOME": str(tmp_path)}
+    subprocess.run([sys.executable, "-m", "noc_toolkit", "cgnat", "--demo", "-q", "--output-dir", str(tmp_path)],
+                   cwd=tmp_path, env=env, capture_output=True)
+    doc = next(tmp_path.glob("cgnat_health_*.html")).read_text()
+    assert "minmax(min(var(--cardw,160px),100%),1fr)" in doc and "setProperty('--cardw'" in doc
+    assert ".card .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}" in doc

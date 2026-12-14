@@ -44,9 +44,10 @@ h2{font-size:16px;margin:28px 0 10px}
 .banner.warning{background:var(--warning-bg);color:var(--warning);border-color:var(--warning)}
 .banner.critical{background:var(--critical-bg);color:var(--critical);border-color:var(--critical)}
 .banner.demo{background:var(--info-bg);color:var(--info);border-color:var(--info);font-weight:500}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
-.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
-.card .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+/* largura mínima dos cards = maior número (--cardw, calculado no carregamento); o que não cabe na linha desce */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(var(--cardw,160px),100%),1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;min-width:0}
+.card .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .card .l{color:var(--muted);font-size:12.5px}
 .card.critical .v{color:var(--critical)} .card.warning .v{color:var(--warning)} .card.ok .v{color:var(--ok)} .card.info .v{color:var(--info)}
 .panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:auto}
@@ -207,6 +208,30 @@ p.small a,.mono{overflow-wrap:anywhere}
 </main>
 <footer>{% if header %}{{ header }} · {% endif %}NOC Automation Toolkit v{{ version }} · relatório somente leitura gerado automaticamente · <a href="https://bernardi.inf.br" rel="noopener" target="_blank" style="color:inherit">bernardi.inf.br</a></footer>
 {% block scripts %}{% endblock %}
+<script>
+/* cards: a coluna fica no mínimo da largura do maior número (+ padding); cards que não cabem vão para a linha de baixo */
+(function(){
+  function fit(){
+    document.querySelectorAll('.cards').forEach(function(g){
+      var c=g.querySelector('.card'); if(!c){return;}
+      var m=0;
+      g.querySelectorAll('.card .v').forEach(function(v){
+        var d=v.style.display, w=v.style.whiteSpace;
+        v.style.display='inline-block'; v.style.whiteSpace='nowrap';
+        m=Math.max(m, v.getBoundingClientRect().width);
+        v.style.display=d; v.style.whiteSpace=w;
+      });
+      var cs=getComputedStyle(c);
+      var pad=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+parseFloat(cs.borderLeftWidth)+parseFloat(cs.borderRightWidth);
+      g.style.setProperty('--cardw', Math.ceil(Math.max(160, m+pad+2))+'px');
+    });
+  }
+  fit();
+  if(document.fonts&&document.fonts.ready){document.fonts.ready.then(fit);}
+  var t; window.addEventListener('resize', function(){clearTimeout(t); t=setTimeout(fit,100);});
+  window.addEventListener('beforeprint', fit);
+})();
+</script>
 <script>
 /* tema: automático (segue o sistema) → claro → escuro; a escolha fica no navegador (noc-theme) e vale para o
    painel e os relatórios abertos por ele, sincronizada entre abas. Sem escolha, vale o padrão configurado. */
