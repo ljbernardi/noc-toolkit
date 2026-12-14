@@ -18,7 +18,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.74.2] - 2026-12-13
+## [0.74.3] - 2026-12-13
+
+### Corrigido
+- `scripts/install_server_ban.sh` (e `scripts/check_layout.py`) chegavam sem permissão de execução
+  (`sudo: … Permission denied`). Agora são executáveis no git, e um teste confere que todo script `.sh` está assim.
+
+ - 2026-12-13
 
 ### Corrigido
 - `scripts/install_server_ban.sh` terminava sempre com "Falta (no config/settings.yaml…)", mesmo com tudo já

@@ -221,3 +221,14 @@ def test_install_server_ban_reads_current_config(tmp_path):
     out = run().stdout
     assert "ainda NÃO está com server_ban.method: nftables" in out
     assert "\nweb:\n  firewall:\n    server_ban:\n      method: nftables\n" in out          # coluna 0
+
+
+def test_scripts_are_executable_in_git():
+    """Script de shell sem +x no git chega no servidor sem permissão ("sudo: Permission denied")."""
+    out = subprocess.run(["git", "ls-files", "-s", "scripts"], cwd=ROOT, capture_output=True, text=True).stdout
+    if not out:
+        pytest.skip("fora de um clone git")
+    modes = {ln.split()[3]: ln.split()[0] for ln in out.splitlines()}
+    for path, mode in modes.items():
+        if path.endswith(".sh") or path in ("scripts/nft_sync.py", "scripts/check_layout.py"):
+            assert mode == "100755", f"{path} sem permissão de execução no git (git update-index --chmod=+x {path})"
