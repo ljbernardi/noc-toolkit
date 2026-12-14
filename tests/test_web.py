@@ -1249,6 +1249,7 @@ def test_report_marks_flow(inst):
     assert 'src="/static/tratativas.js"' in page and 'data-can="1"' in page
     csrf = re.search(r'data-csrf="([^"]+)"', page).group(1)
     js = c.get("/static/tratativas.js").get_data(as_text=True)
+    assert "Histórico deste problema" in js and "mk-toast" in js and "Enter salva" in js
     assert "Tratar" in js and "var(--panel" in js and "var(--text" in js    # cores do tema do relatório
     assert "var(--card" not in js and "var(--fg" not in js
     hdr = {"X-Requested-With": "fetch"}
@@ -1263,7 +1264,13 @@ def test_report_marks_flow(inst):
     j = r.get_json()
     assert j["ok"] and j["mark"]["key"] == k and j["mark"]["status"] == "pendente" and j["mark"]["by"] == "admin"
     st = c.get(f"/tratativas/estado?r={name}").get_json()
-    assert st["marks"][k]["action"] == "resolved"
+    assert st["marks"][k]["action"] == "resolved" and st["marks"][k]["history"] == []
+    r = c.post("/tratativas/marcar", headers=hdr, data={"csrf": csrf, "report": name, "k": k, "device": "SW-X",
+               "subject": "CPU", "message": "CPU 91%", "severity": "warning", "action": "severity", "level": "critical"})
+    h = c.get(f"/tratativas/estado?r={name}").get_json()["marks"][k]["history"]
+    assert h[-1]["action"] == "resolved" and h[-1]["comment"] == "trocado" and h[-1]["by"] == "admin" and h[-1]["at_fmt"]
+    r = c.post("/tratativas/marcar", headers=hdr, data={"csrf": csrf, "report": name, "k": k, "device": "SW-X",
+               "subject": "CPU", "message": "CPU 91%", "severity": "warning", "action": "resolved", "comment": "trocado"})
     page = c.get("/tratativas").get_data(as_text=True)
     assert "AGUARDANDO" in page and "SW-X" in page and "trocado" in page
     audit = (root / "logs" / "audit.jsonl").read_text() if (root / "logs" / "audit.jsonl").exists() else ""

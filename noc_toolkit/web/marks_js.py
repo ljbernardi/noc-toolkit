@@ -28,7 +28,15 @@ MARKS_JS = r"""
     '.mk-pop button.ok{background:var(--accent,#1d4e89);color:var(--panel,#fff);font-weight:600}.mk-pop button.sec{background:transparent;color:var(--accent,#1d4e89)}',
     '.mk-pop .err{color:var(--critical,#c02626);margin-top:6px}',
     '.mk-badge{display:block;margin-top:4px;font-size:12px;color:var(--info,#245fc0)}',
-    '@media print{.mk-btn,.mk-pop,.mk-badge{display:none!important}}'].join('');
+    '.mk-hist{margin:8px 0 2px;border-top:1px solid var(--border,#ccc);padding-top:6px;max-height:150px;overflow:auto}',
+    '.mk-hist h5{margin:0 0 4px;font-size:12px;color:var(--muted,#5e6a7b);font-weight:600}',
+    '.mk-hist div{font-size:12px;margin:3px 0;line-height:1.35}.mk-hist .n{color:var(--muted,#5e6a7b)}',
+    '.mk-toast{position:fixed;right:18px;bottom:18px;z-index:60;max-width:360px;padding:10px 14px;border-radius:8px;',
+    'background:var(--panel,#fff);color:var(--text,#1b2230);border:1px solid var(--border,#ccc);',
+    'border-left:4px solid var(--ok,#1d7f46);box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:13px;',
+    'transition:opacity .3s,transform .3s}.mk-toast.out{opacity:0;transform:translateY(8px)}',
+    '.mk-toast.err{border-left-color:var(--critical,#c02626)}',
+    '@media print{.mk-btn,.mk-pop,.mk-badge,.mk-toast{display:none!important}}'].join('');
   document.head.appendChild(css);
 
   function rows() {
@@ -62,8 +70,38 @@ MARKS_JS = r"""
                        headers: {'X-Requested-With': 'fetch', 'Accept': 'application/json'}})
       .then(function (r) { return r.json().catch(function () { return {ok: false, error: 'HTTP ' + r.status}; }); });
   }
-  var pop = null;
+  var pop = null, toastT = null;
   function close() { if (pop) { pop.remove(); pop = null; } }
+  function toast(msg, bad) {
+    var t = document.querySelector('.mk-toast');
+    if (!t) { t = document.createElement('div'); t.className = 'mk-toast'; t.setAttribute('role', 'status');
+              t.setAttribute('aria-live', 'polite'); document.body.appendChild(t); }
+    t.textContent = msg; t.classList.toggle('err', !!bad); t.classList.remove('out');
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.add('out'); }, 3500);
+  }
+  function what(h) {
+    var a = h.action === 'resolved' ? 'Resolvido' : h.action === 'ignore' ? 'Ignorar' :
+            'Criticidade → ' + (LV[h.level] || h.level || '?');
+    var st = h.status === 'removido' ? 'removida' : h.status === 'validado' ? 'validado' :
+             h.status === 'nao_validado' ? 'solução não validada' : h.status === 'pendente' ? 'aguardando validação' : 'ativa';
+    return a + ' — ' + st;
+  }
+  function history(m) {
+    var items = m ? [m].concat((m.history || []).slice().reverse()) : [];
+    if (!items.length) { return null; }
+    var box = document.createElement('div'); box.className = 'mk-hist';
+    var h = document.createElement('h5'); h.textContent = 'Histórico deste problema'; box.appendChild(h);
+    items.slice(0, 8).forEach(function (x) {
+      var row = document.createElement('div'), b = document.createElement('b');
+      b.textContent = what(x); row.appendChild(b);
+      row.appendChild(document.createTextNode(' · ' + (x.by || '?') + ' em ' + (x.at_fmt || '')));
+      [x.comment ? '“' + x.comment + '”' : '', x.note || ''].forEach(function (t) {
+        if (t) { var n = document.createElement('div'); n.className = 'n'; n.textContent = t; row.appendChild(n); }
+      });
+      box.appendChild(row);
+    });
+    return box;
+  }
   function open(btn, tr, state) {
     close();
     var d = info(tr), m = d.k && state[d.k];
@@ -76,6 +114,7 @@ MARKS_JS = r"""
       '<label><input type="radio" name="mk-a" value="ignore"> <b>Ignorar</b> <span class="muted">— vai para "Suprimidos/Ignorados"</span></label>' +
       '<label><input type="radio" name="mk-a" value="severity"> <b>Alterar criticidade</b> para <select name="mk-l">' + opts + '</select></label>' +
       '<input type="text" name="mk-c" maxlength="300" placeholder="Comentário (opcional)">' +
+      '<div class="muted small" style="margin-top:4px">Enter salva · Esc cancela</div>' +
       '<div class="err" hidden></div><div class="act">' +
       (m && m.active ? '<button type="button" class="sec rm">Remover marcação</button>' : '') +
       '<button type="button" class="sec cancel">Cancelar</button><button type="button" class="ok save">Salvar</button></div>';
@@ -84,6 +123,8 @@ MARKS_JS = r"""
       pop.querySelector('.cur').textContent = 'Marcação atual: ' + (m.action === 'resolved' ? 'resolvido' :
         m.action === 'ignore' ? 'ignorar' : 'criticidade ' + (LV[m.level] || m.level)) + ' (' + m.by + ')';
     }
+    var hist = history(m);
+    if (hist) { pop.insertBefore(hist, pop.querySelector('.err')); }
     if (d.sup) { pop.querySelectorAll('input[name=mk-a]').forEach(function (i) { if (i.value === 'ignore') { i.disabled = true; } }); }
     document.body.appendChild(pop);
     var r = btn.getBoundingClientRect();
@@ -92,17 +133,28 @@ MARKS_JS = r"""
     var err = pop.querySelector('.err');
     function done(res) {
       if (!res.ok) { err.hidden = false; err.textContent = res.error || 'não foi possível salvar'; return; }
-      if (res.mark && res.mark.key) { tr.setAttribute('data-k', res.mark.key); state[res.mark.key] = res.mark; }
-      badge(tr, res.mark && res.mark.active ? res.mark : null); close();
+      var mk = res.mark;
+      if (mk && mk.key) { tr.setAttribute('data-k', mk.key); state[mk.key] = mk; }
+      badge(tr, mk && mk.active ? mk : null); close();
+      toast(!mk || !mk.active ? 'Marcação removida — ' + d.device + ' · ' + d.subject + '.' :
+            'Tratativa salva: ' + what(mk).split(' — ')[0] + ' em ' + d.device + '. Vale a partir da próxima execução.');
     }
     pop.querySelector('.cancel').onclick = close;
-    pop.querySelector('.save').onclick = function () {
+    pop.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.isComposing && e.target.tagName !== 'BUTTON') { e.preventDefault(); save(); }
+    });
+    function save() {
       var a = pop.querySelector('input[name=mk-a]:checked');
       if (!a) { err.hidden = false; err.textContent = 'escolha uma opção'; return; }
       post(base + '/marcar', {report: rep, k: d.k, device: d.device, subject: d.subject, message: d.message,
                               severity: d.severity, action: a.value, level: pop.querySelector('select').value,
-                              comment: pop.querySelector('input[name=mk-c]').value}).then(done);
-    };
+                              comment: pop.querySelector('input[name=mk-c]').value}).then(done, function () {
+        err.hidden = false; err.textContent = 'sem conexão com o painel';
+      });
+    }
+    pop.querySelector('.save').onclick = save;
+    var first = pop.querySelector('input[name=mk-a]:not([disabled])');
+    if (first) { first.focus(); }
     var rm = pop.querySelector('.rm');
     if (rm) { rm.onclick = function () { post(base + '/remover', {k: d.k}).then(done); }; }
   }

@@ -1007,11 +1007,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         out = {k: m.get(k, "") for k in ("key", "module", "device", "subject", "message", "severity_orig", "action",
                                          "level", "by", "comment", "active", "status", "note", "report",
                                          "checked_report")}
+        def fmt(ts: Any) -> str:
+            try:
+                return datetime.fromisoformat(str(ts)).strftime("%d/%m/%Y %H:%M")
+            except ValueError:
+                return ""
         out["at_iso"] = m.get("at", "")
-        try:
-            out["at_fmt"] = datetime.fromisoformat(m.get("at", "")).strftime("%d/%m/%Y %H:%M")
-        except ValueError:
-            out["at_fmt"] = ""
+        out["at_fmt"] = fmt(m.get("at", ""))
+        out["history"] = [{**{k: h.get(k, "") for k in ("action", "level", "status", "by", "note", "comment")},
+                           "at_fmt": fmt(h.get("at", ""))} for h in (m.get("history") or []) if isinstance(h, dict)]
         return out
 
     def _wants_json() -> bool:
