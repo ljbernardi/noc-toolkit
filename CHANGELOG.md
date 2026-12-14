@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.84.0] - 2026-12-14
+
+### Adicionado
+- Identificação da Empresa: **ver um relatório com este tema** — abre o relatório mais recente já com o tema marcado, sem gravar.
+- **Tema do modo TV** separado (`general.tv_color_theme`), ou "Igual ao da empresa"; vale na TV para qualquer usuário.
+- **Aviso de versão nova** para quem tem acesso total, com os comandos de atualização (tags lidas com `git ls-remote`, em segundo plano, a cada 6 h; `web.update_check: false` desliga).
+- **Execuções das agendas** registradas em `state/schedule_runs.jsonl` (origem cron/painel/terminal, duração, resultado e relatório de cada módulo; interrompidas detectadas). Tabela com filtros em Agendamentos, coluna "Última execução" e página com a saída do cron (`logs/schedule.log`) para quem tem acesso total.
+
+### Corrigido
+- Agendas no Python 3.10/3.11 (Debian 12): `schedule run --file ARQ TAREFA` — a ordem usada pelo cron e pelo botão "rodar agora" — era recusada ("unrecognized arguments"); agora funciona em qualquer versão.
+
 ## [0.83.0] - 2026-12-14
 
 ### Adicionado

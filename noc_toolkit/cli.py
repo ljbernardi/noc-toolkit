@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import logging
 import os
@@ -1124,13 +1125,41 @@ def cmd_schedule(args) -> int:
             return EXIT_ERROR
         selected = [by_name[n.lower()] for n in args.jobs]
     worst = EXIT_OK
+    from .core import schedlog
+    try:
+        settings = load_settings(settings_path)
+    except ConfigError:
+        settings = {}
+    slog = None if args.dry_run else schedlog.for_settings(settings)
+    out_dir = Path((settings.get("general") or {}).get("output_dir", "reports")).expanduser()
     for j in selected:
+        started = datetime.now()
+        rid = None
+        if slog:
+            try:
+                rid = slog.start(j.name, list(j.modules), j.filter_text)
+            except OSError as exc:
+                log.warning("registro das agendas (state/schedule_runs.jsonl): %s", exc)
+        results = []
         for mod in j.modules:
             argv = globals_ + j.argv(mod) + (["--dry-run"] if args.dry_run else [])
             print(f"\n=== {j.name} · {mod} · {j.filter_text} — {datetime.now():%d/%m/%Y %H:%M:%S}", flush=True)
             print("    noc-toolkit " + " ".join(argv), flush=True)
+            t0 = datetime.now()
             rc = main(argv)
             worst = max(worst, rc)
+            rep = ""
+            with contextlib.suppress(OSError):
+                cands = [p for p in out_dir.glob(f"{mod}_health_*.html")
+                         if p.stat().st_mtime >= t0.timestamp() - 1]
+                rep = max(cands, key=lambda p: p.stat().st_mtime).name if cands else ""
+            results.append({"module": mod, "rc": rc, "report": rep,
+                            "seconds": round((datetime.now() - t0).total_seconds(), 1)})
+        if slog and rid:
+            try:
+                slog.end(rid, j.name, results, started)
+            except OSError as exc:
+                log.warning("registro das agendas (state/schedule_runs.jsonl): %s", exc)
     print(f"\nAgendamento: {len(selected)} tarefa(s) concluída(s), pior código de saída {worst}")
     return worst
 
@@ -1824,7 +1853,14 @@ def _auto_hostkeys(args, names: list[str] | None, reason: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args, extra = parser.parse_known_args(argv)
+    # Python < 3.12: "schedule run --file X TAREFA" não junta a TAREFA depois da opção aos posicionais (o cron e o
+    # painel usam essa ordem) — junta aqui; qualquer outra sobra continua sendo erro, como no parse_args.
+    if extra and args.command == "schedule" and not any(x.startswith("-") for x in extra):
+        args.jobs = list(args.jobs or []) + extra
+    elif extra:
+        parser.error("unrecognized arguments: " + " ".join(extra))
     if args.command not in ("web", "web-user", "web-firewall", "backup", "restore", "hostkeys"):   # não precisam das senhas
         _load_env(Path.cwd())
     try:

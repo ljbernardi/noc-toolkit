@@ -179,9 +179,12 @@ document.addEventListener('keydown', function (e) {
 });
 /* temas de cores: prévia ao vivo ao clicar (desliga o tema gravado e aplica o escolhido; gravar mantém) */
 document.addEventListener('change', function (e) {
-  var box = e.target.closest && e.target.closest('[data-live-theme]');
+  var box = e.target.closest && e.target.closest('[data-themes]');
   if (!box || e.target.type !== 'radio') { return; }
   box.querySelectorAll('.theme-opt').forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
+  var pv = box.getAttribute('data-preview'), link = box.parentNode.querySelector('.theme-preview-link');
+  if (pv && link) { link.href = pv + '?tema=' + encodeURIComponent(e.target.value || 'padrao'); }
+  if (!box.hasAttribute('data-live-theme')) { return; }
   var org = document.getElementById('theme-org'), live = document.getElementById('theme-live');
   if (org) { org.media = 'not all'; }
   if (!live) { live = document.createElement('style'); live.id = 'theme-live'; document.head.appendChild(live); }
@@ -259,6 +262,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return q if q.is_absolute() else root / q
 
     state_dir = rel(gen.get("state_dir", "state"))
+    from .. import __version__ as _cur_version
+    from .update_check import UpdateChecker
+    updater = UpdateChecker(root, state_dir / "update_check.json", _cur_version)
     log_dir = rel(gen.get("log_dir", "logs"))
     env_path = root / ".env"
 
@@ -324,7 +330,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return s
     base_args = list(global_args or [])
     jobs = JobManager(root, state_dir / "web_jobs", base_args)
-    app.extensions["noc"] = {"users": users, "jobs": jobs, "root": root, "firewall": fw}
+    app.extensions["noc"] = {"users": users, "jobs": jobs, "root": root, "firewall": fw, "updater": updater}
 
     # ------------------------------------------------------------------ utilidades
     def settings() -> dict[str, Any]:
@@ -510,7 +516,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except Exception:  # noqa: BLE001
             hk_alerts = 0
         me = g.get("user") if (g.get("user") or {}).get("role") else None    # só usuário que entrou de fato
-        return {"csrf": session["csrf"], "me": me, "is_admin": is_admin(), "ident": ident,
+        upd = None
+        if is_admin() and (settings().get("web") or {}).get("update_check", True) is not False:
+            try:
+                upd = updater.status()
+            except Exception:  # noqa: BLE001
+                upd = None
+        return {"csrf": session["csrf"], "me": me, "is_admin": is_admin(), "ident": ident, "upd": upd,
+                "install_root": str(root),
                 "hk_alerts": hk_alerts,
                 "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,
                 "require_2fa_admin": require_2fa_admin, "can_view": can_view, "can_exec": can_exec,
@@ -936,7 +949,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             except ValueError:
                 refresh = 120
             tv_theme = "light" if request.args.get("theme") == "light" else "dark"
-            return render_template("index_tv.html", rows=rows, real=real, last=last, desc=desc, now=now,
+            extra_tv = {}
+            tvt = tv_color_theme(settings())
+            if tvt:
+                try:
+                    extra_tv["ident"] = with_user_theme(identity(settings(), with_logo=True), tvt)
+                except Exception:  # noqa: BLE001
+                    pass
+            return render_template("index_tv.html", **extra_tv, rows=rows, real=real, last=last, desc=desc, now=now,
                                    recent=[dict(r, ago=_ago(r["ts"], now)) for r in (real or rows)[:10]],
                                    count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
                                    crit=sum(1 for r in last.values() if r["status"] == "critical"),
@@ -1929,6 +1949,42 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         flash(f"Perfil {name} apagado (e a senha removida do .env).", "ok")
         return redirect(url_for("credentials"))
 
+    def tv_color_theme(s: dict[str, Any]) -> str:
+        v = str((s.get("general") or {}).get("tv_color_theme") or "").strip().lower()
+        return v if v in COLOR_THEMES else ""
+
+    @app.get("/identificacao/previa")
+    def identity_preview():
+        """O relatório mais recente com o tema escolhido — só a resposta muda; nada é gravado."""
+        tema = request.args.get("tema", "padrao")
+        if tema not in COLOR_THEMES:
+            abort(404)
+        reps = [r for r in list_reports() if r["module"] in MARK_MODULES]
+        reps = [r for r in reps if not r["demo"]] or reps
+        if not reps:
+            return render_template("error.html", code=404,
+                                   msg="Nenhum relatório ainda: rode uma coleta (ou uma demonstração) para ver a "
+                                       "prévia do tema."), 404
+        try:
+            doc = (reports_dir() / reps[0]["name"]).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            abort(404)
+        doc = re.sub(r'<meta http-equiv="Content-Security-Policy" content="[^"]*">', "", doc, count=1)
+        doc = re.sub(r'<style id="theme-(?:org|user)">.*?</style>', "", doc, flags=re.S)
+        css = theme_css(tema, "report")
+        j = doc.find("</head>")
+        if css and j >= 0:
+            doc = doc[:j] + f'<style id="theme-preview">{css}</style>' + doc[j:]
+        bar = (f'<div style="position:sticky;top:0;z-index:99;background:#202124;color:#fff;padding:8px 14px;'
+               f'font:13px system-ui,sans-serif">Prévia do tema <b>{_html.escape(COLOR_THEMES[tema]["label"])}</b> '
+               f'em {_html.escape(reps[0]["name"])} — nada foi gravado. Use o botão ◐ do relatório para ver claro e '
+               f'escuro.</div>')
+        k = doc.find(">", doc.find("<body")) + 1 if "<body" in doc else 0
+        doc = doc[:k] + bar + doc[k:]
+        resp = Response(doc, mimetype="text/html")
+        resp.headers["Content-Security-Policy"] = REPORT_CSP
+        return resp
+
     # ------------------------------------------------------------------ identificação
     @app.route("/identificacao", methods=["GET", "POST"])
     def identity_page():
@@ -1953,6 +2009,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if theme != cur_t:
                     want["color_theme"] = None if theme == "padrao" else theme
                     want["brand_color"] = None             # o tema substitui a cor avulsa antiga
+            if "tv_color_theme" in request.form:
+                tvt = request.form.get("tv_color_theme", "")
+                if tvt and tvt not in COLOR_THEMES:
+                    flash("Tema do modo TV inválido.", "error")
+                    return redirect(url_for("identity_page"))
+                if tvt != str((s.get("general") or {}).get("tv_color_theme") or ""):
+                    want["tv_color_theme"] = tvt or None
             for key, label, types, limit in (("logo", "Logotipo", LOGO_TYPES, LOGO_MAX_BYTES),
                                              ("logo_dark", "Logotipo do modo escuro", LOGO_TYPES, LOGO_MAX_BYTES),
                                              ("favicon", "Ícone da aba", FAVICON_TYPES, FAVICON_MAX_BYTES)):
@@ -1992,7 +2055,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                dept=g_.get("department") or g_.get("report_header") or "", logo=lp, warn=warn,
                                favicon=fp, fwarn=fwarn, twarn=color_theme(s)[1], THEMES=COLOR_THEMES,
                                logo_dark=dp, dwarn=dwarn, THEME_CSS={k: theme_css(k, "panel") for k in COLOR_THEMES},
-                               org_theme=color_theme(s)[0])
+                               org_theme=color_theme(s)[0], tv_theme=tv_color_theme(s))
 
     # ------------------------------------------------------------------ host keys SSH
     @app.route("/host-keys", methods=["GET", "POST"])
@@ -2250,8 +2313,39 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except (RuntimeError, OSError) as exc:
             installed, cron_err = None, str(exc)
         expected = cron_text(jl).strip("\n") if jl else ""
+        from ..core import schedlog
+        slog = schedlog.for_settings(settings(), root)
+        runs = slog.runs(limit=1000)
+        for r in runs:
+            for m in r["results"]:
+                m["status"] = schedlog.EXIT_LABEL.get(m.get("rc", 0), "erro")
+                if m.get("report") and not can_view(_report_module(m["report"])):
+                    m["report"] = ""
+        last = {}
+        for r in runs:
+            last.setdefault(r.get("job", ""), r)
+        sel_job, sel_res = request.args.get("agenda", ""), request.args.get("resultado", "")
+        shown = [r for r in runs if (not sel_job or r.get("job") == sel_job) and (not sel_res or r["status"] == sel_res)]
         return render_template("schedules.html", jobs=jl, err=err, installed=installed, cron_err=cron_err,
-                               in_sync=(installed or "") == expected, expected=expected, path=schedule_path)
+                               in_sync=(installed or "") == expected, expected=expected, path=schedule_path,
+                               runs=shown[:200], last_runs=last, sel_job=sel_job, sel_res=sel_res,
+                               run_jobs=sorted({r.get("job", "") for r in runs} | {j.name for j in (jl or [])}))
+
+    @app.get("/agendas/log")
+    @admin_required
+    def schedule_log():
+        """Últimas linhas da saída das agendas do cron (logs/schedule.log), para conferência."""
+        p = log_dir / "schedule.log"
+        try:
+            with p.open("rb") as fh:
+                fh.seek(0, os.SEEK_END)
+                size = fh.tell()
+                fh.seek(max(0, size - 256 * 1024))
+                text = fh.read().decode("utf-8", "replace")
+        except OSError as exc:
+            text = f"(não foi possível ler {p}: {exc.strerror or exc})"
+        lines = text.splitlines()[-1500:]
+        return render_template("schedule_log.html", text="\n".join(lines), path=p)
 
     def _sched_form() -> dict[str, Any]:
         from ..modules import REGISTRY

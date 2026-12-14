@@ -1,4 +1,6 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Agendamentos{% endblock %}
+{% extends "base.html" %}
+{% macro runpill(st) %}<span class="pill {{ {'ok': 'ok', 'alerta': 'warning', 'crítico': 'critical', 'erro': 'critical', 'interrompida': 'critical', 'rodando': 'rodando'}.get(st, 'info') }}">{{ st|upper }}</span>{% endmacro %}
+{% macro origin_label(o) %}{% if o == 'cron' %}agendamento (cron){% elif (o or '').startswith('painel:') %}painel — {{ o[7:] }}{% else %}{{ o or '—' }}{% endif %}{% endmacro %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Agendamentos{% endblock %}
 {% block body %}
 <h1>Agendamentos</h1>
 {{ readonly_note() }}
@@ -14,13 +16,27 @@
   {% endif %}
   <p class="small muted">Arquivo <span class="mono">{{ path }}</span>. As linhas ficam num bloco marcado do crontab do usuário do serviço; o resto do crontab não é mexido.</p>
 </div>
-<div class="tbl"><table><tr><th>Agenda</th><th>Módulos</th><th>Equipamentos</th><th>Quando (cron)</th><th>Estado</th>{% if is_admin %}<th></th>{% endif %}</tr>
+<div class="tbl"><table><tr><th>Agenda</th><th>Módulos</th><th>Equipamentos</th><th>Quando (cron)</th><th>Estado</th><th>Última execução</th>{% if is_admin %}<th></th>{% endif %}</tr>
 {% for j in jobs %}<tr><td><b>{{ j.name }}</b>{% if j.description %}<div class="small muted">{{ j.description }}</div>{% endif %}</td>
 <td>{{ j.modules|join(', ') }}</td><td class="small">{{ j.filter_text }}</td><td class="mono small">{{ j.cron|join('<br>'|safe) }}</td>
 <td><span class="pill {{ 'ok' if j.enabled else 'warning' }}">{{ 'ativa' if j.enabled else 'desativada' }}</span></td>
+<td class="small nw">{% set L = last_runs.get(j.name) %}{% if L %}{{ runpill(L.status) }} {{ L.start_dt.strftime('%d/%m %H:%M') }}<div class="muted">{{ origin_label(L.origin) }}</div>{% else %}<span class="muted">nenhuma registrada</span>{% endif %}</td>
 {% if is_admin %}<td class="nw"><a href="{{ url_for('schedule_form', name=j.name) }}">editar</a> ·
 <form class="inline" method="post" action="{{ url_for('schedule_run', name=j.name) }}" data-confirm="Rodar a agenda {{ j.name }} agora?">{{ csrf_field() }}<button class="link">rodar agora</button></form> ·
 <form class="inline" method="post" action="{{ url_for('schedule_delete', name=j.name) }}" data-confirm="Apagar a agenda {{ j.name }}?">{{ csrf_field() }}<button class="link">apagar</button></form></td>{% endif %}</tr>{% endfor %}
+</table></div>
+<h2 id="execucoes">Execuções das agendas</h2>
+<p class="small muted">Cada execução de agenda (pelo cron, pelo botão "rodar agora" ou no terminal) fica registrada em <span class="mono">state/schedule_runs.jsonl</span>, com o resultado de cada módulo e o relatório gerado. <b>Interrompida</b> = começou e não terminou em 6 h (processo morto ou servidor reiniciado).{% if is_admin %} <a href="{{ url_for('schedule_log') }}">Ver a saída do cron (logs/schedule.log)</a>{% endif %}</p>
+<form method="get" class="row" style="align-items:flex-end;margin-bottom:8px">
+  <div style="flex:0;min-width:180px"><label for="rj">Agenda</label><select name="agenda" id="rj"><option value="">todas</option>{% for n in run_jobs %}<option{{ ' selected' if n == sel_job }}>{{ n }}</option>{% endfor %}</select></div>
+  <div style="flex:0;min-width:160px"><label for="rs">Resultado</label><select name="resultado" id="rs"><option value="">todos</option>{% for v in ('ok', 'alerta', 'crítico', 'erro', 'interrompida', 'rodando') %}<option{{ ' selected' if v == sel_res }}>{{ v }}</option>{% endfor %}</select></div>
+  <div style="flex:0"><button class="sec">Filtrar</button></div>
+</form>
+<div class="tbl"><table><tr><th>Início</th><th>Agenda</th><th>Origem</th><th>Resultado</th><th>Duração</th><th>Módulos</th></tr>
+{% for r in runs %}<tr class="{{ 'sev-critical' if r.status in ('erro', 'interrompida') else '' }}"><td class="nw">{{ r.start_dt.strftime('%d/%m/%Y %H:%M:%S') }}</td><td><b>{{ r.job }}</b><div class="small muted">{{ r.filters }}</div></td>
+<td class="small">{{ origin_label(r.origin) }}</td><td>{{ runpill(r.status) }}</td><td class="nw small">{{ '%.0f s'|format(r.seconds) if r.seconds is not none else '—' }}</td>
+<td class="small">{% for m in r.results %}<div>{{ runpill(m.status) }} {{ REPORT_MODULES.get(m.module, m.module) }}{% if m.report %} · <a href="{{ url_for('report_file', name=m.report) }}" target="_blank" rel="noopener">relatório</a>{% endif %} <span class="muted">{{ '%.0f s'|format(m.seconds) }}</span></div>{% else %}{{ r.modules|join(', ') }}{% endfor %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Nenhuma execução registrada{{ ' com esse filtro' if sel_job or sel_res }}. As agendas passam a registrar a partir desta versão.</td></tr>{% endfor %}
 </table></div>
 <details style="margin-top:12px"><summary>Linhas do cron</summary>
 <h2>Esperado (a partir do schedule.yaml)</h2><pre class="log">{{ expected or '(nenhuma)' }}</pre>

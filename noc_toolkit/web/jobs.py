@@ -56,6 +56,7 @@ class JobManager:
         log = open(self.dir / f"{jid}.log", "wb")       # noqa: SIM115 — fica aberto com o processo
         env = {k: v for k, v in os.environ.items() if not k.startswith("NOC_") or k.startswith("NOC_TOOLKIT_")}
         env["PYTHONUNBUFFERED"] = "1"
+        env["NOC_TOOLKIT_ORIGIN"] = f"painel:{user}"         # o registro das agendas mostra quem rodou
         proc = subprocess.Popen(cmd, cwd=self.root, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                 env=env, start_new_session=True)
         meta["pid"] = proc.pid

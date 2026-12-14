@@ -25,7 +25,10 @@
   <input type="file" name="favicon" accept=".png,.ico,.svg,.jpg,.jpeg,.webp,.gif">
   {% if favicon %}<label><input type="checkbox" name="remove_favicon" value="1"> Remover o ícone próprio (volta a usar o logotipo)</label>{% endif %}
   <label>Tema de cores (painel e relatórios; cada tema tem a versão clara e a escura — o botão Automático/Claro/Escuro continua valendo)</label>
-  {{ theme_cards('color_theme', THEMES, THEME_CSS, org_theme, disabled=not is_admin) }}
+  {{ theme_cards('color_theme', THEMES, THEME_CSS, org_theme, disabled=not is_admin, preview=url_for('identity_preview')) }}
+  <label>Tema do modo TV (tela de parede do NOC)</label>
+  {{ theme_cards('tv_color_theme', THEMES, THEME_CSS, tv_theme, disabled=not is_admin, empresa=org_theme, live=False, empresa_label='Igual ao da empresa') }}
+  <p class="small muted">Vale só no 📺 modo TV, para qualquer usuário (o tema pessoal de quem está logado não muda a TV).</p>
   {% if twarn %}<p class="flash error">{{ twarn }}</p>{% endif %}
   {% if org_theme == 'padrao' and ident.color %}<p class="small muted">Hoje vale a cor avulsa <span class="mono">{{ ident.color }}</span> (<span class="mono">general.brand_color</span>). Escolher um tema a substitui.</p>{% endif %}
   {% if is_admin %}<p><button>Gravar</button></p>{% endif %}
