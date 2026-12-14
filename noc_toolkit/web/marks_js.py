@@ -9,6 +9,8 @@ MARKS_JS = r"""
   'use strict';
   var me = document.currentScript, base = me.getAttribute('data-base'), rep = me.getAttribute('data-report');
   var csrf = me.getAttribute('data-csrf'), can = me.getAttribute('data-can') === '1', list = me.getAttribute('data-list');
+  var presets = [];
+  try { presets = JSON.parse(me.getAttribute('data-comments') || '[]'); } catch (x) { presets = []; }
   var LV = {critical: 'CRÍTICO', warning: 'ALERTA', info: 'INFO'};
   var ST = {pendente: 'Resolvido — aguardando validação na próxima execução', validado: 'Resolvido — validado',
             nao_validado: 'Solução não validada', ativo: 'Ativo'};
@@ -36,6 +38,11 @@ MARKS_JS = r"""
     'border-left:4px solid var(--ok,#1d7f46);box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:13px;',
     'transition:opacity .3s,transform .3s}.mk-toast.out{opacity:0;transform:translateY(8px)}',
     '.mk-toast.err{border-left-color:var(--critical,#c02626)}',
+    '.mk-toast button{margin-left:10px;font:inherit;font-weight:600;background:none;border:0;padding:0;cursor:pointer;',
+    'color:var(--accent,#1d4e89);text-decoration:underline}',
+    '.mk-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.mk-chips button{font:12px/1.3 inherit;padding:2px 8px;',
+    'border-radius:999px;border:1px solid var(--border,#ccc);background:var(--bg,#fff);color:var(--text,#1b2230);cursor:pointer}',
+    '.mk-chips button:hover{border-color:var(--accent,#1d4e89)}',
     '@media print{.mk-btn,.mk-pop,.mk-badge,.mk-toast{display:none!important}}'].join('');
   document.head.appendChild(css);
 
@@ -72,12 +79,17 @@ MARKS_JS = r"""
   }
   var pop = null, toastT = null;
   function close() { if (pop) { pop.remove(); pop = null; } }
-  function toast(msg, bad) {
+  function toast(msg, bad, undo) {
     var t = document.querySelector('.mk-toast');
     if (!t) { t = document.createElement('div'); t.className = 'mk-toast'; t.setAttribute('role', 'status');
               t.setAttribute('aria-live', 'polite'); document.body.appendChild(t); }
     t.textContent = msg; t.classList.toggle('err', !!bad); t.classList.remove('out');
-    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.add('out'); }, 3500);
+    if (undo) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Desfazer';
+      b.onclick = function () { b.disabled = true; clearTimeout(toastT); undo(); };
+      t.appendChild(b);
+    }
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.add('out'); }, undo ? 8000 : 3500);
   }
   function what(h) {
     var a = h.action === 'resolved' ? 'Resolvido' : h.action === 'ignore' ? 'Ignorar' :
@@ -114,6 +126,7 @@ MARKS_JS = r"""
       '<label><input type="radio" name="mk-a" value="ignore"> <b>Ignorar</b> <span class="muted">— vai para "Suprimidos/Ignorados"</span></label>' +
       '<label><input type="radio" name="mk-a" value="severity"> <b>Alterar criticidade</b> para <select name="mk-l">' + opts + '</select></label>' +
       '<input type="text" name="mk-c" maxlength="300" placeholder="Comentário (opcional)">' +
+      (presets.length ? '<div class="mk-chips"></div>' : '') +
       '<div class="muted small" style="margin-top:4px">Enter salva · Esc cancela</div>' +
       '<div class="err" hidden></div><div class="act">' +
       (m && m.active ? '<button type="button" class="sec rm">Remover marcação</button>' : '') +
@@ -123,6 +136,14 @@ MARKS_JS = r"""
       pop.querySelector('.cur').textContent = 'Marcação atual: ' + (m.action === 'resolved' ? 'resolvido' :
         m.action === 'ignore' ? 'ignorar' : 'criticidade ' + (LV[m.level] || m.level)) + ' (' + m.by + ')';
     }
+    var chips = pop.querySelector('.mk-chips');
+    if (chips) {
+      presets.slice(0, 8).forEach(function (c) {
+        var cb = document.createElement('button'); cb.type = 'button'; cb.textContent = c;
+        cb.onclick = function () { var inp = pop.querySelector('input[name=mk-c]'); inp.value = c; inp.focus(); };
+        chips.appendChild(cb);
+      });
+    }
     var hist = history(m);
     if (hist) { pop.insertBefore(hist, pop.querySelector('.err')); }
     if (d.sup) { pop.querySelectorAll('input[name=mk-a]').forEach(function (i) { if (i.value === 'ignore') { i.disabled = true; } }); }
@@ -131,13 +152,28 @@ MARKS_JS = r"""
     pop.style.top = (window.scrollY + r.bottom + 6) + 'px';
     pop.style.left = Math.max(8, window.scrollX + Math.min(r.right - 320, document.documentElement.clientWidth - 330)) + 'px';
     var err = pop.querySelector('.err');
+    var prev = m ? JSON.parse(JSON.stringify(m)) : null;
+    function apply(mk) {
+      if (mk && mk.key) { tr.setAttribute('data-k', mk.key); d.k = mk.key; state[mk.key] = mk; }
+      badge(tr, mk && mk.active ? mk : null);
+    }
+    function undo() {
+      var req = prev && prev.active ?
+        post(base + '/marcar', {report: rep, k: d.k, device: d.device, subject: d.subject, message: d.message,
+                                severity: d.severity, action: prev.action, level: prev.level, comment: prev.comment}) :
+        post(base + '/remover', {k: d.k});
+      req.then(function (r) {
+        if (!r.ok) { toast('Não foi possível desfazer: ' + (r.error || 'erro'), true); return; }
+        apply(r.mark); toast('Desfeito — ' + d.device + ' · ' + d.subject + '.');
+      }, function () { toast('Não foi possível desfazer: sem conexão com o painel', true); });
+    }
     function done(res) {
       if (!res.ok) { err.hidden = false; err.textContent = res.error || 'não foi possível salvar'; return; }
       var mk = res.mark;
-      if (mk && mk.key) { tr.setAttribute('data-k', mk.key); state[mk.key] = mk; }
-      badge(tr, mk && mk.active ? mk : null); close();
+      apply(mk); close();
       toast(!mk || !mk.active ? 'Marcação removida — ' + d.device + ' · ' + d.subject + '.' :
-            'Tratativa salva: ' + what(mk).split(' — ')[0] + ' em ' + d.device + '. Vale a partir da próxima execução.');
+            'Tratativa salva: ' + what(mk).split(' — ')[0] + ' em ' + d.device + '. Vale a partir da próxima execução.',
+            false, undo);
     }
     pop.querySelector('.cancel').onclick = close;
     pop.addEventListener('keydown', function (e) {

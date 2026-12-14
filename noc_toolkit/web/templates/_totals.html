@@ -1,5 +1,6 @@
 {% set T = totals %}
-<p class="muted small">Todos os problemas (crítico e alerta) de todos os relatórios gerados até agora{% if T.first %}, de {{ T.first.strftime('%d/%m/%Y %H:%M') }} a {{ T.last.strftime('%d/%m/%Y %H:%M') }}{% endif %}, <b>cada problema contado uma vez só</b>: mesmo módulo, equipamento, objeto e descrição (números à parte — "CPU 87%" e "CPU 91%" no mesmo equipamento são o mesmo problema). <b>Aberto</b> = apareceu no relatório mais recente que verificou o equipamento.{% if T.demo_only %} Só há relatórios de demonstração: os totais usam eles.{% endif %}</p>
+{% set keep = {'view': 'totais', 't': sel_tags, 'op': op if sel_tags|length > 1 else None, 'dias': tp.days or None, 'sit': tp.sit or None} %}
+<p class="muted small">Todos os problemas (crítico e alerta) {% if tp.days %}dos relatórios dos <b>últimos {{ tp.days }} dias</b>{% else %}de todos os relatórios gerados até agora{% endif %}{% if T.first %}, de {{ T.first.strftime('%d/%m/%Y %H:%M') }} a {{ T.last.strftime('%d/%m/%Y %H:%M') }}{% endif %}, <b>cada problema contado uma vez só</b>: mesmo módulo, equipamento, objeto e descrição (números à parte — "CPU 87%" e "CPU 91%" no mesmo equipamento são o mesmo problema). <b>Aberto</b> = apareceu no relatório mais recente que verificou o equipamento.{% if T.demo_only %} Só há relatórios de demonstração: os totais usam eles.{% endif %}</p>
 
 <form class="card" method="get" id="totfilter">
   <input type="hidden" name="view" value="totais">
@@ -12,14 +13,20 @@
       {% endif %}
     </div>
     <div style="flex:1;min-width:200px">
+      <label for="tot-dias">Período</label>
+      <select name="dias" id="tot-dias"><option value="">Tudo</option>{% for d in PERIODS %}<option value="{{ d }}"{{ ' selected' if tp.days == d }}>Últimos {{ d }} dias</option>{% endfor %}</select>
+      <label style="margin-top:8px">Situação</label>
+      <div class="segs">{% for v, l in (('', 'Todos'), ('abertos', 'Só abertos'), ('resolvidos', 'Só resolvidos')) %}<label class="seg{{ ' on' if tp.sit == v }}"><input type="radio" name="sit" value="{{ v }}"{{ ' checked' if tp.sit == v }}> {{ l }}</label>{% endfor %}</div>
       <div class="tot-op" {% if sel_tags|length < 2 %}hidden{% endif %}>
         <label>Mais de uma tag</label>
         <label class="radio"><input type="radio" name="op" value="or"{{ ' checked' if op != 'and' }}> <b>OU</b> — equipamentos com qualquer uma</label>
         <label class="radio"><input type="radio" name="op" value="and"{{ ' checked' if op == 'and' }}> <b>E</b> — só os que têm todas</label>
       </div>
-      <p><button>Filtrar</button> {% if sel_tags %}<a class="btn sec" href="{{ url_for('index', view='totais') }}">Limpar</a>{% endif %}</p>
+      <p><button>Filtrar</button> {% if sel_tags or tp.days or tp.sit %}<a class="btn sec" href="{{ url_for('index', view='totais') }}">Limpar</a>{% endif %}
+      <a class="btn sec" href="{{ url_for('totals_csv', dev=dev or None, **keep) }}" title="Baixa a lista de problemas com os filtros atuais (abre no Excel)">⬇ CSV</a></p>
     </div>
   </div>
+  {% if tp.sit %}<p class="small" style="margin-bottom:0">Mostrando <b>só os {{ tp.sit }}</b> ({{ T.total }} de {{ T.all_total }} problemas; {{ T.all_open }} abertos no período).</p>{% endif %}
   {% if sel_tags %}<p class="small">Filtro: {% for t in sel_tags %}<span class="tag">{{ t }}</span>{% if not loop.last %} <b>{{ 'E' if op == 'and' else 'OU' }}</b> {% endif %}{% endfor %}</p>{% endif %}
 </form>
 
@@ -31,6 +38,40 @@
   <div class="card kpi"><div class="v">{{ T.devices }}</div><div class="l">Equipamentos com problema</div></div>
 </div>
 
+{% set E = T.evo_chart %}
+{% if E %}{% set TR = T.trend %}
+<div class="card chart evo">
+  <h2 style="margin-top:0">Evolução — problemas abertos por dia</h2>
+  <p class="small" style="margin:0 0 6px">
+    <span class="lg"><i class="sw open"></i>Abertos</span> <span class="lg"><i class="sw crit"></i>Críticos abertos</span>
+    · {{ TR.first_d.strftime('%d/%m') }}: <b>{{ TR.first }}</b> → {{ TR.last_d.strftime('%d/%m') }}: <b>{{ TR.last }}</b>
+    {% if TR.delta < 0 %}<span class="pill ok">▼ {{ -TR.delta }} — melhorando</span>{% elif TR.delta > 0 %}<span class="pill critical">▲ {{ TR.delta }} — piorando</span>{% else %}<span class="pill info">estável</span>{% endif %}
+  </p>
+  <svg viewBox="0 0 {{ E.W }} {{ E.H }}" role="img" aria-label="Problemas abertos por dia: de {{ TR.first }} para {{ TR.last }}">
+  {% for v in range(0, E.top + 1, E.step) %}{% set y = E.H - E.B - (E.H - E.B - E.T) * v / E.top %}
+    <line x1="{{ E.L }}" x2="{{ E.W - 10 }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
+    <text x="{{ E.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ v }}</text>
+  {% endfor %}
+    <line x1="{{ E.L }}" x2="{{ E.W - 10 }}" y1="{{ E.H - E.B }}" y2="{{ E.H - E.B }}" class="axis"/>
+    <polyline class="ln open" points="{{ E.open }}"/>
+    <polyline class="ln crit" points="{{ E.crit }}"/>
+  {% for p in E.pts %}
+    <g class="pt"><title>{{ WEEKDAYS[p.e.d.weekday()] }} {{ p.e.d.strftime('%d/%m') }}: {{ p.e.open }} aberto(s), {{ p.e.critical }} crítico(s)</title>
+      <rect x="{{ p.x - [E.slot / 2, 4]|max }}" y="{{ E.T }}" width="{{ [E.slot, 8]|max }}" height="{{ E.H - E.B - E.T }}" fill="transparent"/>
+      <line class="hair" x1="{{ p.x }}" x2="{{ p.x }}" y1="{{ E.T }}" y2="{{ E.H - E.B }}"/>
+      <circle class="dot open" cx="{{ p.x }}" cy="{{ p.y }}" r="4"/><circle class="dot crit" cx="{{ p.x }}" cy="{{ p.yc }}" r="4"/>
+      {% if p.label %}<text x="{{ p.x }}" y="{{ E.H - E.B + 18 }}" class="tick" text-anchor="middle">{{ p.e.d.strftime('%d/%m') }}</text>{% endif %}
+    </g>
+  {% endfor %}
+  </svg>
+  <details><summary>Ver dados</summary>
+    <div class="tbl" style="margin-top:8px"><table><tr><th>Dia</th><th>Abertos</th><th>Críticos abertos</th></tr>
+    {% for e in T.evolution|reverse %}<tr><td>{{ WEEKDAYS[e.d.weekday()] }} {{ e.d.strftime('%d/%m/%Y') }}</td><td>{{ e.open }}</td><td>{{ e.critical }}</td></tr>{% endfor %}
+    </table></div>
+  </details>
+</div>
+{% endif %}
+
 {% if T.total %}
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))">
 <div class="card"><h2 style="margin-top:0">Por módulo</h2>
@@ -39,11 +80,11 @@
 </table></div></div>
 <div class="card"><h2 style="margin-top:0">Equipamentos com mais problemas</h2>
 <div class="tbl"><table><tr><th>Equipamento</th><th>Críticos</th><th>Alertas</th><th>Abertos</th></tr>
-{% for d, b in T.by_device %}<tr><td><a href="{{ url_for('index', view='totais', t=sel_tags, op=op, dev=d) }}#problemas">{{ d }}</a></td><td>{{ b.critical }}</td><td>{{ b.warning }}</td><td>{{ b.open }}</td></tr>{% endfor %}
+{% for d, b in T.by_device %}<tr><td><a href="{{ url_for('index', dev=d, **keep) }}#problemas">{{ d }}</a></td><td>{{ b.critical }}</td><td>{{ b.warning }}</td><td>{{ b.open }}</td></tr>{% endfor %}
 </table></div></div>
 </div>
 
-<h2 id="problemas">Problemas{% if dev %} de {{ dev }} <a class="small" href="{{ url_for('index', view='totais', t=sel_tags, op=op) }}#problemas">(todos)</a>{% endif %}</h2>
+<h2 id="problemas">Problemas{% if dev %} de {{ dev }} <a class="small" href="{{ url_for('index', **keep) }}#problemas">(todos)</a>{% endif %}</h2>
 {% set items = T.problems|selectattr('device', 'equalto', dev)|list if dev else T.problems %}
 <div class="tbl"><table><tr><th>Situação</th><th>Severidade</th><th>Módulo</th><th>Equipamento</th><th>Objeto</th><th>Descrição (última vez)</th><th>Vezes</th><th>Primeira</th><th>Última</th></tr>
 {% for p in items[:500] %}<tr class="sev-{{ p.severity }}">

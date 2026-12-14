@@ -96,3 +96,41 @@ def test_consolidate_cross_module_dedupe(tmp_path):
             for p in s_["rows"]} == {"SW-B"}
     assert {p["device"] for s_ in consolidate(reps, tags, ["core", "sul"], "or", order=order)["sections"]
             for p in s_["rows"]} == {"SW-A", "SW-B", "SW-C"}
+
+
+def test_period_status_evolution_and_disk_cache(tmp_path):
+    from datetime import date
+    from noc_toolkit.web import totals as T
+    d1 = _report(tmp_path / "system_health_20261201_080000.html",
+                 [("critical", "SW-A", "CPU", "CPU 95%"), ("warning", "SW-B", "Disco", "disco 85%")], ["SW-A", "SW-B"])
+    d3 = _report(tmp_path / "system_health_20261203_080000.html", [("critical", "SW-A", "CPU", "CPU 97%")],
+                 ["SW-A", "SW-B"])
+    old = _report(tmp_path / "system_health_20261101_080000.html", [("warning", "SW-C", "X", "velho")], ["SW-C"])
+    reps = [{"path": p, "mtime": p.stat().st_mtime, "module": "system", "ts": ts, "name": p.name}
+            for p, ts in ((old, datetime(2026, 11, 1, 8)), (d1, datetime(2026, 12, 1, 8)), (d3, datetime(2026, 12, 3, 8)))]
+    t = aggregate(reps, {}, since=datetime(2026, 11, 28), today=date(2026, 12, 4))
+    assert t["reports"] == 2 and {p["device"] for p in t["problems"]} == {"SW-A", "SW-B"}   # período
+    evo = [(e["d"].day, e["open"], e["critical"]) for e in t["evolution"]]
+    assert evo == [(1, 2, 1), (2, 2, 1), (3, 1, 1), (4, 1, 1)]                       # SW-B resolveu no dia 3
+    assert sorted(p["device"] for p in aggregate(reps, {}, status="abertos")["problems"]) == ["SW-A", "SW-C"]
+    r = aggregate(reps, {}, status="resolvidos")
+    assert [p["device"] for p in r["problems"]] == ["SW-B"] and r["all_total"] == 3 and r["all_open"] == 2
+    # cache em disco: lido do JSON depois de esvaziar a memória (o HTML nem é aberto)
+    cache = tmp_path / "cache"
+    T.configure(cache)
+    try:
+        T._cache.clear()
+        rows, devs = T.parse_report(d1, d1.stat().st_mtime)
+        assert (cache / (d1.name + ".json")).is_file()
+        st = d1.stat()
+        d1.write_text("<html>trocado</html>")
+        os.utime(d1, ns=(st.st_atime_ns, st.st_mtime_ns))
+        T._cache.clear()
+        assert T.parse_report(d1, st.st_mtime) == (rows, devs)
+        T._cache.clear()
+        d1.touch()
+        assert T.parse_report(d1, d1.stat().st_mtime)[0] == []                       # mtime mudou: relê o HTML
+        assert T.prune([d3.name]) == 1 and not (cache / (d1.name + ".json")).exists()
+    finally:
+        T.configure(None)
+        T._cache.clear()

@@ -1273,6 +1273,7 @@ def test_report_marks_flow(inst):
                "subject": "CPU", "message": "CPU 91%", "severity": "warning", "action": "resolved", "comment": "trocado"})
     page = c.get("/tratativas").get_data(as_text=True)
     assert "AGUARDANDO" in page and "SW-X" in page and "trocado" in page
+    assert "Histórico (2 anteriores)" in page
     audit = (root / "logs" / "audit.jsonl").read_text() if (root / "logs" / "audit.jsonl").exists() else ""
     assert not audit or "tratativa" in audit
     # leitor (sem executar) vê, mas não marca
@@ -1287,3 +1288,39 @@ def test_report_marks_flow(inst):
     r = c.post("/tratativas/remover", data={"csrf": csrf, "k": k})
     assert r.status_code == 302
     assert "REMOVIDO" in c.get("/tratativas?ver=todas").get_data(as_text=True)
+
+
+def test_totals_period_status_csv_chart(inst):
+    root, app = inst
+    from datetime import datetime, timedelta
+    rep = root / "reports"
+    rep.mkdir(exist_ok=True)
+    now = datetime.now()
+
+    def mk(ts, rows):
+        name = f"system_health_{ts.strftime('%Y%m%d_%H%M%S')}.html"
+        body = "".join(f'<tr class="sev-{s}"><td>x</td><td><a href="#device-{d}" data-jump="{d}">{d}</a></td>'
+                       f'<td class="mono">{o}</td><td>{m}</td></tr>' for s, d, o, m in rows)
+        (rep / name).write_text('<div class="banner warning">x</div><h1>T</h1><table>' + body + "</table>"
+                                '<details class="device" id="device-SW-A"></details>'
+                                '<details class="device" id="device-SW-B"></details>')
+    mk(now - timedelta(days=40), [("warning", "SW-B", "Velho", "problema antigo")])
+    mk(now - timedelta(days=3), [("critical", "SW-A", "CPU", "CPU 97%"), ("warning", "SW-B", "Disco", "disco 90%")])
+    mk(now - timedelta(hours=1), [("critical", "SW-A", "CPU", "CPU 99%")])
+    c = login(app)
+    page = c.get("/?view=totais").get_data(as_text=True)
+    assert "Evolução — problemas abertos por dia" in page and '<polyline class="ln open"' in page
+    assert "Últimos 45 dias" in page and "Só resolvidos" in page and "⬇ CSV" in page
+    page = c.get("/?view=totais&dias=7").get_data(as_text=True)
+    assert "últimos 7 dias" in page and "problema antigo" not in page and "melhorando" in page
+    page = c.get("/?view=totais&dias=7&sit=resolvidos").get_data(as_text=True)
+    assert "disco 90%" in page and "CPU 99%" not in page and "Mostrando <b>só os resolvidos</b>" in page
+    r = c.get("/totais.csv?view=totais&dias=7&sit=abertos")
+    txt = r.get_data(as_text=True)
+    assert r.headers["Content-Type"].startswith("text/csv") and "attachment" in r.headers["Content-Disposition"]
+    assert txt.startswith("﻿situacao;severidade") and "aberto;CRÍTICO;System Health Check;SW-A" in txt
+    assert "disco" not in txt and "antigo" not in txt
+    assert (root / "state" / "cache" / "relatorios").is_dir()                     # cache em disco
+    assert c.get("/?view=totais&dias=13").status_code == 200                      # período inválido = tudo
+    page = c.get("/relatorios/" + sorted(p.name for p in rep.glob("*.html"))[-1]).get_data(as_text=True)
+    assert "Manutenção programada" in page                                       # comentários prontos

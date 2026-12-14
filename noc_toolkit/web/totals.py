@@ -12,8 +12,10 @@ de modificação, então só o relatório novo é lido de novo.
 from __future__ import annotations
 
 import html as _html
+import json
+import os
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -26,6 +28,61 @@ NUM = re.compile(r"\d+(?:[.,:]\d+)*")
 SEV_RANK = {"warning": 1, "critical": 2}
 
 _cache: dict[tuple[str, float], tuple[list[tuple[str, str, str, str]], set[str]]] = {}
+_disk: Path | None = None          # cache em disco (state/cache/relatorios): sobrevive ao reinício do serviço
+CACHE_VERSION = 1
+
+
+def configure(cache_dir: Path | None) -> None:
+    """Liga o cache em disco: um JSON pequeno por relatório, com o resultado da leitura e o mtime do HTML."""
+    global _disk
+    _disk = Path(cache_dir) if cache_dir else None
+
+
+def _disk_path(path: Path) -> Path | None:
+    return _disk / (path.name + ".json") if _disk else None
+
+
+def _disk_get(path: Path, mtime: float):
+    dp = _disk_path(path)
+    if not dp:
+        return None
+    try:
+        d = json.loads(dp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if d.get("v") != CACHE_VERSION or d.get("mtime") != mtime:
+        return None
+    return [tuple(r) for r in d.get("rows", [])], set(d.get("devs", []))
+
+
+def _disk_put(path: Path, mtime: float, rows, devs) -> None:
+    dp = _disk_path(path)
+    if not dp:
+        return
+    try:
+        dp.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dp.with_name(f".{dp.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"v": CACHE_VERSION, "mtime": mtime, "rows": rows, "devs": sorted(devs)},
+                                  ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, dp)
+    except OSError:
+        pass
+
+
+def prune(existing: Iterable[str]) -> int:
+    """Apaga do cache em disco os relatórios que não existem mais (removidos pela limpeza)."""
+    if not _disk or not _disk.is_dir():
+        return 0
+    keep = {n + ".json" for n in existing}
+    n = 0
+    for f in _disk.glob("*.json"):
+        if f.name not in keep:
+            try:
+                f.unlink()
+                n += 1
+            except OSError:
+                pass
+    return n
 
 
 def _text(s: str) -> str:
@@ -42,12 +99,18 @@ def parse_report(path: Path, mtime: float) -> tuple[list[tuple[str, str, str, st
     key = (str(path), mtime)
     if key in _cache:
         return _cache[key]
-    try:
-        doc = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return [], set()
-    rows = [(m.group(1), _html.unescape(m.group(2)), _text(m.group(3)), _text(m.group(4))) for m in ROW.finditer(doc)]
-    devs = {_html.unescape(m.group(1)) for m in ANCHOR.finditer(doc)} | {r[1] for r in rows}
+    hit = _disk_get(path, mtime)
+    if hit is None:
+        try:
+            doc = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return [], set()
+        rows = [(m.group(1), _html.unescape(m.group(2)), _text(m.group(3)), _text(m.group(4)))
+                for m in ROW.finditer(doc)]
+        devs = {_html.unescape(m.group(1)) for m in ANCHOR.finditer(doc)} | {r[1] for r in rows}
+        _disk_put(path, mtime, rows, devs)
+    else:
+        rows, devs = hit
     if len(_cache) > 20000:
         _cache.clear()
     _cache[key] = (rows, devs)
@@ -62,24 +125,53 @@ def tag_match(dev_tags: Iterable[str], wanted: list[str], op: str) -> bool:
 
 
 def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tags: list[str] | None = None,
-              op: str = "or") -> dict[str, Any]:
-    """reports: [{"path", "mtime", "module", "ts", "name"}] (relatórios de módulo, sem demonstração)."""
+              op: str = "or", status: str = "", since: datetime | None = None,
+              today: date | None = None) -> dict[str, Any]:
+    """reports: [{"path", "mtime", "module", "ts", "name"}] (relatórios de módulo, sem demonstração).
+
+    status: "abertos" | "resolvidos" | "" (todos). since: só relatórios a partir dessa data (período).
+    Também devolve "evolution": problemas abertos por dia (aberto = está no último relatório do módulo que
+    verificou o equipamento até o fim daquele dia).
+    """
     tags = [t.lower() for t in (tags or []) if t]
     op = "and" if op == "and" else "or"
     probs: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     checked: dict[tuple[str, str], datetime] = {}          # (módulo, equipamento) → última verificação
     used = 0
     first_ts = last_ts = None
+    current: dict[tuple[str, str], dict[tuple[str, str, str, str], str]] = {}   # (módulo, equip.) → problemas
+    evo: list[dict[str, Any]] = []
+    day: date | None = None
+
+    def snap(d: date) -> None:
+        sev: dict[tuple[str, str, str, str], str] = {}
+        for probs_ in current.values():
+            sev.update(probs_)
+        evo.append({"d": d, "open": len(sev), "critical": sum(1 for v in sev.values() if v == "critical")})
+
+    def advance(to: date) -> None:
+        nonlocal day
+        if day is None:
+            day = to
+            return
+        while day < to:
+            snap(day)
+            day += timedelta(days=1)
+
+    if since is not None:
+        reports = [r for r in reports if r["ts"] >= since]
     for r in sorted(reports, key=lambda x: x["ts"]):
         rows, devs = parse_report(r["path"], r["mtime"])
         devs_in = {d for d in devs if tag_match(dev_tags.get(d, []), tags, op)}
         if not devs_in:
             continue
+        advance(r["ts"].date())
         used += 1
         first_ts = first_ts or r["ts"]
         last_ts = r["ts"]
         for d in devs_in:
             checked[(r["module"], d)] = r["ts"]
+            current[(r["module"], d)] = {}
         seen_here: set[tuple[str, str, str, str]] = set()
         for sev, dev, subj, msg in rows:
             if dev not in devs_in:
@@ -88,6 +180,9 @@ def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tag
             if k in seen_here:
                 continue
             seen_here.add(k)
+            cur = current[(r["module"], dev)]
+            if SEV_RANK[sev] > SEV_RANK.get(cur.get(k, ""), 0):
+                cur[k] = sev
             p = probs.get(k)
             if p is None:
                 probs[k] = {"module": r["module"], "device": dev, "subject": subj, "message": msg, "severity": sev,
@@ -97,10 +192,20 @@ def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tag
                 p["last"], p["message"], p["report"] = r["ts"], msg, r["name"]
                 if SEV_RANK[sev] > SEV_RANK[p["severity"]]:
                     p["severity"] = sev
+    if day is not None:
+        end = max(today or date.today(), day)
+        while day <= end:
+            snap(day)
+            day += timedelta(days=1)
     items = list(probs.values())
     for p in items:
         p["open"] = checked.get((p["module"], p["device"])) == p["last"]
         p["tags"] = sorted(dev_tags.get(p["device"], []))
+    n_all, n_open_all = len(items), sum(1 for p in items if p["open"])
+    if status == "abertos":
+        items = [p for p in items if p["open"]]
+    elif status == "resolvidos":
+        items = [p for p in items if not p["open"]]
     items.sort(key=lambda p: (not p["open"], -SEV_RANK[p["severity"]], -p["count"], p["device"]))
     by_mod: dict[str, dict[str, int]] = {}
     by_dev: dict[str, dict[str, int]] = {}
@@ -118,7 +223,8 @@ def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tag
         "devices": len(by_dev), "reports": used, "first": first_ts, "last": last_ts,
         "by_module": dict(sorted(by_mod.items(), key=lambda kv: -kv[1]["total"])),
         "by_device": sorted(by_dev.items(), key=lambda kv: (-kv[1]["critical"], -kv[1]["total"]))[:15],
-        "tags": tags, "op": op,
+        "tags": tags, "op": op, "status": status, "all_total": n_all, "all_open": n_open_all,
+        "evolution": evo,
     }
 
 
