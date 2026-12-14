@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_sample.html" import sample_link with context %}
 {% from "_marks.html" import fpill, fnote %}
 {% macro statuspill(s) -%}<span class="pill {{ s.css }}">{{ s.label }}</span>{%- endmacro %}
 {% macro d(v) -%}{{ '%.2f'|format(v) if v is not none else '—' }}{%- endmacro %}
@@ -86,7 +87,7 @@
     {% for s, cmd, msg in r.data.get('notes', []) %}<div class="note"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
     {% if r.data.get('unparsed') %}
     <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
-    {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %}</div><pre>{{ out }}</pre>{% endfor %}
+    {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %} {{ sample_link(r, cmd, out) }}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
     {% endif %}
     {% if problem %}

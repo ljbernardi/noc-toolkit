@@ -306,7 +306,64 @@ def test_huawei_alarm_active_level_columns_wrapped():
         assert ok and [a.severity_text for a in alarms] == ["Critical", "Critical", "Minor"]
         assert alarms[0].description.startswith(
             "The optical module was not authorized by Huawei.(InterfaceIndex=7,InterfaceName=100GE0/6/1)")
-        assert "[2024-04-01 15:48:49-03:00]" in alarms[0].description
+        from datetime import datetime
+        assert alarms[0].since == datetime(2024, 4, 1, 15, 48, 49) and alarms[2].since == datetime(2026, 12, 6, 7, 45, 4)
         assert "EntityPhysicalIndex=16777216, EntPhysicalIndex=16777216" in alarms[1].description
         assert "Reason=IPU in the chassis is not full)" in alarms[1].description
         assert "ifName=GigabitEthernet0/3/1)" in alarms[2].description
+
+
+def test_alarm_age_expected_and_ignore_per_device():
+    from datetime import datetime, timedelta
+    from noc_toolkit.core.models import Device
+    from noc_toolkit.modules.system.module import SystemHealthModule as SystemModule
+    from noc_toolkit.modules.system.parsers import Alarm
+    mod = SystemModule()
+    now = datetime.now()
+    data = {"resources": [], "logs": [], "log_window": [], "alarms": [
+        Alarm("Critical", "The chassis failed partially. Reason=IPU in the chassis is not full", "8 0x81 1",
+              since=now - timedelta(days=400)),
+        Alarm("Major", "The power module was removed.(PWR2)", "9 0x82 2", since=now - timedelta(hours=3)),
+        Alarm("Minor", "Rescue configuration is not set", "10 0x83 3"),
+        Alarm("Critical", "The optical module was not authorized", "11 0x84 1", since=now - timedelta(days=10))]}
+    dev = Device("PE-1", "10.0.0.1", "huawei", vars={"system": {"expected_alarms": ["IPU in the chassis"],
+                                                                "alarm_ignore": ["optical module was not authorized"]}})
+    settings = {"modules": {"system": {"alarm_ignore": ["Rescue configuration is not set"]}}}
+    msgs = [x.message for x in mod.evaluate(dev, data, settings) if x.subject.startswith("Alarme")]
+    a = data["alarms"]
+    assert a[0].expected and not a[0].ignored and int(a[0].age_days) == 400
+    assert a[2].ignored and a[3].ignored                                   # global + do equipamento
+    assert msgs == ["The power module was removed.(PWR2) — NOVO (menos de 24 h)"]
+    dev2 = Device("PE-2", "10.0.0.2", "huawei")
+    data["alarms"][0].expected = False
+    msgs = [x.message for x in mod.evaluate(dev2, data, settings) if x.subject.startswith("Alarme")]
+    assert any("ativo há 400 dia(s)" in m for m in msgs) and any("ativo há 10 dia(s)" in m for m in msgs)
+
+
+def test_report_alarm_age_and_sample_download():
+    from datetime import datetime, timedelta
+    from urllib.parse import unquote
+    import re
+    from noc_toolkit.core.models import Device, DeviceResult, RunResult
+    from noc_toolkit.core.report import render_html
+    from noc_toolkit.core.settings import load_settings
+    from noc_toolkit.modules.system.module import SystemHealthModule
+    from noc_toolkit.modules.system.parsers import Alarm
+    m = SystemHealthModule()
+    run = RunResult("system", "System Health Check", started_at=datetime(2026, 12, 14, 10, 0))
+    dr = DeviceResult(Device("PE-1", "10.0.0.1", "huawei", series="ne"), reachable=True)
+    now = datetime.now()
+    dr.data = {"kinds": ["alarms"], "resources": [], "log_window": [], "notes": [],
+               "alarms": [Alarm("Major", "power removed", "x", since=now - timedelta(hours=2), age_days=2 / 24),
+                          Alarm("Critical", "IPU not full", "y", since=now - timedelta(days=40), age_days=40,
+                                expected=True)],
+               "unparsed": {"display alarm active": "1:Critical  2:Major\nlinha estranha & <tag>"}}
+    run.results.append(dr)
+    html = render_html(m, run, load_settings(None))
+    assert "<th>Desde</th>" in html and "<b>novo</b> — há 2 h" in html and "há 40 dia(s)" in html
+    assert ">ESPERADO</span>" in html
+    link = re.search(r'<a class="sample-dl" download="([^"]+)" href="data:text/plain;charset=utf-8,([^"]+)"', html)
+    assert link and link[1] == "amostra_system_PE-1_display-alarm-active.txt"
+    txt = unquote(link[2].replace("&amp;", "&"))
+    assert "# equipamento: PE-1 (huawei / ne)" in txt and "# comando: display alarm active" in txt
+    assert txt.endswith("linha estranha & <tag>")
