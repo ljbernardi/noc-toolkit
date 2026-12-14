@@ -44,13 +44,13 @@
   <h2 style="margin-top:0">Evolução — problemas abertos por dia</h2>
   <p class="small" style="margin:0 0 6px">
     <span class="lg"><i class="sw open"></i>Abertos</span> <span class="lg"><i class="sw crit"></i>Críticos abertos</span>
-    · {{ TR.first_d.strftime('%d/%m') }}: <b>{{ TR.first }}</b> → {{ TR.last_d.strftime('%d/%m') }}: <b>{{ TR.last }}</b>
-    {% if TR.delta < 0 %}<span class="pill ok">▼ {{ -TR.delta }} — melhorando</span>{% elif TR.delta > 0 %}<span class="pill critical">▲ {{ TR.delta }} — piorando</span>{% else %}<span class="pill info">estável</span>{% endif %}
+    · {{ TR.first_d.strftime('%d/%m') }}: <b>{{ '{:,}'.format(TR.first)|replace(',', '.') }}</b> → {{ TR.last_d.strftime('%d/%m') }}: <b>{{ '{:,}'.format(TR.last)|replace(',', '.') }}</b>
+    {% if TR.delta < 0 %}<span class="pill ok">▼ {{ '{:,}'.format(-TR.delta)|replace(',', '.') }} — melhorando</span>{% elif TR.delta > 0 %}<span class="pill critical">▲ {{ '{:,}'.format(TR.delta)|replace(',', '.') }} — piorando</span>{% else %}<span class="pill info">estável</span>{% endif %}
   </p>
   <svg viewBox="0 0 {{ E.W }} {{ E.H }}" role="img" aria-label="Problemas abertos por dia: de {{ TR.first }} para {{ TR.last }}">
   {% for v in range(0, E.top + 1, E.step) %}{% set y = E.H - E.B - (E.H - E.B - E.T) * v / E.top %}
     <line x1="{{ E.L }}" x2="{{ E.W - 10 }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
-    <text x="{{ E.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ v }}</text>
+    <text x="{{ E.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ '{:,}'.format(v)|replace(',', '.') }}</text>
   {% endfor %}
     <line x1="{{ E.L }}" x2="{{ E.W - 10 }}" y1="{{ E.H - E.B }}" y2="{{ E.H - E.B }}" class="axis"/>
     <polyline class="ln open" points="{{ E.open }}"/>

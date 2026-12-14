@@ -18,6 +18,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.86.1] - 2026-12-14
+
+### Corrigido
+- Totais do servidor, gráfico "Evolução": com mais de 5.000 problemas a escala do eixo ia para 1.000.000.000 e as linhas ficavam coladas no zero. A escala agora se ajusta a qualquer tamanho (passos 1-2-5 × 10ⁿ), com separador de milhar nos números. Mesma correção no gráfico de relatórios por dia do Início e no de duração das agendas.
+
 ## [0.86.0] - 2026-12-14
 
 ### Adicionado
