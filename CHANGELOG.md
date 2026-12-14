@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.81.0] - 2026-12-14
+
+### Adicionado
+- **Temas de cores** (`general.color_theme`) no painel e nos relatórios, cada um com versão clara e escura: **Padrão** (azul), **Rosa** (tons de rosa/magenta), **Roxo** (tons de roxo) e **Azul** (azul-marinho). Trocam fundo, cartões, bordas, textos e destaques; o PDF usa a versão clara.
+- Configurações → Identificação da Empresa: seleção do tema com prévia (claro e escuro) no lugar do seletor de cor.
+- CLI `identity --theme padrao|rosa|roxo|azul`; `identity` e `check-config` mostram o tema.
+
+### Alterado
+- Painel no modo escuro: texto dos botões escuro sobre a cor de destaque (mais contraste).
+- A cor avulsa (`general.brand_color`, `identity --color`) continua funcionando, mas o tema prevalece; escolher um tema remove a cor avulsa.
+
 ## [0.80.1] - 2026-12-14
 
 ### Corrigido

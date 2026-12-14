@@ -1139,23 +1139,47 @@ def test_identity_in_settings_menu(inst):
     assert "Identificação da Empresa</a>" in login(app, "leitor", READ_PW).get("/").get_data(as_text=True)
 
 
-def test_identity_brand_color(inst):
+def test_identity_color_themes(inst):
     root, app = inst
+    cfg = root / "config" / "settings.yaml"
     c = login(app)
     page = c.get("/identificacao").get_data(as_text=True)
-    assert 'type="color" name="brand_color" value="#1a73e8"' in page and "padrão (azul)" in page
-    # gravar só o nome não grava a cor padrão
-    post(c, "/identificacao", organization="Prov X", department="NOC", brand_color="#1a73e8")
-    assert "brand_color" not in (root / "config" / "settings.yaml").read_text().split("credentials:")[0] or \
-        "#1a73e8" not in (root / "config" / "settings.yaml").read_text()
-    r = c.post("/identificacao", data={"csrf": c.csrf, "organization": "Prov X", "department": "NOC",
-                                      "brand_color": "#fff6a0"}, follow_redirects=True)
-    assert "clara demais" in r.get_data(as_text=True)
-    post(c, "/identificacao", organization="Prov X", department="NOC", brand_color="#E4007C")
+    assert 'type="color"' not in page
+    for k in ("padrao", "rosa", "roxo", "azul"):
+        assert f'name="color_theme" value="{k}"' in page
+    assert 'value="padrao" checked' in page and "tons de rosa/magenta" in page and "tons de roxo" in page
+    # cor avulsa antiga continua valendo até escolher um tema
+    cfg.write_text(cfg.read_text().replace("general:\n", "general:\n  brand_color: '#e4007c'\n", 1))
+    assert "--accent:#e4007c" in c.get("/").get_data(as_text=True)
+    assert "Escolher um tema a substitui" in c.get("/identificacao").get_data(as_text=True)
+    post(c, "/identificacao", organization="Prov X", department="NOC", color_theme="roxo")
+    txt = cfg.read_text()
+    assert "color_theme: roxo" in txt and "brand_color: '#e4007c'" not in txt
     home = c.get("/").get_data(as_text=True)
-    assert "<style>:root{--accent:#e4007c}:root[data-theme=dark]{--accent:#f073b7}" in home
-    post(c, "/identificacao", organization="Prov X", department="NOC", default_color="1")
-    assert "--accent:#e4007c" not in c.get("/").get_data(as_text=True)
+    assert ":root{--bg:#f8f5fb;--card:#ffffff" in home and "--accent:#660099" in home
+    assert ":root[data-theme=dark]{--bg:#120d18" in home and "[data-theme=auto]{--bg:#120d18" in home
+    assert 'value="roxo" checked' in c.get("/identificacao").get_data(as_text=True)
+    r = c.post("/identificacao", data={"csrf": c.csrf, "organization": "Prov X", "department": "NOC",
+                                      "color_theme": "verde"}, follow_redirects=True)
+    assert "Tema de cores inválido" in r.get_data(as_text=True)
+    post(c, "/identificacao", organization="Prov X", department="NOC", color_theme="padrao")
+    assert "color_theme: roxo" not in cfg.read_text() and "--accent:#660099" not in c.get("/").get_data(as_text=True)
+
+
+def test_color_theme_css_and_report():
+    from noc_toolkit.core.settings import COLOR_THEMES, _lum, color_theme, identity, theme_css
+    assert color_theme({"general": {"color_theme": "ROSA"}}) == ("rosa", None)
+    assert color_theme({"general": {"color_theme": "x"}})[0] == "padrao"
+    for k, t in COLOR_THEMES.items():
+        if not t["light"]:
+            continue
+        rgb = tuple(int(t["light"]["accent"][i:i + 2], 16) for i in (1, 3, 5))
+        assert 1.05 / (_lum(rgb) + 0.05) >= 4.5, k                     # botões de texto branco legíveis
+        css = theme_css(k, "report")
+        assert "--panel:" in css and "--border:" in css and "[data-theme=light]" in css and "!important" in css
+        assert "--card:" in theme_css(k, "panel")
+    idt = identity({"general": {"color_theme": "azul", "brand_color": "#e4007c"}})
+    assert idt["theme"] == "azul" and not idt["color"] and "--accent:#0050a0" in idt["css_report"]
 
 
 def test_home_totals_view(inst):

@@ -6,7 +6,8 @@ general:
   organization: "Nome do Provedor"   # provedor/empresa: topo dos relatórios, painel web, PDFs e arquivos gerados
   department: "CGR — Centro de Gerência de Rede"   # setor que roda o toolkit
   # logo: config/logo.png            # PNG/JPG/SVG até 256 KB, no topo dos relatórios e do painel (noc-toolkit identity --logo)
-  # brand_color: "#e4007c"          # cor da empresa (botões, links, destaques); vazio = azul padrão (identity --color)
+  # color_theme: rosa                # tema de cores do painel e relatórios: padrao, rosa, roxo, azul (identity --theme)
+  # brand_color: "#e4007c"          # cor avulsa (legado; o tema prevalece) — identity --color
   # favicon: config/favicon.png      # ícone da aba (PNG/ICO/SVG até 64 KB); vazio = usa o logotipo (identity --favicon)
   keep_days: 90                      # noc-toolkit cleanup: mantém os relatórios dos últimos N dias
   # keep_demo_days: 7                # prazo menor para relatórios de demonstração

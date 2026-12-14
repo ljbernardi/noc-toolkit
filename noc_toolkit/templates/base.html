@@ -108,7 +108,7 @@ p.small a,.mono{overflow-wrap:anywhere}
 @media screen and (min-width:3200px){html{zoom:1.75}}
 @media print{ *{-webkit-print-color-adjust:exact;print-color-adjust:exact} h2{break-after:avoid} :root{ --bg:#f4f6f9 !important; --panel:#fff !important; --text:#1b2230 !important; --muted:#5e6a7b !important; --border:#dfe4eb !important; --head:#f8f9fb !important; --ok:#1d7f46 !important; --ok-bg:#e5f5ec !important; --info:#245fc0 !important; --info-bg:#e7effc !important; --warning:#9a5a00 !important; --warning-bg:#fff1d9 !important; --critical:#c02626 !important; --critical-bg:#fde8e8 !important; --accent:#1d4e89 !important; color-scheme:light !important; } .toolbar{display:none} .theme-btn{display:none} details.device{break-inside:avoid} body{background:#fff} th{position:static} }
 </style>
-{% if org is defined and org and org.color %}<style>:root{--accent:{{ org.color }}}@media (prefers-color-scheme: dark){:root:not([data-theme=light]){--accent:{{ org.color_dark }}}}:root[data-theme=dark]{--accent:{{ org.color_dark }}}@media print{:root{--accent:{{ org.color }} !important}}</style>{% endif %}
+{% if org is defined and org and org.css_report %}<style>{{ org.css_report|safe }}</style>{% elif org is defined and org and org.color %}<style>:root{--accent:{{ org.color }}}@media (prefers-color-scheme: dark){:root:not([data-theme=light]){--accent:{{ org.color_dark }}}}:root[data-theme=dark]{--accent:{{ org.color_dark }}}@media print{:root{--accent:{{ org.color }} !important}}</style>{% endif %}
 </head>
 <body>
 <header class="top">

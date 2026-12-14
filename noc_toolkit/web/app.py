@@ -23,7 +23,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
                    url_for)
 
 from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inventory, normalize_tag
-from ..core.settings import (FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
+from ..core.settings import (COLOR_THEMES, color_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
                              identity_mutator, load_settings, logo_check, logo_path)
 from ..core.yamledit import edit_inventory
 from . import cronblock, envfile
@@ -1757,17 +1757,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     flash(f"{k}: até 120 caracteres, sem quebra de linha.", "error")
                     return redirect(url_for("identity_page"))
                 want[k] = v or None
-            if request.form.get("default_color") == "1":
-                want["brand_color"] = None
-            elif request.form.get("brand_color"):
-                from ..core.settings import brand_color_check
-                c, why = brand_color_check(request.form.get("brand_color"))
-                if why:
-                    flash(why.replace("general.brand_color: ", "Cor: ") + ".", "error")
+            theme = request.form.get("color_theme", "")
+            if theme:
+                if theme not in COLOR_THEMES:
+                    flash("Tema de cores inválido.", "error")
                     return redirect(url_for("identity_page"))
-                cur_c = str((s.get("general") or {}).get("brand_color") or "").lower()
-                if c != cur_c and not (not cur_c and c == "#1a73e8"):     # #1a73e8 = o padrão, sem cor própria
-                    want["brand_color"] = c
+                cur_t = str((s.get("general") or {}).get("color_theme") or "padrao").lower()
+                if theme != cur_t:
+                    want["color_theme"] = None if theme == "padrao" else theme
+                    want["brand_color"] = None             # o tema substitui a cor avulsa antiga
             for key, label, types, limit in (("logo", "Logotipo", LOGO_TYPES, LOGO_MAX_BYTES),
                                              ("favicon", "Ícone da aba", FAVICON_TYPES, FAVICON_MAX_BYTES)):
                 up = request.files.get(key)
@@ -1792,7 +1790,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 elif request.form.get(f"remove_{key}") == "1":
                     want[key] = None
             ch = settings_edit(identity_mutator(want))
-            audit("identificacao", org, department=dept, logo="logo" in want, favicon="favicon" in want)
+            audit("identificacao", org, department=dept, logo="logo" in want, favicon="favicon" in want,
+                  tema=want.get("color_theme", "padrao") if "color_theme" in want else "")
             flash("Identificação gravada (vale para os próximos relatórios)." if ch else "Nada a alterar.", "ok")
             return redirect(url_for("identity_page"))
         lp, fp = logo_path(s), logo_path(s, "favicon")
@@ -1801,7 +1800,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         g_ = s.get("general") or {}
         return render_template("identity.html", org=g_.get("organization") or "",
                                dept=g_.get("department") or g_.get("report_header") or "", logo=lp, warn=warn,
-                               favicon=fp, fwarn=fwarn, cwarn=brand_colors(s)[1])
+                               favicon=fp, fwarn=fwarn, twarn=color_theme(s)[1], THEMES=COLOR_THEMES)
 
     # ------------------------------------------------------------------ host keys SSH
     @app.route("/host-keys", methods=["GET", "POST"])
