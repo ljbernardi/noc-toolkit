@@ -1315,7 +1315,7 @@ O módulo só atende equipamentos `huawei`/`huawei_ne` e `juniper`/`juniper_mx` 
 | Assinantes | `display access-user online-total-number` | `show subscribers summary` (por estado e por tipo) |
 | Pools de IP | `display ip pool` (formato em blocos do NE40 validado) | `show network-access address-assignment address-pools` ⚠ |
 | Domínio / cadeia de pools | `display current-configuration configuration aaa \| exclude cipher` (domínios com `ip-pool` ou `ip-pool-group`, validado em NE40) + `display current-configuration \| include ip.pool` (membros de cada `ip pool-group`, validado em NE40) | `show configuration access address-assignment \| display set \| match link` (validado em MX204) |
-| RADIUS | `display radius-server configuration` | `show network-access aaa radius-servers` |
+| RADIUS | `display radius-server configuration` — nos dois formatos (template: `Primary-authentication-server ... [state: up]`; grupo: `Server-group-name` / `Authentication-server: IP:x Port:y ... [UP]`). Quando o equipamento para em **"Are you sure to display next [Y/N]"**, a coleta responde **y** e junta todas as páginas (qualquer outra pergunta [Y/N] recebe **n**); o histórico "Status changing" não conta como estado atual | `show network-access aaa radius-servers` |
 | Licenças | `display license resource usage` | `show system license usage` |
 | IPv6 — pool → prefixo | `display ipv6 pool NOME` (2ª rodada; sem leitura, liga pelo nome) ⚠ | — |
 | IPv6 — rota do PD (opcional) | `display bgp ipv6 routing-table PREFIXO TAMANHO` (`ipv6_route_check: true`) ⚠ | — |

@@ -834,6 +834,18 @@ def parse_radius(text: str) -> list[RadiusServer]:
         if g and not re.search(_IP, line):
             group = g[1]
             continue
+        # Huawei (radius-server group): "Authentication-server:  IP:10.1.1.1 Port:1812 Weight[0] [UP] [MASTER]"
+        hv = re.search(r"\b(authentication|accounting)-server\s*:\s*IP\s*:\s*(" + _IP + r")\s+Port\s*:\s*(\d+)"
+                       r"(?:.*?\[(UP|DOWN|BLOCK(?:ED)?|DEAD)\])?", line, re.I)
+        if hv:
+            word = (hv[4] or "unknown").lower()
+            state = "down" if word in ("down", "block", "blocked", "dead") else "up" if word == "up" else "unknown"
+            servers.append(RadiusServer(group or "padrão", hv[2], hv[3],
+                                        "autenticação" if hv[1].lower().startswith("auth") else "contabilização",
+                                        state, word.upper()))
+            continue
+        if re.match(r"^\s*\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+\[", line):
+            continue                     # "Status changing": histórico de UP/DOWN, não é o estado atual
         # o 1º endereço da linha que não seja um horário/duração (ex.: "00:56:49" parece IPv6)
         ip = next((m for m in re.finditer(r"(?<![\d.:])(" + _IP + r")(?:\s*:\s*|\s+)?(\d{2,5}(?![\d.:]))?", line)
                    if not re.fullmatch(r"\d{1,3}(?::\d{2}){1,2}", m[1]) and m[1].count(":") != 1), None)

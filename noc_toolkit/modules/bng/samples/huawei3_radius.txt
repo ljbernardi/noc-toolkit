@@ -1,0 +1,60 @@
+  RADIUS source interface            : LoopBack0
+  RADIUS no response packet count    : 10 
+  RADIUS auto recover time(Min)      : 3 
+  RADIUS retransmit interval(Sec)    : 5
+  RADIUS authentication source ports :
+         IPv4: 1812  
+         IPv6: 1812  
+  RADIUS accounting source ports     :
+         IPv4: 1813  
+         IPv6: 1813  
+  -------------------------------------------------------
+  Server-group-name    :  radius-regional
+  Authentication-server:  IP:192.0.2.195 Port:1812 Weight[0] [UP] [MASTER] 
+                          Vpn: -
+                          share-key:  ******
+                          Status changing:
+                          2023-12-04 02:16:27 [UP]
+                          2023-12-04 02:17:48 [DOWN]
+                          2023-12-04 02:17:50 [UP]
+  Accounting-server    :  IP:192.0.2.195 Port:1813 Weight[0] [UP] [MASTER] 
+                          Vpn: -
+                          share-key:  ******
+                          Status changing:
+                          2023-12-04 19:15:47 [DOWN]
+                          2023-12-05 02:02:41 [UP]
+  Protocol-version     :  radius
+  Shared-secret-key    :  ******
+  Retransmission       :  3
+  Timeout-interval(s)  :  5
+  NAS-PORT using user-id: NO
+  -------------------------------------------------------
+  Are you sure to display next [Y/N]:y
+
+  -------------------------------------------------------
+  Server-group-name    :  radius-nacional
+  Authentication-server:  IP:198.51.100.86 Port:1848 Weight[10] [UP] [MASTER] 
+                          Vpn: -
+                          share-key:  ******
+                          Status changing:
+                          2026-11-17 11:17:15 [DOWN]
+                          2026-11-17 11:20:15 [UP]
+  Authentication-server:  IP:198.51.100.11 Port:1848 Weight[0] [DOWN]  
+                          Vpn: -
+                          share-key:  ******
+                          Status changing:
+                          2026-11-14 06:52:47 [DOWN]
+  Accounting-server    :  IP:198.51.100.86 Port:1849 Weight[10] [UP] [MASTER] 
+                          Vpn: -
+                          share-key:  ******
+                          Status changing:
+                          2026-12-09 01:03:33 [UP]
+  Accounting-server    :  IP:198.51.100.11 Port:1849 Weight[0] [UP]  
+                          Vpn: -
+                          share-key:  ******
+                          Status changing:
+                          2026-12-09 01:03:33 [UP]
+  Protocol-version     :  radius
+  Timeout-interval(s)  :  25
+  -------------------------------------------------------
+  Total 2,2 printed
