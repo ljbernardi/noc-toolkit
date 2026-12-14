@@ -18,6 +18,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.85.1] - 2026-12-14
+
+### Corrigido
+- BNG Huawei, `display radius-server configuration`: o equipamento para em "Are you sure to display next [Y/N]" a cada grupo — a coleta agora responde **y** e junta todas as páginas (outra pergunta [Y/N] recebe **n**; vale para todos os comandos dos Huawei, exceto OLT).
+- RADIUS no formato por grupo (`Server-group-name` / `Authentication-server: IP:x Port:y Weight[n] [UP] [MASTER]`) passa a ser interpretado (antes: "saída não reconhecida"); o histórico "Status changing" é ignorado como estado atual.
+
 ## [0.85.0] - 2026-12-14
 
 ### Adicionado

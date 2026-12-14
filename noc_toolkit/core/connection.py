@@ -13,6 +13,12 @@ from .models import Device
 
 log = logging.getLogger(__name__)
 
+# Huawei: alguns "display" param a cada bloco com "Are you sure to display next [Y/N]:" — a coleta responde "y"
+PAGED_CONFIRM_PLATFORMS = {"huawei"}
+_YN_PROMPT = re.compile(r"\[\s*Y\s*/\s*N\s*\]\s*:?\s*$", re.I)
+_NEXT_PAGE = re.compile(r"display\s+(?:the\s+)?next", re.I)
+MAX_PAGES = 200
+
 # Somente comandos de leitura: show/display (ou "dir" para listar o flash), com até dois
 # pipes de filtro/formatação inofensivos. Pipes que gravam ou desviam a saída (save,
 # redirect, tee, append, ...) não estão na lista e são bloqueados.
@@ -173,12 +179,39 @@ class SSHSession:
             except PartitionError as exc:
                 return f"% {exc}"                 # vira nota no relatório; a coleta segue nas outras partições
         log.debug("%s: %s", self.device.name, command)
+        if self.device.platform in PAGED_CONFIRM_PLATFORMS and self.device.series != "olt":
+            return self._run_paged(command)
         out = self.conn.send_command(command, read_timeout=self.cfg.get("read_timeout", 90))
         if _AUTHZ_FAILED.search(out[:300]):
             # TACACS recusou a autorização (o A10 recusa o 1º pedido às vezes): repete uma vez
             log.debug("%s: autorização recusada para %r; repetindo", self.device.name, command)
             time.sleep(1.0)
             out = self.conn.send_command(command, read_timeout=self.cfg.get("read_timeout", 90))
+        return out
+
+
+    def _run_paged(self, command: str) -> str:
+        """Comando que pode parar perguntando "Are you sure to display next [Y/N]" (Huawei, ex.:
+        display radius-server configuration): responde "y" e junta as páginas. Outra pergunta [Y/N] recebe
+        "n" (nunca confirma nada além de mostrar a próxima página)."""
+        rt = self.cfg.get("read_timeout", 90)
+        base = getattr(self.conn, "base_prompt", "") or ""
+        pat = (re.escape(base) + r"[^\n]*[>\]#]\s*$|" if base else r"[>\]#]\s*$|") + _YN_PROMPT.pattern
+        out = self.conn.send_command(command, expect_string=pat, read_timeout=rt)
+        if _AUTHZ_FAILED.search(out[:300]):
+            log.debug("%s: autorização recusada para %r; repetindo", self.device.name, command)
+            time.sleep(1.0)
+            out = self.conn.send_command(command, expect_string=pat, read_timeout=rt)
+        for _ in range(MAX_PAGES):
+            if not _YN_PROMPT.search(out[-300:]):
+                break
+            answer = "y" if _NEXT_PAGE.search(out[-300:]) else "n"
+            log.debug("%s: %r pediu confirmação; respondendo %s", self.device.name, command, answer)
+            more = self.conn.send_command(answer, expect_string=pat, read_timeout=rt, strip_command=False,
+                                          cmd_verify=False)
+            out = out.rstrip() + answer + "\n" + more.lstrip("\r\n").removeprefix(answer).lstrip("\r\n")
+            if answer == "n":
+                break
         return out
 
 
