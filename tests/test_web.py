@@ -1133,3 +1133,22 @@ def test_identity_in_settings_menu(inst):
     assert "identificacao" not in eq and "Identificação da Empresa</a>" in cfg
     assert "<h1>Identificação da Empresa</h1>" in login(app).get("/identificacao").get_data(as_text=True)
     assert "Identificação da Empresa</a>" in login(app, "leitor", READ_PW).get("/").get_data(as_text=True)
+
+
+def test_identity_brand_color(inst):
+    root, app = inst
+    c = login(app)
+    page = c.get("/identificacao").get_data(as_text=True)
+    assert 'type="color" name="brand_color" value="#1a73e8"' in page and "padrão (azul)" in page
+    # gravar só o nome não grava a cor padrão
+    post(c, "/identificacao", organization="Prov X", department="NOC", brand_color="#1a73e8")
+    assert "brand_color" not in (root / "config" / "settings.yaml").read_text().split("credentials:")[0] or \
+        "#1a73e8" not in (root / "config" / "settings.yaml").read_text()
+    r = c.post("/identificacao", data={"csrf": c.csrf, "organization": "Prov X", "department": "NOC",
+                                      "brand_color": "#fff6a0"}, follow_redirects=True)
+    assert "clara demais" in r.get_data(as_text=True)
+    post(c, "/identificacao", organization="Prov X", department="NOC", brand_color="#E4007C")
+    home = c.get("/").get_data(as_text=True)
+    assert "<style>:root{--accent:#e4007c}:root[data-theme=dark]{--accent:#f073b7}" in home
+    post(c, "/identificacao", organization="Prov X", department="NOC", default_color="1")
+    assert "--accent:#e4007c" not in c.get("/").get_data(as_text=True)

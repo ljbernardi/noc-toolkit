@@ -18,7 +18,23 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
-## [0.74.4] - 2026-12-13
+## [0.75.0] - 2026-12-13
+
+### Adicionado
+- **Cor da empresa** (`general.brand_color`): em Configurações → Identificação da Empresa (seletor de cor, "voltar à
+  cor padrão") e `noc-toolkit identity --color #RRGGBB` / `--no-color`. Vale para botões, links e destaques do
+  painel e dos relatórios (inclusive PDF); no tema escuro usa uma versão mais clara. Cores claras demais são
+  recusadas (contraste mínimo 3:1 com o texto branco dos botões). `identity` e `check-config` mostram a cor.
+  A página reúne agora nome, setor, logotipo, favicon e cor.
+
+### Corrigido
+- Teste do `check_panel.sh` que falhou uma vez na CI (Python 3.13): os scripts liam o `web/config.php` com
+  `php -r` usando o php.ini do sistema — um aviso do PHP (extensão, JIT) na saída virava parte do valor lido, e o
+  navegador configurado deixava de ser reconhecido. Agora `php -n` (sem php.ini, avisos no stderr), com teste que
+  simula o aviso. A detecção do Chromium snap deixou de usar `head | grep -q` (sujeito a SIGPIPE com `pipefail`), e o
+  teste mostra a saída inteira se falhar de novo.
+
+ - 2026-12-13
 
 ### Alterado
 - Menu **Identificação** saiu de Equipamentos e foi para **Configurações**, com o nome **Identificação da Empresa**

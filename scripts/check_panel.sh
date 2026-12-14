@@ -114,14 +114,18 @@ fi
 # ------------------------------------------------------------------ 2. Chromium
 cfg_get() {  # valor de web/config.php (ou vazio)
   [ -f "$DIR/web/config.php" ] && command -v php >/dev/null 2>&1 || return 0
-  php -r '$c = @include $argv[1]; if (is_array($c) && isset($c[$argv[2]])) echo is_bool($c[$argv[2]]) ? ($c[$argv[2]] ? "1" : "0") : $c[$argv[2]];' \
+  # -n: sem php.ini (nenhum aviso de extensão/JIT/opcache sai na saída e vira parte do valor lido)
+  php -n -d display_errors=stderr -r '$c = @include $argv[1]; if (is_array($c) && isset($c[$argv[2]])) echo is_bool($c[$argv[2]]) ? ($c[$argv[2]] ? "1" : "0") : $c[$argv[2]];' \
     "$DIR/web/config.php" "$1" 2>/dev/null || true
 }
 is_snap() {  # snap de verdade ou script que só chama o snap (/usr/bin/chromium-browser do Ubuntu)
   case "$1" in /snap/*) return 0 ;; esac
   case "$(readlink -f "$1" 2>/dev/null)" in /snap/*|*/bin/snap) return 0 ;; esac
-  [ "$(stat -c %s "$1" 2>/dev/null || echo 999999)" -lt 65536 ] && head -c 4096 "$1" 2>/dev/null | head -1 | grep -q '^#!' \
-    && head -c 4096 "$1" 2>/dev/null | grep -q '/snap/'
+  # sem pipes: com "set -o pipefail", "head | grep -q" pode falhar por SIGPIPE quando o grep sai antes
+  [ "$(stat -c %s "$1" 2>/dev/null || echo 999999)" -lt 65536 ] || return 1
+  local body
+  body=$(head -c 4096 "$1" 2>/dev/null) || return 1
+  [[ $body == '#!'* && $body == */snap/* ]]
 }
 CHROME_DEB="cd /tmp && wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && sudo apt install ./google-chrome-stable_current_amd64.deb; depois, no web/config.php: 'pdf_browser' => '/usr/bin/google-chrome-stable', (e general.pdf_browser no config/settings.yaml)"
 browser=$(cfg_get pdf_browser)

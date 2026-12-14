@@ -83,15 +83,18 @@ user_ok() { id "$WEBUSER" >/dev/null 2>&1; }
 as_web_test() { user_ok && [ "$(id -u)" -eq 0 ] && runuser -u "$WEBUSER" -- test "$@"; }
 cfg_get() {
   [ -f "$DIR/web/config.php" ] && command -v php >/dev/null 2>&1 || return 0
-  php -r '$c = @include $argv[1]; if (is_array($c) && isset($c[$argv[2]]) && is_string($c[$argv[2]])) echo $c[$argv[2]];' \
+  php -n -d display_errors=stderr -r '$c = @include $argv[1]; if (is_array($c) && isset($c[$argv[2]]) && is_string($c[$argv[2]])) echo $c[$argv[2]];' \
     "$DIR/web/config.php" "$1" 2>/dev/null || true
 }
 fpm_versions() { ls -1d "$PHP_ETC"/*/fpm 2>/dev/null | awk -F/ '{print $(NF-1)}' | sort -V; }
-is_snap() {
+is_snap() {  # snap de verdade ou script que só chama o snap (/usr/bin/chromium-browser do Ubuntu)
   case "$1" in /snap/*) return 0 ;; esac
   case "$(readlink -f "$1" 2>/dev/null)" in /snap/*|*/bin/snap) return 0 ;; esac
-  [ "$(stat -c %s "$1" 2>/dev/null || echo 999999)" -lt 65536 ] && head -c 4096 "$1" 2>/dev/null | head -1 | grep -q '^#!' \
-    && head -c 4096 "$1" 2>/dev/null | grep -q '/snap/'
+  # sem pipes: com "set -o pipefail", "head | grep -q" pode falhar por SIGPIPE quando o grep sai antes
+  [ "$(stat -c %s "$1" 2>/dev/null || echo 999999)" -lt 65536 ] || return 1
+  local body
+  body=$(head -c 4096 "$1" 2>/dev/null) || return 1
+  [[ $body == '#!'* && $body == */snap/* ]]
 }
 
 echo "Painel web — instalação: $DIR · usuário do PHP-FPM: $WEBUSER$([ "$DRY" -eq 1 ] && echo ' · SIMULAÇÃO (--dry-run)')"

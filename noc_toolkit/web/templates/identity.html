@@ -18,6 +18,14 @@
   {% if fwarn %}<p class="flash error">{{ fwarn }}</p>{% endif %}
   <input type="file" name="favicon" accept=".png,.ico,.svg,.jpg,.jpeg,.webp,.gif">
   {% if favicon %}<label><input type="checkbox" name="remove_favicon" value="1"> Remover o ícone próprio (volta a usar o logotipo)</label>{% endif %}
+  <label>Cor da empresa (botões, links e destaques do painel e dos relatórios)</label>
+  <div class="row" style="align-items:center">
+    <div style="flex:0;min-width:0"><input type="color" name="brand_color" value="{{ ident.color or '#1a73e8' }}" style="width:64px;height:38px;padding:2px"></div>
+    <div class="small">{% if ident.color %}<span class="mono">{{ ident.color }}</span> (no tema escuro, <span class="mono">{{ ident.color_dark }}</span>, mais clara para ler em fundo escuro){% else %}padrão (azul){% endif %}</div>
+  </div>
+  {% if cwarn %}<p class="flash error">{{ cwarn }}</p>{% endif %}
+  {% if ident.color %}<label><input type="checkbox" name="default_color" value="1"> Voltar à cor padrão</label>{% endif %}
+  <p class="small muted">Cores muito claras são recusadas: os botões têm texto branco (contraste mínimo 3:1).</p>
   {% if is_admin %}<p><button>Gravar</button></p>{% endif %}
 </fieldset>
 </form>

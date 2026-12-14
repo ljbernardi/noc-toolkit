@@ -201,3 +201,29 @@ def test_panel_favicon(tmp_path):
     st.write_text("general:\n  logo: config/logo.png\n  favicon: config/fav.ico\n")
     out = subprocess.run(["php", str(web / "index.php")], capture_output=True, text=True, env=env, cwd=web).stdout
     assert '<link rel="icon" href="data:image/x-icon;base64,AAABAA=="' in out and 'class="logo" src="data:image/png' in out
+
+
+def test_brand_color(tmp_path):
+    from noc_toolkit.core.settings import brand_color_check, brand_colors
+    assert brand_color_check("E4007C") == ("#e4007c", None)
+    assert brand_color_check("#ffff00")[1] and "clara demais" in brand_color_check("#ffff00")[1]
+    assert "use #RRGGBB" in brand_color_check("rosa")[1]
+    c, _ = brand_colors({"general": {"brand_color": "#e4007c"}})
+    assert c == {"color": "#e4007c", "color_dark": "#f073b7"}
+    (tmp_path / "config").mkdir()
+    cfg = tmp_path / "config" / "settings.yaml"
+    cfg.write_text(SETTINGS_TXT)
+    assert "clara demais" in _cli("identity", "--color", "#fafafa", cwd=tmp_path).stderr
+    assert _cli("identity", "--color", "#E4007C", cwd=tmp_path).returncode == 0
+    assert 'brand_color: "#e4007c"' in cfg.read_text() or "brand_color: '#e4007c'" in cfg.read_text()
+    assert "Cor:        #e4007c (tema escuro: #f073b7)" in _cli("identity", cwd=tmp_path).stdout
+    assert "[OK]  cor da empresa: #e4007c" in _cli("check-config", cwd=tmp_path).stdout
+    s = load_settings(cfg)
+    run = RunResult(module="environment", title="Env", started_at=datetime(2026, 12, 13, 10),
+                    finished_at=datetime(2026, 12, 13, 10))
+    html = render_html(EnvironmentHealthModule(), run, s)
+    assert "<style>:root{--accent:#e4007c}" in html and "--accent:#f073b7" in html and "@media print" in html
+    _cli("identity", "--no-color", cwd=tmp_path)
+    assert "brand_color" not in cfg.read_text().split("general:")[1].split("\n\n")[0] or \
+        "#e4007c" not in cfg.read_text()
+    assert "--accent:#e4007c" not in render_html(EnvironmentHealthModule(), run, load_settings(cfg))
