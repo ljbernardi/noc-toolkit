@@ -124,3 +124,105 @@ def for_settings(settings: dict[str, Any], base: Path | None = None) -> SchedLog
     if base is not None and not d.is_absolute():
         d = base / d
     return SchedLog(d / "schedule_runs.jsonl", gen.get("state_group"))
+
+
+# ---------------------------------------------------------------------------------------------- agendas atrasadas
+_NAMES = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6,
+          "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10,
+          "nov": 11, "dec": 12}
+_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
+
+
+def _field(spec: str, lo: int, hi: int) -> set[int]:
+    out: set[int] = set()
+    for part in spec.lower().split(","):
+        step = 1
+        if "/" in part:
+            part, s = part.split("/", 1)
+            step = max(1, int(s))
+        if part in ("*", ""):
+            a, b = lo, hi
+        elif "-" in part:
+            x, y = part.split("-", 1)
+            a, b = int(_NAMES.get(x, x)), int(_NAMES.get(y, y))
+        else:
+            a = int(_NAMES.get(part, part))
+            b = hi if step > 1 else a
+        out.update(range(a, b + 1, step))
+    return out
+
+
+class Cron:
+    """Expressão de 5 campos do cron (números, listas, faixas, passos e nomes em inglês)."""
+
+    def __init__(self, expr: str) -> None:
+        f = expr.split()
+        if len(f) != 5:
+            raise ValueError(f"cron inválido: {expr}")
+        self.min, self.hour, self.dom, self.mon, dow = (_field(x, *r) for x, r in zip(f, _RANGES))
+        self.dow = {d % 7 for d in dow}
+        self.dom_any, self.dow_any = f[2] == "*", f[4] == "*"
+
+    def match(self, t: datetime) -> bool:
+        if t.minute not in self.min or t.hour not in self.hour or t.month not in self.mon:
+            return False
+        dom_ok, dow_ok = t.day in self.dom, (t.weekday() + 1) % 7 in self.dow
+        if self.dom_any or self.dow_any:          # cron: com os dois restritos, vale um OU outro
+            return dom_ok and dow_ok
+        return dom_ok or dow_ok
+
+    def last_before(self, t: datetime, lookback: timedelta = timedelta(days=8)) -> datetime | None:
+        cur = t.replace(second=0, microsecond=0)
+        stop = cur - lookback
+        while cur > stop:
+            if cur.hour in self.hour and self.match(cur):
+                return cur
+            cur -= timedelta(minutes=1)
+        return None
+
+
+def missed(jobs: list[Any], runs: list[dict[str, Any]], now: datetime, since: datetime,
+           grace: timedelta = timedelta(minutes=20)) -> list[dict[str, Any]]:
+    """Agendas ativas cujo último horário previsto (até agora - grace) passou sem nenhuma execução registrada."""
+    out = []
+    for j in jobs:
+        if not getattr(j, "enabled", True):
+            continue
+        exp = None
+        for expr in j.cron:
+            try:
+                e = Cron(expr).last_before(now - grace)
+            except (ValueError, KeyError):
+                continue
+            if e and (exp is None or e > exp):
+                exp = e
+        if exp is None or exp < since:
+            continue
+        mine = [r for r in runs if r.get("job") == j.name]
+        if any(r["start_dt"] >= exp - timedelta(minutes=2) for r in mine):
+            continue
+        out.append({"job": j.name, "expected": exp, "last": mine[0] if mine else None,
+                    "modules": list(j.modules)})
+    return out
+
+
+def tracking_since(log: SchedLog) -> datetime:
+    """Desde quando as execuções são registradas (marcador criado na primeira consulta)."""
+    mark = log.path.with_name(log.path.name + ".since")
+    try:
+        return datetime.fromisoformat(mark.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        pass
+    first = None
+    try:
+        with log.path.open(encoding="utf-8") as fh:
+            first = json.loads(fh.readline()).get("at")
+    except (OSError, ValueError, AttributeError):
+        first = None
+    since = datetime.fromisoformat(first) if first else datetime.now()
+    try:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text(since.isoformat(timespec="seconds"), encoding="utf-8")
+    except OSError:
+        pass
+    return since

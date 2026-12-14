@@ -34,3 +34,9 @@
 </div>
 {% if preview %}<p class="small"><a class="theme-preview-link" href="{{ preview }}?tema={{ current or empresa or 'padrao' }}" target="_blank" rel="noopener">ver um relatório com este tema ↗</a> <span class="muted">(abre o relatório mais recente com o tema escolhido, sem gravar)</span></p>{% endif %}
 {% if live %}<p class="small muted live-note" hidden>Prévia: o painel já mostra o tema escolhido — grave para manter.</p>{% endif %}{% endmacro %}
+
+{% macro sched_missed(A, full=False) %}{% if A and A.missed %}<div class="flash error schedmiss" role="alert">
+<b>{{ A.missed|length }} agenda(s) não rodaram no horário previsto:</b>
+<ul>{% for x in A.missed %}<li><b>{{ x.job }}</b> — prevista para {{ x.expected.strftime('%d/%m %H:%M') }}{% if x.last %}; última execução registrada: {{ x.last.start_dt.strftime('%d/%m %H:%M') }} ({{ x.last.status }}){% else %}; nenhuma execução registrada{% endif %}</li>{% endfor %}</ul>
+<span class="small">{% if A.cron == 'nao_instalado' %}Motivo provável: <b>as agendas não estão instaladas no cron</b> — clique em "Instalar no cron".{% elif A.cron == 'desatualizado' %}Motivo provável: <b>o cron está desatualizado</b> em relação ao schedule.yaml — reinstale.{% elif A.cron == 'erro' %}Não consegui ler o crontab do usuário do serviço.{% else %}O cron está instalado: veja a saída do cron (servidor desligado na hora, serviço cron parado, erro antes de começar).{% endif %}
+{% if not full %} <a href="{{ url_for('schedules') }}#execucoes">Ver agendamentos</a>{% elif is_admin %} <a href="{{ url_for('schedule_log') }}">Ver a saída do cron</a>{% endif %}</span></div>{% endif %}{% endmacro %}

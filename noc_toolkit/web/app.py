@@ -964,7 +964,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                    refresh=refresh, tv_theme=tv_theme, running=jobs.running())
         view = "totais" if request.args.get("view") == "totais" else "ultima"
         totals, tp = (_totals_data(rows, real) if view == "totais" else (None, _totals_params()))
-        return render_template("index.html", rows=rows, real=real, last=last, desc=desc, chart=chart,
+        sched_alerts = schedule_alerts() if is_admin() else None
+        return render_template("index.html", sched_alerts=sched_alerts, rows=rows, real=real, last=last, desc=desc,
+                               chart=chart,
                                view=view, totals=totals, sel_tags=tp["tags"], op=tp["op"], tp=tp, meta=inv_meta(),
                                PERIODS=TOTAL_PERIODS,
                                dev=request.args.get("dev", ""), REPORT_MODULES=REPORT_MODULES,
@@ -2304,6 +2306,33 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         logrel = str(log_dir / "schedule.log")
         return crontab(jl, root, exe, schedule_path.resolve(), logrel, base_args)
 
+    _sched_cache: dict[str, Any] = {"at": 0.0, "val": None}
+
+    def schedule_alerts(force: bool = False) -> dict[str, Any]:
+        """Agendas ativas que passaram do horário sem execução registrada (cache de 2 min; lê o crontab)."""
+        if not force and _sched_cache["val"] is not None and time.time() - _sched_cache["at"] < 120:
+            return _sched_cache["val"]
+        from ..core import schedlog
+        jl, err = sched_load()
+        val: dict[str, Any] = {"missed": [], "cron": "ok", "err": err}
+        if jl:
+            try:
+                installed = cronblock.current_block(cronblock.read_crontab())
+                if not installed:
+                    val["cron"] = "nao_instalado"
+                elif installed != cron_text(jl).strip("\n"):
+                    val["cron"] = "desatualizado"
+            except (RuntimeError, OSError):
+                val["cron"] = "erro"
+            slog = schedlog.for_settings(settings(), root)
+            try:
+                val["missed"] = schedlog.missed(jl, slog.runs(limit=2000), datetime.now(),
+                                                schedlog.tracking_since(slog))
+            except Exception:  # noqa: BLE001 — o aviso nunca derruba a página
+                val["missed"] = []
+        _sched_cache.update(at=time.time(), val=val)
+        return val
+
     @app.get("/agendas")
     def schedules():
         jl, err = sched_load()
@@ -2325,11 +2354,56 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         for r in runs:
             last.setdefault(r.get("job", ""), r)
         sel_job, sel_res = request.args.get("agenda", ""), request.args.get("resultado", "")
+        dur_chart = _duration_chart(runs, sel_job)
         shown = [r for r in runs if (not sel_job or r.get("job") == sel_job) and (not sel_res or r["status"] == sel_res)]
         return render_template("schedules.html", jobs=jl, err=err, installed=installed, cron_err=cron_err,
                                in_sync=(installed or "") == expected, expected=expected, path=schedule_path,
                                runs=shown[:200], last_runs=last, sel_job=sel_job, sel_res=sel_res,
+                               dur=dur_chart, alerts=schedule_alerts(force=True),
                                run_jobs=sorted({r.get("job", "") for r in runs} | {j.name for j in (jl or [])}))
+
+    DUR_COLORS = ("#2f6fdf", "#e3832a", "#1f9a6b", "#c23b5a", "#7d5bd6", "#1597a8", "#b2861d", "#6b7280")
+
+    def _duration_chart(runs: list[dict[str, Any]], only: str = "", days: int = 30) -> dict[str, Any] | None:
+        """Linha da duração (s) de cada execução concluída, por agenda, nos últimos N dias."""
+        since = datetime.now() - timedelta(days=days)
+        pts: dict[str, list[tuple[datetime, float, str]]] = {}
+        for r in runs:
+            if r.get("seconds") is None or r["start_dt"] < since or (only and r.get("job") != only):
+                continue
+            pts.setdefault(r.get("job", ""), []).append((r["start_dt"], float(r["seconds"]), r["status"]))
+        if not pts:
+            return None
+        jobs_ = sorted(pts, key=lambda j: -len(pts[j]))[:8]
+        allp = [p for j in jobs_ for p in pts[j]]
+        t0, t1 = min(p[0] for p in allp), max(p[0] for p in allp)
+        span = max((t1 - t0).total_seconds(), 3600)
+        top = max(p[1] for p in allp) or 1
+        step = next(x for x in (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10**9) if top / x <= 5)
+        top = -(-top // step) * step
+        W, H, L, B, T, Rm = 1100, 230, 84, 30, 12, 16
+        def X(t: datetime) -> float:
+            return round(L + (W - L - Rm) * (t - t0).total_seconds() / span, 1)
+        def Y(v: float) -> float:
+            return round(H - B - (H - B - T) * v / top, 1)
+        def fmt(v: float) -> str:
+            v = int(round(v))
+            return f"{v // 60} min" + (f" {v % 60} s" if v % 60 else "") if v >= 60 else f"{v} s"
+        series = []
+        for i, j in enumerate(sorted(jobs_)):
+            ps = sorted(pts[j])
+            series.append({"job": j, "color": DUR_COLORS[i % len(DUR_COLORS)],
+                           "line": " ".join(f"{X(t)},{Y(v)}" for t, v, _ in ps),
+                           "pts": [{"x": X(t), "y": Y(v), "t": t, "v": fmt(v), "st": st} for t, v, st in ps],
+                           "avg": fmt(sum(v for _, v, _ in ps) / len(ps)), "max": fmt(max(v for _, v, _ in ps)),
+                           "last": fmt(ps[-1][1]), "n": len(ps)})
+        ticks = [{"y": Y(v), "label": fmt(v)} for v in range(0, int(top) + 1, int(step))]
+        nx = 6
+        xt = [{"x": X(t0 + timedelta(seconds=span * k / nx)),
+               "label": (t0 + timedelta(seconds=span * k / nx)).strftime("%d/%m" if span > 2 * 86400 else "%d/%m %H:%M")}
+              for k in range(nx + 1)]
+        return {"W": W, "H": H, "L": L, "B": B, "T": T, "series": series, "ticks": ticks, "xt": xt,
+                "omitted": max(0, len(pts) - len(jobs_)), "days": days}
 
     @app.get("/agendas/log")
     @admin_required
