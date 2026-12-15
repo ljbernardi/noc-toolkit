@@ -1737,3 +1737,65 @@ def test_client_ip_not_spoofable_and_loopback_never_banned(tmp_path):
     assert seen["ip"] == "203.0.113.60"
     fw = Firewall(tmp_path / "fw.json")
     assert all(fw.fail("127.0.0.1", "x") is None for _ in range(30)) and fw.blocked("127.0.0.1") is None
+
+
+def test_totals_background_warmup_and_performance_page(inst):
+    """Muitos relatórios ainda não lidos: Totais lê em segundo plano (com progresso) e a página Desempenho grava."""
+    import time
+    from datetime import datetime, timedelta
+
+    from noc_toolkit.web import totals as T
+    root, app = inst
+    rep = root / "reports"
+    rep.mkdir(exist_ok=True)
+    now = datetime.now()
+    for i in range(60):
+        ts = now - timedelta(hours=i + 1)
+        (rep / f"system_health_{ts.strftime('%Y%m%d_%H%M%S')}.html").write_text(
+            '<table><tr class="sev-warning"><td>x</td><td><a href="#device-SW-A" data-jump="SW-A">SW-A</a></td>'
+            f'<td class="mono">CPU</td><td>CPU {80 + i % 9}%</td></tr></table>'
+            '<details class="device" id="device-SW-A"></details>')
+    T.clear_cache()
+    c = login(app)
+    page = c.get("/?view=totais").get_data(as_text=True)
+    assert "Calculando os totais" in page and 'id="tot-warming"' in page
+    r = c.get("/totais.csv?view=totais")
+    assert r.status_code == 302
+    for _ in range(300):
+        if not T.warm_status()["running"]:
+            break
+        time.sleep(0.1)
+    page = c.get("/?view=totais").get_data(as_text=True)
+    assert "Calculando os totais" not in page and "Evolução — problemas abertos por dia" in page
+    # Desempenho
+    page = c.get("/desempenho").get_data(as_text=True)
+    assert "núcleo" in page and "0 ainda não lido" in page.replace("<b>", "").replace("</b>", "")
+    r = post(c, "/desempenho", action="gravar", workers="20", threads="16", totals_workers="3")
+    assert "reiniciar o serviço" in c.get(r.headers["Location"]).get_data(as_text=True)
+    st = (root / "config/settings.yaml").read_text()
+    assert "workers: 20" in st and "threads: 16" in st and "totals_workers: 3" in st
+    r = post(c, "/desempenho", action="gravar", workers="0", threads="16", totals_workers="3")
+    assert "de 1 a 200" in c.get(r.headers["Location"]).get_data(as_text=True)
+    r = post(c, "/desempenho", action="ler", limpar="1")
+    assert r.status_code == 302
+    for _ in range(300):
+        if not T.warm_status()["running"]:
+            break
+        time.sleep(0.1)
+    assert T.warm_status()["total"] == 60
+    assert "desempenho" in (root / "logs/web-audit.log").read_text()
+
+
+def test_web_threads_from_settings(inst, monkeypatch):
+    import waitress
+
+    from noc_toolkit.cli import main
+    root, app = inst
+    got = {}
+    monkeypatch.setattr(waitress, "serve", lambda app, **kw: got.update(kw))
+    monkeypatch.chdir(root)
+    st = root / "config/settings.yaml"
+    st.write_text(st.read_text().replace("\nweb:\n", "\nweb:\n  threads: 12\n", 1) if "\nweb:\n" in st.read_text()
+                  else st.read_text() + "\nweb:\n  threads: 12\n")
+    assert main(["web"]) == 0 and got["threads"] == 12
+    assert main(["web", "--threads", "4"]) == 0 and got["threads"] == 4

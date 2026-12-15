@@ -209,6 +209,8 @@ function nocCredAuth(f) { var a = f.querySelector('select[name=auth]'), pw = f.q
   if (a && pw) { pw.hidden = a.value !== 'senha'; pw.querySelectorAll('input').forEach(function (i) { i.required = a.value === 'senha'; }); } }
 document.querySelectorAll('form[data-credform]').forEach(nocCredAuth);
 document.addEventListener('change', function (e) { var f = e.target.closest && e.target.closest('form[data-credform]'); if (f) { nocCredAuth(f); } });
+/* totais em cálculo (1ª leitura dos relatórios): recarrega até terminar */
+if (document.getElementById('tot-warming') || document.querySelector('[data-warm-running]')) { setTimeout(function () { location.reload(); }, 3000); }
 /* menu ☰ em telas estreitas */
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('.navtoggle');
@@ -905,6 +907,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     # ------------------------------------------------------------------ totais do servidor (Início)
     from . import totals as _totals
+    TOTALS_SYNC_MAX = 40          # até tantos relatórios novos: lê na hora (em paralelo); acima: em segundo plano
     _totals.configure(state_dir / "cache" / "relatorios")
     _prune_at = [0.0]
 
@@ -921,8 +924,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "sit": sit if sit in ("abertos", "resolvidos") else "", "dev": request.args.get("dev", ""),
                 "evo": "modulo" if request.args.get("evo") == "modulo" else ""}
 
-    def _totals_data(rows: list[dict[str, Any]], real: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
-        tp = _totals_params()
+    def _totals_reports(rows: list[dict[str, Any]] | None = None,
+                        real: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+        """Relatórios que entram nos Totais: de módulo (sem o executivo); só os reais quando houver algum."""
+        if rows is None:
+            rows = list_reports()
+            real = [r for r in rows if not r["demo"]]
         src = [r for r in (real or rows) if r["module"] != "executivo"]
         rdir = reports_dir()
         reps = []
@@ -932,6 +939,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 reps.append({**r, "path": p, "mtime": p.stat().st_mtime})
             except OSError:
                 continue
+        return reps
+
+    def _totals_data(rows: list[dict[str, Any]], real: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
+        tp = _totals_params()
+        rdir = reports_dir()
+        reps = _totals_reports(rows, real)
         if time.time() - _prune_at[0] > 3600:              # limpa do cache os relatórios apagados
             _prune_at[0] = time.time()
             try:
@@ -941,6 +954,17 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         devs, _ = devices_safe()
         since = datetime.combine(datetime.now().date() - timedelta(days=tp["days"] - 1), datetime.min.time()) \
             if tp["days"] else None
+        workers = _totals.effective_workers((settings().get("web") or {}).get("totals_workers"))
+        pend = _totals.pending(reps)
+        if _totals.warm_status()["running"] or len(pend) > TOTALS_SYNC_MAX:
+            # muitos relatórios ainda não lidos (1ª abertura): lê em segundo plano e a tela mostra o progresso
+            t = _totals.aggregate([], {})
+            t["warming"] = _totals.warm_start(reps, workers)
+            t["demo_only"] = False
+            t["evolution"], t["chart"] = [], None
+            return t, tp
+        if pend:
+            _totals.parse_many(pend, workers)
         t = _totals.aggregate_cached(reps, {d.name: [x.lower() for x in d.tags] for d in devs}, tp["tags"],
                                      tp["op"], status=tp["sit"], since=since)
         t["demo_only"] = not real and bool(rows)
@@ -981,6 +1005,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         allrows = list_reports()
         real = [r for r in allrows if not r["demo"]]
         t, tp = _totals_data(allrows, real)
+        if t.get("warming"):
+            flash("Os totais ainda estão sendo calculados (leitura dos relatórios) — baixe o CSV em instantes.",
+                  "error")
+            return redirect(url_for("index", view="totais"))
         items = [p for p in t["problems"] if not tp["dev"] or p["device"] == tp["dev"]]
         buf = io.StringIO()
         buf.write("\ufeff")                                   # BOM: o Excel abre com acentos certos
@@ -1067,7 +1095,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                    warn=sum(1 for r in last.values() if r["status"] == "warning"),
                                    refresh=refresh, tv_theme=tv_theme, running=jobs.running())
         view = "totais" if request.args.get("view") == "totais" else "ultima"
-        totals, tp = (_totals_data(rows, real) if view == "totais" else (None, _totals_params()))
+        if view == "totais":                 # os Totais usam todos os relatórios (a lista acima para em 2000)
+            all_rows = list_reports()
+            totals, tp = _totals_data(all_rows, [r for r in all_rows if not r["demo"]])
+        else:
+            totals, tp = None, _totals_params()
         tpage, TP = [], None
         if totals:
             items = [p for p in totals["problems"] if not tp["dev"] or p["device"] == tp["dev"]]
@@ -2597,6 +2629,65 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return resp
 
     # ------------------------------------------------------------------ identificação
+    @app.route("/desempenho", methods=["GET", "POST"])
+    def performance_page():
+        """Configurações → Desempenho: coletas simultâneas, threads do painel e processos dos Totais."""
+        s = settings()
+        g, w = s.get("general") or {}, s.get("web") or {}
+        if request.method == "POST":
+            if not is_admin():
+                abort(403)
+            act = request.form.get("action", "gravar")
+            if act == "ler":
+                reps = _totals_reports()
+                if request.form.get("limpar") == "1":
+                    n = _totals.clear_cache()
+                    audit("totais-cache-limpo", f"{n} arquivo(s)")
+                _totals.warm_start(reps, _totals.effective_workers(w.get("totals_workers")))
+                flash("Leitura dos relatórios iniciada em segundo plano — acompanhe abaixo.", "ok")
+                return redirect(url_for("performance_page"))
+            vals: dict[str, int] = {}
+            for key, lo, hi, label in (("workers", 1, 200, "Coletas: conexões SSH simultâneas"),
+                                       ("threads", 2, 64, "Painel: threads"),
+                                       ("totals_workers", 0, 64, "Totais: processos")):
+                raw = request.form.get(key, "").strip()
+                if not raw.isdigit() or not lo <= int(raw) <= hi:
+                    flash(f"{label}: use um número de {lo} a {hi}.", "error")
+                    return redirect(url_for("performance_page"))
+                vals[key] = int(raw)
+
+            def mutate(data):
+                from ruamel.yaml.comments import CommentedMap
+                for sec in ("general", "web"):
+                    if data.get(sec) is None:
+                        data[sec] = CommentedMap()
+                data["general"]["workers"] = vals["workers"]
+                data["web"]["threads"] = vals["threads"]
+                data["web"]["totals_workers"] = vals["totals_workers"]
+            try:
+                settings_edit(mutate)
+            except Exception as exc:  # noqa: BLE001
+                flash(f"Não gravado: {exc}.", "error")
+                return redirect(url_for("performance_page"))
+            changed = {k: v for k, v in vals.items()
+                       if v != {"workers": g.get("workers", 10), "threads": w.get("threads", 8),
+                                "totals_workers": w.get("totals_workers", 0)}[k]}
+            audit("desempenho", "configuração gravada", **{k: str(v) for k, v in vals.items()})
+            msg = "Gravado."
+            if "threads" in changed:
+                msg += " As threads do painel valem depois de reiniciar o serviço (sudo systemctl restart " \
+                       "noc-toolkit-web)."
+            flash(msg, "ok")
+            return redirect(url_for("performance_page"))
+        reps = _totals_reports()
+        warm = _totals.warm_status()
+        pend = len(_totals.pending(reps)) if not warm["running"] else None
+        return render_template("performance.html", workers=g.get("workers", 10), threads=w.get("threads", 8),
+                               totals_workers=w.get("totals_workers", 0), cpus=_totals.cpu_count(),
+                               eff=_totals.effective_workers(w.get("totals_workers")), warm=warm,
+                               total_reports=len(reps), pending=pend,
+                               running_threads=app.config.get("NOC_THREADS"))
+
     @app.route("/identificacao", methods=["GET", "POST"])
     def identity_page():
         s = settings()

@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Desempenho{% endblock %}
+{% block body %}
+<h1>Desempenho</h1>
+<p class="muted">Quantas tarefas o sistema roda ao mesmo tempo. Este servidor tem <b>{{ cpus }}</b> núcleo(s) disponível(is). Gravado em <span class="mono">config/settings.yaml</span> (<span class="mono">general.workers</span>, <span class="mono">web.threads</span>, <span class="mono">web.totals_workers</span>).</p>
+{{ readonly_note() }}
+<form method="post" class="card">{{ csrf_field() }}<input type="hidden" name="action" value="gravar">
+<div class="row">
+  <div><label>Coletas — conexões SSH simultâneas</label><input type="number" name="workers" min="1" max="200" value="{{ workers }}" required>
+  <div class="small muted">Equipamentos verificados ao mesmo tempo em cada módulo (a espera é de rede, não de CPU — pode passar do número de núcleos). Vale na próxima coleta; uma agenda pode ter o seu próprio valor.</div></div>
+  <div><label>Painel — threads (atendimentos simultâneos)</label><input type="number" name="threads" min="2" max="64" value="{{ threads }}" required>
+  <div class="small muted">Pedidos atendidos ao mesmo tempo pelo painel. Vale ao reiniciar o serviço{% if running_threads %} (rodando agora com {{ running_threads }}){% endif %}.</div></div>
+  <div><label>Totais do servidor — processos de leitura</label><input type="number" name="totals_workers" min="0" max="64" value="{{ totals_workers }}" required>
+  <div class="small muted">Processos que leem os relatórios em paralelo (cada um usa um núcleo). <b>0 = automático</b>: núcleos − 1 = <b>{{ eff }}</b> agora. Vale na próxima leitura.</div></div>
+</div>
+<p><button {{ 'disabled' if not is_admin }}>Gravar</button></p>
+</form>
+
+<h2>Leitura dos relatórios (Totais do servidor)</h2>
+<div class="card"{% if warm.running %} data-warm-running{% endif %}>
+{% if warm.running %}
+<p><b>Lendo agora:</b> {{ warm.done }} de {{ warm.total }} relatório(s) em {{ warm.workers }} processo(s)… (esta tela atualiza sozinha)</p>
+<div style="height:10px;border-radius:5px;background:var(--line);overflow:hidden"><div style="height:100%;width:{{ ((warm.done / warm.total * 100) if warm.total else 3)|round(1) }}%;background:var(--accent)"></div></div>
+{% else %}
+<p>{{ total_reports }} relatório(s) de módulo; <b>{{ pending }}</b> ainda não lido(s){% if pending == 0 %} — tudo em cache: os Totais abrem na hora{% endif %}.
+{% if warm.finished %}<br><span class="small muted">Última leitura: {{ warm.total }} relatório(s) em {{ warm.seconds }}s com {{ warm.workers }} processo(s).</span>{% endif %}</p>
+{% if is_admin %}
+<form method="post" class="inline">{{ csrf_field() }}<input type="hidden" name="action" value="ler"><button class="sec" {{ 'disabled' if not pending }}>Ler os pendentes agora</button></form>
+<form method="post" class="inline" data-confirm="Apagar o cache dos totais e ler todos os relatórios de novo?">{{ csrf_field() }}<input type="hidden" name="action" value="ler"><input type="hidden" name="limpar" value="1"><button class="sec">Limpar o cache e ler tudo de novo</button></form>
+{% endif %}
+{% endif %}
+<p class="small muted">Os relatórios já lidos ficam em <span class="mono">state/cache/relatorios</span> (sobrevive ao reinício). Na primeira abertura com muitos relatórios, a leitura roda em segundo plano e a tela dos Totais mostra o progresso — o painel não fica preso.</p>
+</div>
+{% endblock %}

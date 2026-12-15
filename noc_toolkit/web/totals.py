@@ -8,6 +8,10 @@ relatório mais recente desse módulo que verificou o equipamento.
 
 Funciona com os relatórios antigos (lê o HTML que já existe); o resultado de cada arquivo fica em memória pela data
 de modificação, então só o relatório novo é lido de novo.
+
+Leitura em paralelo: os relatórios ainda não lidos são processados em vários processos (web.totals_workers; 0 =
+núcleos − 1) — threads não ajudariam, o Python roda um núcleo por processo para esse tipo de trabalho. Muitos de uma
+vez (primeira abertura no servidor) = leitura em segundo plano com progresso na tela, sem segurar o painel.
 """
 from __future__ import annotations
 
@@ -15,6 +19,8 @@ import html as _html
 import json
 import os
 import re
+import threading
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable
@@ -23,6 +29,13 @@ ROW = re.compile(
     r'<tr class="sev-(critical|warning)"[^>]*>\s*<td[^>]*>.*?</td>\s*'
     r'<td[^>]*>\s*<a href="#device-[^"]*" data-jump="([^"]*)">.*?</a>\s*</td>\s*'
     r'<td class="mono[^"]*">(.*?)</td>\s*<td>(.*?)</td>\s*</tr>', re.S)
+# Rápido: primeiro cada <tr class="sev-..."> até o seu </tr>, depois as colunas só dentro da linha — o ROW acima,
+# aplicado ao documento inteiro, voltava a varrer o arquivo a cada linha que não era da tabela de Ocorrências.
+TR_SEV = re.compile(r'<tr class="sev-(critical|warning)"[^>]*>(.*?)</tr>', re.S)
+CELLS = re.compile(
+    r'\s*<td[^>]*>.*?</td>\s*'
+    r'<td[^>]*>\s*<a href="#device-[^"]*" data-jump="([^"]*)">.*?</a>\s*</td>\s*'
+    r'<td class="mono[^"]*">(.*?)</td>\s*<td>(.*?)</td>\s*\Z', re.S)
 ANCHOR = re.compile(r'<details class="device" id="device-([^"]*)"')
 NUM = re.compile(r"\d+(?:[.,:]\d+)*")
 SEV_RANK = {"warning": 1, "critical": 2}
@@ -94,6 +107,32 @@ def norm(message: str) -> str:
     return NUM.sub("#", message.lower()).strip()
 
 
+def _parse_text(doc: str) -> tuple[list[tuple[str, str, str, str]], set[str]]:
+    rows = []
+    for m in TR_SEV.finditer(doc):
+        c = CELLS.match(m.group(2))
+        if c:
+            rows.append((m.group(1), _html.unescape(c.group(1)), _text(c.group(2)), _text(c.group(3))))
+    devs = {_html.unescape(m.group(1)) for m in ANCHOR.finditer(doc)} | {r[1] for r in rows}
+    return rows, devs
+
+
+def _parse_path(path: str) -> tuple[list[tuple[str, str, str, str]], list[str]] | None:
+    """Roda nos processos auxiliares: lê e interpreta um relatório (None = não deu para ler)."""
+    try:
+        doc = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    rows, devs = _parse_text(doc)
+    return rows, sorted(devs)
+
+
+def _store(path: Path, mtime: float, rows, devs) -> None:
+    if len(_cache) > 20000:
+        _cache.clear()
+    _cache[(str(path), mtime)] = (rows, devs)
+
+
 def parse_report(path: Path, mtime: float) -> tuple[list[tuple[str, str, str, str]], set[str]]:
     """(ocorrências [(severidade, equipamento, objeto, descrição)], equipamentos verificados) de um relatório."""
     key = (str(path), mtime)
@@ -105,16 +144,117 @@ def parse_report(path: Path, mtime: float) -> tuple[list[tuple[str, str, str, st
             doc = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return [], set()
-        rows = [(m.group(1), _html.unescape(m.group(2)), _text(m.group(3)), _text(m.group(4)))
-                for m in ROW.finditer(doc)]
-        devs = {_html.unescape(m.group(1)) for m in ANCHOR.finditer(doc)} | {r[1] for r in rows}
+        rows, devs = _parse_text(doc)
         _disk_put(path, mtime, rows, devs)
     else:
         rows, devs = hit
-    if len(_cache) > 20000:
-        _cache.clear()
-    _cache[key] = (rows, devs)
+    _store(path, mtime, rows, devs)
     return rows, devs
+
+
+# ------------------------------------------------------------------ leitura em paralelo / em segundo plano
+def cpu_count() -> int:
+    try:
+        return len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        return os.cpu_count() or 1
+
+
+def effective_workers(configured: Any) -> int:
+    """web.totals_workers: 0/vazio = automático (núcleos − 1, mínimo 1); limitado a 64."""
+    try:
+        n = int(configured or 0)
+    except (TypeError, ValueError):
+        n = 0
+    return max(1, min(64, n if n > 0 else cpu_count() - 1))
+
+
+def pending(reports: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Relatórios ainda não lidos (nem na memória nem no cache em disco). Os do disco já sobem para a memória."""
+    out = []
+    for r in reports:
+        if (str(r["path"]), r["mtime"]) in _cache:
+            continue
+        hit = _disk_get(r["path"], r["mtime"])
+        if hit is not None:
+            _store(r["path"], r["mtime"], *hit)
+        else:
+            out.append(r)
+    return out
+
+
+def parse_many(reports: list[dict[str, Any]], workers: int = 1, progress: dict[str, Any] | None = None) -> int:
+    """Lê os relatórios pendentes — em `workers` processos quando vale a pena. Devolve quantos foram lidos."""
+    todo = pending(reports)
+    if progress is not None:
+        progress.update(total=len(todo), done=0)
+    if not todo:
+        return 0
+    if workers > 1 and len(todo) >= 4:
+        import multiprocessing as mp
+        from concurrent.futures import ProcessPoolExecutor
+        try:
+            # spawn: processos novos e limpos (fork de um servidor com várias threads pode travar)
+            with ProcessPoolExecutor(max_workers=min(workers, len(todo)), mp_context=mp.get_context("spawn")) as ex:
+                chunk = max(1, min(16, len(todo) // (workers * 4)))
+                for r, res in zip(todo, ex.map(_parse_path, [str(r["path"]) for r in todo], chunksize=chunk)):
+                    if res is not None:
+                        rows, devs = [tuple(x) for x in res[0]], set(res[1])
+                        _disk_put(r["path"], r["mtime"], rows, devs)
+                        _store(r["path"], r["mtime"], rows, devs)
+                    if progress is not None:
+                        progress["done"] += 1
+            return len(todo)
+        except Exception:  # noqa: BLE001 — sem processos auxiliares (limite, permissão): segue num só
+            pass
+    for r in todo:
+        if (str(r["path"]), r["mtime"]) not in _cache:
+            parse_report(r["path"], r["mtime"])
+        if progress is not None:
+            progress["done"] = progress.get("done", 0) + 1
+    return len(todo)
+
+
+_warm: dict[str, Any] = {"running": False, "done": 0, "total": 0, "started": 0.0, "finished": 0.0,
+                         "workers": 0, "seconds": 0.0}
+_warm_lock = threading.Lock()
+
+
+def warm_status() -> dict[str, Any]:
+    return dict(_warm)
+
+
+def warm_start(reports: list[dict[str, Any]], workers: int, after: Any = None) -> dict[str, Any]:
+    """Lê os relatórios pendentes em segundo plano (um único trabalho por vez). after(): roda ao terminar."""
+    with _warm_lock:
+        if _warm["running"]:
+            return dict(_warm)
+        _warm.update(running=True, done=0, total=0, started=time.time(), finished=0.0, workers=workers, seconds=0.0)
+
+    def run() -> None:
+        try:
+            parse_many(reports, workers, _warm)
+            if after is not None:
+                after()
+        finally:
+            _warm.update(running=False, finished=time.time(), seconds=round(time.time() - _warm["started"], 1))
+    threading.Thread(target=run, name="noc-totais", daemon=True).start()
+    return dict(_warm)
+
+
+def clear_cache() -> int:
+    """Esquece tudo o que foi lido (memória e disco): a próxima abertura lê os relatórios de novo."""
+    _cache.clear()
+    _agg_cache.clear()
+    n = 0
+    if _disk and _disk.is_dir():
+        for f in _disk.glob("*.json"):
+            try:
+                f.unlink()
+                n += 1
+            except OSError:
+                pass
+    return n
 
 
 def tag_match(dev_tags: Iterable[str], wanted: list[str], op: str) -> bool:

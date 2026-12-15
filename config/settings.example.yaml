@@ -49,6 +49,9 @@ ssh:
 #   proxy_hops: 1                 # 2 se houver balanceador na frente do nginx
 #   require_2fa_admin: true     # acesso total exige o aplicativo autenticador (Google Authenticator, Authy)
 #   update_check: true          # avisa quem tem acesso total quando sai versão nova (git ls-remote)
+#   threads: 8                  # atendimentos simultâneos do painel (vale ao reiniciar o serviço)
+#   totals_workers: 0           # processos que leem os relatórios dos Totais em paralelo; 0 = núcleos − 1
+#                               # (Configurações → Desempenho edita estes dois e o general.workers)
 #   module_priority: [system, environment, bgp, ospf-mpls, gpon, bng, cgnat]   # Relatórios: o problema repetido
 #                               # em vários módulos fica no primeiro desta lista (os que faltarem vêm depois)
 #   firewall:                   # Configurações → Firewall da aplicação (mudanças valem sem reiniciar)
