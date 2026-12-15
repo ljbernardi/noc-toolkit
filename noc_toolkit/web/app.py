@@ -433,9 +433,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except InventoryError as exc:
             return [], str(exc)
 
-    def yaml_edit(path: Path, mutate: Callable[[Any], Any], validate: Callable[[Path], Any] | None) -> Any:
+    def yaml_edit(path: Path, mutate: Callable[[Any], Any], validate: Callable[[Path], Any] | None,
+                  pre_text: Callable[[str], str] | None = None) -> Any:
         """Prévia → valida uma cópia → grava no próprio arquivo (com backup). Erro de validação não grava nada."""
-        result, _, text = edit_inventory(path, mutate, dry_run=True)
+        result, _, text = edit_inventory(path, mutate, dry_run=True, pre_text=pre_text)
         if validate is not None:
             fd, tmp = tempfile.mkstemp(prefix=".web-check-", suffix=".yaml", dir=path.parent)
             try:
@@ -444,7 +445,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 validate(Path(tmp))
             finally:
                 os.unlink(tmp)
-        edit_inventory(path, mutate, backup=True, in_place=True)
+        edit_inventory(path, mutate, backup=True, in_place=True, pre_text=pre_text)
         return result
 
     def inv_edit(mutate: Callable[[Any], Any]) -> Any:
@@ -452,8 +453,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         ensure_inventory(inventory_path)
         return yaml_edit(inventory_path, mutate, load_inventory)
 
-    def settings_edit(mutate: Callable[[Any], Any]) -> Any:
-        return yaml_edit(settings_path, mutate, load_settings)
+    def settings_edit(mutate: Callable[[Any], Any], pre_text: Callable[[str], str] | None = None) -> Any:
+        return yaml_edit(settings_path, mutate, load_settings, pre_text)
 
     def raw_inventory() -> dict[str, Any]:
         import yaml
@@ -2700,6 +2701,119 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return resp
 
     # ------------------------------------------------------------------ identificação
+    # ------------------------------------------------------------------ Configurações do sistema (settings.yaml)
+    from ..core import settings_schema as _ss
+    _schema_cache: dict[str, Any] = {}
+
+    def _schema() -> list[Any]:
+        ex = root / "config" / "settings.example.yaml"
+        try:
+            mt = ex.stat().st_mtime
+        except OSError:
+            mt = 0.0
+        if _schema_cache.get("mt") != mt:
+            _schema_cache.update(mt=mt, fields=_ss.build(ex))
+        return _schema_cache["fields"]
+
+    def _raw_settings() -> dict[str, Any]:
+        try:
+            return _cached("raw_settings", settings_path,
+                           lambda: yaml_load(settings_path.read_text(encoding="utf-8")) or {})
+        except OSError:
+            return {}
+
+    @app.route("/configuracoes/sistema", methods=["GET", "POST"])
+    def system_settings_page():
+        """Configurações → Sistema: as opções do config/settings.yaml (em branco = vale o padrão)."""
+        fields = _schema()
+        secs = _ss.sections(fields)
+        raw = _raw_settings()
+        mods = _ss.module_defaults()
+        if request.method == "POST":
+            if not is_admin():
+                abort(403)
+            sid = request.form.get("section", "")
+            sec = next((x for x in secs if x["id"] == sid), None)
+            if sec is None:
+                abort(400)
+            sets: dict[tuple[str, ...], Any] = {}
+            unsets: list[tuple[str, ...]] = []
+            try:
+                for f in sec["fields"]:
+                    has_new, new = _ss.parse_input(f, request.form.get(f.name, ""))
+                    has_old, old = _ss.get_path(raw, f.path)
+                    if has_new and (not has_old or old != new):
+                        sets[f.path] = new
+                    elif not has_new and has_old and old not in (None, [], ""):
+                        unsets.append(f.path)        # vazio no arquivo ([] / nada) já equivale ao campo em branco
+            except ValueError as exc:
+                flash(f"Nada gravado: {exc}.", "error")
+                return redirect(url_for("system_settings_page", s=sid) + f"#{sid}")
+            if not sets and not unsets:
+                flash("Nada mudou.", "ok")
+                return redirect(url_for("system_settings_page", s=sid) + f"#{sid}")
+
+            def mutate(data):
+                from ruamel.yaml.comments import CommentedMap
+                for path, val in sets.items():
+                    node = data
+                    for k in path[:-1]:
+                        if not isinstance(node.get(k), dict):
+                            node[k] = CommentedMap()
+                        node = node[k]
+                    new = _ss_flow(val)
+                    old = node.get(path[-1])
+                    if hasattr(old, "ca") and hasattr(new, "ca"):     # mantém o comentário da linha
+                        new._yaml_comment = old.ca
+                    node[path[-1]] = new
+            try:
+                settings_edit(mutate, pre_text=(lambda t: _ss.comment_out(t, unsets)) if unsets else None)
+            except Exception as exc:  # noqa: BLE001 — validação do settings.yaml: nada é gravado
+                flash(f"Nada gravado: {exc}.", "error")
+                return redirect(url_for("system_settings_page", s=sid) + f"#{sid}")
+            changed = [".".join(p) for p in [*sets, *unsets]]
+            audit("configuracoes-sistema", sec["label"],
+                  alterado="; ".join(f"{'.'.join(p)}={str(v)[:60]}" for p, v in sets.items())[:900],
+                  padrao=", ".join(".".join(p) for p in unsets)[:600])
+            msg = f"Gravado ({len(changed)} opção(ões))."
+            if unsets:
+                msg += f" {len(unsets)} em branco: comentada(s) no arquivo, vale o padrão."
+            if any(p in _ss.RESTART for p in [*sets, *unsets]):
+                msg += " Algumas só valem depois de reiniciar: sudo systemctl restart noc-toolkit-web."
+            flash(msg, "ok")
+            return redirect(url_for("system_settings_page", s=sid) + f"#{sid}")
+        view = []
+        for sec in secs:
+            rows = []
+            for f in sec["fields"]:
+                has, cur = _ss.get_path(raw, f.path)
+                hd, dv = _ss.code_default(f.path, mods)
+                dtxt = _ss.fmt(f, dv) if hd and dv is not None else ""
+                etxt = _ss.fmt(f, f.example) if f.example is not None else ""
+                if f.kind == "list":
+                    dtxt, etxt = dtxt.replace("\n", ", "), etxt.replace("\n", ", ")
+                if f.kind in ("bool", "choice"):
+                    dtxt = {"true": "sim", "false": "não"}.get(dtxt, dtxt)
+                ph = (f"padrão: {dtxt}" if dtxt else "padrão: vazio" if hd else
+                      f"exemplo: {etxt}" if etxt else "vazio")
+                rows.append({"f": f, "value": _ss.fmt(f, cur) if has else "",
+                             "set": has and cur not in (None, [], ""), "ph": ph,
+                             "restart": f.path in _ss.RESTART})
+            view.append({**sec, "rows": rows, "n_set": sum(1 for r in rows if r["set"])})
+        return render_template("system_settings.html", secs=view, open_id=request.args.get("s", ""),
+                               own_pages=_ss.OWN_PAGES, settings_file=str(settings_path))
+
+    def _ss_flow(val: Any) -> Any:
+        """Listas curtas de números/palavras em uma linha ([a, b]); as outras em bloco."""
+        if isinstance(val, list):
+            from ruamel.yaml.comments import CommentedSeq
+            seq = CommentedSeq(val)
+            if all(isinstance(x, (int, float)) or (isinstance(x, str) and re.fullmatch(r"[\w.-]+", x))
+                   for x in val) and len(val) <= 12:
+                seq.fa.set_flow_style()
+            return seq
+        return val
+
     @app.route("/desempenho", methods=["GET", "POST"])
     def performance_page():
         """Configurações → Desempenho: coletas simultâneas, threads do painel e processos dos Totais."""

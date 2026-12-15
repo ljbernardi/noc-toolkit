@@ -117,7 +117,8 @@ def merge_list(device_node, section: str, list_key: str, entries: list[dict], ke
 
 
 def edit_inventory(path: Path, mutate: Callable[[Any], Any], backup: bool = True,
-                   dry_run: bool = False, in_place: bool = False) -> tuple[Any, Path | None, str]:
+                   dry_run: bool = False, in_place: bool = False,
+                   pre_text: Callable[[str], str] | None = None) -> tuple[Any, Path | None, str]:
     """Carrega, aplica `mutate(data)`, grava (atômico + backup). Retorna (resultado do mutate, backup, texto).
 
     in_place=True regrava o próprio arquivo (mesmo inode): mantém dono, grupo e ACL — usado no settings.yaml,
@@ -125,7 +126,11 @@ def edit_inventory(path: Path, mutate: Callable[[Any], Any], backup: bool = True
     """
     y = yaml_rt()
     with path.open(encoding="utf-8") as fh:
-        data = y.load(fh)
+        src = fh.read()
+    data = y.load(pre_text(src) if pre_text else src)   # pre_text: ajuste no texto (ex.: comentar chaves)
+    if data is None:
+        from ruamel.yaml.comments import CommentedMap
+        data = CommentedMap()
     result = mutate(data)
     buf = io.StringIO()
     y.dump(data, buf)

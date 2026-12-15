@@ -18,6 +18,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.93.0] - 2026-12-15
+
+### Adicionado
+- **Configurações → Sistema (settings.yaml):** edição das opções do `config/settings.yaml` pelo painel, por seção
+  (Geral, SSH, Painel web e cada módulo). Os campos vêm do `settings.example.yaml` (comentário como ajuda) e dos
+  padrões do código; mostra o padrão nos campos vazios; listas um item por linha (regex conferida); opções com
+  escolha fixa viram lista. **Campo em branco = vale o padrão**: a chave sai do arquivo e a linha fica comentada
+  (`# chave: valor antigo  # vazio no painel: vale o padrão`). Grava conferindo o arquivo antes, com backup
+  `settings.yaml.bak-…` e mantendo os comentários; avisa as opções que pedem reiniciar o serviço. Auditoria
+  `configuracoes-sistema`.
+
+### Corrigido
+- Seção do `settings.yaml` só com linhas comentadas (ex.: `web:` sem nenhuma chave ativa) agora vale pelo padrão
+  em vez de quebrar a leitura.
+
 ## [0.92.0] - 2026-12-15
 
 ### Adicionado

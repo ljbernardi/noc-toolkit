@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Sistema — settings.yaml{% endblock %}
+{% block head %}<style>
+.ss-sec>summary{cursor:pointer;font-weight:600;font-size:16px;padding:10px 0}
+.ss-sec>summary .muted{font-weight:400;font-size:13px}
+.ss-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px 18px}
+.ss-f label{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.ss-f .k{font-family:var(--mono,monospace);font-size:12.5px}
+.ss-f input,.ss-f select,.ss-f textarea{width:100%}
+.ss-f textarea{min-height:64px;font-family:var(--mono,monospace);font-size:12.5px}
+.ss-f .h{font-size:12px;color:var(--muted,#667);margin-top:3px;line-height:1.35}
+.ss-f.set .k::after{content:"definido";margin-left:6px;font-size:10.5px;padding:0 5px;border-radius:4px;background:var(--info-bg,#e8f0fe);font-family:inherit}
+</style>{% endblock %}
+{% block body %}
+<h1>Sistema — <span class="mono" style="font-size:.8em">settings.yaml</span></h1>
+<p class="muted">As opções do <span class="mono">{{ settings_file }}</span>, uma seção por vez. <b>Campo em branco = vale o padrão</b> (mostrado no campo): a chave sai do arquivo e a linha fica <b>comentada</b> (<span class="mono"># chave: valor antigo</span>), sem perder o que estava lá. Cada gravação confere o arquivo antes (configuração inválida não é gravada) e guarda uma cópia <span class="mono">settings.yaml.bak-…</span>. Listas: um item por linha.</p>
+<p class="small muted">Com tela própria: {% for label, ep in own_pages.items() %}<a href="{{ url_for(ep) }}">{{ label }}</a>{{ ', ' if not loop.last }}{% endfor %}. Comandos/features por plataforma e mapas (ex.: <span class="mono">pool_groups</span>) continuam editados no arquivo.</p>
+{{ readonly_note() }}
+{% for sec in secs %}
+<details class="card ss-sec" id="{{ sec.id }}"{% if open_id == sec.id or (not open_id and loop.first) %} open{% endif %}>
+<summary>{{ sec.label }} <span class="muted">· {{ sec.rows|length }} opção(ões){% if sec.n_set %}, {{ sec.n_set }} definida(s) no arquivo{% endif %}</span></summary>
+<form method="post" action="{{ url_for('system_settings_page') }}">{{ csrf_field() }}<input type="hidden" name="section" value="{{ sec.id }}">
+<div class="ss-grid">
+{% for r in sec.rows %}{% set f = r.f %}
+<div class="ss-f{{ ' set' if r.set }}">
+  <label for="f-{{ f.name }}"><span class="k">{{ f.key }}</span>{% if r.restart %}<span class="pill info" title="vale depois de reiniciar o painel">reiniciar</span>{% endif %}</label>
+  {% set ph = r.ph %}
+  {% if f.kind == 'bool' %}
+  <select id="f-{{ f.name }}" name="{{ f.name }}" {{ 'disabled' if not is_admin }}>
+    <option value="">— {{ ph }} —</option>
+    <option value="true"{{ ' selected' if r.value == 'true' }}>sim (true)</option>
+    <option value="false"{{ ' selected' if r.value == 'false' }}>não (false)</option></select>
+  {% elif f.kind == 'choice' %}
+  <select id="f-{{ f.name }}" name="{{ f.name }}" {{ 'disabled' if not is_admin }}>
+    <option value="">— {{ ph }} —</option>
+    {% for c in f.choices %}{% set cv = c|string|lower if c is sameas true or c is sameas false else c|string %}<option value="{{ cv }}"{{ ' selected' if r.value == cv }}>{{ cv }}</option>{% endfor %}</select>
+  {% elif f.kind == 'list' %}
+  <textarea id="f-{{ f.name }}" name="{{ f.name }}" placeholder="{{ ph }}" {{ 'readonly' if not is_admin }}>{{ r.value }}</textarea>
+  {% else %}
+  <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ r.value }}" placeholder="{{ ph }}"{% if f.kind == 'int' %} inputmode="numeric" pattern="-?[0-9]+"{% elif f.kind == 'float' %} inputmode="decimal"{% endif %} {{ 'readonly' if not is_admin }}>
+  {% endif %}
+  {% if f.help %}<div class="h">{{ f.help }}</div>{% endif %}
+</div>
+{% endfor %}
+</div>
+{% if is_admin %}<p style="margin-top:14px"><button>Gravar {{ sec.label }}</button> <span class="small muted">Só esta seção é gravada.</span></p>{% endif %}
+</form>
+</details>
+{% endfor %}
+{% endblock %}

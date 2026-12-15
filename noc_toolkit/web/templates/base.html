@@ -182,7 +182,7 @@ pre,code{overflow-wrap:anywhere}
   <button type="button" class="navtoggle" aria-label="Menu" aria-expanded="false" aria-controls="mainnav" title="Menu">☰{% if hk_alerts %}<span class="n pill critical">{{ hk_alerts }}</span>{% endif %}</button>
   {% set ep = request.endpoint or '' %}
   {% set eq_on = ep.startswith(('run', 'host', 'report', 'tags', 'marks')) or ep in ('executive', 'ssh_keys') %}
-  {% set cfg_on = ep.startswith(('schedule', 'credential')) or ep in ('identity_page', 'performance_page', 'users_page', 'groups_page', 'backup_page', 'audit_page', 'firewall_page') %}
+  {% set cfg_on = ep.startswith(('schedule', 'credential')) or ep in ('identity_page', 'performance_page', 'system_settings_page', 'users_page', 'groups_page', 'backup_page', 'audit_page', 'firewall_page') %}
   <nav class="main" id="mainnav">
     <a href="{{ url_for('index') }}" class="{{ 'on' if ep == 'index' }}">Início</a>
     <div class="menu">
@@ -209,6 +209,7 @@ pre,code{overflow-wrap:anywhere}
         <a href="{{ url_for('backup_page') }}" class="{{ 'on' if ep == 'backup_page' }}">Backup</a>
         <a href="{{ url_for('firewall_page') }}" class="{{ 'on' if ep == 'firewall_page' }}">Firewall da aplicação</a>
         <a href="{{ url_for('performance_page') }}" class="{{ 'on' if ep == 'performance_page' }}">Desempenho</a>
+        <a href="{{ url_for('system_settings_page') }}" class="{{ 'on' if ep == 'system_settings_page' }}">Sistema (settings.yaml)</a>
         <a href="{{ url_for('audit_page') }}" class="{{ 'on' if ep == 'audit_page' }}">Auditoria</a>{% endif %}
       </div>
     </div>
