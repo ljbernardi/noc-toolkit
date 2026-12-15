@@ -1847,15 +1847,21 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 flash("Escolha o arquivo TXT, CSV ou XLSX.", "error")
                 return redirect(url_for("hosts_import"))
             sug = suggest_columns(text)
+            jump_names = sorted((settings().get("jump_hosts") or {}).keys())
+            def_jump = request.form.get("jump_default", "").strip().lower()
+            if def_jump and def_jump != "direto" and def_jump not in jump_names:
+                flash(f"Jump host '{def_jump}' não existe — importação sem jump host padrão.", "error")
+                def_jump = ""
             cols = request.form.getlist("col")
             mapped = bool(cols) and len(cols) == sug["ncols"]
             has_header = request.form.get("has_header") == "1" if mapped else sug["header"]
             try:
-                res = parse_txt(text, columns=cols if mapped else None, skip_header=has_header if mapped else None)
+                res = parse_txt(text, columns=cols if mapped else None, skip_header=has_header if mapped else None,
+                                jump_hosts=jump_names, default_jump=def_jump)
             except ImportFileError as exc:
                 if mapped:
                     flash(f"{exc}.", "error")
-                    res = parse_txt(text)
+                    res = parse_txt(text, jump_hosts=jump_names, default_jump=def_jump)
                     mapped = False
                 else:
                     flash(f"Arquivo não aceito: {exc}.", "error")
@@ -1888,6 +1894,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 rep, _, _ = edit_inventory(inventory_path, lambda d: apply_entries(d, res.entries, only_new, replace),
                                            dry_run=True) if inventory_path.exists() else (None, None, None)
                 return render_template("import.html", tagmap=tagmap, tag_used=tag_used, res=res, rep=rep, only_new=only_new, replace=replace,
+                                       jump_names=jump_names, def_jump=def_jump,
                                        preview=True, token=token, fname=fname, sug=sug,
                                        order=(order + [""] * sug["ncols"])[:sug["ncols"]], labels=COLUMN_LABELS,
                                        has_header=has_header, mapped=mapped,
@@ -1900,6 +1907,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             (imp_dir / f"{token}.txt").unlink(missing_ok=True)
             audit("importacao", fname, added=len(rep.added), updated=len(rep.updated),
                   colunas=",".join(COLUMN_LABELS.get(c, c) for c in order) if mapped else "detectadas",
+                  **({"jump_host": def_jump} if def_jump else {}),
                   **({"tags_trocadas": ", ".join(f"{a}->{b}" for a, b in tagmap.items())} if tagmap else {}))
             flash(f"Importado: {len(rep.added)} novo(s), {len(rep.updated)} atualizado(s), "
                   f"{len(rep.unchanged)} sem mudança.", "ok")
@@ -1910,7 +1918,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                       "mudou) — acompanhe em Coletas.", "ok")
                 return redirect(url_for("run_view", jid=jid))
             return redirect(url_for("hosts"))
-        return render_template("import.html", preview=False)
+        return render_template("import.html", preview=False,
+                               jump_names=sorted((settings().get("jump_hosts") or {}).keys()), def_jump="")
 
     # ------------------------------------------------------------------ tags
     @app.get("/tags")
@@ -1961,6 +1970,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             rows.append({"name": name, "host": sp.host, "port": sp.port, "credential": sp.credential,
                          "learn": sp.learn_host_keys, "description": sp.description,
                          "used": sum(1 for d in devs if d.jump_host == name),
+                         "auth": "chave" if ((s.get("credentials") or {}).get(sp.credential) or {}).get("key_file")
+                         else "senha",
                          "cred_ok": sp.credential in (s.get("credentials") or {})})
         return rows
 
@@ -2078,8 +2089,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         else:
             _jump.close_all()
             try:
-                c = _jump.client(name, s)
-                res["steps"].append(("ok", f"Login com o perfil {sp.credential} aceito."))
+                c = _jump.client(name, s, env=_dotenv())
+                kf = ((s.get("credentials") or {}).get(sp.credential) or {}).get("key_file")
+                res["steps"].append(("ok", f"Login com o perfil {sp.credential} aceito"
+                                           + (" (chave SSH)." if kf else ".")))
                 try:
                     _i, out, _e = c.exec_command("command -v ssh-keygen || echo SEM", timeout=10)
                     has = "SEM" not in out.read(4096).decode("utf-8", "replace")
@@ -2141,8 +2154,156 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                                                           if cfg.get("username_env") else ""),
                          "user_env": cfg.get("username_env", ""), "user_ok": bool(cfg.get("username")) or
                          cfg.get("username_env", "") in have, "pw_env": pw_env, "pw_ok": pw_env in have,
-                         "key": cfg.get("key_file", ""), "used": sum(1 for d in devs if d.credential == name)})
-        return render_template("credentials.html", rows=rows, env_path=env_path)
+                         "key": cfg.get("key_file", ""), "used": sum(1 for d in devs if d.credential == name),
+                         "jumps": sorted(j for j, sp in _jump.specs(s).items() if sp.credential == name),
+                         "kp_env": cfg.get("key_passphrase_env", ""),
+                         "kp_ok": cfg.get("key_passphrase_env", "") in have, **_pubkey(cfg.get("key_file", ""))})
+        return render_template("credentials.html", rows=rows, env_path=env_path, keys_dir=_keys_dir())
+
+    def _dotenv() -> dict[str, Any]:
+        """Variáveis do .env só para uma ação do painel (testar jump host) — não entram no ambiente do processo."""
+        try:
+            from dotenv import dotenv_values
+            return {k: v for k, v in dotenv_values(env_path).items() if v} if env_path.is_file() else {}
+        except OSError:
+            return {}
+
+    def _keys_dir() -> Path:
+        return state_dir / "ssh_keys"
+
+    def _pubkey(key_file: str) -> dict[str, Any]:
+        """Chave pública (para o authorized_keys) e fingerprint de uma chave privada; nunca o conteúdo privado."""
+        if not key_file:
+            return {}
+        kf = Path(key_file).expanduser()
+        out: dict[str, Any] = {"key_exists": kf.is_file()}
+        pub = kf.with_name(kf.name + ".pub")
+        line = ""
+        try:
+            if pub.is_file() and pub.stat().st_size < 16384:
+                line = pub.read_text(encoding="utf-8", errors="replace").strip().splitlines()[0]
+        except (OSError, IndexError):
+            line = ""
+        if not line and kf.is_file():
+            try:
+                import paramiko
+                k = paramiko.PKey.from_path(str(kf))
+                line = f"{k.get_name()} {k.get_base64()}"
+            except Exception:  # noqa: BLE001 — cifrada com senha, formato desconhecido
+                line = ""
+        if line:
+            parts = line.split()
+            if len(parts) >= 2:
+                import base64 as _b64
+                import hashlib as _hl
+                try:
+                    out["fp"] = "SHA256:" + _b64.b64encode(_hl.sha256(_b64.b64decode(parts[1])).digest()) \
+                        .decode().rstrip("=")
+                except Exception:  # noqa: BLE001
+                    pass
+                out["pub"] = " ".join(parts[:2]) + " noc-toolkit"
+        return out
+
+    @app.post("/credenciais/<name>/chave")
+    @admin_required
+    def credential_key(name: str):
+        """Login por chave SSH no perfil: gerar ed25519, usar um arquivo do servidor ou tirar a chave."""
+        cfg = _profile(name)
+        action = request.form.get("action", "")
+        kd = _keys_dir()
+        if action == "gerar":
+            if cfg.get("key_file"):
+                flash(f"O perfil {name} já usa a chave {cfg['key_file']}: remova antes de gerar outra.", "error")
+                return redirect(url_for("credentials"))
+            from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric import ed25519
+            kd.mkdir(parents=True, exist_ok=True)
+            os.chmod(kd, 0o700)
+            path = kd / f"{name}_ed25519"
+            k = ed25519.Ed25519PrivateKey.generate()
+            priv = k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH,
+                                   serialization.NoEncryption())
+            pub = k.public_key().public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH)
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                flash(f"Já existe {path}: apague o arquivo no servidor ou use-o em 'Usar chave do servidor'.", "error")
+                return redirect(url_for("credentials"))
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(priv)
+            pf = path.with_name(path.name + ".pub")
+            pf.write_bytes(pub + f" noc-toolkit-{name}\n".encode())
+            os.chmod(pf, 0o644)
+            key_path, kp = str(path), None
+        elif action == "usar":
+            key_path = request.form.get("key_file", "").strip()
+            kp = request.form.get("passphrase", "")
+            kf = Path(key_path).expanduser()
+            if not key_path or not kf.is_absolute() or ".." in kf.parts:
+                flash("Informe o caminho completo da chave privada no servidor (ex.: /opt/sistemas/noc-toolkit/"
+                      "state/ssh_keys/bastiao_ed25519).", "error")
+                return redirect(url_for("credentials"))
+            if not kf.is_file():
+                flash(f"Arquivo não encontrado (ou sem permissão para o serviço ler): {kf}.", "error")
+                return redirect(url_for("credentials"))
+            if kf.stat().st_mode & 0o077:
+                flash(f"{kf} pode ser lida por outros usuários: rode chmod 600 {kf} (o SSH recusa chave aberta).",
+                      "error")
+                return redirect(url_for("credentials"))
+            try:
+                import paramiko
+                paramiko.PKey.from_path(str(kf), passphrase=(kp.encode() if kp else None))
+            except paramiko.PasswordRequiredException:
+                flash("A chave é protegida por senha: informe a senha da chave.", "error")
+                return redirect(url_for("credentials"))
+            except Exception:  # noqa: BLE001 — não mostra nada do conteúdo
+                flash("O arquivo não é uma chave privada SSH válida (ou a senha da chave está errada).", "error")
+                return redirect(url_for("credentials"))
+            key_path = str(kf)
+        elif action == "remover":
+            old = str(cfg.get("key_file") or "")
+
+            def mutate_rm(data):
+                prof = data["credentials"][name]
+                for k in ("key_file", "key_passphrase_env"):
+                    if k in prof:
+                        del prof[k]
+            settings_edit(mutate_rm)
+            if cfg.get("key_passphrase_env"):
+                envfile.set_var(env_path, str(cfg["key_passphrase_env"]), None)
+            removed = False
+            if old and Path(old).resolve().parent == kd.resolve() and Path(old).name == f"{name}_ed25519":
+                for f in (Path(old), Path(old + ".pub")):        # só a chave que o painel gerou para o perfil
+                    f.unlink(missing_ok=True)
+                removed = True
+            audit("credencial-chave-removida", name, arquivo=old, apagada=removed)
+            flash(f"Chave SSH tirada do perfil {name}" + (" (e apagada do servidor)." if removed else
+                                                          f"; o arquivo {old} foi mantido."), "ok")
+            return redirect(url_for("credentials"))
+        else:
+            abort(400)
+        var = "NOC_" + re.sub(r"[^A-Z0-9]", "_", name.upper()) + "_KEY_PASSPHRASE"
+
+        def mutate(data):
+            prof = data["credentials"][name]
+            prof["key_file"] = key_path
+            if kp:
+                prof["key_passphrase_env"] = var
+            elif "key_passphrase_env" in prof:
+                del prof["key_passphrase_env"]
+        try:
+            settings_edit(mutate)
+        except Exception as exc:  # noqa: BLE001
+            flash(f"Não gravado: {exc}.", "error")
+            return redirect(url_for("credentials"))
+        if kp:
+            envfile.set_var(env_path, var, kp)
+        audit("credencial-chave-" + ("gerada" if action == "gerar" else "definida"), name, arquivo=key_path,
+              senha_da_chave=bool(kp))
+        flash(f"Perfil {name} passa a entrar com a chave {key_path}" + (
+            ". Copie a chave pública abaixo para o ~/.ssh/authorized_keys do usuário no jump host/equipamento."
+            if action == "gerar" else "."), "ok")
+        return redirect(url_for("credentials") + f"#perfil-{name}")
 
     def _profile(name: str) -> dict[str, Any]:
         cfg = (settings().get("credentials") or {}).get(name)
@@ -2389,7 +2550,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     return redirect(url_for("ssh_keys"))
                 try:
                     res = hk.replace(dev, s["ssh"], state_dir, request.form.get("b64", ""),
-                                     timeout=float(s["ssh"].get("conn_timeout", 15)))
+                                     timeout=float(s["ssh"].get("conn_timeout", 15)), settings=s)
                 except hk.HostKeyError as exc:
                     audit("hostkey-troca-recusada", name, motivo=str(exc)[:200])
                     flash(f"Não trocada: {exc}", "error")
@@ -2408,9 +2569,22 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         in_alert = {r["device"] for r in rows}
         missing = [d for d in missing if d.name not in in_alert]
         st = hk.load_state(state_dir)
+        from ..core import jumphost as _jh
+        notes = _jh.key_notes(s["ssh"]) if any(d.jump_host for d in devs) else {}
+        miss_names = {d.name for d in missing}
+        jrows = []
+        for d in devs:
+            if not d.jump_host:
+                continue
+            k = host_lookup_key(d)
+            state = "troca" if d.name in in_alert else "falta" if d.name in miss_names else "gravada"
+            jrows.append({"name": d.name, "key": k, "jump": d.jump_host, "state": state,
+                          "origin": notes.get(k, "") if state == "gravada" else ""})
+        via = {d.name: d.jump_host for d in devs if d.jump_host}
         return render_template("hostkeys.html", rows=rows, missing=missing, total=len(devs), files=used,
                                target=hk.target_file(s["ssh"]), last=st.get("last_check"), inv_err=inv_err,
-                               auto=s["ssh"].get("auto_hostkeys", True), key_of=host_lookup_key)
+                               auto=s["ssh"].get("auto_hostkeys", True), key_of=host_lookup_key, jrows=jrows,
+                               via=via)
 
     # ------------------------------------------------------------------ firewall da aplicação
     @app.route("/firewall", methods=["GET", "POST"])

@@ -6,7 +6,7 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
 </style>{% endblock %}
 {% block body %}
 <h1>Jump hosts (gateway SSH)</h1>
-<p class="muted">Servidores SSH intermediários (bastião) para alcançar equipamentos que não são acessíveis direto deste servidor — como o <span class="mono">ssh -J</span>. O equipamento escolhe o jump host no cadastro (ou em lote, em Gestão de equipamentos). A autenticação e a verificação da chave do equipamento continuam ponta a ponta, daqui. A senha do jump host fica no perfil de <a href="{{ url_for('credentials') }}">Credenciais</a> (.env), nunca no YAML.</p>
+<p class="muted">Servidores SSH intermediários (bastião) para alcançar equipamentos que não são acessíveis direto deste servidor — como o <span class="mono">ssh -J</span>. O equipamento escolhe o jump host no cadastro (ou em lote, em Gestão de equipamentos). A autenticação e a verificação da chave do equipamento continuam ponta a ponta, daqui. O login no jump host usa um perfil de <a href="{{ url_for('credentials') }}">Credenciais</a>: senha (no .env, nunca no YAML) ou <b>chave SSH</b> (recomendado — gere em Credenciais → chave SSH e copie a pública para o <span class="mono">authorized_keys</span> do jump host).</p>
 {{ readonly_note() }}
 {% if test %}
 <div class="card" id="teste"><h2 style="margin-top:0">Teste — {{ test.name }}</h2>
@@ -21,7 +21,7 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
 <tr><th>Nome</th><th>Host</th><th>Credencial</th><th>Aprende chaves</th><th>Equipamentos</th><th>Descrição</th>{% if is_admin %}<th></th>{% endif %}</tr>
 {% for r in rows %}<tr>
 <td><b>{{ r.name }}</b></td><td class="mono">{{ r.host }}{% if r.port != 22 %}:{{ r.port }}{% endif %}</td>
-<td>{{ r.credential }}{% if not r.cred_ok %} <span class="pill critical">não existe</span>{% endif %}</td>
+<td>{{ r.credential }} <span class="muted small">({{ r.auth }})</span>{% if not r.cred_ok %} <span class="pill critical">não existe</span>{% endif %}</td>
 <td>{{ 'sim' if r.learn else 'não' }}</td>
 <td><a href="{{ url_for('hosts', q=r.name) }}">{{ r.used }}</a></td><td class="small">{{ r.description }}</td>
 {% if is_admin %}<td class="nw">

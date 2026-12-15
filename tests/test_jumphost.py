@@ -23,8 +23,13 @@ class _JumpSrv(paramiko.ServerInterface):
     def check_auth_password(self, username, password):
         return paramiko.AUTH_SUCCESSFUL if (username, password) == ("bastiao", "s3nha") else paramiko.AUTH_FAILED
 
+    def check_auth_publickey(self, username, key):
+        ok = username == "bastiao" and self.owner.auth_key is not None and \
+            key.get_base64() == self.owner.auth_key.get_base64()
+        return paramiko.AUTH_SUCCESSFUL if ok else paramiko.AUTH_FAILED
+
     def get_allowed_auths(self, username):
-        return "password"
+        return "publickey,password"
 
     def check_channel_request(self, kind, chanid):
         return paramiko.OPEN_SUCCEEDED if kind == "session" else paramiko.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
@@ -49,6 +54,7 @@ class FakeJump:
         self.key = paramiko.RSAKey.generate(1024)
         self.known_lines = known_lines
         self.forwarding = True
+        self.auth_key = None
         self.forwards, self.commands = [], []
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -299,3 +305,167 @@ def test_panel_jump_hosts_form_and_bulk(inst, monkeypatch):
     finally:
         jumphost.close_all()
         jump.close()
+
+
+# ---------------------------------------------------------------------------- v0.89: chave, host keys, import
+def test_jump_login_with_ssh_key_and_env(env, tmp_path):
+    home, dev, jump = env
+    _trust_jump(home, jump)
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    k = ed25519.Ed25519PrivateKey.generate()
+    kf = tmp_path / "bastiao_ed25519"
+    kf.write_bytes(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH,
+                                   serialization.NoEncryption()))
+    kf.chmod(0o600)
+    jump.auth_key = paramiko.PKey.from_path(str(kf))
+    s = _settings(jump)
+    s["credentials"]["bastiao"] = {"username": "bastiao", "key_file": str(kf)}
+    c = jumphost.client("sul", s)
+    assert c.get_transport().is_authenticated()
+    jumphost.close_all()
+    # senha vinda do .env do painel (env=), sem estar no ambiente do processo
+    s = _settings(jump)
+    s["credentials"]["bastiao"]["password_env"] = "SO_NO_ENV_DO_PAINEL"
+    with pytest.raises(Exception):
+        jumphost.client("sul", s)
+    c = jumphost.client("sul", s, env={"SO_NO_ENV_DO_PAINEL": "s3nha"})
+    assert c.get_transport().is_authenticated()
+
+
+def test_hostkeys_verify_through_jump(env):
+    from noc_toolkit.core import hostkeys as hk
+    home, dev, jump = env
+    _trust_jump(home, jump)
+    s = _settings(jump)
+    state = home / "state"
+    state.mkdir()
+    d = Device("BNG-TESTE", "127.0.0.1", "huawei", port=dev.port, jump_host="sul")
+    # o jump host conhece outra chave: nada gravado
+    jump.known_lines = _known_line(dev.port, paramiko.RSAKey.generate(1024))
+    r = hk.verify([d], s["ssh"], state, settings=s)[0]
+    assert r["status"] == "fail" and "OUTRA chave" in r["error"]
+    # conhece a mesma: gravada como aprendida
+    jump.known_lines = _known_line(dev.port, dev.key)
+    r = hk.verify([d], s["ssh"], state, settings=s)[0]
+    assert r["status"] == "added" and r["via"] == "sul" and r["jump"] == "confere"
+    kh = (home / ".ssh/known_hosts").read_text()
+    assert f"aprendida pelo jump host sul" in kh and dev.key.get_base64() in kh
+    notes = jumphost.key_notes(s["ssh"])
+    assert notes[f"[127.0.0.1]:{dev.port}"].startswith("aprendida pelo jump host sul")
+    r = hk.verify([d], s["ssh"], state, settings=s)[0]
+    assert r["status"] == "ok"
+    # sem settings (comportamento antigo) não passa pelo jump host
+    assert ("127.0.0.1", dev.port) in jump.forwards
+
+
+def test_import_with_jump_host(tmp_path):
+    from noc_toolkit.core.inventory_import import ImportFileError, apply_entries, parse_txt
+    from noc_toolkit.core.yamledit import yaml_rt
+    txt = ("nome;ip;plataforma;jump_host\nR1;192.0.2.1;huawei;bastiao-sul\nR2;192.0.2.2;huawei;\n"
+           "R3;192.0.2.3;huawei;direto\nR4;192.0.2.4;huawei;outro\n")
+    res = parse_txt(txt, jump_hosts=["bastiao-sul", "bastiao-norte"])
+    assert {e.name: e.jump_host for e in res.entries} == {"R1": "bastiao-sul", "R2": "", "R3": "direto"}
+    assert any("outro" in e and "não existe" in e for e in res.errors)
+    res = parse_txt(txt, jump_hosts=["bastiao-sul", "bastiao-norte"], default_jump="bastiao-norte")
+    assert {e.name: e.jump_host for e in res.entries}["R2"] == "bastiao-norte"
+    with pytest.raises(ImportFileError):
+        parse_txt(txt, jump_hosts=["bastiao-sul"], default_jump="nao-existe")
+    # posicional: 9ª coluna
+    res = parse_txt("R5 192.0.2.5 huawei - - 22 - - bastiao-sul\n", jump_hosts=["bastiao-sul"])
+    assert res.entries[0].jump_host == "bastiao-sul" and not res.errors
+    # só o nome: troca o jump host de um já cadastrado
+    data = yaml_rt().load("devices:\n  - {name: R1, host: 192.0.2.1, platform: huawei}\n")
+    rep = apply_entries(data, parse_txt("nome;jump_host\nR1;bastiao-sul\n", jump_hosts=["bastiao-sul"]).entries)
+    assert rep.updated and data["devices"][0]["jump_host"] == "bastiao-sul"
+
+
+def test_cli_import_jump_host(tmp_path, monkeypatch):
+    import shutil
+    from pathlib import Path as P
+
+    from noc_toolkit.cli import main
+    from noc_toolkit.core.inventory import load_inventory
+    root = P(__file__).resolve().parents[1]
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config").mkdir()
+    st = (root / "config/settings.example.yaml").read_text()
+    st = st.replace("\nmodules:\n", "\njump_hosts:\n  bastiao-sul: {host: 198.51.100.5, credential: default}\n\nmodules:\n", 1)
+    (tmp_path / "config/settings.yaml").write_text(st)
+    src = tmp_path / "lista.txt"
+    src.write_text("R1 192.0.2.1 huawei\nR2 192.0.2.2 huawei - - 22 - - direto\n")
+    assert main(["inventory-import", str(src), "--jump-host", "bastiao-sul"]) == 0
+    devs = {d.name: d for d in load_inventory(tmp_path / "inventory/devices.yaml")}
+    assert devs["R1"].jump_host == "bastiao-sul" and devs["R2"].jump_host == ""
+    assert main(["inventory-import", str(src), "--jump-host", "nao-existe"]) != 0
+
+
+def test_panel_import_key_and_hostkeys_page(inst, monkeypatch):
+    root, app = inst
+    monkeypatch.setenv("HOME", str(root))
+    c = login(app)
+    st = root / "config/settings.yaml"
+    st.write_text(st.read_text().replace("\nmodules:\n", "\njump_hosts:\n  bastiao-sul: {host: 198.51.100.5, "
+                                         "credential: default}\n\nmodules:\n", 1))
+    # importação com o jump host escolhido na tela
+    html = c.get("/equipamentos/importar").get_data(as_text=True)
+    assert 'name="jump_default"' in html and '<option value="bastiao-sul">' in html
+    import io
+    data = {"csrf": c.csrf, "jump_default": "bastiao-sul",
+            "file": (io.BytesIO(b"SW-J1;192.0.2.61;huawei\nSW-J2;192.0.2.62;huawei;-;-;22;-;-;direto\n"), "l.txt")}
+    r = c.post("/equipamentos/importar", data=data, content_type="multipart/form-data")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and "via bastiao-sul" in html and 'name="jump_default" value="bastiao-sul"' in html
+    tok = re.search(r'name="token" value="([0-9a-f]{32})"', html).group(1)
+    r = post(c, "/equipamentos/importar", token=tok, fname="l.txt", jump_default="bastiao-sul", apply="1")
+    assert r.status_code == 302
+    from noc_toolkit.core.inventory import load_inventory
+    devs = {d.name: d for d in load_inventory(root / "inventory/devices.yaml")}
+    assert devs["SW-J1"].jump_host == "bastiao-sul" and devs["SW-J2"].jump_host == ""
+    assert '"jump_host": "bastiao-sul"' in (root / "logs/web-audit.log").read_text()
+    # página de host keys: seção via jump host
+    html = c.get("/host-keys").get_data(as_text=True)
+    assert "Via jump host" in html and "SW-J1" in html
+    # chave SSH no perfil: gerar, mostrar a pública, recusar arquivo aberto, tirar
+    r = post(c, "/credenciais/default/chave", action="gerar")
+    kf = root / "state/ssh_keys/default_ed25519"
+    assert r.status_code == 302 and kf.is_file() and kf.stat().st_mode & 0o777 == 0o600
+    assert f"key_file: {kf}" in st.read_text()
+    html = c.get("/credenciais").get_data(as_text=True)
+    assert "ssh-ed25519 " in html and "BEGIN" not in html and "jump bastiao-sul" in html
+    assert "(chave)" in c.get("/jump-hosts").get_data(as_text=True)
+    other = root / "aberta"
+    other.write_bytes(kf.read_bytes())
+    other.chmod(0o644)
+    r = post(c, "/credenciais/default/chave", action="usar", key_file=str(other))
+    assert "chmod 600" in c.get(r.headers["Location"]).get_data(as_text=True)
+    r = post(c, "/credenciais/default/chave", action="remover")
+    import yaml
+    assert not kf.exists() and "key_file" not in yaml.safe_load(st.read_text())["credentials"]["default"]
+    other.chmod(0o600)
+    r = post(c, "/credenciais/default/chave", action="usar", key_file=str(other))
+    assert f"key_file: {other}" in st.read_text()
+    (root / "lixo").write_text("não é chave")
+    (root / "lixo").chmod(0o600)
+    post(c, "/credenciais/default/chave", action="remover")
+    r = post(c, "/credenciais/default/chave", action="usar", key_file=str(root / "lixo"))
+    assert "não é uma chave privada" in c.get(r.headers["Location"]).get_data(as_text=True)
+    audit = (root / "logs/web-audit.log").read_text()
+    assert "credencial-chave-gerada" in audit and "credencial-chave-removida" in audit
+
+
+def test_report_shows_via_jump_host(tmp_path, monkeypatch):
+    import dataclasses
+
+    from noc_toolkit.cli import main
+    from noc_toolkit.modules.bgp.module import BgpHealthModule
+    orig = BgpHealthModule.demo
+
+    def demo(self):
+        devs, outs, unr = orig(self)
+        return [dataclasses.replace(devs[0], jump_host="bastiao-sul"), *devs[1:]], outs, unr
+    monkeypatch.setattr(BgpHealthModule, "demo", demo)
+    monkeypatch.chdir(tmp_path)
+    main(["bgp", "--demo", "-q", "--output-dir", str(tmp_path / "r")])
+    html = next((tmp_path / "r").glob("bgp_health_*.html")).read_text()
+    assert html.count('class="via"') == 1 and ">via bastiao-sul</span>" in html

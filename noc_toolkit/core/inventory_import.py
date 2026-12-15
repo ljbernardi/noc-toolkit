@@ -2,7 +2,7 @@
 
 Formato (uma linha por equipamento; linhas vazias e iniciadas por # são ignoradas):
 
-    nome  ip  plataforma  grupo  site  porta  tags  credencial
+    nome  ip  plataforma  grupo  site  porta  tags  credencial  jump_host
 
 - Separador: ";" , "|", tabulação ou "," — ou espaços (use aspas para valores com espaço: "Filial Norte").
 - Cabeçalho opcional: se a 1ª linha tiver os nomes das colunas (nome/name/host, ip, plataforma/platform,
@@ -15,6 +15,8 @@ Formato (uma linha por equipamento; linhas vazias e iniciadas por # são ignorad
   Nos já cadastrados as tags são SOMADAS às que existem (--replace-tags substitui).
 - Só marcar quem já está cadastrado: deixe ip e plataforma vazios ("-") — ou use um cabeçalho só com
   nome e tags/credencial. Nome que não está no inventário é avisado e ignorado.
+- jump_host: nome de um jump host de jump_hosts (settings.yaml), "direto" (sem jump host) ou vazio (mantém o do
+  grupo/padrão). --jump-host / a opção do painel aplicam um jump host às linhas que vierem sem.
 """
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ from typing import Any, Iterable
 
 from .inventory import PLATFORMS, SERIES, normalize_tag, resolve_platform
 
-COLUMNS = ("name", "host", "platform", "group", "site", "port", "tags", "credential")
+COLUMNS = ("name", "host", "platform", "group", "site", "port", "tags", "credential", "jump_host")
 HEADER_ALIASES = {
     "name": ("nome", "name", "hostname", "equipamento", "device", "dispositivo"),
     "host": ("ip", "host", "endereco", "endereço", "address", "ip_gerencia", "ip_gerência", "mgmt",
@@ -39,7 +41,11 @@ HEADER_ALIASES = {
     "role": ("funcao", "função", "role"),
     "tags": ("tags", "tag", "marcacao", "marcação", "marcacoes", "marcações"),
     "credential": ("credencial", "credential", "perfil"),
+    "jump_host": ("jump_host", "jump", "jumphost", "jump-host", "bastiao", "bastião", "gateway", "gateway_ssh",
+                  "proxy", "proxy_ssh"),
 }
+_JUMP = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,31}$")
+NO_JUMP = ("direto", "nenhum", "none", "sem")
 _HOSTNAME = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
 _TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}$")
@@ -61,6 +67,7 @@ class Entry:
     role: str = ""
     tags: list[str] = field(default_factory=list)
     credential: str = ""
+    jump_host: str = ""                 # "" = não mexe; "direto" = sem jump host (anula o do grupo/padrão)
 
     @property
     def partial(self) -> bool:
@@ -84,6 +91,8 @@ class Entry:
             d["tags"] = self.tags
         if self.credential:
             d["credential"] = self.credential
+        if self.jump_host:
+            d["jump_host"] = self.jump_host
         return d
 
 
@@ -98,7 +107,8 @@ class ParseResult:
 
 
 COLUMN_LABELS = {"": "(ignorar)", "name": "nome", "host": "ip", "platform": "plataforma", "group": "grupo",
-                 "site": "site", "port": "porta", "role": "funcao", "tags": "tags", "credential": "credencial"}
+                 "site": "site", "port": "porta", "role": "funcao", "tags": "tags", "credential": "credencial",
+                 "jump_host": "jump_host"}
 XLSX_MAX_BYTES = 5 * 1024 * 1024
 
 
@@ -186,7 +196,7 @@ def suggest_columns(text: str, delimiter: str | None = None, samples: int = 3) -
         order = list(COLUMNS)
         sixth = [r[5].strip() for r in body if len(r) > 5 and r[5].strip() not in ("", "-", "--")]
         if sixth and sum(1 for v in sixth if not v.isdigit() and re.search(r"[A-Za-z]", v)) > len(sixth) / 2:
-            order = ["name", "host", "platform", "group", "site", "tags", "credential"]
+            order = ["name", "host", "platform", "group", "site", "tags", "credential", "jump_host"]
     order = (order + [""] * ncols)[:max(ncols, len(order))]
     cols = [[r[i].strip() for r in body if i < len(r) and r[i].strip()][:samples] for i in range(ncols)]
     return {"order": order[:ncols], "header": bool(hdr), "samples": cols, "ncols": ncols, "delimiter": delim,
@@ -282,7 +292,7 @@ def _header_map(cells: list[str]) -> list[str] | None:
         keys.append(key or "")
     found = {k for k in keys if k}
     # cabeçalho completo (nome, ip, ...) ou só para marcar os já cadastrados (nome + tags/credencial)
-    if "name" in found and ({"host"} <= found and len(found) >= 3 or found & {"tags", "credential"}):
+    if "name" in found and ({"host"} <= found and len(found) >= 3 or found & {"tags", "credential", "jump_host"}):
         return keys
     return None
 
@@ -312,9 +322,19 @@ def read_source(path: Path) -> tuple[str, str]:
 
 def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
               normalize_tags: bool = True, columns: list[str] | None = None,
-              skip_header: bool | None = None) -> ParseResult:
+              skip_header: bool | None = None, jump_hosts: Iterable[str] | None = None,
+              default_jump: str = "") -> ParseResult:
     """columns: mapeamento explícito (uma chave de COLUMN_LABELS por coluna, "" = ignorar); skip_header: com
-    mapeamento explícito, se a 1ª linha é cabeçalho (None = detecta)."""
+    mapeamento explícito, se a 1ª linha é cabeçalho (None = detecta). jump_hosts: nomes cadastrados (valida a coluna
+    jump_host; None = não valida); default_jump: jump host dos equipamentos novos/linhas sem a coluna preenchida
+    ("direto" = grava sem jump host)."""
+    known_jumps = set(jump_hosts) if jump_hosts is not None else None
+    default_jump = (default_jump or "").strip().lower()
+    if default_jump in NO_JUMP:
+        default_jump = "direto"
+    if default_jump and default_jump != "direto" and (
+            not _JUMP.match(default_jump) or (known_jumps is not None and default_jump not in known_jumps)):
+        raise ImportFileError(f"jump host '{default_jump}' não existe (Configurações → Jump hosts)")
     lines = text.splitlines()
     res = ParseResult(delimiter=delimiter or detect_delimiter(lines))
     if columns is not None:
@@ -391,7 +411,19 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
         if cred and not _NAME.match(cred):
             res.errors.append(f"{where}: perfil de credencial '{cred}' inválido")
             continue
-        if partial and not (tags or cred or any(vals.get(k) for k in ("group", "site", "port", "role"))):
+        jump = vals.get("jump_host", "").strip().lower()
+        if jump in NO_JUMP:
+            jump = "direto"
+        if jump and jump != "direto":
+            if not _JUMP.match(jump):
+                res.errors.append(f"{where}: jump host '{jump}' inválido")
+                continue
+            if known_jumps is not None and jump not in known_jumps:
+                res.errors.append(f"{where}: jump host '{jump}' não existe (cadastre em Configurações → Jump hosts)")
+                continue
+        if not jump and default_jump:
+            jump = default_jump
+        if partial and not (tags or cred or jump or any(vals.get(k) for k in ("group", "site", "port", "role"))):
             res.errors.append(f"{where}: só o nome '{name}', sem nada para atualizar")
             continue
         port_s = vals.get("port", "")
@@ -414,7 +446,7 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
                 res.warnings.append(f"{where}: {host}:{port} também está na linha {seen_addr[(host, port)]}")
             seen_addr.setdefault((host, port), no)
         res.entries.append(Entry(no, name, host, plat.strip().lower(), vals.get("group", ""), vals.get("site", ""),
-                                 port, vals.get("role", ""), tags, cred))
+                                 port, vals.get("role", ""), tags, cred, jump))
     res.order = order
     if no_port:
         lst = ", ".join(map(str, no_port[:10])) + (f" e mais {len(no_port) - 10}" if len(no_port) > 10 else "")
@@ -490,7 +522,7 @@ def apply_entries(data: Any, entries: list[Entry], only_new: bool = False, repla
             rep.skipped.append(e.name)
             continue
         changes = []
-        for k in ("host", "platform", "group", "site", "port", "role", "tags", "credential"):
+        for k in ("host", "platform", "group", "site", "port", "role", "tags", "credential", "jump_host"):
             if k not in new:
                 continue
             old = cur.get(k)
@@ -505,7 +537,8 @@ def apply_entries(data: Any, entries: list[Entry], only_new: bool = False, repla
                 if k in cur:
                     cur[k] = v
                 else:                       # campo novo: entra logo após o vizinho lógico (ex.: port após platform)
-                    order = ["name", "host", "platform", "port", "group", "site", "role", "tags", "credential"]
+                    order = ["name", "host", "platform", "port", "group", "site", "role", "tags", "credential",
+                             "jump_host"]
                     prev = [x for x in order[:order.index(k)] if x in cur]
                     pos = list(cur.keys()).index(prev[-1]) + 1 if prev else len(cur)
                     cur.insert(pos, k, v)

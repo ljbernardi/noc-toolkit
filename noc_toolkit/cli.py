@@ -214,7 +214,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ii = sub.add_parser("inventory-import", parents=common,
                         help="gera/atualiza o devices.yaml a partir de um TXT "
-                             "(nome, ip, plataforma, grupo, site, porta, tags, credencial)",
+                             "(nome, ip, plataforma, grupo, site, porta, tags, credencial, jump_host)",
                         description="Lê um arquivo TXT com uma linha por equipamento (nome ip plataforma grupo site "
                                     "porta tags credencial) e cria ou atualiza o inventário. A porta SSH é gravada "
                                     "em cada equipamento e usada na conexão. As tags marcam equipamentos para "
@@ -226,7 +226,10 @@ def build_parser() -> argparse.ArgumentParser:
                          "ex.: --map-tag regiaosul=regiao-sul")
     ii.add_argument("--columns", metavar="LISTA",
                     help="o que é cada coluna, em ordem, separado por vírgula (nome,ip,plataforma,grupo,site,porta,"
-                         "funcao,tags,credencial; '-' = ignorar). Ex.: --columns ip,nome,plataforma,-,tags")
+                         "funcao,tags,credencial,jump_host; '-' = ignorar). Ex.: --columns ip,nome,plataforma,-,tags")
+    ii.add_argument("--jump-host", metavar="NOME",
+                    help="jump host (de jump_hosts no settings.yaml) para as linhas sem a coluna jump_host "
+                         "preenchida; 'direto' = sem jump host")
     ii.add_argument("--dry-run", action="store_true", help="mostra o resultado sem gravar")
     ii.add_argument("--no-backup", action="store_true", help="não cria devices.yaml.bak-<data>")
     ii.add_argument("--only-new", action="store_true", help="só adiciona; não altera equipamentos já cadastrados")
@@ -626,7 +629,7 @@ def cmd_hostkeys(args) -> int:
                 print("Cancelado.")
                 return EXIT_ERROR
         try:
-            res = hk.replace(d, ssh, state_dir, cur["new"]["b64"], timeout=args.timeout)
+            res = hk.replace(d, ssh, state_dir, cur["new"]["b64"], timeout=args.timeout, settings=settings)
         except hk.HostKeyError as exc:
             audit.write(log_dir, who, "cli", "hostkey-troca-recusada", d.name, motivo=str(exc)[:200])
             print(f"ERRO: {exc}", file=sys.stderr)
@@ -641,12 +644,15 @@ def cmd_hostkeys(args) -> int:
         return EXIT_OK
     print(f"Conferindo a host key de {len(devices)} equipamento(s) (sem login)...")
     res = hk.verify(devices, ssh, state_dir, add=not args.no_add, workers=args.workers, timeout=args.timeout,
-                    source="hostkeys scan")
+                    source="hostkeys scan", settings=settings)
     count: dict[str, int] = {}
     for r in res:
         count[r["status"]] = count.get(r["status"], 0) + 1
+        via = (f"  (via jump host {r['via']}: " + {"confere": "o jump host conhece a mesma chave",
+                                                   "desconhecida": "o jump host não conhecia"}.get(r.get("jump", ""), "")
+               + ")") if r.get("via") else ""
         if r["status"] == "added":
-            print(f"  + {r['device']:<24} gravada   {r['new']['type']} {r['new']['sha256']}")
+            print(f"  + {r['device']:<24} gravada   {r['new']['type']} {r['new']['sha256']}{via}")
         elif r["status"] == "new":
             print(f"  ? {r['device']:<24} sem host key gravada: {r['new']['type']} {r['new']['sha256']}")
         elif r["status"] == "changed":
@@ -1747,7 +1753,9 @@ def cmd_inventory_import(args) -> int:
         text, encoding = read_source(src)
         if encoding != "UTF-8":
             print(f"{src}: lido como {encoding}" + (" (não é UTF-8)" if "xlsx" not in encoding else ""))
-        res = parse_txt(text, args.default_port, delim, normalize_tags=not args.no_normalize_tags, columns=cols)
+        jumps = sorted((load_settings(_paths(args)[0]).get("jump_hosts") or {}).keys())
+        res = parse_txt(text, args.default_port, delim, normalize_tags=not args.no_normalize_tags, columns=cols,
+                        jump_hosts=jumps, default_jump=args.jump_host or "")
     except ImportFileError as exc:
         print(f"ERRO: {exc}", file=sys.stderr)
         return EXIT_ERROR
@@ -1817,7 +1825,8 @@ def cmd_inventory_import(args) -> int:
         e = next(x for x in res.entries if x.name == name)
         addr = f"{e.host}:{e.port}"
         print(f"  + {name:<24} {addr:<22} {e.platform:<18} grupo={e.group or '—'} site={e.site or '—'}"
-              + (f" tags={','.join(e.tags)}" if e.tags else "") + (f" credencial={e.credential}" if e.credential else ""))
+              + (f" tags={','.join(e.tags)}" if e.tags else "") + (f" credencial={e.credential}" if e.credential else "")
+              + (f" jump_host={e.jump_host}" if e.jump_host else ""))
     for name, changes in rep.updated:
         print(f"  ~ {name:<24} " + "; ".join(changes))
     if rep.unchanged:

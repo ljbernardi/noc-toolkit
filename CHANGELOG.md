@@ -18,6 +18,24 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.89.0] - 2026-12-15
+
+### Adicionado
+- **Importação com jump host:** coluna `jump_host` (9ª na ordem padrão ou por cabeçalho; `direto` = sem jump host),
+  lista "Jump host das linhas sem a coluna" na tela de importação (envio e prévia, com a contagem por jump host) e
+  `inventory-import --jump-host NOME`. Nome não cadastrado = erro na linha.
+- **Login por chave SSH nos perfis de credencial** (jump hosts e equipamentos): gerar chave ed25519 no painel
+  (`state/ssh_keys/`, 600, mostra só a pública e a fingerprint para o `authorized_keys`), usar uma chave do servidor
+  (recusa arquivo aberto para outros usuários ou que não seja chave; senha da chave no `.env`) ou tirar a chave.
+  Jump hosts mostram se entram por senha ou chave.
+- **"Via jump host"** na tela Host keys (seção com jump host, situação e origem da chave), nas trocas pendentes e nos
+  sem chave, e nos relatórios (ao lado do IP, com a situação da host key na coleta).
+
+### Corrigido
+- `hostkeys scan`, a busca automática após importar/restaurar e a troca de chave em alerta agora passam pelo jump
+  host do equipamento (antes tentavam direto). Chave que o jump host conhece diferente não é gravada.
+- **Testar** jump host no painel: o login usa o `.env` (o painel não carrega as senhas no processo).
+
 ## [0.88.0] - 2026-12-15
 
 ### Adicionado

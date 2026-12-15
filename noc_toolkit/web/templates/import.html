@@ -1,7 +1,9 @@
 {% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Importar equipamentos{% endblock %}
-{% macro keep(cols=True, tm=True, skip='') %}<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="fname" value="{{ fname }}">
+{% macro jump_select(cur) %}<label>Jump host das linhas sem a coluna jump_host</label><select name="jump_default" style="width:100%"><option value="">(nenhum — vale o do grupo/padrão)</option><option value="direto"{{ ' selected' if cur == 'direto' }}>direto — sem jump host</option>{% for j in jump_names or [] %}<option value="{{ j }}"{{ ' selected' if cur == j }}>{{ j }}</option>{% endfor %}</select>{% endmacro %}
+{% macro keep(cols=True, tm=True, skip='', jump=True) %}<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="fname" value="{{ fname }}">
 {% if only_new %}<input type="hidden" name="only_new" value="1">{% endif %}{% if replace %}<input type="hidden" name="replace_tags" value="1">{% endif %}
 {% if cols and mapped %}{% for c in order %}<input type="hidden" name="col" value="{{ c }}">{% endfor %}{% if has_header %}<input type="hidden" name="has_header" value="1">{% endif %}{% endif %}
+{% if jump and def_jump %}<input type="hidden" name="jump_default" value="{{ def_jump }}">{% endif %}
 {% if tm %}{% for a, b in (tagmap or {}).items() if a != skip %}<input type="hidden" name="tagmap" value="{{ a }}={{ b }}">{% endfor %}{% endif %}{% endmacro %}
 {% block body %}
 <h1>Importar equipamentos (TXT, CSV ou planilha XLSX)</h1>
@@ -12,13 +14,14 @@
   <input type="file" name="file" accept=".txt,.csv,.xlsx,.xlsm" required>
   <label><input type="checkbox" name="only_new" value="1"> Só adicionar novos (não altera os existentes)</label>
   <label><input type="checkbox" name="replace_tags" value="1"> Substituir as tags (padrão: somar)</label>
+  {% if jump_names %}<div style="max-width:420px">{{ jump_select('') }}</div>{% endif %}
   <p><button {{ 'disabled' if not is_admin }}>Ver prévia</button></p>
 </form>
 <p class="small">Modelos para preencher: <a class="btn sec" href="{{ url_for('hosts_template', kind='txt') }}">⬇ Modelo TXT</a> <a class="btn sec" href="{{ url_for('hosts_template', kind='csv') }}">⬇ Modelo CSV</a></p>
-<p class="muted small">Na prévia você confere e, se precisar, <b>escolhe o que é cada coluna</b>. Colunas, nesta ordem: <b>nome; ip; plataforma; grupo; site; porta; tags; credencial</b> — ou com cabeçalho na 1ª linha (aí a ordem é a do cabeçalho, e dá para incluir <span class="mono">funcao</span>). Só nome, ip e plataforma são obrigatórios; vazio ou "-" nos outros; porta vazia = 22. Sem a coluna porta (nome ip plataforma grupo site tags), as tags são reconhecidas com aviso. Várias tags na mesma coluna: <span class="mono">regiao-a+regiao-b</span>. <b>Tags novas são criadas automaticamente.</b> Linha só com nome e tags marca um equipamento já cadastrado.</p>
+<p class="muted small">Na prévia você confere e, se precisar, <b>escolhe o que é cada coluna</b>. Colunas, nesta ordem: <b>nome; ip; plataforma; grupo; site; porta; tags; credencial; jump_host</b> — ou com cabeçalho na 1ª linha (aí a ordem é a do cabeçalho, e dá para incluir <span class="mono">funcao</span>). Só nome, ip e plataforma são obrigatórios; vazio ou "-" nos outros; porta vazia = 22. Sem a coluna porta (nome ip plataforma grupo site tags), as tags são reconhecidas com aviso. Várias tags na mesma coluna: <span class="mono">regiao-a+regiao-b</span>. <b>Tags novas são criadas automaticamente.</b> <b>Jump host:</b> a coluna <span class="mono">jump_host</span> (nome cadastrado em Configurações → Jump hosts, ou <span class="mono">direto</span>) ou a lista acima, que vale para as linhas que vierem sem. Linha só com nome e tags marca um equipamento já cadastrado.</p>
 </div>
 {% else %}
-<form class="card" method="post">{{ csrf_field() }}{{ keep(cols=False) }}
+<form class="card" method="post">{{ csrf_field() }}{{ keep(cols=False, jump=False) }}
   <h2 style="margin-top:0">Colunas de {{ fname }}</h2>
   <p class="small muted">{{ 'Escolhidas por você.' if mapped else ('Lidas do cabeçalho.' if sug.header else 'Ordem padrão detectada.') }} Troque o que estiver errado e clique em <b>Aplicar</b>; "(ignorar)" descarta a coluna. Obrigatórios: nome, ip e plataforma (ou só nome, para marcar já cadastrados).</p>
   <div class="tbl"><table class="colmap"><tr>{% for i in range(sug.ncols) %}<th>
@@ -27,10 +30,13 @@
   {% for j in range(3) %}<tr>{% for c in sug.samples %}<td class="small mono">{{ c[j] if j < c|length else '' }}</td>{% endfor %}</tr>{% endfor %}
   </table></div>
   <label><input type="checkbox" name="has_header" value="1"{{ ' checked' if has_header }}> A 1ª linha é cabeçalho (não importar)</label>
+  {% if jump_names %}<div style="max-width:420px">{{ jump_select(def_jump) }}</div>{% endif %}
   <p><button class="sec">Aplicar e ver a prévia de novo</button></p>
 </form>
 <div class="card">
   <p><b>{{ res.entries|length }}</b> linha(s) válidas{% if res.errors %}, <b>{{ res.errors|length }}</b> com erro{% endif %}.</p>
+  {% set jcount = {} %}{% for e in res.entries if e.jump_host %}{% set _ = jcount.update({e.jump_host: jcount.get(e.jump_host, 0) + 1}) %}{% endfor %}
+  {% if jcount %}<p class="small">Jump host: {% for j, n in jcount|dictsort %}<span class="tag">{{ 'direto' if j == 'direto' else 'via ' ~ j }} <span class="muted">{{ n }}</span></span> {% endfor %}</p>{% endif %}
   {% if res.errors %}<details open><summary>Erros (ignorados)</summary><ul>{% for e in res.errors[:50] %}<li class="small">{{ e }}</li>{% endfor %}</ul></details>{% endif %}
   {% if res.warnings %}<details><summary>Avisos</summary><ul>{% for e in res.warnings[:50] %}<li class="small">{{ e }}</li>{% endfor %}</ul></details>{% endif %}
   {% if rep %}<p>Novos: <b>{{ rep.added|length }}</b> · atualizados: <b>{{ rep.updated|length }}</b> · sem mudança: {{ rep.unchanged|length }} · grupos novos: {{ rep.groups_created|length }}{% if rep.not_found %} · não encontrados: {{ rep.not_found|length }}{% endif %}</p>

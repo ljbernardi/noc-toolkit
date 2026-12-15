@@ -58,11 +58,13 @@ def _key_dict(key) -> dict[str, str]:
 
 # ---------------------------------------------------------------------------------------------- busca
 def scan(host: str, port: int = 22, key_types: list[str] | None = None, timeout: float = 8.0,
-         disabled_algorithms: dict | None = None):
-    """Host key do equipamento (paramiko PKey). Só a troca de chaves: não autentica nem roda comandos."""
+         disabled_algorithms: dict | None = None, sock: Any = None):
+    """Host key do equipamento (paramiko PKey). Só a troca de chaves: não autentica nem roda comandos.
+    sock: canal já aberto até o equipamento (jump host)."""
     import paramiko
 
-    sock = socket.create_connection((host, int(port)), timeout=timeout)
+    if sock is None:
+        sock = socket.create_connection((host, int(port)), timeout=timeout)
     t = paramiko.Transport(sock, disabled_algorithms=disabled_algorithms or None)
     t.banner_timeout = timeout
     try:
@@ -119,7 +121,7 @@ def _ensure(path: Path) -> None:
         os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600))
 
 
-def append_key(ssh_cfg: dict[str, Any], name: str, key_type: str, b64: str) -> Path:
+def append_key(ssh_cfg: dict[str, Any], name: str, key_type: str, b64: str, note: str = "") -> Path:
     path = target_file(ssh_cfg)
     with _locked(path):
         _ensure(path)
@@ -127,6 +129,8 @@ def append_key(ssh_cfg: dict[str, Any], name: str, key_type: str, b64: str) -> P
         with path.open("a", encoding="utf-8") as fh:
             if text and not text.endswith("\n"):
                 fh.write("\n")
+            if note:
+                fh.write(f"# {' '.join(note.split())}\n")
             fh.write(f"{name} {key_type} {b64}\n")
     return path
 
@@ -232,30 +236,61 @@ def record_mismatch(state_dir: Path, device: Device, got, expected) -> None:
     _set_alert(state_dir, device, old, _key_dict(got), "coleta")
 
 
+def _scan_dev(device: Device, settings: dict[str, Any] | None, timeout: float, dis: dict | None,
+              key_types: list[str] | None = None):
+    """scan direto ou, com jump_host (e settings), por um canal aberto no jump host."""
+    sock = None
+    if getattr(device, "jump_host", "") and settings is not None:
+        from . import jumphost
+        sock = jumphost.open_channel(device.jump_host, settings, device.host, device.port or 22, timeout=timeout)
+    return scan(device.host, device.port or 22, key_types=key_types, timeout=timeout, disabled_algorithms=dis,
+                sock=sock)
+
+
 def _stored(known, name: str) -> list[dict[str, str]]:
     entry = known.lookup(name)
     return [_key_dict(k) for k in entry.values()] if entry else []
 
 
 # ---------------------------------------------------------------------------------------------- conferência
-def check_device(device: Device, ssh_cfg: dict[str, Any], known, timeout: float = 8.0) -> dict[str, Any]:
-    """{"status": ok|added|changed|fail|new, ...} sem gravar nada."""
+def check_device(device: Device, ssh_cfg: dict[str, Any], known, timeout: float = 8.0,
+                 settings: dict[str, Any] | None = None) -> dict[str, Any]:
+    """{"status": ok|added|changed|fail|new, ...} sem gravar nada. Com jump_host (e settings), busca pelo jump
+    host; chave nova é comparada com a que o jump host conhece ("jump": confere | desconhecida; outra = fail)."""
     name = host_lookup_key(device)
     old = _stored(known, name)
     dis = ssh_cfg.get("disabled_algorithms") or None
+    jh = getattr(device, "jump_host", "") if settings is not None else ""
+    if jh:
+        settings = dict(settings, ssh=ssh_cfg)
+    scan = lambda **kw: _scan_dev(device, settings, timeout, dis, **kw)  # noqa: E731
     try:
         if not old:
-            key = scan(device.host, device.port or 22, timeout=timeout, disabled_algorithms=dis)
-            return {"status": "new", "name": name, "new": _key_dict(key), "old": []}
+            key = scan()
+            r = {"status": "new", "name": name, "new": _key_dict(key), "old": []}
+            if jh:
+                from . import jumphost
+                r["via"] = jh
+                try:
+                    jk = jumphost._jump_known(jh, settings, device.host, device.port or 22)
+                except Exception:  # noqa: BLE001
+                    jk = []
+                same_type = [b for t, b in jk if t == key.get_name()]
+                r["jump"] = "confere" if key.get_base64() in same_type else "desconhecida"
+                if same_type and r["jump"] != "confere":
+                    return {"status": "fail", "name": name, "via": jh, "old": [],
+                            "error": f"o jump host {jh} conhece OUTRA chave {key.get_name()} para este equipamento "
+                                     f"(apresentada: {r['new']['sha256']}) — nada gravado; confira"}
+            return r
         types = [a for o in old for a in FAMILY.get(o["type"], [o["type"]])]
         import paramiko
         try:
-            key = scan(device.host, device.port or 22, key_types=types, timeout=timeout, disabled_algorithms=dis)
+            key = scan(key_types=types)
         except (paramiko.SSHException, HostKeyError) as exc:
             if not isinstance(exc, HostKeyError) and "host key" not in str(exc).lower():
                 raise
             # o equipamento não oferece mais os tipos gravados: chave (e tipo) trocados
-            key = scan(device.host, device.port or 22, timeout=timeout, disabled_algorithms=dis)
+            key = scan()
             return {"status": "changed", "name": name, "new": _key_dict(key), "old": old}
         got = _key_dict(key)
         same = any(o["type"] == got["type"] and o["b64"] == got["b64"] for o in old)
@@ -265,17 +300,29 @@ def check_device(device: Device, ssh_cfg: dict[str, Any], known, timeout: float 
 
 
 def verify(devices: Iterable[Device], ssh_cfg: dict[str, Any], state_dir: Path, add: bool = True,
-           workers: int = 10, timeout: float = 8.0, source: str = "verificação") -> list[dict[str, Any]]:
-    """Confere todos; grava as chaves novas (add) e registra/limpa os alertas. Devolve um resultado por equipamento."""
+           workers: int = 10, timeout: float = 8.0, source: str = "verificação",
+           settings: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Confere todos; grava as chaves novas (add) e registra/limpa os alertas. Devolve um resultado por equipamento.
+    settings: necessário para buscar pelos jump hosts dos equipamentos que têm jump_host."""
     devs = list(devices)
     known = load_known(ssh_cfg)
-    with ThreadPoolExecutor(max_workers=max(1, min(workers, 32))) as ex:
-        results = list(ex.map(lambda d: check_device(d, ssh_cfg, known, timeout), devs))
+    try:
+        with ThreadPoolExecutor(max_workers=max(1, min(workers, 32))) as ex:
+            results = list(ex.map(lambda d: check_device(d, ssh_cfg, known, timeout, settings), devs))
+    finally:
+        if settings is not None and any(getattr(d, "jump_host", "") for d in devs):
+            from . import jumphost
+            jumphost.close_all()
     for d, r in zip(devs, results):
         r["device"] = d.name
         if r["status"] == "new":
             if add:
-                append_key(ssh_cfg, r["name"], r["new"]["type"], r["new"]["b64"])
+                note = ""
+                if r.get("via"):
+                    note = (f"aprendida pelo jump host {r['via']} ({r['new']['sha256']})" if r.get("jump") == "confere"
+                            else f"gravada via jump host {r['via']}, sem confirmação do jump host "
+                                 f"({r['new']['sha256']})")
+                append_key(ssh_cfg, r["name"], r["new"]["type"], r["new"]["b64"], note=note)
                 r["status"] = "added"
         elif r["status"] == "changed":
             r["fresh"] = _set_alert(state_dir, d, r["old"], r["new"], source)
@@ -287,7 +334,7 @@ def verify(devices: Iterable[Device], ssh_cfg: dict[str, Any], state_dir: Path, 
 
 
 def replace(device: Device, ssh_cfg: dict[str, Any], state_dir: Path, expected_b64: str,
-            timeout: float = 8.0) -> dict[str, Any]:
+            timeout: float = 8.0, settings: dict[str, Any] | None = None) -> dict[str, Any]:
     """Aceita a chave nova do alerta: confere de novo e só troca se for a mesma que o administrador viu."""
     name = host_lookup_key(device)
     cur = (load_state(state_dir).get("changed") or {}).get(name)
@@ -296,8 +343,9 @@ def replace(device: Device, ssh_cfg: dict[str, Any], state_dir: Path, expected_b
     if cur["new"]["b64"] != expected_b64:
         raise HostKeyError(f"{device.name}: o alerta mudou desde que a página foi aberta — confira de novo")
     try:
-        key = scan(device.host, device.port or 22, key_types=FAMILY.get(cur["new"]["type"], [cur["new"]["type"]]),
-                   timeout=timeout, disabled_algorithms=ssh_cfg.get("disabled_algorithms") or None)
+        jset = dict(settings, ssh=ssh_cfg) if settings is not None else None
+        key = _scan_dev(device, jset, timeout, ssh_cfg.get("disabled_algorithms") or None,
+                        key_types=FAMILY.get(cur["new"]["type"], [cur["new"]["type"]]))
     except Exception as exc:  # noqa: BLE001
         raise HostKeyError(f"{device.name}: sem resposta SSH para conferir a chave ({exc})") from exc
     got = _key_dict(key)
@@ -310,7 +358,12 @@ def replace(device: Device, ssh_cfg: dict[str, Any], state_dir: Path, expected_b
         if f.is_file() and os.access(f, os.W_OK):
             with _locked(f):
                 removed += remove_host(f, name)
-    path = append_key(ssh_cfg, name, got["type"], got["b64"])
+    via = getattr(device, "jump_host", "") if settings is not None else ""
+    path = append_key(ssh_cfg, name, got["type"], got["b64"],
+                      note=f"trocada via jump host {via} ({got['sha256']})" if via else "")
+    if via:
+        from . import jumphost
+        jumphost.close_all()
     _clear_alert(state_dir, name)
     return {"name": name, "removed": removed, "file": str(path), "old": cur.get("old") or [], "new": got}
 

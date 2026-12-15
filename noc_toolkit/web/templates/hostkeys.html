@@ -29,7 +29,7 @@ Cisco <span class="mono">show crypto key mypubkey rsa</span>, Juniper <span clas
 <div class="tbl"><table>
 <tr><th>Equipamento</th><th>Chave gravada</th><th>Chave NOVA</th><th>Visto</th>{% if is_admin %}<th>Aceitar a nova</th>{% endif %}</tr>
 {% for r in rows %}<tr>
-<td><b>{{ r.device }}</b><br><span class="mono small">{{ r.key }}</span></td>
+<td><b>{{ r.device }}</b><br><span class="mono small">{{ r.key }}</span>{% if via.get(r.device) %}<br><span class="tag">via {{ via[r.device] }}</span>{% endif %}</td>
 <td class="small">{% for o in r.old %}<div class="mono">{{ o.type }}<br>{{ o.sha256 }}<br><span class="muted">{{ o.md5 }}</span></div>{% else %}<span class="muted">—</span>{% endfor %}</td>
 <td class="small"><div class="mono"><b>{{ r.new.type }}<br>{{ r.new.sha256 }}</b><br><span class="muted">{{ r.new.md5 }}</span></div></td>
 <td class="small nw">{{ r.seen.replace('T', ' ') }}<br><span class="muted">{{ r.source }}{% if r.first != r.seen %} · desde {{ r.first.replace('T', ' ') }}{% endif %}</span></td>
@@ -49,6 +49,18 @@ Cisco <span class="mono">show crypto key mypubkey rsa</span>, Juniper <span clas
 <h2>Sem host key gravada ({{ missing|length }})</h2>
 {% if not missing %}<p class="muted">Todos os {{ total }} equipamentos têm host key no known_hosts.</p>{% else %}
 <p class="small muted">Até gravar a chave, a coleta nesses equipamentos falha com "Host key desconhecida".</p>
-<p class="small">{% for d in missing %}<span class="tag">{{ d.name }} <span class="muted">{{ key_of(d) }}</span></span> {% endfor %}</p>
+<p class="small">{% for d in missing %}<span class="tag">{{ d.name }} <span class="muted">{{ key_of(d) }}{% if d.jump_host %} · via {{ d.jump_host }}{% endif %}</span></span> {% endfor %}</p>
+{% endif %}
+
+{% if jrows %}
+<h2>Via jump host ({{ jrows|length }})</h2>
+<p class="small muted">Equipamentos acessados por um jump host e de onde veio a chave gravada. "Aprendida pelo jump host" = o
+jump host já conhecia a mesma chave; "sem confirmação" = gravada na verificação (primeiro contato), sem o jump host
+conhecer o equipamento. Cadastro em <a href="{{ url_for('jump_hosts') }}">Configurações → Jump hosts</a>.</p>
+<div class="tbl"><table><tr><th>Equipamento</th><th>Jump host</th><th>Host key</th><th>Origem</th></tr>
+{% for j in jrows %}<tr><td><b>{{ j.name }}</b><br><span class="mono small muted">{{ j.key }}</span></td><td><span class="tag">{{ j.jump }}</span></td>
+<td>{% if j.state == 'troca' %}<span class="pill critical">TROCA PENDENTE</span>{% elif j.state == 'falta' %}<span class="pill warning">sem chave</span>{% else %}<span class="pill ok">gravada</span>{% endif %}</td>
+<td class="small">{{ j.origin or ('—' if j.state != 'gravada' else 'gravada antes / fora do jump host') }}</td></tr>{% endfor %}
+</table></div>
 {% endif %}
 {% endblock %}
