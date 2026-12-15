@@ -69,11 +69,14 @@ class Session(Protocol):
 
 
 class SSHSession:
-    def __init__(self, device: Device, credential: Credential, ssh_cfg: dict[str, Any]):
+    def __init__(self, device: Device, credential: Credential, ssh_cfg: dict[str, Any],
+                 settings: dict[str, Any] | None = None):
         self.device = device
         self.credential = credential
         self.cfg = ssh_cfg
+        self.settings = settings if settings is not None else {"ssh": ssh_cfg}
         self.conn = None
+        self.jump_key = ""             # host key do equipamento pelo jump host: conhecida/aprendida/...
 
     def _params(self) -> dict[str, Any]:
         cred, cfg = self.credential, self.cfg
@@ -118,6 +121,14 @@ class SSHSession:
     def __enter__(self) -> "SSHSession":
         log.debug("Conectando em %s (%s:%s)", self.device.name, self.device.host, self.device.port)
         params = self._params()
+        if self.device.jump_host:
+            from . import jumphost
+            settings = dict(self.settings, ssh=self.cfg)
+            self.jump_key = jumphost.ensure_device_key(self.device.jump_host, settings, self.device.host,
+                                                       self.device.port)
+            params["sock"] = jumphost.open_channel(self.device.jump_host, settings, self.device.host,
+                                                   self.device.port, timeout=float(params["conn_timeout"]))
+            log.debug("%s: via jump host %s (host key: %s)", self.device.name, self.device.jump_host, self.jump_key)
         if self.device.platform in ("datacom", "fiberhome", "a10"):  # drivers próprios (core/drivers.py)
             from .drivers import A10AcosSSH, DatacomDmosSSH, FiberhomeOltSSH
 

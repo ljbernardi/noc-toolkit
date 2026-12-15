@@ -1,6 +1,7 @@
 """Inventário de equipamentos (YAML) e filtros de seleção."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -60,7 +61,8 @@ SERIES_ALIASES: dict[str, tuple[str, str]] = {
 SERIES = {"huawei": {"ne", "s", "olt"}, "juniper": {"mx", "qfx", "ex", "srx"}, "zte": {"c300", "c600"},
           "fiberhome": {"an5000", "an6000"}, "datacom": {"olt"}}
 
-_DEVICE_FIELDS = {"name", "host", "platform", "port", "site", "role", "tags", "credential", "group", "series"}
+_DEVICE_FIELDS = {"name", "host", "platform", "port", "site", "role", "tags", "credential", "group", "series",
+                  "jump_host"}
 
 
 class InventoryError(ConfigError):
@@ -100,6 +102,15 @@ def _port(value: Any, where: str) -> int:
     if not 1 <= port <= 65535:
         raise InventoryError(f"{where}: porta {port} fora da faixa 1-65535")
     return port
+
+
+def _jump(value: Any, where: str) -> str:
+    v = str(value or "").strip()
+    if v.lower() in ("", "none", "nenhum", "direto", "-"):
+        return ""                      # "direto" no equipamento anula o jump host vindo de defaults/grupo
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_\-]{0,31}", v):
+        raise InventoryError(f"{where}: jump_host '{v}' inválido")
+    return v
 
 
 def load_inventory(path: Path) -> list[Device]:
@@ -149,6 +160,7 @@ def load_inventory(path: Path) -> list[Device]:
             role=str(merged.get("role", "")),
             tags=[str(t) for t in tags],
             credential=str(merged.get("credential", "default")),
+            jump_host=_jump(merged.get("jump_host"), where),
             vars={k: v for k, v in merged.items() if k not in _DEVICE_FIELDS},
         ))
     return devices

@@ -202,6 +202,7 @@ pre,code{overflow-wrap:anywhere}
       <div class="sub">
         <a href="{{ url_for('schedules') }}" class="{{ 'on' if ep.startswith('schedule') }}">Agendamentos</a>
         <a href="{{ url_for('credentials') }}" class="{{ 'on' if ep.startswith('credential') }}">Credenciais</a>
+        <a href="{{ url_for('jump_hosts') }}" class="{{ 'on' if ep.startswith('jump') }}">Jump hosts</a>
         <a href="{{ url_for('identity_page') }}" class="{{ 'on' if ep == 'identity_page' }}">Identificação da Empresa</a>
         {% if is_admin %}<a href="{{ url_for('users_page') }}" class="{{ 'on' if ep == 'users_page' }}">Usuários</a>
         <a href="{{ url_for('groups_page') }}" class="{{ 'on' if ep == 'groups_page' }}">Grupos</a>

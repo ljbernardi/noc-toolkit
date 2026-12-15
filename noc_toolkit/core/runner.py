@@ -157,6 +157,9 @@ def run_module(module, devices: list[Device], credentials: dict[str, Credential]
             dr = fut.result()
             results.append(dr)
             _progress(i, total, dr, quiet)
+    if any(getattr(d, "jump_host", "") for d in devices):
+        from . import jumphost
+        jumphost.close_all()             # sessões com os jump hosts: só durante a coleta
     order = {d.name: i for i, d in enumerate(devices)}
     run.results = sorted(results, key=lambda r: order[r.device.name])
     run.finished_at = datetime.now()
