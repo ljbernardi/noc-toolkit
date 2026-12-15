@@ -39,11 +39,14 @@ def _record_ssh(dr: DeviceResult, session: Any) -> None:
     """Guarda os algoritmos SSH negociados; falha aqui nunca atrapalha a coleta."""
     from .sshinfo import legacy_reasons
 
+    jk = getattr(session, "jump_key", "")
+    if jk and isinstance(jk, str):
+        dr.ssh["jump_key"] = jk
     info = getattr(session, "ssh_info", None)
     if not callable(info):
         return
     try:
-        dr.ssh = dict(info() or {})
+        dr.ssh = {**dict(info() or {}), **({"jump_key": jk} if jk and isinstance(jk, str) else {})}
     except Exception as exc:  # noqa: BLE001
         log.debug("%s: não consegui ler os algoritmos SSH: %s", dr.device.name, exc)
         return

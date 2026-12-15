@@ -129,7 +129,7 @@
     {{ statuspill(r.severity) }}
     <span class="name">{{ d.name }}</span>
     {% for t in d.tags %}<span class="tag" title="marcação (filtre com -t {{ t }})">{{ t }}</span>{% endfor %}
-    <span class="muted mono">{{ d.host }}</span>
+    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">via {{ d.jump_host }}</span>{% endif %}
     <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
     <span class="right">{% if r.error %}falha na coleta{% else %}{{ hw | length }} fontes/vent. · {{ temps | length }} sensores · {{ optics | length }} ópticos · {{ counters | length }} interfaces{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
   </summary>

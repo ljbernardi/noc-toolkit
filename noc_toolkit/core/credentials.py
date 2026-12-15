@@ -109,7 +109,13 @@ def _check_env_names(profile: str, cfg: dict[str, Any]) -> None:
                 f"não o valor. Corrija config/settings.yaml — {hint}.")
 
 
-def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool | None = None) -> Credential:
+def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool | None = None,
+                       env: dict[str, Any] | None = None) -> Credential:
+    """env: variáveis lidas do .env sem carregar no processo (painel); vale antes do ambiente."""
+    def _ev(name: Any) -> str:
+        name = str(name or "")
+        return str((env or {}).get(name) or "") if name and env and env.get(name) else os.environ.get(name, "") \
+            if name else ""
     if interactive is None:
         interactive = sys.stdin.isatty()
     profiles = settings.get("credentials", {})
@@ -118,7 +124,7 @@ def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool
     cfg = profiles[profile] or {}
     _check_env_names(profile, cfg)
 
-    username = (os.environ.get(cfg.get("username_env", ""), "") or str(cfg.get("username", "") or "")).strip()
+    username = (_ev(cfg.get("username_env")) or str(cfg.get("username", "") or "")).strip()
     if not username:
         if not interactive:
             raise ConfigError(f"Usuário do perfil '{profile}' não definido: use 'username:' no perfil ou a "
@@ -136,10 +142,10 @@ def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool
         key_file = str(Path(key_file).expanduser())
         if not Path(key_file).exists():
             raise ConfigError(f"Chave SSH do perfil '{profile}' não encontrada: {key_file}")
-    key_pass = os.environ.get(cfg.get("key_passphrase_env", ""), "") or None
+    key_pass = _ev(cfg.get("key_passphrase_env")) or None
 
     source = "env"
-    password = os.environ.get(cfg.get("password_env", ""), "") or None
+    password = _ev(cfg.get("password_env")) or None
     if not password:
         password = _keyring_get(profile, username)
         source = "keyring" if password else source
@@ -158,7 +164,7 @@ def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool
     # Não informada (sem a chave, ou variável ausente/vazia) → None: o enable vai com a senha EM BRANCO (A10).
     enable_pw = None
     if cfg.get("enable_password_env"):
-        enable_pw = os.environ.get(str(cfg["enable_password_env"])) or None
+        enable_pw = _ev(cfg["enable_password_env"]) or None
         if enable_pw is None:
             log.warning("Perfil '%s': variável %s (enable_password_env) não definida ou vazia no .env — "
                         "o enable será enviado com a senha em branco", profile, cfg["enable_password_env"])

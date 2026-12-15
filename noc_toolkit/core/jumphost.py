@@ -142,6 +142,27 @@ def save_known_host(ssh_cfg: dict[str, Any], host: str, port: int, key: Any, not
     return target
 
 
+def key_notes(ssh_cfg: dict[str, Any]) -> dict[str, str]:
+    """host do known_hosts → comentário "... jump host ..." gravado logo antes da linha da chave (origem)."""
+    out: dict[str, str] = {}
+    for f in _known_hosts_files(ssh_cfg):
+        try:
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines() if f.is_file() else []
+        except OSError:
+            continue
+        note = ""
+        for ln in lines:
+            ln = ln.strip()
+            if ln.startswith("#"):
+                note = ln.lstrip("# ").strip() if "jump host" in ln else ""
+                continue
+            if ln and note:
+                for h in ln.split()[0].split(","):
+                    out[h] = note
+            note = ""
+    return out
+
+
 def server_key(host: str, port: int, timeout: float = 10, sock: Any = None, key_type: str | None = None,
                ssh_cfg: dict[str, Any] | None = None) -> Any:
     """Chave pública que o servidor SSH apresenta (sem autenticar)."""
@@ -169,13 +190,13 @@ def server_key(host: str, port: int, timeout: float = 10, sock: Any = None, key_
                 pass
 
 
-def _connect(spec: JumpSpec, settings: dict[str, Any]) -> Any:
+def _connect(spec: JumpSpec, settings: dict[str, Any], env: dict[str, Any] | None = None) -> Any:
     import paramiko
 
     from .credentials import resolve_credential
     from .sshauth import KbdInteractiveSSHClient
     ssh_cfg = settings.get("ssh") or {}
-    cred = resolve_credential(spec.credential, settings, interactive=False)
+    cred = resolve_credential(spec.credential, settings, interactive=False, env=env)
     c = KbdInteractiveSSHClient(kbd_first=False)
     if ssh_cfg.get("strict_host_key_checking", True):
         for f in _known_hosts_files(ssh_cfg):
@@ -217,7 +238,7 @@ def _connect(spec: JumpSpec, settings: dict[str, Any]) -> Any:
     return c
 
 
-def client(name: str, settings: dict[str, Any]) -> Any:
+def client(name: str, settings: dict[str, Any], env: dict[str, Any] | None = None) -> Any:
     """Sessão SSH com o jump host (uma por nome, reaproveitada entre equipamentos e threads)."""
     sp = specs(settings).get(name)
     if sp is None:
@@ -227,7 +248,7 @@ def client(name: str, settings: dict[str, Any]) -> Any:
         tr = c.get_transport() if c is not None else None
         if tr is not None and tr.is_active():
             return c
-        c = _connect(sp, settings)
+        c = _connect(sp, settings, env)
         _pool[name] = c
         return c
 

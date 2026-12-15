@@ -2,10 +2,12 @@
 # Copie para inventory/equipamentos.txt (fica fora do git) e preencha.
 # Prefere planilha? Use o inventory/devices.example.csv (mesmas colunas, separador ";").
 #
-# Colunas: nome  ip  plataforma  grupo  site  porta  tags  credencial
+# Colunas: nome  ip  plataforma  grupo  site  porta  tags  credencial  jump_host
 #  - separador: espaços, tabulação, ";" "," ou "|" (detectado automaticamente)
 #  - valores com espaço entre aspas quando o separador for espaço: "Filial Norte"
 #  - grupo, site, porta, tags e credencial podem ficar vazios ou "-"; porta vazia = 22 (ou --default-port)
+#  - jump_host: nome cadastrado em jump_hosts (settings.yaml / painel → Jump hosts), "direto" ou vazio;
+#    ou para todas as linhas: noc-toolkit inventory-import ARQ --jump-host bastiao-sul
 #  - tags: marcações para rodar só nesses equipamentos (noc-toolkit system -t regiao-sul), separadas por "+"
 #  - só marcar um já cadastrado: nome e tags, com ip e plataforma "-":  SW-ACESSO-07 - - - - - regiao-sul
 #  - plataformas: huawei_ne, huawei_s, huawei_olt, juniper_mx, juniper_qfx, juniper_ex, cisco_ios, cisco_xe,

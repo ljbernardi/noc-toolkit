@@ -1,4 +1,4 @@
-nome;ip;plataforma;grupo;site;porta;tags;credencial
+nome;ip;plataforma;grupo;site;porta;tags;credencial;jump_host
 BORDA-HW-01;10.255.0.1;huawei_ne;borda;Matriz;22;senha-legada+regiao-sul;legado
 BORDA-JN-01;10.255.0.11;juniper_mx;borda;Matriz;2222;;
 PE-XR-01;10.255.0.31;cisco_xr;pe;Filial Sul;22;regiao-sul;
