@@ -173,7 +173,7 @@ def pending(reports: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Relatórios ainda não lidos (nem na memória nem no cache em disco). Os do disco já sobem para a memória."""
     out = []
     for r in reports:
-        if (str(r["path"]), r["mtime"]) in _cache:
+        if "rows" in r or (str(r["path"]), r["mtime"]) in _cache:      # arquivados já vêm lidos
             continue
         hit = _disk_get(r["path"], r["mtime"])
         if hit is not None:
@@ -308,7 +308,7 @@ def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tag
     if since is not None:
         reports = [r for r in reports if r["ts"] >= since]
     for r in sorted(reports, key=lambda x: x["ts"]):
-        rows, devs = parse_report(r["path"], r["mtime"])
+        rows, devs = (r["rows"], r["devs"]) if "rows" in r else parse_report(r["path"], r["mtime"])
         devs_in = {d for d in devs if tag_match(dev_tags.get(d, []), tags, op)}
         if not devs_in:
             continue
@@ -333,10 +333,12 @@ def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tag
             p = probs.get(k)
             if p is None:
                 probs[k] = {"module": r["module"], "device": dev, "subject": subj, "message": msg, "severity": sev,
-                            "first": r["ts"], "last": r["ts"], "count": 1, "report": r["name"]}
+                            "first": r["ts"], "last": r["ts"], "count": 1, "report": r["name"],
+                            "archived": r.get("archived", "")}
             else:
                 p["count"] += 1
                 p["last"], p["message"], p["report"] = r["ts"], msg, r["name"]
+                p["archived"] = r.get("archived", "")
                 if SEV_RANK[sev] > SEV_RANK[p["severity"]]:
                     p["severity"] = sev
     if day is not None:

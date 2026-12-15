@@ -13,7 +13,9 @@ import json
 import os
 import re
 import secrets
+import logging
 import tempfile
+import threading
 import time
 from datetime import datetime, timedelta
 from functools import wraps
@@ -906,10 +908,50 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return f"há {d} dia" + ("" if d == 1 else "s")
 
     # ------------------------------------------------------------------ totais do servidor (Início)
+    from ..core import archive as _archive
     from . import totals as _totals
     TOTALS_SYNC_MAX = 40          # até tantos relatórios novos: lê na hora (em paralelo); acima: em segundo plano
     _totals.configure(state_dir / "cache" / "relatorios")
     _prune_at = [0.0]
+    _archive_at = [time.time() - 86400 + 300]          # primeira passada 5 min depois de subir o painel
+    _archive_lock = threading.Lock()
+
+    def _auto_archive(force: bool = False) -> threading.Thread | None:
+        """Uma vez por dia: relatórios com mais de general.archive_after_days dias vão para o arquivo mensal."""
+        if (not force and time.time() - _archive_at[0] < 86400) or not _archive_lock.acquire(blocking=False):
+            return None
+        _archive_at[0] = time.time()
+        days = int((settings().get("general") or {}).get("archive_after_days") or 0)
+        rdir = reports_dir()
+
+        def run() -> None:
+            try:
+                res = _archive.archive(rdir, days)
+                if res.files or res.errors:
+                    logging.getLogger("noc_toolkit.web").info("arquivo mensal: %d arquivo(s) em %s%s", res.files, ", ".join(sorted(res.months)),
+                             f"; erros: {'; '.join(res.errors)}" if res.errors else "")
+                    from ..core import audit as _audit
+                    _audit.write(log_dir, "sistema", "127.0.0.1", "relatorios-arquivados", f"{res.files} arquivo(s)",
+                                 meses=",".join(sorted(res.months)), erros=len(res.errors))
+                if res.moved:
+                    _totals.prune(x.name for x in rdir.glob("*.html"))
+            except Exception as exc:  # noqa: BLE001
+                logging.getLogger("noc_toolkit.web").warning("arquivo mensal falhou: %s", exc)
+            finally:
+                _archive_lock.release()
+        if days > 0 and rdir.is_dir() and os.access(rdir, os.W_OK):
+            th = threading.Thread(target=run, name="noc-arquivo", daemon=True)
+            th.start()
+            return th
+        _archive_lock.release()
+        return None
+
+    app.extensions["noc"]["archive_now"] = lambda: _auto_archive(force=True)
+
+    @app.before_request
+    def _archive_tick():
+        if request.endpoint not in ("static", "app_js", None):
+            _auto_archive()
 
     def _totals_params() -> dict[str, Any]:
         raw_tags = [request.args.get("tag", ""), *request.args.getlist("t")]
@@ -939,6 +981,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 reps.append({**r, "path": p, "mtime": p.stat().st_mtime})
             except OSError:
                 continue
+        # arquivo mensal (relatórios antigos): as ocorrências já vêm do resumo do mês
+        arch = [e for e in _archive.totals_entries(rdir)
+                if e["module"] != "executivo" and (not getattr(g, "user", None) or can_view(e["module"]))]
+        if real or any(not e["demo"] for e in arch):
+            arch = [e for e in arch if not e["demo"]]
+            if not real:                      # só os arquivados são reais: as demonstrações atuais saem
+                reps = [r for r in reps if not r.get("demo")]
+        seen = {r["name"] for r in reps}
+        reps.extend(e for e in arch if e["name"] not in seen)
         return reps
 
     def _totals_data(rows: list[dict[str, Any]], real: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -1255,8 +1306,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         ctx = _reports_ctx()
         ctx["rows"], ctx["LP"] = paginate(ctx["rows"], "relatório(s)")
         saved = ((g.user.get("prefs") or {}).get("filters") or {})
+        months = _archive.months(reports_dir())
         return render_template("reports.html", saved=sorted(saved.items(), key=lambda kv: kv[0].lower()),
-                               PERIODS_REP=PERIODS_REP, **ctx)
+                               PERIODS_REP=PERIODS_REP, archive_months=months, can_all=_can_view_all(),
+                               archive_days=int((settings().get("general") or {}).get("archive_after_days") or 0),
+                               **ctx)
 
     @app.post("/relatorios/filtros")
     def report_filter_save():
@@ -1351,6 +1405,23 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return Response(data, mimetype="application/pdf",
                         headers={"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; "
                                                         f"filename*=UTF-8''{quote(name)}"})
+
+    def _can_view_all() -> bool:
+        return is_admin() or all(can_view(m) for m in REPORT_MODULES)
+
+    @app.get("/relatorios/arquivo/<month>.tar.gz")
+    def report_archive_file(month: str):
+        """Baixa o .tar.gz de um mês do arquivo (tem relatórios de todos os módulos: só quem vê todos)."""
+        if not _archive.MONTH_RE.match(month):
+            abort(404)
+        if not _can_view_all():
+            abort(403, "o arquivo mensal tem relatórios de todos os módulos")
+        p = _archive.archive_dir(reports_dir()) / f"{month}.tar.gz"
+        if not p.is_file():
+            abort(404)
+        audit("baixar-arquivo-mensal", month)
+        return send_file(p, mimetype="application/gzip", as_attachment=True,
+                         download_name=f"relatorios-{month}.tar.gz")
 
     @app.get("/relatorios/<name>")
     def report_file(name: str):

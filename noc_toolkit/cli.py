@@ -210,7 +210,19 @@ def build_parser() -> argparse.ArgumentParser:
     cl.add_argument("--demo-days", type=int, help="prazo para relatórios de demonstração (padrão: igual a --keep-days)")
     cl.add_argument("-o", "--output-dir", help="pasta dos relatórios (padrão: general.output_dir)")
     cl.add_argument("--dry-run", action="store_true", help="só lista o que seria apagado")
+    cl.add_argument("--no-archive", action="store_true",
+                    help="apaga sem passar pelo arquivo mensal (general.archive_after_days)")
     cl.add_argument("-q", "--quiet", action="store_true", help="só o resumo (sem a lista de arquivos)")
+
+    ra = sub.add_parser("reports-archive", parents=common,
+                        help="arquiva relatórios antigos em um .tar.gz + resumo por mês (reports/arquivo)",
+                        description="Move os relatórios (HTML, PDF, JSON, sugestões) com mais de N dias para "
+                                    "reports/arquivo/AAAA-MM.tar.gz e grava AAAA-MM.resumo.json com as ocorrências "
+                                    "de cada relatório — os Totais do servidor continuam contando esse histórico. "
+                                    "O painel faz isso sozinho uma vez por dia (general.archive_after_days).")
+    ra.add_argument("--days", type=int, help="arquiva os com mais de N dias (padrão: general.archive_after_days ou 90)")
+    ra.add_argument("-o", "--output-dir", help="pasta dos relatórios (padrão: general.output_dir)")
+    ra.add_argument("--dry-run", action="store_true", help="só mostra o que seria arquivado")
 
     ii = sub.add_parser("inventory-import", parents=common,
                         help="gera/atualiza o devices.yaml a partir de um TXT "
@@ -1448,6 +1460,7 @@ def cmd_run_module(args) -> int:
     html = render_html(module, run, settings, include_raw=args.include_raw,
                        extra={"desc_file": desc_path.name if desc_path else None})
     html_path = write_html(html, html_target)
+    _precache_totals(html_path, settings)
     print(f"\nRelatório: {html_path.resolve()}")
     if desc_path:
         print(f"Comandos de descrição sugeridos: {desc_path.resolve()}")
@@ -1712,6 +1725,48 @@ def cmd_executive_report(args) -> int:
     return EXIT_OK
 
 
+def _precache_totals(html_path: Path, settings: dict[str, Any]) -> None:
+    """Lê o relatório recém-gerado para o cache dos Totais do servidor (o painel não precisa ler depois)."""
+    try:
+        from .web import totals as _tot
+        sd = Path(str(settings["general"].get("state_dir", "state"))).expanduser()
+        _tot.configure(sd / "cache" / "relatorios")
+        _tot.parse_report(html_path, html_path.stat().st_mtime)
+        group = settings["general"].get("state_group") or ""
+        if group:                                   # painel com outro usuário: lê pelo grupo
+            import grp
+            import shutil
+            cache = _tot._disk_path(html_path)
+            if cache is not None and cache.exists():
+                shutil.chown(cache, group=grp.getgrnam(group).gr_name)
+                cache.chmod(0o640)
+    except Exception:  # noqa: BLE001 — cache é opcional: o painel lê o HTML se faltar
+        pass
+
+
+def cmd_reports_archive(args) -> int:
+    from .core.archive import archive
+    from .core.cleanup import size_label
+
+    settings_path, _ = _paths(args)
+    general = load_settings(settings_path)["general"]
+    days = args.days if args.days is not None else int(general.get("archive_after_days") or 90)
+    if days < 1:
+        print("ERRO: --days deve ser ≥ 1", file=sys.stderr)
+        return EXIT_ERROR
+    folder = Path(args.output_dir or general.get("output_dir", "reports")).expanduser()
+    res = archive(folder, days, dry_run=args.dry_run)
+    for month, m in sorted(res.months.items()):
+        print(f"  {month}: {m['files']} arquivo(s){' seriam' if args.dry_run else ''} arquivado(s), "
+              f"{m['reports']} relatório(s) no resumo, {size_label(m['bytes'])}")
+    verb = "seriam arquivados" if args.dry_run else "arquivados"
+    print(f"{folder}: {res.files} arquivo(s) {verb} em {len(res.months)} mês(es) — relatórios com mais de {days} "
+          f"dia(s) → {folder / 'arquivo'}")
+    for e in res.errors:
+        print(f"  ERRO: {e}", file=sys.stderr)
+    return EXIT_ERROR if res.errors else EXIT_OK
+
+
 def cmd_cleanup(args) -> int:
     from .core.cleanup import cleanup, size_label
 
@@ -1723,6 +1778,16 @@ def cmd_cleanup(args) -> int:
         print("ERRO: --keep-days deve ser ≥ 1 e --demo-days ≥ 0", file=sys.stderr)
         return EXIT_ERROR
     folder = Path(args.output_dir or general.get("output_dir", "reports")).expanduser()
+    arch_days = int(general.get("archive_after_days") or 0)
+    if arch_days and not args.no_archive:
+        # antes de apagar: o que já passou do prazo do arquivo vai para o arquivo mensal (Totais mantêm o histórico)
+        from .core.archive import archive
+        ar = archive(folder, min(arch_days, keep), dry_run=args.dry_run)
+        if ar.files:
+            print(f"{folder}: {ar.files} arquivo(s) {'seriam ' if args.dry_run else ''}arquivado(s) em "
+                  f"{folder / 'arquivo'} antes da limpeza ({len(ar.months)} mês(es))")
+        for e in ar.errors:
+            print(f"  ERRO no arquivo mensal: {e}", file=sys.stderr)
     res = cleanup(folder, keep, None if demo is None else int(demo), dry_run=args.dry_run)
     verb = "seriam apagados" if args.dry_run else "apagados"
     for p in [] if args.quiet else res.removed:
@@ -1934,6 +1999,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_executive_report(args)
         if args.command == "cleanup":
             return cmd_cleanup(args)
+        if args.command == "reports-archive":
+            return cmd_reports_archive(args)
         if args.command == "inventory-import":
             return cmd_inventory_import(args)
         return cmd_run_module(args)

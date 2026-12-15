@@ -59,4 +59,13 @@
 <td class="small nw">{% if r.pdf %}<a href="{{ url_for('report_file', name=r.pdf) }}" target="_blank" rel="noopener">PDF</a> {% endif %}{{ pdf_form(r) }} {% if r.json %}<a href="{{ url_for('report_file', name=r.json) }}" target="_blank" rel="noopener">JSON</a> {% endif %}{% if r.txt %}<a href="{{ url_for('report_file', name=r.txt) }}" target="_blank" rel="noopener">Comandos</a>{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="muted">Nenhum relatório no filtro.</td></tr>{% endfor %}
 </table></div>
 {{ pager(LP, '#lista') }}
+
+<h2 id="arquivo" style="margin-top:18px">Arquivo mensal</h2>
+<p class="small muted">{% if archive_days %}Relatórios com mais de <b>{{ archive_days }}</b> dias saem desta lista uma vez por dia e vão para um arquivo por mês: o <b>.tar.gz</b> com os arquivos originais (HTML, PDF, JSON) e um <b>resumo</b> com as ocorrências, que os <a href="{{ url_for('index', view='totais') }}">Totais do servidor</a> continuam contando.{% else %}Arquivamento automático desligado (<span class="mono">general.archive_after_days: 0</span>).{% endif %} Prazo em <span class="mono">config/settings.yaml</span> → <span class="mono">general.archive_after_days</span>; na linha de comando: <span class="mono">noc-toolkit reports-archive</span>.</p>
+{% if archive_months %}
+<div class="tbl"><table><tr><th>Mês</th><th>Relatórios de módulo</th><th>Tamanho</th><th></th></tr>
+{% for m in archive_months %}<tr><td class="nw"><b>{{ m.month[5:] }}/{{ m.month[:4] }}</b></td><td>{{ m.reports }}</td><td class="nw">{{ (m.tar_size / 1048576)|round(1) }} MB</td>
+<td>{% if can_all %}<a href="{{ url_for('report_archive_file', month=m.month) }}">⬇ baixar .tar.gz</a>{% else %}<span class="muted small">só quem vê todos os módulos</span>{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% else %}<p class="muted">Nenhum mês arquivado ainda.</p>{% endif %}
 {% endblock %}

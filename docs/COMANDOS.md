@@ -1937,7 +1937,7 @@ noc-toolkit tag-remove senha-legada              # depois da troca de senha, des
 Apaga da pasta de relatórios os arquivos gerados pelo toolkit — HTML, PDF e JSON — com mais de N dias. A data vem do nome do arquivo (`<módulo>_health_AAAAMMDD_HHMMSS…`, `executivo_quedas_…`); qualquer outro arquivo da pasta é ignorado. Não acessa a rede nem o histórico (`state/`).
 
 ```
-noc-toolkit cleanup [--keep-days N] [--demo-days N] [-o DIR] [--dry-run] [-q]
+noc-toolkit cleanup [--keep-days N] [--demo-days N] [-o DIR] [--dry-run] [--no-archive] [-q]
 ```
 
 | Opção | Descrição | Padrão |
@@ -1946,6 +1946,7 @@ noc-toolkit cleanup [--keep-days N] [--demo-days N] [-o DIR] [--dry-run] [-q]
 | `--demo-days` | Prazo para relatórios de demonstração (`_DEMO`) | `general.keep_demo_days` ou igual a `--keep-days` |
 | `-o`, `--output-dir` | Pasta dos relatórios | `general.output_dir` |
 | `--dry-run` | Só lista o que seria apagado | desligado |
+| `--no-archive` | Apaga sem passar pelo arquivo mensal. Sem ela, com `general.archive_after_days` > 0, os relatórios além do prazo vão antes para `reports/arquivo/` (veja `reports-archive`) e só o que não é do toolkit fica para a limpeza | desligado |
 | `-q`, `--quiet` | Só a linha de resumo, sem a lista de arquivos | desligado |
 
 ```bash
@@ -1954,6 +1955,32 @@ noc-toolkit cleanup --keep-days 60 --demo-days 3  # 60 dias; demonstrações só
 ```
 
 Para rodar todo dia, no crontab do usuário do toolkit: `30 3 * * * /opt/noc-toolkit/.venv/bin/noc-toolkit cleanup -q`. Código de saída 3 se algum arquivo não puder ser apagado (permissão).
+
+### `reports-archive` — arquivo mensal dos relatórios antigos
+
+Move os relatórios do toolkit (HTML, PDF, JSON e as sugestões `.descricoes.txt`) com **mais de N dias** para `reports/arquivo/`, um conjunto por mês:
+
+- `AAAA-MM.tar.gz` — os arquivos originais do mês, compactados (nada se perde; baixe em **Relatórios → Arquivo mensal**, só quem vê todos os módulos);
+- `AAAA-MM.resumo.json` — as ocorrências (crítico/alerta) de cada relatório de módulo do mês. Os **Totais do servidor** continuam contando esse histórico (problemas, evolução, primeira/última vez) sem reabrir os HTML; na lista de problemas, o que só aparece em relatório arquivado mostra "arquivado AAAA-MM" no lugar do link.
+
+Os originais só são apagados depois que o `.tar.gz` e o resumo foram gravados e conferidos; rodar de novo acrescenta ao mês (não duplica). O **painel faz isso sozinho uma vez por dia** (5 min depois de subir e a cada 24 h) com o prazo `general.archive_after_days` (padrão **90**; `0` desliga), e o `cleanup` arquiva antes de apagar. Auditoria do painel: `relatorios-arquivados`, `baixar-arquivo-mensal`.
+
+```
+noc-toolkit reports-archive [--days N] [-o DIR] [--dry-run]
+```
+
+| Opção | Descrição | Padrão |
+|---|---|---|
+| `--days` | Arquiva os relatórios com mais de N dias (mínimo 1) | `general.archive_after_days` ou 90 |
+| `-o`, `--output-dir` | Pasta dos relatórios | `general.output_dir` |
+| `--dry-run` | Só mostra o que seria arquivado (por mês) | desligado |
+
+```bash
+noc-toolkit reports-archive --dry-run      # o que iria para o arquivo com o prazo padrão (90 dias)
+noc-toolkit reports-archive --days 120
+```
+
+**Cache dos Totais na coleta:** cada módulo, ao gravar o relatório, já grava a leitura dele no cache dos Totais (`state/cache/relatorios/`) — o painel não precisa ler os relatórios novos depois. Com `general.state_group`, o arquivo do cache fica com esse grupo (640), como o histórico.
 
 ### `hostkeys` — host keys SSH: gravar as novas e alertar as trocadas
 
