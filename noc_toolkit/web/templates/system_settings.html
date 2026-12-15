@@ -15,6 +15,21 @@
 <p class="muted">As opções do <span class="mono">{{ settings_file }}</span>, uma seção por vez. <b>Campo em branco = vale o padrão</b> (mostrado no campo): a chave sai do arquivo e a linha fica <b>comentada</b> (<span class="mono"># chave: valor antigo</span>), sem perder o que estava lá. Cada gravação confere o arquivo antes (configuração inválida não é gravada) e guarda uma cópia <span class="mono">settings.yaml.bak-…</span>. Listas: um item por linha.</p>
 <p class="small muted">Com tela própria: {% for label, ep in own_pages.items() %}<a href="{{ url_for(ep) }}">{{ label }}</a>{{ ', ' if not loop.last }}{% endfor %}. Comandos/features por plataforma e mapas (ex.: <span class="mono">pool_groups</span>) continuam editados no arquivo.</p>
 {{ readonly_note() }}
+{% if preview %}
+<div class="card" id="previa" style="border:2px solid var(--accent)">
+<h2 style="margin-top:0">Conferir antes de gravar — {{ preview.label }}</h2>
+<div class="tbl"><table><tr><th>Opção</th><th>Hoje no arquivo</th><th>Vai ficar</th></tr>
+{% for c in preview.changes %}<tr><td class="mono small">{{ c.name }}{% if c.restart %} <span class="pill info">reiniciar</span>{% endif %}</td>
+<td class="small">{{ c.old }}</td><td class="small"><b>{{ c.new }}</b>{% if c.unset %}<div class="muted">a linha fica comentada no arquivo</div>{% endif %}</td></tr>{% endfor %}
+</table></div>
+<form method="post" action="{{ url_for('system_settings_page') }}" style="margin-top:10px">{{ csrf_field() }}
+<input type="hidden" name="section" value="{{ preview.sid }}"><input type="hidden" name="confirm" value="1">
+{% for k, v in preview.keep %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+<button>Confirmar e gravar ({{ preview.changes|length }})</button> <a class="btn sec" href="{{ url_for('system_settings_page', s=preview.sid) }}#{{ preview.sid }}">Cancelar</a>
+<span class="small muted">Os campos abaixo continuam com o que foi digitado.</span>
+</form>
+</div>
+{% endif %}
 {% for sec in secs %}
 <details class="card ss-sec" id="{{ sec.id }}"{% if open_id == sec.id or (not open_id and loop.first) %} open{% endif %}>
 <summary>{{ sec.label }} <span class="muted">· {{ sec.rows|length }} opção(ões){% if sec.n_set %}, {{ sec.n_set }} definida(s) no arquivo{% endif %}</span></summary>
@@ -42,8 +57,18 @@
 </div>
 {% endfor %}
 </div>
-{% if is_admin %}<p style="margin-top:14px"><button>Gravar {{ sec.label }}</button> <span class="small muted">Só esta seção é gravada.</span></p>{% endif %}
+{% if is_admin %}<p style="margin-top:14px"><button>Revisar e gravar {{ sec.label }}</button> <span class="small muted">Só esta seção; antes de gravar, mostra o que muda.</span></p>{% endif %}
 </form>
 </details>
 {% endfor %}
+{% if is_admin %}
+<h2 id="versoes" style="margin-top:22px">Versões anteriores</h2>
+<p class="small muted">Cada gravação pelo painel guarda o arquivo como estava antes (<span class="mono">settings.yaml.bak-…</span>, na pasta config). Restaurar também guarda o atual — dá para voltar.</p>
+{% if backups %}<div class="tbl"><table><tr><th>Versão de</th><th>Substituída por</th><th>Onde</th><th>Tamanho</th><th></th></tr>
+{% for b in backups %}<tr><td class="nw">{{ b.ts.strftime('%d/%m/%Y %H:%M:%S') }}</td><td>{{ b.user or '—' }}{% if b.ip %} <span class="muted small">{{ b.ip }}</span>{% endif %}</td>
+<td class="small">{{ b.origin or '—' }}</td><td class="small nw">{{ (b.size / 1024)|round(1) }} KB</td>
+<td class="nw"><a class="btn sec" href="{{ url_for('system_settings_version', name=b.name) }}">ver diferenças</a>
+<form class="inline" method="post" action="{{ url_for('system_settings_restore') }}" data-confirm="Restaurar o settings.yaml como estava em {{ b.ts.strftime('%d/%m/%Y %H:%M:%S') }}? O atual fica guardado como versão.">{{ csrf_field() }}<input type="hidden" name="name" value="{{ b.name }}"><button class="sec">Restaurar</button></form></td></tr>{% endfor %}
+</table></div>{% else %}<p class="muted">Nenhuma versão anterior ainda.</p>{% endif %}
+{% endif %}
 {% endblock %}

@@ -437,6 +437,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                   pre_text: Callable[[str], str] | None = None) -> Any:
         """Prévia → valida uma cópia → grava no próprio arquivo (com backup). Erro de validação não grava nada."""
         result, _, text = edit_inventory(path, mutate, dry_run=True, pre_text=pre_text)
+        g._last_backup = None
         if validate is not None:
             fd, tmp = tempfile.mkstemp(prefix=".web-check-", suffix=".yaml", dir=path.parent)
             try:
@@ -445,7 +446,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 validate(Path(tmp))
             finally:
                 os.unlink(tmp)
-        edit_inventory(path, mutate, backup=True, in_place=True, pre_text=pre_text)
+        _, bak, _ = edit_inventory(path, mutate, backup=True, in_place=True, pre_text=pre_text)
+        g._last_backup = bak
         return result
 
     def inv_edit(mutate: Callable[[Any], Any]) -> Any:
@@ -453,8 +455,36 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         ensure_inventory(inventory_path)
         return yaml_edit(inventory_path, mutate, load_inventory)
 
-    def settings_edit(mutate: Callable[[Any], Any], pre_text: Callable[[str], str] | None = None) -> Any:
-        return yaml_edit(settings_path, mutate, load_settings, pre_text)
+    def settings_edit(mutate: Callable[[Any], Any], pre_text: Callable[[str], str] | None = None,
+                      origin: str = "") -> Any:
+        res = yaml_edit(settings_path, mutate, load_settings, pre_text)
+        _backup_meta(getattr(g, "_last_backup", None), origin)
+        return res
+
+    def _bak_meta_path() -> Path:
+        return state_dir / "settings_backups.json"
+
+    def _backup_meta(bak: Path | None, origin: str = "") -> None:
+        """Quem gerou cada settings.yaml.bak-… (a cópia é do arquivo ANTES dessa gravação)."""
+        if bak is None:
+            return
+        try:
+            meta = json.loads(_bak_meta_path().read_text(encoding="utf-8")) if _bak_meta_path().exists() else {}
+        except (OSError, ValueError):
+            meta = {}
+        meta[bak.name] = {"user": (getattr(g, "user", None) or {}).get("name", ""), "ip": request.remote_addr or "",
+                          "origin": origin or (request.endpoint or ""), "path": request.path,
+                          "when": datetime.now().isoformat(timespec="seconds")}
+        if len(meta) > 400:
+            for k in sorted(meta)[:-400]:
+                meta.pop(k, None)
+        try:
+            state_dir.mkdir(parents=True, exist_ok=True)
+            tmp = _bak_meta_path().with_suffix(".tmp")
+            tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, _bak_meta_path())
+        except OSError:
+            pass
 
     def raw_inventory() -> dict[str, Any]:
         import yaml
@@ -1818,7 +1848,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if isinstance(d.get("tags"), list):
             d["tags"] = ", ".join(map(str, d["tags"]))
         ov = d.get("severity_overrides") if isinstance(d.get("severity_overrides"), dict) else {}
-        return render_template("host_form.html", name=name, d=d, meta=inv_meta(), ov=dict(ov))
+        lim = sum(len(d[m]) for m in _ss.DEVICE_MODULES if isinstance(d.get(m), dict)) if name else 0
+        return render_template("host_form.html", name=name, d=d, meta=inv_meta(), ov=dict(ov), lim_count=lim)
 
     @app.post("/equipamentos/lote")
     @admin_required
@@ -2752,6 +2783,21 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if not sets and not unsets:
                 flash("Nada mudou.", "ok")
                 return redirect(url_for("system_settings_page", s=sid) + f"#{sid}")
+            if request.form.get("confirm") != "1":
+                # prévia: o que muda (antigo → novo / padrão) antes de gravar
+                changes = []
+                byp = {f.path: f for f in sec["fields"]}
+                for pth in [*sets, *unsets]:
+                    f = byp[pth]
+                    _h, old = _ss.get_path(raw, pth)
+                    hd, dv = _ss.code_default(pth, mods)
+                    new = (_ss.show(f, sets[pth]) if pth in sets else
+                           f"padrão ({_ss.show(f, dv)})" if hd else "padrão")
+                    changes.append({"name": ".".join(pth), "old": _ss.show(f, old), "new": new,
+                                    "unset": pth not in sets, "restart": pth in _ss.RESTART})
+                keep = [(f.name, request.form.get(f.name, "")) for f in sec["fields"]]
+                return _system_settings_view(open_id=sid, preview={"sid": sid, "label": sec["label"],
+                                                                    "changes": changes, "keep": keep})
 
             def mutate(data):
                 from ruamel.yaml.comments import CommentedMap
@@ -2767,7 +2813,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                         new._yaml_comment = old.ca
                     node[path[-1]] = new
             try:
-                settings_edit(mutate, pre_text=(lambda t: _ss.comment_out(t, unsets)) if unsets else None)
+                settings_edit(mutate, pre_text=(lambda t: _ss.comment_out(t, unsets)) if unsets else None,
+                              origin=f"Sistema → {sec['label']}")
             except Exception as exc:  # noqa: BLE001 — validação do settings.yaml: nada é gravado
                 flash(f"Nada gravado: {exc}.", "error")
                 return redirect(url_for("system_settings_page", s=sid) + f"#{sid}")
@@ -2782,6 +2829,83 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 msg += " Algumas só valem depois de reiniciar: sudo systemctl restart noc-toolkit-web."
             flash(msg, "ok")
             return redirect(url_for("system_settings_page", s=sid) + f"#{sid}")
+        return _system_settings_view(open_id=request.args.get("s", ""))
+
+    _BAK_RE = re.compile(r"^settings\.yaml\.bak-(\d{8})_(\d{6})$")
+
+    def _settings_backups(limit: int = 30) -> list[dict[str, Any]]:
+        try:
+            meta = json.loads(_bak_meta_path().read_text(encoding="utf-8")) if _bak_meta_path().exists() else {}
+        except (OSError, ValueError):
+            meta = {}
+        out = []
+        for p in settings_path.parent.glob(settings_path.name + ".bak-*"):
+            m = _BAK_RE.match(p.name.replace(settings_path.name, "settings.yaml", 1))
+            if not m or not p.is_file():
+                continue
+            try:
+                ts = datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
+                size = p.stat().st_size
+            except (ValueError, OSError):
+                continue
+            out.append({"name": p.name, "ts": ts, "size": size, **(meta.get(p.name) or {})})
+        out.sort(key=lambda x: x["ts"], reverse=True)
+        return out[:limit]
+
+    def _bak_file(name: str) -> Path:
+        if not _BAK_RE.match(name.replace(settings_path.name, "settings.yaml", 1)) or "/" in name:
+            abort(404)
+        p = settings_path.parent / name
+        if not p.is_file():
+            abort(404)
+        return p
+
+    @app.get("/configuracoes/sistema/versao/<name>")
+    @admin_required
+    def system_settings_version(name: str):
+        """Diferenças entre uma cópia .bak e o settings.yaml atual."""
+        import difflib
+        p = _bak_file(name)
+        old = p.read_text(encoding="utf-8", errors="replace").splitlines()
+        cur = settings_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        diff = list(difflib.unified_diff(old, cur, fromfile=name, tofile=settings_path.name, lineterm="", n=2))
+        info = next((b for b in _settings_backups(400) if b["name"] == name), {"name": name})
+        return render_template("settings_version.html", info=info, diff=diff)
+
+    @app.post("/configuracoes/sistema/restaurar")
+    @admin_required
+    def system_settings_restore():
+        name = request.form.get("name", "")
+        p = _bak_file(name)
+        try:
+            load_settings(p)                      # cópia inválida não volta
+        except Exception as exc:  # noqa: BLE001
+            flash(f"Não restaurado: a cópia {name} não é uma configuração válida ({exc}).", "error")
+            return redirect(url_for("system_settings_page") + "#versoes")
+        text = p.read_text(encoding="utf-8")
+        import shutil
+        bak = settings_path.with_name(f"{settings_path.name}.bak-{datetime.now():%Y%m%d_%H%M%S}")
+        if bak.exists():
+            time.sleep(1.05)
+            bak = settings_path.with_name(f"{settings_path.name}.bak-{datetime.now():%Y%m%d_%H%M%S}")
+        shutil.copy2(settings_path, bak)          # o atual também vira versão: a restauração tem volta
+        with settings_path.open("r+", encoding="utf-8") as fh:     # mesmo arquivo (dono, grupo, ACL)
+            fh.write(text)
+            fh.truncate()
+        _backup_meta(bak, f"antes de restaurar {name}")
+        audit("configuracoes-restaurar", name, copia_do_atual=bak.name)
+        flash(f"settings.yaml restaurado da versão de {name[-15:-7][6:8]}/{name[-15:-7][4:6]} "
+              f"{name[-6:-4]}:{name[-4:-2]}. A configuração anterior ficou em {bak.name}. Algumas opções só "
+              "valem depois de reiniciar o serviço.", "ok")
+        return redirect(url_for("system_settings_page") + "#versoes")
+
+    def _system_settings_view(open_id: str = "", preview: dict[str, Any] | None = None):
+        fields = _schema()
+        secs = _ss.sections(fields)
+        raw = _raw_settings()
+        mods = _ss.module_defaults()
+        if preview:                                         # a seção da prévia mostra os valores digitados
+            typed = dict(preview["keep"])
         view = []
         for sec in secs:
             rows = []
@@ -2796,12 +2920,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     dtxt = {"true": "sim", "false": "não"}.get(dtxt, dtxt)
                 ph = (f"padrão: {dtxt}" if dtxt else "padrão: vazio" if hd else
                       f"exemplo: {etxt}" if etxt else "vazio")
-                rows.append({"f": f, "value": _ss.fmt(f, cur) if has else "",
+                value = _ss.fmt(f, cur) if has else ""
+                if preview and sec["id"] == preview["sid"]:
+                    value = typed.get(f.name, "")
+                rows.append({"f": f, "value": value,
                              "set": has and cur not in (None, [], ""), "ph": ph,
                              "restart": f.path in _ss.RESTART})
             view.append({**sec, "rows": rows, "n_set": sum(1 for r in rows if r["set"])})
-        return render_template("system_settings.html", secs=view, open_id=request.args.get("s", ""),
-                               own_pages=_ss.OWN_PAGES, settings_file=str(settings_path))
+        return render_template("system_settings.html", secs=view, open_id=open_id, preview=preview,
+                               own_pages=_ss.OWN_PAGES, settings_file=str(settings_path),
+                               backups=_settings_backups() if is_admin() else [])
 
     def _ss_flow(val: Any) -> Any:
         """Listas curtas de números/palavras em uma linha ([a, b]); as outras em bloco."""
@@ -2813,6 +2941,81 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 seq.fa.set_flow_style()
             return seq
         return val
+
+    @app.route("/equipamentos/<name>/limites", methods=["GET", "POST"])
+    def host_limits(name: str):
+        """Limites dos módulos só para este equipamento (devices.yaml → <módulo>: {chave: valor})."""
+        raw_devs = {str(x.get("name")): x for x in (raw_inventory().get("devices") or []) if isinstance(x, dict)}
+        if name not in raw_devs:
+            abort(404)
+        node = raw_devs[name]
+        fields = _schema()
+        s = settings()
+        mods = _ss.module_defaults()
+        module = request.values.get("m", "") or next(
+            (m for m in _ss.DEVICE_MODULES if isinstance(node.get(m), dict) and node.get(m)), "system")
+        if module not in _ss.DEVICE_MODULES:
+            abort(404)
+        mfields = _ss.device_fields(fields, module)
+        if request.method == "POST":
+            if not is_admin():
+                abort(403)
+            sets: dict[str, Any] = {}
+            unsets: list[str] = []
+            try:
+                for f in mfields:
+                    has_new, new = _ss.parse_input(f, request.form.get(f.name, ""))
+                    cur = (node.get(module) or {}) if isinstance(node.get(module), dict) else {}
+                    if has_new and cur.get(f.key) != new:
+                        sets[f.key] = new
+                    elif not has_new and f.key in cur:
+                        unsets.append(f.key)
+            except ValueError as exc:
+                flash(f"Nada gravado: {exc}.", "error")
+                return redirect(url_for("host_limits", name=name, m=module))
+            if not sets and not unsets:
+                flash("Nada mudou.", "ok")
+                return redirect(url_for("host_limits", name=name, m=module))
+
+            def mutate(data):
+                from ruamel.yaml.comments import CommentedMap
+                for d in data.get("devices") or []:
+                    if str(d.get("name")) != name:
+                        continue
+                    if not isinstance(d.get(module), dict):
+                        d[module] = CommentedMap()
+                    for k, v in sets.items():
+                        d[module][k] = _ss_flow(v)
+                    for k in unsets:
+                        d[module].pop(k, None)
+                    if not d[module]:
+                        del d[module]
+                    return
+                raise ValueError("equipamento não encontrado")
+            try:
+                inv_edit(mutate)
+            except Exception as exc:  # noqa: BLE001
+                flash(f"Nada gravado: {exc}.", "error")
+                return redirect(url_for("host_limits", name=name, m=module))
+            audit("equipamento-limites", name, modulo=module,
+                  alterado="; ".join(f"{k}={str(v)[:60]}" for k, v in sets.items())[:900],
+                  global_=", ".join(unsets)[:600])
+            flash(f"{name}: {len(sets)} limite(s) próprio(s) gravado(s)"
+                  + (f", {len(unsets)} voltaram ao valor global" if unsets else "") + ".", "ok")
+            return redirect(url_for("host_limits", name=name, m=module))
+        cur = node.get(module) if isinstance(node.get(module), dict) else {}
+        gl = ((s.get("modules") or {}).get(module) or {})
+        rows = []
+        for f in mfields:
+            hd, dv = _ss.code_default(f.path, mods)
+            gv = gl[f.key] if f.key in gl else dv if hd else None
+            src = "settings.yaml" if f.key in gl else "padrão" if hd else ""
+            rows.append({"f": f, "value": _ss.fmt(f, cur[f.key]) if f.key in cur else "", "set": f.key in cur,
+                         "ph": f"global: {_ss.show(f, gv)}" + (f" ({src})" if src else "")})
+        counts = {m: len(node[m]) if isinstance(node.get(m), dict) else 0 for m in _ss.DEVICE_MODULES}
+        group = str(node.get("group") or "")
+        return render_template("host_limits.html", name=name, module=module, rows=rows, counts=counts,
+                               modules=_ss.DEVICE_MODULES, group=group)
 
     @app.route("/desempenho", methods=["GET", "POST"])
     def performance_page():

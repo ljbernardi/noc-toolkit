@@ -36,6 +36,7 @@
 {% if is_admin %}<p><button>Gravar</button> <a class="btn sec" href="{{ url_for('hosts') }}">Cancelar</a></p>{% endif %}
 </fieldset>
 </form>
+{% if name %}<p><a class="btn sec" href="{{ url_for('host_limits', name=name) }}">Limites dos módulos só deste equipamento{% if lim_count %} ({{ lim_count }} próprio(s)){% endif %}</a></p>{% endif %}
 {% if name and is_admin %}
 <form method="post" action="{{ url_for('host_delete', name=name) }}" data-confirm="Apagar {{ name }} do inventário?">{{ csrf_field() }}<button class="danger">Apagar equipamento</button></form>
 {% endif %}

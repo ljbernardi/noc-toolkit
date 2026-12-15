@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.94.0] - 2026-12-15
+
+### Adicionado
+- **Sistema (settings.yaml): conferir antes de gravar** — tabela com o valor de hoje e como vai ficar (ou "padrão",
+  com a linha comentada), e **Confirmar e gravar**.
+- **Sistema: versões anteriores** — últimas 30 cópias `settings.yaml.bak-…` com data, quem substituiu e de onde;
+  **ver diferenças** (versão × atual) e **Restaurar** (confere a cópia, guarda o atual como versão, mantém
+  dono/ACL). Autor das gravações em `state/settings_backups.json`. Auditoria `configuracoes-restaurar`.
+- **Limites só de um equipamento** (editar equipamento → Limites dos módulos): system, environment, gpon, bng e
+  cgnat, com o valor global como referência; em branco = global. Grava no `devices.yaml` com backup. Auditoria
+  `equipamento-limites`.
+
 ## [0.93.0] - 2026-12-15
 
 ### Adicionado
