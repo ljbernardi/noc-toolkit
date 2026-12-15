@@ -38,6 +38,8 @@ DEFAULTS: dict[str, Any] = {
         "behind_proxy": True,        # confia no X-Forwarded-For/Proto do nginx (1 salto)
         "require_2fa_admin": True,   # acesso total exige o aplicativo autenticador (TOTP)
         "tv_refresh": 120,           # modo TV: recarrega a cada N segundos (30 a 3600)
+        "threads": 8,                # atendimentos simultâneos do painel (waitress); vale ao reiniciar o serviço
+        "totals_workers": 0,         # processos para ler os relatórios (Totais do servidor); 0 = núcleos − 1
         "firewall": {                # firewall da aplicação (Configurações → Firewall da aplicação)
             "fails": 5,              # falhas de login por IP para cada bloqueio
             "stages": ["10m", "1h", "1d"],   # tempo de cada bloqueio; o último se repete

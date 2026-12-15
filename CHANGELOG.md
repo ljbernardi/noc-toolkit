@@ -18,6 +18,23 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.91.0] - 2026-12-15
+
+### Corrigido
+- **Totais do servidor quase travando o painel na primeira abertura:** o leitor das Ocorrências voltava a varrer o
+  relatório inteiro a cada linha que não era da tabela (custo quadrático) — agora lê linha a linha, ~15× mais rápido,
+  com o mesmo resultado (teste compara com o leitor antigo).
+- A aba Totais do Início considerava só os 2000 relatórios mais recentes (o CSV já usava todos): agora usa todos.
+
+### Adicionado
+- **Leitura em paralelo** dos relatórios dos Totais em vários processos (usa todos os núcleos; `web.totals_workers`,
+  0 = núcleos − 1). Com mais de 40 relatórios ainda não lidos, a leitura roda **em segundo plano** com progresso na
+  aba Totais (atualiza sozinha) e o painel segue respondendo.
+- **Configurações → Desempenho:** conexões SSH simultâneas das coletas (`general.workers`), threads do painel
+  (`web.threads`, usado pelo `noc-toolkit web` quando não se passa `--threads`) e processos dos Totais; mostra os
+  núcleos, os relatórios pendentes e a última leitura, com **Ler os pendentes agora** e **Limpar o cache e ler tudo
+  de novo**.
+
 ## [0.90.1] - 2026-12-15
 
 ### Corrigido

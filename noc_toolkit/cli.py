@@ -284,7 +284,8 @@ def build_parser() -> argparse.ArgumentParser:
                                     "Crie o primeiro usuário com: noc-toolkit web-user add admin --role admin.")
     wb.add_argument("--host", default="127.0.0.1", help="endereço de escuta (padrão 127.0.0.1)")
     wb.add_argument("--port", type=int, default=8088, help="porta (padrão 8088)")
-    wb.add_argument("--threads", type=int, default=8, help="threads do servidor (padrão 8)")
+    wb.add_argument("--threads", type=int, default=None,
+                    help="threads do servidor (padrão: web.threads do settings.yaml, 8)")
     wb.add_argument("--schedule-file", metavar="ARQ", default="config/schedule.yaml",
                     help="arquivo de agendas editado pelo painel (padrão config/schedule.yaml)")
     wf = sub.add_parser("web-firewall", parents=common, help="firewall do painel: bloqueios de IP e lista branca",
@@ -874,7 +875,16 @@ def cmd_web(args) -> int:
         print(f"AVISO: escutando em {args.host}: prefira 127.0.0.1 atrás do nginx (HTTPS e restrição de acesso)",
               file=sys.stderr)
     print(f"Painel web em http://{args.host}:{args.port}/ (Ctrl+C para parar)")
-    serve(app, host=args.host, port=args.port, threads=args.threads, ident="noc-toolkit")
+    threads = args.threads
+    if threads is None:
+        try:
+            threads = int((load_settings(settings_path).get("web") or {}).get("threads") or 8)
+        except Exception:  # noqa: BLE001
+            threads = 8
+    threads = max(2, min(64, threads))
+    print(f"Threads do painel: {threads}")
+    app.config["NOC_THREADS"] = threads
+    serve(app, host=args.host, port=args.port, threads=threads, ident="noc-toolkit")
     return EXIT_OK
 
 

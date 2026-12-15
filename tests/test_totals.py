@@ -144,3 +144,58 @@ def test_nice_step_any_size():
         st = nice_step(top)
         assert top / st <= 5 and top / st > 1 or top <= 5                # 2 a 5 linhas, nunca uma só lá no alto
     assert nice_step(5400, (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600)) == 1800
+
+
+def test_fast_parser_equals_old_regex_and_parallel(tmp_path):
+    """O leitor novo (linha a linha) devolve exatamente o que o regex antigo devolvia; em processos, o mesmo."""
+    import html as H
+    import time
+
+    from noc_toolkit.web import totals as T
+    env = {**os.environ, "PYTHONPATH": str(ROOT), "HOME": str(tmp_path)}
+    for m in ("bgp", "system", "gpon", "bng", "ospf-mpls"):
+        subprocess.run([sys.executable, "-m", "noc_toolkit", m, "--demo", "-q", "--output-dir", str(tmp_path)],
+                       cwd=tmp_path, env=env, capture_output=True)
+    files = sorted(tmp_path.glob("*_health_*.html"))
+    assert len(files) >= 5
+    for f in files:
+        doc = f.read_text()
+        old = [(m.group(1), H.unescape(m.group(2)), T._text(m.group(3)), T._text(m.group(4)))
+               for m in T.ROW.finditer(doc)]
+        assert T._parse_text(doc)[0] == old, f.name
+    # 40 cópias: sequencial × 2 processos dão o mesmo resultado; progresso conta todos
+    reps = []
+    t0 = datetime(2026, 12, 1)
+    for i in range(40):
+        src = files[i % len(files)]
+        d = tmp_path / "big" / f"{src.stem}_{i:03d}.html"
+        d.parent.mkdir(exist_ok=True)
+        d.write_bytes(src.read_bytes())
+        reps.append({"path": d, "mtime": d.stat().st_mtime, "module": src.name.split("_health")[0],
+                     "ts": t0 + timedelta(hours=i), "name": d.name})
+    T.configure(None)
+    T._cache.clear()
+    T.parse_many(reps, 1)
+    seq = {k: v for k, v in T._cache.items()}
+    T._cache.clear()
+    prog = {}
+    assert T.parse_many(reps, 2, prog) == 40 and prog == {"total": 40, "done": 40}
+    assert {k: (v[0], v[1]) for k, v in T._cache.items()} == seq
+    assert T.pending(reps) == [] and T.parse_many(reps, 2) == 0
+    # em segundo plano, com cache em disco
+    T._cache.clear()
+    T.configure(tmp_path / "cache")
+    st = T.warm_start(reps, 2)
+    assert st["running"]
+    for _ in range(300):
+        if not T.warm_status()["running"]:
+            break
+        time.sleep(0.1)
+    w = T.warm_status()
+    assert w["done"] == w["total"] == 40 and w["seconds"] >= 0
+    assert len(list((tmp_path / "cache").glob("*.json"))) == 40
+    T._cache.clear()
+    assert T.pending(reps) == []                    # do disco direto para a memória
+    assert T.clear_cache() == 40 and len(T.pending(reps)) == 40
+    assert T.effective_workers(0) >= 1 and T.effective_workers(3) == 3 and T.effective_workers(999) == 64
+    T.configure(None)

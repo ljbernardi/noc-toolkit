@@ -1,4 +1,11 @@
 {% from "_m.html" import pager with context %}{% set T = totals %}
+{% if T.warming %}{% set W = T.warming %}
+<div class="card" id="tot-warming"><h2 style="margin-top:0">Calculando os totais…</h2>
+<p>Lendo os relatórios gerados até agora{% if W.total %}: <b>{{ W.done }}</b> de <b>{{ W.total }}</b>{% endif %}, em <b>{{ W.workers }}</b> processo(s) em paralelo. Só acontece na primeira vez (ou depois de limpar o cache): depois, só os relatórios novos são lidos. O painel continua livre enquanto isso — esta tela atualiza sozinha.</p>
+<div style="height:10px;border-radius:5px;background:var(--line);overflow:hidden"><div style="height:100%;width:{{ ((W.done / W.total * 100) if W.total else 3)|round(1) }}%;background:var(--accent)"></div></div>
+<p class="small muted">Processos: Configurações → <a href="{{ url_for('performance_page') }}">Desempenho</a>.</p>
+</div>
+{% else %}
 {% set keep = {'view': 'totais', 't': sel_tags, 'op': op if sel_tags|length > 1 else None, 'dias': tp.days or None, 'sit': tp.sit or None} %}{% set keep_evo = dict(keep, evo=tp.evo or None) %}
 <p class="muted small">Todos os problemas (crítico e alerta) {% if tp.days %}dos relatórios dos <b>últimos {{ tp.days }} dias</b>{% else %}de todos os relatórios gerados até agora{% endif %}{% if T.first %}, de {{ T.first.strftime('%d/%m/%Y %H:%M') }} a {{ T.last.strftime('%d/%m/%Y %H:%M') }}{% endif %}, <b>cada problema contado uma vez só</b>: mesmo módulo, equipamento, objeto e descrição (números à parte — "CPU 87%" e "CPU 91%" no mesmo equipamento são o mesmo problema). <b>Aberto</b> = apareceu no relatório mais recente que verificou o equipamento.{% if T.demo_only %} Só há relatórios de demonstração: os totais usam eles.{% endif %}</p>
 
@@ -125,3 +132,4 @@
 {{ pager(TP, '#problemas') }}
 {% elif T.reports %}<div class="flash ok">Nenhum problema crítico ou de alerta nos {{ T.reports }} relatório(s){{ ' com essas tags' if sel_tags }}.</div>
 {% else %}<div class="flash ok">Nenhum relatório{{ ' com equipamentos dessas tags' if sel_tags else '' }} ainda.</div>{% endif %}
+{% endif %}
