@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import getpass
 import logging
 import os
@@ -1209,7 +1210,9 @@ def _check_known_hosts(devices, ssh: dict, filters: str = "") -> None:
     print(f"[AVISO] {len(missing)} de {len(devices)} equipamentos sem host key no known_hosts ({files}) — "
           f"a coleta neles falha com 'Host key desconhecida':")
     for d in missing[:KNOWN_HOSTS_LIST_MAX]:
-        print(f"        {d.name:<24} {host_lookup_key(d)}")
+        via = (f"  (via jump host {d.jump_host}: aceita na coleta se o jump host já conhecer a chave)"
+               if getattr(d, "jump_host", "") else "")
+        print(f"        {d.name:<24} {host_lookup_key(d)}{via}")
     if len(missing) > KNOWN_HOSTS_LIST_MAX:
         print(f"        ... e mais {len(missing) - KNOWN_HOSTS_LIST_MAX}")
     print("        Adicione (confira as fingerprints): scripts/add_known_hosts.sh -i"
@@ -1294,6 +1297,15 @@ def cmd_check_config(args) -> int:
               f"senha/chave {'definida' if pass_ok else 'ausente (keyring ou prompt será usado)'}{en}")
     for profile in sorted(set(settings["credentials"]) - set(per_profile)):
         print(f"[INFO] perfil '{profile}' definido em settings.yaml e não usado no inventário")
+    from .core import jumphost as _jh
+    _jprobs = _jh.problems(settings, devices)
+    for pr in _jprobs:
+        print(f"[ERRO] {pr}")
+    ok = ok and not _jprobs
+    for jn, js in sorted(_jh.specs(settings).items()):
+        n = sum(1 for d in devices if d.jump_host == jn)
+        print(f"[OK]  jump host '{jn}': {js.host}:{js.port}, perfil {js.credential}, {n} equipamento(s)"
+              + ("" if js.learn_host_keys else ", sem aprender chaves pelo jump host"))
     sel = filter_devices(devices, args.device, args.site, args.role, args.tag, args.platform, args.credential)
     flt = _filter_text(args)
     if flt:
@@ -1359,7 +1371,7 @@ def cmd_run_module(args) -> int:
     else:
         devices = filter_devices(load_inventory(inventory_path), args.device, args.site, args.role,
                                  args.tag, args.platform, args.credential)
-        factory = SSHSession
+        factory = functools.partial(SSHSession, settings=settings)
         credentials = {}
 
     devices = _supported(module, devices, args.quiet)
@@ -1478,7 +1490,7 @@ def cmd_bgp_discover(args) -> int:
             return EXIT_ERROR
         devices = _supported(module, filter_devices(load_inventory(inventory_path), args.device, args.site,
                                                     args.role, args.tag, args.platform, args.credential), args.quiet)
-        factory = SSHSession
+        factory = functools.partial(SSHSession, settings=settings)
         credentials = {p: resolve_credential(p, settings) for p in sorted({d.credential for d in devices})}
     if not devices:
         print("Nenhum equipamento corresponde aos filtros.", file=sys.stderr)
@@ -1559,7 +1571,7 @@ def cmd_ospf_mpls_discover(args) -> int:
             return EXIT_ERROR
         devices = _supported(module, filter_devices(load_inventory(inventory_path), args.device, args.site,
                                                     args.role, args.tag, args.platform, args.credential), args.quiet)
-        factory = SSHSession
+        factory = functools.partial(SSHSession, settings=settings)
         credentials = {p: resolve_credential(p, settings) for p in sorted({d.credential for d in devices})}
     if not devices:
         print("Nenhum equipamento corresponde aos filtros.", file=sys.stderr)

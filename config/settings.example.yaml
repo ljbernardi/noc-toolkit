@@ -83,6 +83,20 @@ credentials:
   #   key_file: ~/.ssh/id_ed25519_noc
   #   key_passphrase_env: NOC_SSH_KEY_PASSPHRASE
 
+# Jump hosts (gateway SSH / bastião): equipamentos que só são alcançados por outro servidor SSH (como o "ssh -J").
+# O equipamento escolhe com "jump_host: <nome>" no inventário (ou grupo/defaults; "direto" anula). Painel:
+# Configurações → Jump hosts. A senha do jump host fica no perfil de credentials (.env), nunca aqui.
+# O jump host precisa de "AllowTcpForwarding yes" e a chave dele precisa estar no known_hosts (painel → Testar → Confiar).
+# learn_host_keys: equipamento sem chave no known_hosts deste servidor → pergunta ao jump host (ssh-keygen -F);
+#   se ele já conhece o equipamento com a MESMA chave que o equipamento apresentou, grava aqui e segue.
+# jump_hosts:
+#   bastiao-sul:
+#     host: 10.20.0.5
+#     port: 22
+#     credential: bastiao        # perfil em credentials
+#     learn_host_keys: true
+#     description: Bastião da regional Sul
+
 modules:
   bgp:
     flap_threshold_minutes: 60   # sessão estabelecida há menos que isso = ALERTA (possível flap)

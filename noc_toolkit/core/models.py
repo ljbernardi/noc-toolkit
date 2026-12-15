@@ -34,6 +34,7 @@ class Device:
     credential: str = "default"
     vars: dict[str, Any] = field(default_factory=dict)  # dados específicos de módulos (ex.: bgp)
     series: str = ""  # linha do equipamento: ne/s (Huawei), mx/qfx/ex (Juniper); vazio = genérico
+    jump_host: str = ""  # nome em jump_hosts (settings.yaml): acesso pelo gateway SSH; vazio = direto
 
     @property
     def platform_label(self) -> str:

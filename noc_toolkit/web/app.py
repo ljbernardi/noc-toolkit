@@ -198,6 +198,12 @@ document.addEventListener('change', function (e) {
   if (e.target.id !== 'rep-per') { return; }
   var d = document.querySelector('.rep-datas'); if (d) { d.hidden = e.target.value !== 'datas'; }
 });
+/* equipamentos em lote: "Vincular jump host" troca o campo de tag/perfil pela lista de jump hosts */
+document.addEventListener('change', function (e) {
+  if (!e.target.matches || !e.target.matches('select[name=action]')) { return; }
+  var f = e.target.closest('form'), j = f && f.querySelector('.bulk-jump'), v = f && f.querySelector('.bulk-val');
+  if (j && v) { j.hidden = e.target.value !== 'set_jump'; v.hidden = e.target.value === 'set_jump' || e.target.value === 'delete'; }
+});
 /* menu ☰ em telas estreitas */
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('.navtoggle');
@@ -1573,7 +1579,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         similar = {t: [o for o in squash[re.sub(r"[^a-z0-9]", "", t)] if o != t] for t in tags}
         return {"groups": groups, "credentials": creds, "platforms": plats, "catalog": CATALOG,
                 "levels": LEVEL_LABEL, "tags": tags, "tag_counts": counts,
-                "tag_similar": {t: v for t, v in similar.items() if v}}
+                "tag_similar": {t: v for t, v in similar.items() if v},
+                "jump_hosts": sorted((settings().get("jump_hosts") or {}).keys())}
 
     @app.get("/equipamentos")
     def hosts():
@@ -1582,7 +1589,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         tag = request.args.get("tag", "").strip().lower()
         want = {t.strip() for t in re.split(r"[,;]+", tag) if t.strip()}       # várias tags: qualquer uma (OU)
         rows = [d for d in devs if (not q or q in " ".join([d.name, d.host, d.platform, d.site, d.role,
-                                                              d.credential, *d.tags]).lower())
+                                                              d.credential, d.jump_host, *d.tags]).lower())
                 and (not want or want & {t.lower() for t in d.tags})]
         raw = {str(x.get("name")): x for x in (raw_inventory().get("devices") or []) if isinstance(x, dict)}
         rows, P = paginate(rows, "equipamento(s)")
@@ -1604,11 +1611,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if not port.isdigit() or not 1 <= int(port) <= 65535:
             raise ValueError("porta inválida")
         out: dict[str, Any] = {"name": name, "host": host, "platform": plat, "port": int(port)}
-        for k in ("group", "site", "role", "credential", "series"):
+        for k in ("group", "site", "role", "credential", "series", "jump_host"):
             v = f.get(k, "").strip()
             if v and not FIELD_RE.match(v):
                 raise ValueError(f"{k}: caracteres inválidos")
             out[k] = v
+        if out["jump_host"] and out["jump_host"] not in ("direto",) \
+                and out["jump_host"] not in (settings().get("jump_hosts") or {}):
+            raise ValueError(f"jump host '{out['jump_host']}' não existe (Configurações → Jump hosts)")
         ov: dict[str, str] = {}
         from ..core.overrides import LEVELS
         for k, lv in zip(f.getlist("ov_key"), f.getlist("ov_level")):
@@ -1634,8 +1644,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         node["platform"] = form["platform"]
         if form["port"] != defaults_port or "port" in node:
             node["port"] = form["port"]
-        for k in ("group", "site", "role", "credential", "series"):
-            if form[k]:
+        for k in ("group", "site", "role", "credential", "series", "jump_host"):
+            if form.get(k):
                 node[k] = form[k]
             elif k in node:
                 del node[k]
@@ -1722,6 +1732,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if action == "set_credential" and value not in (settings().get("credentials") or {}):
             flash("Perfil de credencial inexistente.", "error")
             return redirect(url_for("hosts"))
+        if action == "set_jump":
+            value = request.form.get("jump_value", "").strip()
+            if value and value != "direto" and value not in (settings().get("jump_hosts") or {}):
+                flash("Jump host inexistente.", "error")
+                return redirect(url_for("hosts"))
         wanted = {s.lower() for s in sel}
 
         def mutate(data):
@@ -1736,6 +1751,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     devs.remove(d)
                 elif action == "set_credential":
                     d["credential"] = value
+                elif action == "set_jump":
+                    if value:                  # "direto" grava explicitamente (anula o de defaults/grupo)
+                        d["jump_host"] = value
+                    elif "jump_host" in d:
+                        del d["jump_host"]
                 else:
                     cur = [str(t) for t in (d.get("tags") or [])] if not isinstance(d.get("tags"), str) \
                         else [d["tags"]]
@@ -1751,7 +1771,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                         del d["tags"]
             return n
 
-        if action not in ("add_tag", "remove_tag", "set_credential", "delete"):
+        if action not in ("add_tag", "remove_tag", "set_credential", "set_jump", "delete"):
             abort(400)
         try:
             n = inv_edit(mutate)
@@ -1761,7 +1781,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         audit("equipamentos-lote", ",".join(sel)[:500], acao=action, valor=value)
         tl = ", ".join(tagset)
         labels = {"add_tag": f"tag(s) {tl} adicionada(s)", "remove_tag": f"tag(s) {tl} removida(s)",
-                  "set_credential": f"credencial {value} aplicada", "delete": "apagados"}
+                  "set_credential": f"credencial {value} aplicada", "delete": "apagados",
+                  "set_jump": (f"jump host {value} vinculado" if value and value != "direto" else
+                               "acesso direto (sem jump host)" if value else "jump host removido (vale o do grupo/padrão)")}
         flash(f"{n} equipamento(s): {labels[action]}. (tags herdadas do grupo continuam valendo)", "ok")
         return redirect(url_for("hosts"))
 
@@ -1927,6 +1949,183 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         audit("tags-" + action, old, new=new)
         flash(f"{len(ch)} lugar(es) alterado(s) no inventário.", "ok")
         return redirect(url_for("tags"))
+
+    # ------------------------------------------------------------------ jump hosts (gateway SSH)
+    from ..core import jumphost as _jump
+
+    def _jump_rows() -> list[dict[str, Any]]:
+        s = settings()
+        devs, _ = devices_safe()
+        rows = []
+        for name, sp in sorted(_jump.specs(s).items()):
+            rows.append({"name": name, "host": sp.host, "port": sp.port, "credential": sp.credential,
+                         "learn": sp.learn_host_keys, "description": sp.description,
+                         "used": sum(1 for d in devs if d.jump_host == name),
+                         "cred_ok": sp.credential in (s.get("credentials") or {})})
+        return rows
+
+    def _jump_form() -> dict[str, Any]:
+        f = request.form
+        name = f.get("name", "").strip().lower()
+        host = f.get("host", "").strip()
+        port = f.get("port", "22").strip() or "22"
+        cred = f.get("credential", "").strip()
+        if not _jump.NAME_RE.match(name):
+            raise ValueError("nome: minúsculas, números, - ou _ (até 32)")
+        if not _jump.HOST_RE.match(host):
+            raise ValueError("host: IP ou nome DNS válido")
+        if not port.isdigit() or not 1 <= int(port) <= 65535:
+            raise ValueError("porta inválida")
+        if cred not in (settings().get("credentials") or {}):
+            raise ValueError("escolha um perfil de credencial (Configurações → Credenciais)")
+        desc = " ".join(f.get("description", "").split())[:120]
+        return {"name": name, "host": host, "port": int(port), "credential": cred,
+                "learn_host_keys": f.get("learn_host_keys") == "1", "description": desc}
+
+    @app.get("/jump-hosts")
+    def jump_hosts():
+        return render_template("jump_hosts.html", rows=_jump_rows(), creds=sorted((settings().get("credentials") or {})),
+                               test=None, strict=(settings().get("ssh") or {}).get("strict_host_key_checking", True))
+
+    @app.post("/jump-hosts/gravar")
+    @admin_required
+    def jump_save():
+        old = request.form.get("old", "")
+        try:
+            jf = _jump_form()
+        except ValueError as exc:
+            flash(f"Não gravado: {exc}.", "error")
+            return redirect(url_for("jump_hosts"))
+
+        def mutate(data):
+            from ruamel.yaml.comments import CommentedMap
+            if data.get("jump_hosts") is None:
+                data["jump_hosts"] = CommentedMap()
+            jh = data["jump_hosts"]
+            if jf["name"] in jh and jf["name"] != old:
+                raise ValueError(f"já existe o jump host '{jf['name']}'")
+            node = CommentedMap([("host", jf["host"]), ("port", jf["port"]), ("credential", jf["credential"]),
+                                 ("learn_host_keys", jf["learn_host_keys"])])
+            if jf["description"]:
+                node["description"] = jf["description"]
+            if old and old in jh and old != jf["name"]:
+                del jh[old]
+            jh[jf["name"]] = node
+        if old and old != jf["name"]:
+            devs, _ = devices_safe()
+            if any(d.jump_host == old for d in devs):
+                flash(f"O jump host {old} está em uso: troque nos equipamentos antes de renomear.", "error")
+                return redirect(url_for("jump_hosts"))
+        try:
+            settings_edit(mutate)
+        except Exception as exc:  # noqa: BLE001
+            flash(f"Não gravado: {exc}.", "error")
+            return redirect(url_for("jump_hosts"))
+        audit("jump-host-" + ("editado" if old else "novo"), jf["name"], host=f"{jf['host']}:{jf['port']}",
+              credencial=jf["credential"], aprende_chaves=jf["learn_host_keys"])
+        flash(f"Jump host {jf['name']} gravado.", "ok")
+        return redirect(url_for("jump_hosts"))
+
+    @app.post("/jump-hosts/<name>/apagar")
+    @admin_required
+    def jump_delete(name: str):
+        devs, _ = devices_safe()
+        used = [d.name for d in devs if d.jump_host == name]
+        if used:
+            flash(f"O jump host {name} é usado por {len(used)} equipamento(s); desvincule antes.", "error")
+            return redirect(url_for("jump_hosts"))
+
+        def mutate(data):
+            if name not in (data.get("jump_hosts") or {}):
+                raise ValueError("não existe")
+            del data["jump_hosts"][name]
+        try:
+            settings_edit(mutate)
+        except Exception as exc:  # noqa: BLE001
+            flash(f"Não apagado: {exc}.", "error")
+            return redirect(url_for("jump_hosts"))
+        audit("jump-host-apagado", name)
+        flash(f"Jump host {name} apagado.", "ok")
+        return redirect(url_for("jump_hosts"))
+
+    @app.post("/jump-hosts/<name>/testar")
+    @admin_required
+    def jump_test(name: str):
+        """Conecta no jump host: fingerprint, se ela já está no known_hosts, login e se dá para aprender chaves."""
+        s = settings()
+        sp = _jump.specs(s).get(name)
+        if sp is None:
+            abort(404)
+        ssh_cfg = s.get("ssh") or {}
+        res: dict[str, Any] = {"name": name, "steps": []}
+        try:
+            key = _jump.server_key(sp.host, sp.port, timeout=float(ssh_cfg.get("conn_timeout", 15)), ssh_cfg=ssh_cfg)
+            res["fp"], res["ktype"] = _jump.fingerprint(key), key.get_name()
+            known = _jump._host_keys(ssh_cfg).lookup(_jump.hostspec(sp.host, sp.port))
+            res["known"] = bool(known) and any(k.asbytes() == key.asbytes() for k in known.values())
+            res["mismatch"] = bool(known) and not res["known"]
+            res["steps"].append(("ok", f"Jump host respondeu: chave {key.get_name()} {res['fp']}"))
+        except Exception as exc:  # noqa: BLE001
+            res["steps"].append(("erro", f"Não consegui conectar em {sp.host}:{sp.port}: {exc}"))
+            return render_template("jump_hosts.html", rows=_jump_rows(), creds=sorted((s.get("credentials") or {})),
+                                   test=res, strict=ssh_cfg.get("strict_host_key_checking", True))
+        if res["mismatch"]:
+            res["steps"].append(("erro", "A chave é DIFERENTE da gravada no known_hosts (troca de servidor ou "
+                                         "ataque) — confira antes de qualquer coisa."))
+        elif not res["known"] and ssh_cfg.get("strict_host_key_checking", True):
+            res["steps"].append(("alerta", "Chave ainda não está no known_hosts: confira a fingerprint com quem "
+                                           "administra o jump host e clique em Confiar."))
+        else:
+            _jump.close_all()
+            try:
+                c = _jump.client(name, s)
+                res["steps"].append(("ok", f"Login com o perfil {sp.credential} aceito."))
+                try:
+                    _i, out, _e = c.exec_command("command -v ssh-keygen || echo SEM", timeout=10)
+                    has = "SEM" not in out.read(4096).decode("utf-8", "replace")
+                    res["steps"].append(("ok" if has else "alerta",
+                                         "ssh-keygen disponível: dá para aprender as chaves que o jump host já "
+                                         "conhece." if has else "Sem ssh-keygen/shell no jump host: as chaves dos "
+                                         "equipamentos precisam estar no known_hosts deste servidor."))
+                except Exception:  # noqa: BLE001
+                    res["steps"].append(("alerta", "O jump host não aceita comandos (só encaminhamento): as chaves "
+                                                   "dos equipamentos precisam estar no known_hosts deste servidor."))
+            except Exception as exc:  # noqa: BLE001
+                res["steps"].append(("erro", str(exc)))
+            finally:
+                _jump.close_all()
+        audit("jump-host-teste", name, resultado=res["steps"][-1][0])
+        return render_template("jump_hosts.html", rows=_jump_rows(), creds=sorted((s.get("credentials") or {})),
+                               test=res, strict=ssh_cfg.get("strict_host_key_checking", True))
+
+    @app.post("/jump-hosts/<name>/confiar")
+    @admin_required
+    def jump_trust(name: str):
+        s = settings()
+        sp = _jump.specs(s).get(name)
+        if sp is None:
+            abort(404)
+        ssh_cfg = s.get("ssh") or {}
+        want = request.form.get("fp", "")
+        try:
+            key = _jump.server_key(sp.host, sp.port, timeout=float(ssh_cfg.get("conn_timeout", 15)), ssh_cfg=ssh_cfg)
+        except Exception as exc:  # noqa: BLE001
+            flash(f"Não consegui conectar em {sp.host}:{sp.port}: {exc}", "error")
+            return redirect(url_for("jump_hosts"))
+        fp = _jump.fingerprint(key)
+        if fp != want:
+            flash("A chave mudou entre o teste e a confirmação — nada foi gravado. Teste de novo.", "error")
+            return redirect(url_for("jump_hosts"))
+        known = _jump._host_keys(ssh_cfg).lookup(_jump.hostspec(sp.host, sp.port))
+        if known:
+            flash("Já existe outra chave gravada para este jump host no known_hosts — remova a antiga "
+                  "(Host keys) antes de confiar numa nova.", "error")
+            return redirect(url_for("jump_hosts"))
+        path = _jump.save_known_host(ssh_cfg, sp.host, sp.port, key, note=f"jump host {name} confirmado no painel "
+                                     f"por {g.user['name']} ({fp})")
+        audit("jump-host-confiar", name, chave=f"{key.get_name()} {fp}", arquivo=str(path))
+        flash(f"Chave {fp} do jump host {name} gravada em {path}.", "ok")
+        return redirect(url_for("jump_hosts"))
 
     # ------------------------------------------------------------------ credenciais
     @app.get("/credenciais")

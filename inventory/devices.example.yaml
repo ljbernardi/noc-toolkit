@@ -2,6 +2,8 @@
 # Plataformas: huawei | juniper | cisco_ios | cisco_xe | cisco_xr | cisco_nxos | datacom | extreme_exos
 # Huawei/Juniper com série: huawei_ne | huawei_s | juniper_mx | juniper_qfx | juniper_ex  (ou "series: s")
 # Senhas NÃO são aceitas aqui.
+# jump_host: <nome em jump_hosts do settings.yaml> — acesso por gateway SSH (em devices, groups ou defaults;
+#   "direto" anula o do grupo/padrão).
 
 defaults:
   credential: default

@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Jump hosts{% endblock %}
+{% block head %}<style>
+details.inline-edit{display:inline-block}details.inline-edit[open]{display:block;margin:6px 0}
+details.inline-edit>summary{list-style:none;cursor:pointer;display:inline-block}
+ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
+</style>{% endblock %}
+{% block body %}
+<h1>Jump hosts (gateway SSH)</h1>
+<p class="muted">Servidores SSH intermediários (bastião) para alcançar equipamentos que não são acessíveis direto deste servidor — como o <span class="mono">ssh -J</span>. O equipamento escolhe o jump host no cadastro (ou em lote, em Gestão de equipamentos). A autenticação e a verificação da chave do equipamento continuam ponta a ponta, daqui. A senha do jump host fica no perfil de <a href="{{ url_for('credentials') }}">Credenciais</a> (.env), nunca no YAML.</p>
+{{ readonly_note() }}
+{% if test %}
+<div class="card" id="teste"><h2 style="margin-top:0">Teste — {{ test.name }}</h2>
+<ul class="steps">{% for st, msg in test.steps %}<li class="{{ st }}"><span class="pill {{ {'ok': 'ok', 'alerta': 'warning', 'erro': 'critical'}[st] }}">{{ st|upper }}</span> {{ msg }}</li>{% endfor %}</ul>
+{% if test.fp and not test.known and not test.mismatch and is_admin and strict %}
+<form method="post" action="{{ url_for('jump_trust', name=test.name) }}" data-confirm="Gravar a chave {{ test.ktype }} {{ test.fp }} do jump host {{ test.name }} no known_hosts? Confira a fingerprint antes.">{{ csrf_field() }}<input type="hidden" name="fp" value="{{ test.fp }}">
+<p class="small">Fingerprint apresentada: <b class="mono">{{ test.ktype }} {{ test.fp }}</b> — confira no próprio jump host com <span class="mono">ssh-keygen -lf /etc/ssh/ssh_host_{{ test.ktype.replace('ssh-', '').replace('ecdsa-sha2-nistp256', 'ecdsa') }}_key.pub</span>.</p>
+<button>Confiar nesta chave</button></form>{% endif %}
+</div>
+{% endif %}
+<div class="tbl"><table>
+<tr><th>Nome</th><th>Host</th><th>Credencial</th><th>Aprende chaves</th><th>Equipamentos</th><th>Descrição</th>{% if is_admin %}<th></th>{% endif %}</tr>
+{% for r in rows %}<tr>
+<td><b>{{ r.name }}</b></td><td class="mono">{{ r.host }}{% if r.port != 22 %}:{{ r.port }}{% endif %}</td>
+<td>{{ r.credential }}{% if not r.cred_ok %} <span class="pill critical">não existe</span>{% endif %}</td>
+<td>{{ 'sim' if r.learn else 'não' }}</td>
+<td><a href="{{ url_for('hosts', q=r.name) }}">{{ r.used }}</a></td><td class="small">{{ r.description }}</td>
+{% if is_admin %}<td class="nw">
+  <form class="inline" method="post" action="{{ url_for('jump_test', name=r.name) }}#teste">{{ csrf_field() }}<button class="sec">Testar</button></form>
+  <details class="inline-edit"><summary class="btn sec">Editar</summary>
+  <form method="post" action="{{ url_for('jump_save') }}" class="card">{{ csrf_field() }}<input type="hidden" name="old" value="{{ r.name }}">
+    <div class="row"><div><label>Nome</label><input name="name" value="{{ r.name }}" required maxlength="32"></div>
+    <div><label>Host</label><input name="host" value="{{ r.host }}" required></div>
+    <div style="max-width:100px"><label>Porta</label><input name="port" value="{{ r.port }}"></div>
+    <div><label>Credencial</label><select name="credential">{% for c in creds %}<option {{ 'selected' if c == r.credential }}>{{ c }}</option>{% endfor %}</select></div></div>
+    <label><input type="checkbox" name="learn_host_keys" value="1" {{ 'checked' if r.learn }}> Aceitar a chave do equipamento que o jump host já conhece</label>
+    <label>Descrição</label><input name="description" value="{{ r.description }}" maxlength="120" style="width:100%">
+    <p><button>Gravar</button></p></form></details>
+  <form class="inline" method="post" action="{{ url_for('jump_delete', name=r.name) }}" data-confirm="Apagar o jump host {{ r.name }}?">{{ csrf_field() }}<button class="danger">Apagar</button></form>
+</td>{% endif %}</tr>
+{% else %}<tr><td colspan="7" class="muted">Nenhum jump host cadastrado.</td></tr>{% endfor %}
+</table></div>
+{% if is_admin %}
+<h2>Novo jump host</h2>
+<form method="post" action="{{ url_for('jump_save') }}" class="card">{{ csrf_field() }}
+  <div class="row"><div><label>Nome *</label><input name="name" required maxlength="32" placeholder="ex.: bastiao-sul"></div>
+  <div><label>Host (IP ou DNS) *</label><input name="host" required placeholder="ex.: 10.20.0.5"></div>
+  <div style="max-width:100px"><label>Porta</label><input name="port" value="22"></div>
+  <div><label>Credencial *</label><select name="credential">{% for c in creds %}<option>{{ c }}</option>{% else %}<option value="">(cadastre em Credenciais)</option>{% endfor %}</select></div></div>
+  <label><input type="checkbox" name="learn_host_keys" value="1" checked> Aceitar automaticamente a chave do equipamento que o jump host já conhece</label>
+  <label>Descrição</label><input name="description" maxlength="120" style="width:100%" placeholder="ex.: Bastião da regional Sul">
+  <p><button>Cadastrar</button></p>
+</form>
+{% endif %}
+<h2>Como as chaves SSH são tratadas</h2>
+<ul class="small">
+<li><b>Chave do jump host:</b> precisa estar no known_hosts deste servidor{% if not strict %} (hoje <span class="mono">ssh.strict_host_key_checking</span> está desligado: qualquer chave é aceita){% endif %} — use <b>Testar</b> e, conferida a fingerprint, <b>Confiar nesta chave</b>.</li>
+<li><b>Chave do equipamento:</b> aceita se já estiver no known_hosts deste servidor (os equipamentos já conhecidos continuam funcionando pelo jump host).</li>
+<li>Se não estiver e "Aceitar a chave..." estiver marcado: o painel pergunta ao jump host (<span class="mono">ssh-keygen -F</span>) — se ele já conhece o equipamento <b>com a mesma chave</b> que o equipamento apresentou, a chave é gravada aqui e a coleta segue. Chave diferente ou desconhecida nos dois lados: a conexão é recusada.</li>
+<li>O jump host precisa permitir encaminhamento (<span class="mono">AllowTcpForwarding yes</span> no sshd).</li>
+</ul>
+{% endblock %}

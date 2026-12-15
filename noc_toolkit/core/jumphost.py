@@ -1,0 +1,317 @@
+"""Jump host (gateway SSH / bastion): o equipamento é acessado através de outro servidor SSH.
+
+Definição em ``settings.yaml``::
+
+    jump_hosts:
+      bastiao-sul:
+        host: 10.20.0.5
+        port: 22
+        credential: jump          # perfil de credencial (senha no .env/keyring, como os outros)
+        learn_host_keys: true     # aceita a chave do equipamento que o jump host já conhece (ver abaixo)
+        description: Bastião da regional Sul
+
+e no inventário, por equipamento (ou em ``defaults``/``groups``): ``jump_host: bastiao-sul``.
+
+A conexão com o equipamento é um canal ``direct-tcpip`` aberto no jump host (como o ``ssh -J``): a autenticação
+e a verificação da host key do equipamento continuam ponta a ponta, feitas por aqui. Uma conexão por jump host é
+reaproveitada por todos os equipamentos da coleta (vários canais na mesma sessão).
+
+Host keys pelo jump host (com ``ssh.strict_host_key_checking: true``):
+
+1. a chave do **jump host** precisa estar no known_hosts deste servidor (o painel mostra a fingerprint e grava
+   com um clique, em Configurações → Jump hosts → Testar);
+2. a chave do **equipamento** é aceita se já estiver no known_hosts deste servidor (pelo IP/nome do inventário);
+3. se não estiver e ``learn_host_keys`` estiver ligado, pergunta ao jump host (``ssh-keygen -F``, no
+   ``~/.ssh/known_hosts`` do usuário e no ``/etc/ssh/ssh_known_hosts``) — se o jump host já conhece o
+   equipamento **com a mesma chave** que ele apresentou agora, a chave é gravada aqui e a conexão segue;
+4. fora isso, a conexão é recusada como antes (chave desconhecida).
+"""
+from __future__ import annotations
+
+import logging
+import re
+import shlex
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+log = logging.getLogger(__name__)
+
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,31}$")
+HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-:]{0,252}$")
+
+_pool: dict[str, Any] = {}
+_lock = threading.Lock()
+
+
+class JumpHostError(RuntimeError):
+    pass
+
+
+@dataclass
+class JumpSpec:
+    name: str
+    host: str
+    port: int = 22
+    credential: str = "default"
+    learn_host_keys: bool = True
+    description: str = ""
+
+
+def specs(settings: dict[str, Any]) -> dict[str, JumpSpec]:
+    out: dict[str, JumpSpec] = {}
+    for name, raw in ((settings or {}).get("jump_hosts") or {}).items():
+        raw = raw or {}
+        try:
+            port = int(raw.get("port", 22) or 22)
+        except (TypeError, ValueError):
+            port = 22
+        out[str(name)] = JumpSpec(str(name), str(raw.get("host", "")).strip(), port,
+                                  str(raw.get("credential", "default") or "default"),
+                                  raw.get("learn_host_keys", True) is not False, str(raw.get("description", "")))
+    return out
+
+
+def problems(settings: dict[str, Any], devices: list[Any] | None = None) -> list[str]:
+    """Erros de configuração (check-config): jump host sem host/credencial, equipamento com jump inexistente."""
+    out = []
+    sp = specs(settings)
+    creds = (settings or {}).get("credentials") or {}
+    for s in sp.values():
+        if not NAME_RE.match(s.name):
+            out.append(f"jump_hosts.{s.name}: nome inválido (minúsculas, números, - ou _)")
+        if not s.host or not HOST_RE.match(s.host):
+            out.append(f"jump_hosts.{s.name}: host vazio ou inválido")
+        if not 1 <= s.port <= 65535:
+            out.append(f"jump_hosts.{s.name}: porta inválida")
+        if s.credential not in creds:
+            out.append(f"jump_hosts.{s.name}: perfil de credencial '{s.credential}' não existe em credentials")
+    for d in devices or []:
+        j = getattr(d, "jump_host", "")
+        if j and j not in sp:
+            out.append(f"{d.name}: jump host '{j}' não existe em jump_hosts")
+    return out
+
+
+def _known_hosts_files(ssh_cfg: dict[str, Any]) -> list[Path]:
+    files = [Path("~/.ssh/known_hosts").expanduser()]
+    kh = ssh_cfg.get("known_hosts_file")
+    if kh:
+        p = Path(str(kh)).expanduser()
+        if p not in files:
+            files.append(p)
+    return files
+
+
+def _host_keys(ssh_cfg: dict[str, Any]):
+    import paramiko
+    hk = paramiko.HostKeys()
+    for f in _known_hosts_files(ssh_cfg):
+        if f.exists():
+            try:
+                hk.load(str(f))
+            except (OSError, paramiko.SSHException) as exc:   # linha estragada não impede o resto
+                log.warning("known_hosts %s: %s", f, exc)
+    return hk
+
+
+def hostspec(host: str, port: int) -> str:
+    return host if int(port) == 22 else f"[{host}]:{port}"
+
+
+def fingerprint(key: Any) -> str:
+    import base64
+    import hashlib
+    return "SHA256:" + base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip("=")
+
+
+def save_known_host(ssh_cfg: dict[str, Any], host: str, port: int, key: Any, note: str = "") -> Path:
+    """Acrescenta a chave ao known_hosts usado pela coleta (o de ssh.known_hosts_file, ou ~/.ssh/known_hosts)."""
+    target = _known_hosts_files(ssh_cfg)[-1]
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    line = f"{hostspec(host, port)} {key.get_name()} {key.get_base64()}"
+    with target.open("a", encoding="utf-8") as fh:
+        if note:
+            fh.write(f"# {note}\n")
+        fh.write(line + "\n")
+    try:
+        target.chmod(0o600)
+    except OSError:
+        pass
+    return target
+
+
+def server_key(host: str, port: int, timeout: float = 10, sock: Any = None, key_type: str | None = None,
+               ssh_cfg: dict[str, Any] | None = None) -> Any:
+    """Chave pública que o servidor SSH apresenta (sem autenticar)."""
+    import socket
+
+    import paramiko
+    own = sock is None
+    if own:
+        sock = socket.create_connection((host, port), timeout=timeout)
+    t = paramiko.Transport(sock, disabled_algorithms=(ssh_cfg or {}).get("disabled_algorithms"))
+    try:
+        if key_type:
+            opts = t.get_security_options()
+            if key_type in opts.key_types:
+                opts.key_types = [key_type]
+        t.banner_timeout = timeout
+        t.start_client(timeout=timeout)
+        return t.get_remote_server_key()
+    finally:
+        t.close()
+        if own:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+
+def _connect(spec: JumpSpec, settings: dict[str, Any]) -> Any:
+    import paramiko
+
+    from .credentials import resolve_credential
+    from .sshauth import KbdInteractiveSSHClient
+    ssh_cfg = settings.get("ssh") or {}
+    cred = resolve_credential(spec.credential, settings, interactive=False)
+    c = KbdInteractiveSSHClient(kbd_first=False)
+    if ssh_cfg.get("strict_host_key_checking", True):
+        for f in _known_hosts_files(ssh_cfg):
+            if f.exists():
+                try:
+                    c.load_system_host_keys(str(f))
+                except (OSError, paramiko.SSHException) as exc:
+                    log.warning("known_hosts %s: %s", f, exc)
+        c.set_missing_host_key_policy(paramiko.RejectPolicy())
+    else:
+        c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    kw: dict[str, Any] = {"username": cred.username, "timeout": ssh_cfg.get("conn_timeout", 15),
+                          "auth_timeout": ssh_cfg.get("auth_timeout", 20),
+                          "banner_timeout": ssh_cfg.get("banner_timeout", 20), "allow_agent": False,
+                          "look_for_keys": False}
+    if cred.password:
+        kw["password"] = cred.password
+    if cred.key_file:
+        kw["key_filename"] = cred.key_file
+        if cred.key_passphrase:
+            kw["passphrase"] = cred.key_passphrase
+    if ssh_cfg.get("disabled_algorithms"):
+        kw["disabled_algorithms"] = ssh_cfg["disabled_algorithms"]
+    try:
+        c.connect(spec.host, port=spec.port, **kw)
+    except paramiko.BadHostKeyException:
+        raise JumpHostError(f"jump host {spec.name} ({spec.host}): HOST KEY TROCADA — a chave do jump host não é "
+                            "a gravada no known_hosts") from None
+    except paramiko.SSHException as exc:
+        if "not found in known_hosts" in str(exc):
+            raise JumpHostError(f"jump host {spec.name} ({spec.host}): chave SSH do jump host desconhecida — "
+                                "confira e grave em Configurações → Jump hosts → Testar") from None
+        raise JumpHostError(f"jump host {spec.name} ({spec.host}): {exc}") from None
+    except OSError as exc:
+        raise JumpHostError(f"jump host {spec.name} ({spec.host}:{spec.port}) inacessível: {exc}") from None
+    tr = c.get_transport()
+    if tr is not None:
+        tr.set_keepalive(30)
+    return c
+
+
+def client(name: str, settings: dict[str, Any]) -> Any:
+    """Sessão SSH com o jump host (uma por nome, reaproveitada entre equipamentos e threads)."""
+    sp = specs(settings).get(name)
+    if sp is None:
+        raise JumpHostError(f"jump host '{name}' não existe em jump_hosts (settings.yaml)")
+    with _lock:
+        c = _pool.get(name)
+        tr = c.get_transport() if c is not None else None
+        if tr is not None and tr.is_active():
+            return c
+        c = _connect(sp, settings)
+        _pool[name] = c
+        return c
+
+
+def open_channel(name: str, settings: dict[str, Any], host: str, port: int, timeout: float = 15) -> Any:
+    tr = client(name, settings).get_transport()
+    try:
+        return tr.open_channel("direct-tcpip", (host, int(port)), ("127.0.0.1", 0), timeout=timeout)
+    except Exception as exc:  # noqa: BLE001 — paramiko.ChannelException, SSHException, EOFError
+        raise JumpHostError(f"jump host {name}: não abriu o caminho até {host}:{port} ({exc or type(exc).__name__}) "
+                            "— o jump host alcança o equipamento? O AllowTcpForwarding está liberado?") from None
+
+
+def _jump_known(name: str, settings: dict[str, Any], host: str, port: int) -> list[tuple[str, str]]:
+    """(tipo, base64) que o jump host tem no known_hosts dele para o equipamento (ssh-keygen -F)."""
+    if not HOST_RE.match(host):
+        return []
+    spec = shlex.quote(hostspec(host, port))
+    cmd = (f"ssh-keygen -F {spec} 2>/dev/null; ssh-keygen -F {spec} -f /etc/ssh/ssh_known_hosts 2>/dev/null; "
+           "true")
+    c = client(name, settings)
+    try:
+        _in, out, _err = c.exec_command(cmd, timeout=15)
+        text = out.read(256 * 1024).decode("utf-8", "replace")
+    except Exception as exc:  # noqa: BLE001 — bastião sem shell/exec: só não aprende
+        log.info("jump host %s: não consegui consultar o known_hosts dele (%s)", name, exc)
+        return []
+    keys = []
+    for ln in text.splitlines():
+        ln = ln.strip()
+        if not ln or ln.startswith("#"):
+            continue
+        parts = ln.split()
+        if parts and parts[0].startswith("@"):
+            if parts[0] == "@revoked":
+                continue
+            parts = parts[1:]
+        if len(parts) >= 3:
+            keys.append((parts[1], parts[2]))
+    return keys
+
+
+def ensure_device_key(name: str, settings: dict[str, Any], host: str, port: int) -> str:
+    """Antes de conectar no equipamento pelo jump host: "conhecida" | "aprendida" | "desconhecida" | "sem-verificar"."""
+    ssh_cfg = settings.get("ssh") or {}
+    if not ssh_cfg.get("strict_host_key_checking", True):
+        return "sem-verificar"
+    hk = _host_keys(ssh_cfg)
+    if hk.lookup(hostspec(host, port)):
+        return "conhecida"
+    sp = specs(settings).get(name)
+    if sp is None or not sp.learn_host_keys:
+        return "desconhecida"
+    known = _jump_known(name, settings, host, port)
+    if not known:
+        return "desconhecida"
+    tried: set[str] = set()
+    for ktype, b64 in known:
+        if ktype in tried:
+            continue
+        tried.add(ktype)
+        try:
+            key = server_key(host, port, sock=open_channel(name, settings, host, port), key_type=ktype,
+                             ssh_cfg=ssh_cfg)
+        except Exception as exc:  # noqa: BLE001
+            log.debug("jump %s: chave %s de %s: %s", name, ktype, host, exc)
+            continue
+        if (key.get_name(), key.get_base64()) in known:
+            path = save_known_host(ssh_cfg, host, port, key,
+                                   note=f"aprendida pelo jump host {name} ({fingerprint(key)})")
+            log.info("%s: host key %s aceita — o jump host %s já conhecia (gravada em %s)", host, fingerprint(key),
+                     name, path)
+            return "aprendida"
+        log.warning("%s: a chave apresentada pelo jump host %s NÃO confere com a que o jump host conhece — "
+                    "não foi aceita", host, name)
+        return "desconhecida"
+    return "desconhecida"
+
+
+def close_all() -> None:
+    with _lock:
+        for c in _pool.values():
+            try:
+                c.close()
+            except Exception:  # noqa: BLE001
+                pass
+        _pool.clear()

@@ -18,6 +18,25 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.88.0] - 2026-12-15
+
+### Adicionado
+- **Jump hosts / gateway SSH:** equipamentos acessados por um servidor SSH intermediário (bastião), como o `ssh -J`.
+  Cadastro em `jump_hosts:` do `config/settings.yaml` (host, porta, perfil de credencial — senha no `.env` —,
+  descrição e `learn_host_keys`); no inventário, `jump_host: <nome>` em `devices`, `groups` ou `defaults`
+  (`direto` anula). A sessão com o jump host é reaproveitada por todos os equipamentos da coleta (canal
+  `direct-tcpip`); autenticação e verificação da chave do equipamento continuam ponta a ponta.
+- **Aceite automático da host key pelo jump host:** equipamento sem chave no known_hosts deste servidor → o toolkit
+  consulta o jump host (`ssh-keygen -F`, known_hosts do usuário e `/etc/ssh/ssh_known_hosts`); se ele já conhece o
+  equipamento com a **mesma** chave que o equipamento apresentou, ela é gravada aqui e a coleta segue. Chave
+  divergente ou desconhecida é recusada.
+- Painel: **Configurações → Jump hosts** (cadastrar, editar, apagar — bloqueado em uso —, **Testar** com a
+  fingerprint e **Confiar nesta chave**); campo **Jump host** no cadastro/edição do equipamento; ação em lote
+  **Vincular jump host** em Gestão de equipamentos (lista com os cadastrados, direto ou remover); coluna Jump host
+  e busca por jump host. Tudo na auditoria.
+- `check-config` valida os jump hosts e os equipamentos que apontam para jump host inexistente; a lista de
+  equipamentos sem host key indica os que serão aceitos pelo jump host.
+
 ## [0.87.1] - 2026-12-14
 
 ### Corrigido
