@@ -2149,7 +2149,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     # ------------------------------------------------------------------ credenciais
     @app.get("/credenciais")
-    def credentials():
+    def credentials(ctest: dict[str, Any] | None = None):
         s = settings()
         devs, _ = devices_safe()
         have = envfile.defined(env_path)
@@ -2166,7 +2166,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                          "kp_env": cfg.get("key_passphrase_env", ""),
                          "kp_ok": cfg.get("key_passphrase_env", "") in have, **_pubkey(cfg.get("key_file", "")),
                          "issue": _profile_issue(name, s)})
-        return render_template("credentials.html", rows=rows, env_path=env_path, keys_dir=_keys_dir())
+        return render_template("credentials.html", rows=rows, env_path=env_path, keys_dir=_keys_dir(),
+                               devnames=sorted(d.name for d in devs), ctest=ctest)
 
     def _dotenv() -> dict[str, Any]:
         """Variáveis do .env só para uma ação do painel (testar jump host) — não entram no ambiente do processo."""
@@ -2263,6 +2264,73 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return where or (f"o perfil '{profile}' está sem senha — Credenciais → {profile} → senha / chave → "
                              f"Gravar senha (ou Gerar chave ed25519)")
         return ""
+
+    @app.post("/credenciais/<name>/testar")
+    @admin_required
+    def credential_test(name: str):
+        """Login de verdade com o perfil num equipamento escolhido (só abre a sessão: nada é alterado)."""
+        import dataclasses
+        import time as _time
+
+        from ..core.connection import SSHSession, classify_error
+        from ..core.credentials import resolve_credential
+        from ..core.sshinfo import host_lookup_key
+        s = settings()
+        _profile(name)
+        devs, _ = devices_safe()
+        dname = request.form.get("device", "").strip()
+        dev = next((d for d in devs if d.name == dname), None) or \
+            next((d for d in devs if d.name.lower() == dname.lower()), None)
+        if dev is None:
+            flash(f"Equipamento '{dname}' não está no inventário — escolha um da lista.", "error")
+            return redirect(url_for("credentials") + f"#perfil-{name}")
+        dev = dataclasses.replace(dev, credential=name)
+        res: dict[str, Any] = {"profile": name, "device": dev.name, "addr": host_lookup_key(dev),
+                               "platform": dev.platform_label, "via": dev.jump_host, "steps": [], "ok": False}
+        issue = _profile_issue(name, s)
+        jspec = _jump.specs(s).get(dev.jump_host) if dev.jump_host else None
+        jissue = (f"o jump host '{dev.jump_host}' não existe (Configurações → Jump hosts)" if dev.jump_host and
+                  jspec is None else _profile_issue(jspec.credential, s) if jspec else "")
+        if issue:
+            res["steps"].append(("erro", f"Login não testado: {issue}."))
+        elif jissue:
+            res["steps"].append(("erro", f"Login não testado: jump host {dev.jump_host}: {jissue}."))
+        else:
+            env = _dotenv()
+            run_s = dict(s, _env=env)
+            t0 = _time.monotonic()
+            try:
+                cred = resolve_credential(name, run_s, interactive=False, env=env)
+                res["method"] = "chave SSH" if cred.key_file else "senha"
+                if dev.jump_host:
+                    res["steps"].append(("ok", f"Acesso pelo jump host {dev.jump_host}."))
+                with SSHSession(dev, cred, s["ssh"], settings=run_s) as sess:
+                    res["elapsed"] = _time.monotonic() - t0
+                    if sess.jump_key == "aprendida":
+                        res["steps"].append(("ok", "Host key do equipamento aceita: o jump host já a conhecia "
+                                                   "(gravada no known_hosts)."))
+                    prompt = (getattr(sess.conn, "base_prompt", "") or "").strip()
+                    res["steps"].append(("ok", f"Login aceito com o perfil {name} ({res['method']}) em "
+                                               f"{res['elapsed']:.1f}s" + (f" — prompt {prompt}" if prompt else "")
+                                         + "."))
+                    try:
+                        info = sess.ssh_info() or {}
+                    except Exception:  # noqa: BLE001
+                        info = {}
+                    res["ssh"] = {k: v for k, v in info.items() if k in ("kex", "host_key", "cipher", "server") and v}
+                    res["ok"] = True
+            except Exception as exc:  # noqa: BLE001
+                res["elapsed"] = _time.monotonic() - t0
+                msg = classify_error(exc)
+                if "Host key desconhecida" in msg:
+                    msg += " Busque a chave em Equipamentos → Host keys → Buscar as que faltam e teste de novo."
+                res["steps"].append(("erro", msg))
+            finally:
+                if dev.jump_host:
+                    _jump.close_all()
+        audit("credencial-teste", name, equipamento=dev.name, resultado="ok" if res["ok"] else "falha",
+              motivo="" if res["ok"] else res["steps"][-1][1][:200])
+        return credentials(ctest=res)
 
     @app.post("/credenciais/<name>/chave")
     @admin_required

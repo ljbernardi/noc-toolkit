@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.90.0] - 2026-12-15
+
+### Adicionado
+- **Testar login do perfil num equipamento** (Configurações → Credenciais → **Testar login**): escolha um equipamento
+  do inventário (busca pelo nome) e o painel abre uma sessão SSH real com aquele perfil — pelo jump host do
+  equipamento, quando houver — e mostra login aceito (senha ou chave, tempo, prompt, algoritmos SSH) ou o motivo da
+  falha (autenticação, host key desconhecida, timeout, enable...). Só abre a sessão: o inventário não muda. Antes
+  do login confere o perfil e o do jump host. Auditoria `credencial-teste`.
+
 ## [0.89.1] - 2026-12-15
 
 ### Corrigido

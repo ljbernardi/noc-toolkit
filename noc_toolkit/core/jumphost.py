@@ -196,6 +196,8 @@ def _connect(spec: JumpSpec, settings: dict[str, Any], env: dict[str, Any] | Non
     from .credentials import resolve_credential
     from .sshauth import KbdInteractiveSSHClient
     ssh_cfg = settings.get("ssh") or {}
+    if env is None:
+        env = settings.get("_env")      # painel: variáveis do .env só desta ação (não entram no ambiente)
     cred = resolve_credential(spec.credential, settings, interactive=False, env=env)
     c = KbdInteractiveSSHClient(kbd_first=False)
     if ssh_cfg.get("strict_host_key_checking", True):
