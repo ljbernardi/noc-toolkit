@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Limites — {{ name }}{% endblock %}
+{% block head %}<style>
+.ss-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px 18px}
+.ss-f .k{font-family:var(--mono,monospace);font-size:12.5px}
+.ss-f input,.ss-f select,.ss-f textarea{width:100%}.ss-f textarea{min-height:56px;font-family:var(--mono,monospace);font-size:12.5px}
+.ss-f .h{font-size:12px;color:var(--muted,#667);margin-top:3px;line-height:1.35}
+.ss-f.set .k::after{content:"próprio";margin-left:6px;font-size:10.5px;padding:0 5px;border-radius:4px;background:var(--info-bg,#e8f0fe);font-family:inherit}
+.tabs a{display:inline-block;padding:6px 12px;border-radius:8px;margin-right:4px}.tabs a.on{background:var(--info-bg,#e8f0fe);font-weight:600}
+</style>{% endblock %}
+{% block body %}
+<h1>Limites só de {{ name }}</h1>
+<p class="muted">Valores que valem <b>só para este equipamento</b>, por cima do global (Configurações → <a href="{{ url_for('system_settings_page', s='modules-' ~ module) }}#modules-{{ module }}">Sistema</a>). Em branco = segue o global (mostrado no campo). Grava no <span class="mono">devices.yaml</span> (<span class="mono">{{ module }}: {chave: valor}</span> no equipamento), com backup.{% if group %} Valores definidos no grupo <b>{{ group }}</b> pelo arquivo continuam valendo quando o campo daqui está em branco.{% endif %}</p>
+{{ readonly_note() }}
+<p class="tabs">{% for m in modules %}<a class="{{ 'on' if m == module }}" href="{{ url_for('host_limits', name=name, m=m) }}">{{ m }}{% if counts[m] %} <span class="pill info">{{ counts[m] }}</span>{% endif %}</a>{% endfor %}</p>
+<form method="post" class="card">{{ csrf_field() }}<input type="hidden" name="m" value="{{ module }}">
+<div class="ss-grid">
+{% for r in rows %}{% set f = r.f %}
+<div class="ss-f{{ ' set' if r.set }}">
+  <label for="f-{{ f.name }}"><span class="k">{{ f.key }}</span></label>
+  {% if f.kind == 'bool' %}
+  <select id="f-{{ f.name }}" name="{{ f.name }}" {{ 'disabled' if not is_admin }}><option value="">— {{ r.ph }} —</option>
+    <option value="true"{{ ' selected' if r.value == 'true' }}>sim (true)</option><option value="false"{{ ' selected' if r.value == 'false' }}>não (false)</option></select>
+  {% elif f.kind == 'choice' %}
+  <select id="f-{{ f.name }}" name="{{ f.name }}" {{ 'disabled' if not is_admin }}><option value="">— {{ r.ph }} —</option>
+    {% for c in f.choices %}{% set cv = c|string|lower if c is sameas true or c is sameas false else c|string %}<option value="{{ cv }}"{{ ' selected' if r.value == cv }}>{{ cv }}</option>{% endfor %}</select>
+  {% elif f.kind == 'list' %}
+  <textarea id="f-{{ f.name }}" name="{{ f.name }}" placeholder="{{ r.ph }}" {{ 'readonly' if not is_admin }}>{{ r.value }}</textarea>
+  {% else %}
+  <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ r.value }}" placeholder="{{ r.ph }}" {{ 'readonly' if not is_admin }}>
+  {% endif %}
+  {% if f.help %}<div class="h">{{ f.help }}</div>{% endif %}
+  {% if f.key == 'alarm_ignore' %}<div class="h"><b>Somada</b> à lista global (não substitui).</div>{% endif %}
+</div>
+{% endfor %}
+</div>
+{% if is_admin %}<p style="margin-top:14px"><button>Gravar limites de {{ module }}</button> <a class="btn sec" href="{{ url_for('host_form', name=name) }}">Voltar ao equipamento</a></p>{% endif %}
+</form>
+{% endblock %}

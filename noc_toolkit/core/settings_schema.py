@@ -412,3 +412,24 @@ def comment_out(text: str, paths: list[tuple[str, ...]], note: str = "vazio no p
 # chaves que só valem depois de reiniciar o painel
 RESTART = {("web", "threads"), ("general", "output_dir"), ("general", "state_dir"), ("general", "log_dir"),
            ("web", "behind_proxy"), ("web", "proxy_hops"), ("web", "trusted_proxies")}
+
+
+# módulos que aceitam limites por equipamento (o módulo mescla device.vars[<módulo>] sobre a configuração global)
+DEVICE_MODULES = ("system", "environment", "gpon", "bng", "cgnat")
+# por equipamento não faz sentido (lista de verificações, comandos) ou já tem tela própria
+DEVICE_SKIP = {"checks", "commands", "features"}
+
+
+def device_fields(fields: list[Field], module: str) -> list[Field]:
+    return [f for f in fields if f.path[:2] == ("modules", module) and f.key not in DEVICE_SKIP]
+
+
+def show(f: Field, value: Any) -> str:
+    """Valor legível (prévia, listas na mesma linha)."""
+    if value is None:
+        return "—"
+    if isinstance(value, bool):
+        return "sim" if value else "não"
+    if isinstance(value, list):
+        return ", ".join(str(x) for x in value) or "(lista vazia)"
+    return str(value)
