@@ -18,6 +18,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.92.0] - 2026-12-15
+
+### Adicionado
+- **Cache dos Totais gravado na coleta:** cada módulo, ao gravar o relatório, já grava a leitura dele no cache dos
+  Totais do servidor (`state/cache/relatorios/`; com `general.state_group`, 640 com esse grupo) — o painel não
+  precisa ler os relatórios novos.
+- **Arquivo mensal dos relatórios antigos** (`general.archive_after_days`, padrão 90; 0 desliga): uma vez por dia o
+  painel move os relatórios (HTML, PDF, JSON, sugestões) com mais de 90 dias para `reports/arquivo/AAAA-MM.tar.gz`
+  e grava `AAAA-MM.resumo.json` com as ocorrências. Os Totais continuam contando esse histórico pelo resumo (na
+  lista, "arquivado AAAA-MM" no lugar do link). Os originais só saem depois do arquivo gravado e conferido; rodar de
+  novo acrescenta ao mês. Novo comando `noc-toolkit reports-archive [--days N] [--dry-run]`; o `cleanup` arquiva
+  antes de apagar (`--no-archive` para não arquivar).
+- **Relatórios → Arquivo mensal:** meses arquivados, quantidade e tamanho, com **⬇ baixar .tar.gz** (só quem vê
+  todos os módulos). Auditoria `relatorios-arquivados` e `baixar-arquivo-mensal`.
+
 ## [0.91.0] - 2026-12-15
 
 ### Corrigido

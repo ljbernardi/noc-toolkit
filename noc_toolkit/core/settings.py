@@ -30,6 +30,7 @@ DEFAULTS: dict[str, Any] = {
         "state_group": "",           # ex.: www-data — events.jsonl com 640 e esse grupo (painel sem ACL)
         "log_level": "INFO",
         "workers": 10,
+        "archive_after_days": 90,    # relatórios mais antigos vão para reports/arquivo/AAAA-MM (0 = não arquiva)
         "check_saved_config": True,  # Huawei VRP: compare configuration em todos os módulos (não salva = crítico)
     },
     "web": {                         # painel web com login (noc-toolkit web)
