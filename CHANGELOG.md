@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.90.1] - 2026-12-15
+
+### Corrigido
+- Testes do painel (**Gerar relatório executivo**): rodando o `pytest` dentro da própria instalação
+  (`/opt/noc-toolkit`, com o `.venv` dentro), `test_exec_generate_button_and_endpoint` e
+  `test_exec_generate_failure_explains_permission` falhavam — o painel achava o `.venv/bin/noc-toolkit` real e
+  ignorava o toolkit falso do teste. Os testes agora fixam `NOC_TOOLKIT_DIR` na pasta temporária. Sem mudança no
+  painel: em produção ele continua usando o toolkit da instalação.
+
 ## [0.90.0] - 2026-12-15
 
 ### Adicionado

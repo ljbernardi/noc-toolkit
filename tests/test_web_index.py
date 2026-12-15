@@ -15,7 +15,10 @@ pytestmark = pytest.mark.skipif(shutil.which("php") is None, reason="php não in
 
 def php(code: str, reports: Path, bare: bool = False) -> str:
     """bare=True: PHP sem php.ini/extensões (-n) — como um php-fpm do Debian sem php-mbstring."""
-    env = dict(os.environ, NOC_REPORTS_DIR=str(reports), NOC_TITLE="Teste <CGR>", NOC_TIMEZONE="America/Sao_Paulo")
+    # NOC_TOOLKIT_DIR fixo na pasta do teste: sem isso o painel acha o .venv/bin/noc-toolkit real quando o
+    # checkout é a própria instalação (ex.: /opt/noc-toolkit) e ignora o toolkit falso de _fake_toolkit()
+    env = dict(os.environ, NOC_REPORTS_DIR=str(reports), NOC_TITLE="Teste <CGR>", NOC_TIMEZONE="America/Sao_Paulo",
+               NOC_TOOLKIT_DIR=str(reports.parent))
     r = subprocess.run(["php"] + (["-n"] if bare else []) + ["-r", code], cwd=ROOT, env=env, capture_output=True,
                        text=True, timeout=30)
     assert r.returncode == 0, r.stderr
