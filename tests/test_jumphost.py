@@ -1,5 +1,6 @@
 """Jump host (gateway SSH): coleta pelo bastião com direct-tcpip, aprendizado da host key que o jump host já
 conhece (ssh-keygen -F), recusa de chave divergente, inventário e painel (cadastro, campo, ação em lote)."""
+import os
 import re
 import socket
 import threading
@@ -469,3 +470,51 @@ def test_report_shows_via_jump_host(tmp_path, monkeypatch):
     main(["bgp", "--demo", "-q", "--output-dir", str(tmp_path / "r")])
     html = next((tmp_path / "r").glob("bgp_health_*.html")).read_text()
     assert html.count('class="via"') == 1 and ">via bastiao-sul</span>" in html
+
+
+def test_panel_credential_created_on_web_works_on_jump(inst, monkeypatch):
+    """Perfil criado só pelo painel (senha ou chave) já loga no jump host; incompleto é explicado, sem CLI."""
+    root, app = inst
+    monkeypatch.setenv("HOME", str(root))
+    (root / ".ssh").mkdir(exist_ok=True)
+    jump = FakeJump()
+    try:
+        _trust_jump(root, jump)
+        c = login(app)
+        # sem senha e sem confirmação igual: recusado
+        r = post(c, "/credenciais/novo", name="noctoolkit", username="bastiao", auth="senha", password="a", confirm="b")
+        assert "confirmação" in c.get(r.headers["Location"]).get_data(as_text=True)
+        # "definir depois": criado, marcado incompleto, e o teste explica o que falta
+        r = post(c, "/credenciais/novo", name="noctoolkit", username="bastiao", auth="depois")
+        html = c.get(r.headers["Location"]).get_data(as_text=True)
+        assert "ainda não dá para usar" in html and "incompleto" in html
+        post(c, "/jump-hosts/gravar", name="borda-snx-teste", host="127.0.0.1", port=str(jump.port),
+             credential="noctoolkit", learn_host_keys="1")
+        assert "incompleto" in c.get("/jump-hosts").get_data(as_text=True)
+        html = post(c, "/jump-hosts/borda-snx-teste/testar").get_data(as_text=True)
+        assert "Login não testado" in html and "Gravar senha" in html and "não há terminal" not in html
+        # grava a senha pela tela → o teste loga
+        post(c, "/credenciais/noctoolkit/senha", password="s3nha", confirm="s3nha")
+        assert "NOC_NOCTOOLKIT_PASSWORD" not in os.environ
+        html = post(c, "/jump-hosts/borda-snx-teste/testar").get_data(as_text=True)
+        assert "Login com o perfil noctoolkit aceito" in html
+        assert "pronto" in c.get("/credenciais").get_data(as_text=True)
+        # perfil novo já com senha, em um passo
+        r = post(c, "/credenciais/novo", name="outro", username="bastiao", auth="senha", password="s3nha",
+                 confirm="s3nha")
+        assert "criado e pronto" in c.get(r.headers["Location"]).get_data(as_text=True)
+        # perfil novo por chave: gera, grava key_file sem password_env e loga com ela
+        r = post(c, "/credenciais/novo", name="por-chave", username="bastiao", auth="chave")
+        html = c.get(r.headers["Location"]).get_data(as_text=True)
+        assert "criado com chave SSH" in html and "ssh-ed25519 " in html
+        import yaml
+        prof = yaml.safe_load((root / "config/settings.yaml").read_text())["credentials"]["por-chave"]
+        assert prof["key_file"].endswith("state/ssh_keys/por-chave_ed25519") and "password_env" not in prof
+        jump.auth_key = paramiko.PKey.from_path(prof["key_file"])
+        post(c, "/jump-hosts/gravar", old="borda-snx-teste", name="borda-snx-teste", host="127.0.0.1",
+             port=str(jump.port), credential="por-chave", learn_host_keys="1")
+        html = post(c, "/jump-hosts/borda-snx-teste/testar").get_data(as_text=True)
+        assert "Login com o perfil por-chave aceito (chave SSH)" in html
+    finally:
+        jumphost.close_all()
+        jump.close()

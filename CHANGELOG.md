@@ -18,6 +18,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.89.1] - 2026-12-15
+
+### Corrigido
+- Perfil de credencial criado pelo painel e usado num jump host: o **Testar** caía em "Senha do perfil ... não
+  encontrada ... não há terminal" (até a 0.88.0 o teste não lia o `.env`). Agora, antes do login, o painel confere
+  o perfil e diz exatamente o que falta (usuário, senha, chave, senha da chave ou `.env` sem permissão de leitura
+  para o serviço), com o caminho para resolver na tela.
+
+### Adicionado
+- **Novo perfil de credencial completo pelo painel:** escolha **Senha** (com confirmação; gravada no `.env`),
+  **Chave SSH** (gera a ed25519 na hora e mostra a pública) ou **Definir depois**. Ao criar, o painel diz se o perfil
+  está **pronto** para as coletas, o cron e os jump hosts — sem nada na linha de comando.
+- Situação de cada perfil em Credenciais (**pronto** / **incompleto**, com o motivo) e aviso "incompleto" no perfil
+  dos jump hosts.
+- Erro ao gravar no `.env` (dono/permissão) aparece na tela em vez de passar em branco.
+
 ## [0.89.0] - 2026-12-15
 
 ### Adicionado

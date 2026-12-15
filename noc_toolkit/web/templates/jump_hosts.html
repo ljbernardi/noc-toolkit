@@ -21,7 +21,7 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
 <tr><th>Nome</th><th>Host</th><th>Credencial</th><th>Aprende chaves</th><th>Equipamentos</th><th>Descrição</th>{% if is_admin %}<th></th>{% endif %}</tr>
 {% for r in rows %}<tr>
 <td><b>{{ r.name }}</b></td><td class="mono">{{ r.host }}{% if r.port != 22 %}:{{ r.port }}{% endif %}</td>
-<td>{{ r.credential }} <span class="muted small">({{ r.auth }})</span>{% if not r.cred_ok %} <span class="pill critical">não existe</span>{% endif %}</td>
+<td>{{ r.credential }} <span class="muted small">({{ r.auth }})</span>{% if not r.cred_ok %} <span class="pill critical">não existe</span>{% elif r.cred_issue %} <a class="pill warning" href="{{ url_for('credentials') }}#perfil-{{ r.credential }}" title="{{ r.cred_issue }}">incompleto</a>{% endif %}</td>
 <td>{{ 'sim' if r.learn else 'não' }}</td>
 <td><a href="{{ url_for('hosts', q=r.name) }}">{{ r.used }}</a></td><td class="small">{{ r.description }}</td>
 {% if is_admin %}<td class="nw">

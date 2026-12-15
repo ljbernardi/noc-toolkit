@@ -204,6 +204,11 @@ document.addEventListener('change', function (e) {
   var f = e.target.closest('form'), j = f && f.querySelector('.bulk-jump'), v = f && f.querySelector('.bulk-val');
   if (j && v) { j.hidden = e.target.value !== 'set_jump'; v.hidden = e.target.value === 'set_jump' || e.target.value === 'delete'; }
 });
+/* novo perfil de credencial: campos de senha só com "Senha" */
+function nocCredAuth(f) { var a = f.querySelector('select[name=auth]'), pw = f.querySelector('.cred-pw');
+  if (a && pw) { pw.hidden = a.value !== 'senha'; pw.querySelectorAll('input').forEach(function (i) { i.required = a.value === 'senha'; }); } }
+document.querySelectorAll('form[data-credform]').forEach(nocCredAuth);
+document.addEventListener('change', function (e) { var f = e.target.closest && e.target.closest('form[data-credform]'); if (f) { nocCredAuth(f); } });
 /* menu ☰ em telas estreitas */
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('.navtoggle');
@@ -1971,7 +1976,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                          "learn": sp.learn_host_keys, "description": sp.description,
                          "used": sum(1 for d in devs if d.jump_host == name),
                          "auth": "chave" if ((s.get("credentials") or {}).get(sp.credential) or {}).get("key_file")
-                         else "senha",
+                         else "senha", "cred_issue": _profile_issue(sp.credential, s),
                          "cred_ok": sp.credential in (s.get("credentials") or {})})
         return rows
 
@@ -2086,6 +2091,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         elif not res["known"] and ssh_cfg.get("strict_host_key_checking", True):
             res["steps"].append(("alerta", "Chave ainda não está no known_hosts: confira a fingerprint com quem "
                                            "administra o jump host e clique em Confiar."))
+        elif _profile_issue(sp.credential, s):
+            res["steps"].append(("erro", f"Login não testado: {_profile_issue(sp.credential, s)}."))
         else:
             _jump.close_all()
             try:
@@ -2157,7 +2164,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                          "key": cfg.get("key_file", ""), "used": sum(1 for d in devs if d.credential == name),
                          "jumps": sorted(j for j, sp in _jump.specs(s).items() if sp.credential == name),
                          "kp_env": cfg.get("key_passphrase_env", ""),
-                         "kp_ok": cfg.get("key_passphrase_env", "") in have, **_pubkey(cfg.get("key_file", ""))})
+                         "kp_ok": cfg.get("key_passphrase_env", "") in have, **_pubkey(cfg.get("key_file", "")),
+                         "issue": _profile_issue(name, s)})
         return render_template("credentials.html", rows=rows, env_path=env_path, keys_dir=_keys_dir())
 
     def _dotenv() -> dict[str, Any]:
@@ -2204,6 +2212,58 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 out["pub"] = " ".join(parts[:2]) + " noc-toolkit"
         return out
 
+    def _gen_key(name: str) -> Path:
+        """Chave ed25519 nova para o perfil em state/ssh_keys/<perfil>_ed25519 (600) + .pub."""
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        kd = _keys_dir()
+        kd.mkdir(parents=True, exist_ok=True)
+        os.chmod(kd, 0o700)
+        path = kd / f"{name}_ed25519"
+        k = ed25519.Ed25519PrivateKey.generate()
+        priv = k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH,
+                               serialization.NoEncryption())
+        pub = k.public_key().public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH)
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            raise FileExistsError(str(path)) from None
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(priv)
+        pf = path.with_name(path.name + ".pub")
+        pf.write_bytes(pub + f" noc-toolkit-{name}\n".encode())
+        os.chmod(pf, 0o644)
+        return path
+
+    def _profile_issue(profile: str, s: dict[str, Any] | None = None) -> str:
+        """O que falta para o perfil logar sem terminal (como roda o painel, o cron e as coletas) — "" = pronto."""
+        s = s or settings()
+        cfg = (s.get("credentials") or {}).get(profile)
+        if cfg is None:
+            return f"o perfil '{profile}' não existe (Configurações → Credenciais)"
+        cfg = cfg or {}
+        env = _dotenv()
+        unreadable = env_path.exists() and not os.access(env_path, os.R_OK)
+        where = (f"o painel não consegue ler {env_path} (dono/permissão: o arquivo precisa ser do usuário do "
+                 f"serviço, chmod 600)") if unreadable else ""
+
+        def has(var: Any) -> bool:
+            return bool(var) and bool(env.get(str(var)) or os.environ.get(str(var)))
+        if not cfg.get("username") and not has(cfg.get("username_env")):
+            return where or (f"o perfil '{profile}' está sem usuário — Credenciais → {profile} → Gravar usuário")
+        kf = cfg.get("key_file")
+        if kf:
+            k = Path(str(kf)).expanduser()
+            if not k.is_file() or not os.access(k, os.R_OK):
+                return f"a chave {k} do perfil '{profile}' não existe ou o serviço não consegue ler"
+            if cfg.get("key_passphrase_env") and not has(cfg["key_passphrase_env"]):
+                return where or f"a senha da chave do perfil '{profile}' ({cfg['key_passphrase_env']}) não está no .env"
+            return ""
+        if not has(cfg.get("password_env")):
+            return where or (f"o perfil '{profile}' está sem senha — Credenciais → {profile} → senha / chave → "
+                             f"Gravar senha (ou Gerar chave ed25519)")
+        return ""
+
     @app.post("/credenciais/<name>/chave")
     @admin_required
     def credential_key(name: str):
@@ -2215,26 +2275,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if cfg.get("key_file"):
                 flash(f"O perfil {name} já usa a chave {cfg['key_file']}: remova antes de gerar outra.", "error")
                 return redirect(url_for("credentials"))
-            from cryptography.hazmat.primitives import serialization
-            from cryptography.hazmat.primitives.asymmetric import ed25519
-            kd.mkdir(parents=True, exist_ok=True)
-            os.chmod(kd, 0o700)
-            path = kd / f"{name}_ed25519"
-            k = ed25519.Ed25519PrivateKey.generate()
-            priv = k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH,
-                                   serialization.NoEncryption())
-            pub = k.public_key().public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH)
             try:
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            except FileExistsError:
-                flash(f"Já existe {path}: apague o arquivo no servidor ou use-o em 'Usar chave do servidor'.", "error")
+                key_path, kp = str(_gen_key(name)), None
+            except FileExistsError as exc:
+                flash(f"Já existe {exc}: apague o arquivo no servidor ou use-o em 'Usar chave do servidor'.", "error")
                 return redirect(url_for("credentials"))
-            with os.fdopen(fd, "wb") as fh:
-                fh.write(priv)
-            pf = path.with_name(path.name + ".pub")
-            pf.write_bytes(pub + f" noc-toolkit-{name}\n".encode())
-            os.chmod(pf, 0o644)
-            key_path, kp = str(path), None
         elif action == "usar":
             key_path = request.form.get("key_file", "").strip()
             kp = request.form.get("passphrase", "")
@@ -2317,6 +2362,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         name = request.form.get("name", "").strip().lower()
         user = request.form.get("username", "").strip()
         pw = request.form.get("password", "")
+        auth = request.form.get("auth", "senha")
+        if auth not in ("senha", "chave", "depois"):
+            abort(400)
+        if auth == "senha" and (not pw or pw != request.form.get("confirm", pw)):
+            flash("Informe a senha (e a mesma na confirmação) — ou escolha entrar por chave SSH.", "error")
+            return redirect(url_for("credentials"))
+        if auth != "senha":
+            pw = ""
         if not PROFILE_RE.match(name):
             flash("Nome do perfil: letras minúsculas, números, - ou _ (até 32).", "error")
             return redirect(url_for("credentials"))
@@ -2339,10 +2392,38 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(f"Não gravado: {exc}.", "error")
             return redirect(url_for("credentials"))
         if pw:
-            envfile.set_var(env_path, var, pw)
-        audit("credencial-nova", name, senha=bool(pw))
-        flash(f"Perfil {name} criado" + (" com senha no .env." if pw else "; defina a senha."), "ok")
-        return redirect(url_for("credentials"))
+            try:
+                envfile.set_var(env_path, var, pw)
+            except (OSError, ValueError) as exc:
+                flash(f"Perfil {name} criado, mas a senha NÃO foi gravada no {env_path}: {exc}. Confira dono e "
+                      "permissão do arquivo (do usuário do serviço, chmod 600) e grave a senha de novo.", "error")
+                return redirect(url_for("credentials") + f"#perfil-{name}")
+        key = None
+        if auth == "chave":
+            try:
+                key = _gen_key(name)
+            except FileExistsError as exc:
+                key = Path(str(exc))           # sobrou de um perfil apagado com o mesmo nome: reaproveita
+            except OSError as exc:
+                flash(f"Perfil {name} criado, mas a chave não foi gerada: {exc}.", "error")
+                return redirect(url_for("credentials") + f"#perfil-{name}")
+
+            def mutate_key(data):
+                prof = data["credentials"][name]
+                prof["key_file"] = str(key)
+                del prof["password_env"]
+            settings_edit(mutate_key)
+        audit("credencial-nova", name, senha=bool(pw), chave=bool(key))
+        issue = _profile_issue(name)
+        if key is not None:
+            flash(f"Perfil {name} criado com chave SSH. Copie a chave pública (abaixo, em \"chave pública\") para o "
+                  f"~/.ssh/authorized_keys do usuário {user} no jump host/equipamento.", "ok")
+        elif issue:
+            flash(f"Perfil {name} criado, mas ainda não dá para usar: {issue}.", "error")
+        else:
+            flash(f"Perfil {name} criado e pronto: senha gravada no .env (as coletas, o cron e o painel já usam).",
+                  "ok")
+        return redirect(url_for("credentials") + f"#perfil-{name}")
 
     @app.post("/credenciais/<name>/senha")
     @admin_required
@@ -2365,8 +2446,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         else:
             try:
                 envfile.set_var(env_path, var, pw)
-            except ValueError as exc:
-                flash(f"Não gravado: {exc}.", "error")
+            except (ValueError, OSError) as exc:
+                flash(f"Não gravado no {env_path}: {exc}. Confira dono e permissão (usuário do serviço, chmod 600).",
+                      "error")
                 return redirect(url_for("credentials"))
             audit("credencial-senha", name)
             flash(f"Senha do perfil {name} gravada no .env (vale para as próximas coletas).", "ok")
