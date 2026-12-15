@@ -518,3 +518,48 @@ def test_panel_credential_created_on_web_works_on_jump(inst, monkeypatch):
     finally:
         jumphost.close_all()
         jump.close()
+
+
+def test_panel_credential_login_test_on_device(inst, monkeypatch):
+    """Credenciais → Testar login: sessão real no equipamento escolhido (direto e pelo jump host)."""
+    root, app = inst
+    monkeypatch.setenv("HOME", str(root))
+    (root / ".ssh").mkdir(exist_ok=True)
+    from test_huawei_paging import FakeHuawei as _FH
+    dev = _FH([])
+    jump = FakeJump()
+    try:
+        _trust_jump(root, jump)
+        jumphost.save_known_host({}, "127.0.0.1", dev.port, dev.key)
+        c = login(app)
+        post(c, "/credenciais/novo", name="teste-hw", username="noc", auth="senha", password="segredo",
+             confirm="segredo")
+        post(c, "/credenciais/novo", name="errada", username="noc", auth="senha", password="nao", confirm="nao")
+        post(c, "/credenciais/novo", name="bastiao", username="bastiao", auth="senha", password="s3nha",
+             confirm="s3nha")
+        post(c, "/equipamentos/novo", name="BNG-TESTE", host="127.0.0.1", platform="huawei", port=str(dev.port),
+             group="", site="", role="", credential="", series="", tags="", jump_host="")
+        html = c.get("/credenciais").get_data(as_text=True)
+        assert 'list="dl-cred-devs"' in html and '<option value="BNG-TESTE">' in html
+        html = post(c, "/credenciais/teste-hw/testar", device="BNG-TESTE").get_data(as_text=True)
+        assert "Login aceito com o perfil teste-hw (senha)" in html and "dá para aplicar em massa" in html
+        html = post(c, "/credenciais/errada/testar", device="BNG-TESTE").get_data(as_text=True)
+        assert "Falha de autenticação" in html and "Nada foi alterado" in html
+        html = post(c, "/credenciais/teste-hw/testar", device="NAO-EXISTE")
+        assert "não está no inventário" in c.get(html.headers["Location"]).get_data(as_text=True)
+        # o inventário não mudou (credencial do equipamento continua a padrão)
+        from noc_toolkit.core.inventory import load_inventory
+        d = {x.name: x for x in load_inventory(root / "inventory/devices.yaml")}["BNG-TESTE"]
+        assert d.credential != "teste-hw"
+        # pelo jump host (senha do jump também vinda do .env do painel)
+        post(c, "/jump-hosts/gravar", name="sul", host="127.0.0.1", port=str(jump.port), credential="bastiao",
+             learn_host_keys="1")
+        post(c, "/equipamentos/BNG-TESTE/editar", name="BNG-TESTE", host="127.0.0.1", platform="huawei",
+             port=str(dev.port), group="", site="", role="", credential="", series="", tags="", jump_host="sul")
+        html = post(c, "/credenciais/teste-hw/testar", device="BNG-TESTE").get_data(as_text=True)
+        assert "via sul" in html and "Login aceito" in html and ("127.0.0.1", dev.port) in jump.forwards
+        assert "credencial-teste" in (root / "logs/web-audit.log").read_text()
+    finally:
+        jumphost.close_all()
+        jump.close()
+        dev.close()
