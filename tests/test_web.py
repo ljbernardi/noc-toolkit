@@ -447,6 +447,12 @@ def test_admin_must_enroll_2fa(inst):
     _, app = inst
     users = app.extensions["noc"]["users"]
     users.add("chefe", "Forte-Pw-2026x", "admin")
+    c0 = app.test_client()                                  # padrão: 2FA desativado, entra só com a senha
+    r = c0.post("/login", data={"csrf": tok(c0.get("/login")), "user": "chefe", "password": "Forte-Pw-2026x"})
+    assert not r.headers["Location"].endswith("/2fa/ativar") and c0.get("/equipamentos").status_code == 200
+    assert "Verificação em duas etapas desativada na sua conta" in c0.get("/").get_data(as_text=True)
+    users.set_mfa_required("chefe", True)                   # administrador ativou o 2FA dele
+    assert c0.get("/equipamentos").status_code == 302       # sessão aberta encerrada
     c = app.test_client()
     r = c.post("/login", data={"csrf": tok(c.get("/login")), "user": "chefe", "password": "Forte-Pw-2026x"})
     assert r.headers["Location"].endswith("/2fa/ativar")
@@ -506,6 +512,16 @@ def test_2fa_reset_and_read_user_optional(inst):
     r = subprocess.run([sys.executable, "-m", "noc_toolkit", "web-user", "list"], cwd=root, capture_output=True,
                        text=True, env={**os.environ, "PYTHONPATH": str(ROOT)})
     assert "2FA ativo" in r.stdout
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    r = subprocess.run([sys.executable, "-m", "noc_toolkit", "web-user", "2fa-on", "leitor"], cwd=root,
+                       capture_output=True, text=True, env=env)
+    assert r.returncode == 0 and users.get("leitor")["mfa_required"]
+    r = subprocess.run([sys.executable, "-m", "noc_toolkit", "web-user", "list"], cwd=root, capture_output=True,
+                       text=True, env=env)
+    assert "2FA pendente" in r.stdout
+    subprocess.run([sys.executable, "-m", "noc_toolkit", "web-user", "2fa-off", "leitor"], cwd=root, env=env,
+                   capture_output=True)
+    assert not users.get("leitor")["mfa_required"]
 
 
 def test_2fa_pending_expires(inst, monkeypatch):
@@ -1799,3 +1815,43 @@ def test_web_threads_from_settings(inst, monkeypatch):
                   else st.read_text() + "\nweb:\n  threads: 12\n")
     assert main(["web"]) == 0 and got["threads"] == 12
     assert main(["web", "--threads", "4"]) == 0 and got["threads"] == 4
+
+
+
+def test_2fa_toggle_per_user_and_notice(inst):
+    root, app = inst
+    users = app.extensions["noc"]["users"]
+    admin = login(app)
+    page = admin.get("/usuarios").get_data(as_text=True)
+    assert "Ativar 2FA" in page and "desativado" in page
+    # leitor sem 2FA: o aviso recomenda ativar; admin vê quantos estão sem
+    leitor = login(app, "leitor", READ_PW)
+    home = leitor.get("/").get_data(as_text=True)
+    assert "Verificação em duas etapas desativada na sua conta" in home and "/2fa/ativar" in home
+    assert "usuário(s)" in admin.get("/").get_data(as_text=True) or "sem verificação" in admin.get("/").get_data(
+        as_text=True) or "outro(s)" in admin.get("/").get_data(as_text=True)
+    # ativar pelo administrador: pendente; no próximo acesso o leitor vai para o cadastro
+    r = post(admin, "/usuarios/2fa-ativar", name="leitor")
+    assert "2FA ativado para leitor" in admin.get(r.headers["Location"]).get_data(as_text=True)
+    assert users.get("leitor")["mfa_required"] and not users.get("leitor")["totp_enabled"]
+    assert leitor.get("/equipamentos").status_code == 302
+    c = app.test_client()
+    r = c.post("/login", data={"csrf": tok(c.get("/login")), "user": "leitor", "password": READ_PW})
+    assert r.headers["Location"].endswith("/2fa/ativar")
+    assert "pendente" in admin.get("/usuarios").get_data(as_text=True)
+    # o próprio leitor não desliga o 2FA que o administrador exigiu
+    enroll(users, "leitor")
+    leitor = login(app, "leitor", READ_PW)
+    assert "desativada na sua conta" not in leitor.get("/").get_data(as_text=True)
+    r = leitor.post("/2fa/desativar", data={"csrf": leitor.csrf, "password": READ_PW,
+                                             "code": next_code(users, "leitor")})
+    assert r.status_code == 403
+    # desativar pelo administrador: volta a só senha e apaga o cadastro
+    post(admin, "/usuarios/2fa-desativar", name="leitor")
+    u = users.get("leitor")
+    assert not u["mfa_required"] and not u["totp_enabled"]
+    c = app.test_client()
+    r = c.post("/login", data={"csrf": tok(c.get("/login")), "user": "leitor", "password": READ_PW})
+    assert r.status_code == 302 and not r.headers["Location"].endswith(("/2fa", "/2fa/ativar"))
+    log = (root / "logs/web-audit.log").read_text()
+    assert "usuario-2fa-ativar" in log and "usuario-2fa-desativar" in log

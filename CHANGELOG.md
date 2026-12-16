@@ -18,6 +18,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.95.0] - 2026-12-16
+
+### Adicionado
+- **2FA por usuário:** botão **Ativar 2FA / Desativar 2FA** em Configurações → Usuários (e
+  `noc-toolkit web-user 2fa-on|2fa-off NOME`). Ativado pelo administrador, o usuário cadastra o aplicativo no
+  próximo acesso e não pode desligar sozinho; desativado, volta a só senha (cadastro apagado). Coluna 2FA mostra
+  ativo / pendente / desativado.
+- **Aviso de 2FA desativado** no topo do painel (mesmo formato do aviso de versão nova), recomendando ativar —
+  na própria conta e, para acesso total, quantos usuários estão sem. `web.mfa_notice: false` desliga.
+- README reorganizado com sumário e a instalação separada em **sem autenticação** (CLI + relatórios estáticos) e
+  **com autenticação** (painel web com login).
+
+### Alterado
+- **2FA desativado por padrão:** `web.require_2fa_admin` passa a ser `false` (antes, todo acesso total era obrigado a
+  cadastrar). Quem já tem o aplicativo cadastrado continua usando; para voltar a exigir de todos, `true`.
+
 ## [0.94.0] - 2026-12-15
 
 ### Adicionado

@@ -231,6 +231,10 @@ proxy_set_header X-Real-IP $remote_addr;</pre>
 {% if upd and upd.newer %}<details class="flash info updbar"><summary><b>Versão nova disponível: v{{ upd.latest }}</b> (instalada: v{{ upd.current }}) — ver como atualizar</summary>
 <pre class="log" style="margin:8px 0 4px">cd {{ install_root }} && git pull && pip install -c requirements.lock -e .
 sudo systemctl restart noc-toolkit-web</pre><span class="small muted">Só quem tem acesso total vê este aviso. Novidades no CHANGELOG.md. Desligar: <span class="mono">web.update_check: false</span>.</span></details>{% endif %}
+{% if mfa_note %}<details class="flash info updbar mfabar"><summary><b>{% if mfa_note.mine %}Verificação em duas etapas desativada na sua conta{% else %}{{ mfa_note.others }} usuário(s) sem verificação em duas etapas{% endif %}</b> — recomendamos ativar{% if mfa_note.mine and mfa_note.others %} (e {{ mfa_note.others }} outro(s) usuário(s) também estão sem){% endif %}. Ver como</summary>
+<p class="small" style="margin:8px 0 4px">Com o 2FA, além da senha o login pede o código de 6 dígitos de um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator, Authy, FreeOTP…) — senha vazada sozinha não entra no painel.</p>
+<p style="margin:6px 0">{% if mfa_note.mine %}<a class="btn" href="{{ url_for('mfa_setup') }}">Ativar na minha conta</a> {% endif %}{% if is_admin and mfa_note.others %}<a class="btn sec" href="{{ url_for('users_page') }}">Ver usuários sem 2FA</a>{% endif %}</p>
+<span class="small muted">Administradores ativam ou desativam o 2FA de cada usuário em Configurações → Usuários. Desligar este aviso: <span class="mono">web.mfa_notice: false</span>.</span></details>{% endif %}
 {% if hk_alerts and request.endpoint != 'ssh_keys' %}<div class="flash error"><b>⚠ Host key SSH trocada em {{ hk_alerts }} equipamento(s)</b> — a coleta nesses equipamentos é recusada até alguém conferir. <a href="{{ url_for('ssh_keys') }}">Revisar em Host keys</a>.</div>{% endif %}
 {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
 {% block body %}{% endblock %}

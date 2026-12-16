@@ -320,11 +320,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                 int(web_cfg.get("proxy_hops", 1) or 1))
 
     users = UserStore(state_dir / "web_users.json")
-    require_2fa_admin = bool(web_cfg.get("require_2fa_admin", True))
+    require_2fa_admin = bool(web_cfg.get("require_2fa_admin", False))
     PENDING_TTL = 300
 
     def need_enroll(u: dict[str, Any]) -> bool:
-        return require_2fa_admin and u.get("role") == "admin" and not u.get("totp_enabled")
+        """Precisa cadastrar o aplicativo: 2FA ligado para o usuário (Usuários → Ativar 2FA) ou, com
+        web.require_2fa_admin, todo acesso total."""
+        if u.get("totp_enabled"):
+            return False
+        return bool(u.get("mfa_required")) or (require_2fa_admin and u.get("role") == "admin")
     throttle = Throttle()
     from .firewall import (MANUAL_CHOICES, Firewall, FirewallError, human, parse_policy, policy_text,
                            server_status, stage_label)
@@ -650,13 +654,25 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             # acesso direto na porta do painel (túnel SSH) não passa pelo nginx: aí 127.0.0.1 é o certo
             ip_warn = request.remote_addr
         return {"csrf": session["csrf"], "me": me, "is_admin": is_admin(), "ident": ident, "upd": upd,
-                "ip_warn": ip_warn,
+                "ip_warn": ip_warn, "mfa_note": _mfa_note(me),
                 "install_root": str(root),
                 "hk_alerts": hk_alerts,
                 "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,
                 "require_2fa_admin": require_2fa_admin, "can_view": can_view, "can_exec": can_exec,
                 "PERM_MODULES": PERM_MODULES,
                 "version": __version__, "ROLES": ROLES, "MODULE_LABELS": MODULE_LABELS}
+
+    def _mfa_note(me: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Aviso no topo: a própria conta sem 2FA (e, para acesso total, quantos usuários estão sem)."""
+        if not me or not web_cfg.get("mfa_notice", True) or request.endpoint in ("mfa_setup", "mfa", "login"):
+            return None
+        mine = not me.get("totp_enabled")
+        others = 0
+        if is_admin():
+            others = sum(1 for u in users.list() if not u.get("totp_enabled") and u["name"] != me.get("name"))
+        if not mine and not others:
+            return None
+        return {"mine": mine, "others": others}
 
     def admin_required(fn):
         @wraps(fn)
@@ -806,7 +822,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.post("/2fa/desativar")
     def mfa_disable():
         if need_enroll({**g.user, "totp_enabled": False}):
-            abort(403, "o login em dois fatores é obrigatório para quem tem acesso total")
+            abort(403, "o 2FA da sua conta é obrigatório (definido por um administrador ou web.require_2fa_admin)")
         if not users.verify(g.user["name"], request.form.get("password", "")) or \
                 not users.totp_check(g.user["name"], request.form.get("code", "")):
             flash("Senha ou código incorreto.", "error")
@@ -3686,6 +3702,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 users.totp_reset(name)
                 msg = (f"2FA de {name} redefinido: no próximo login ele cadastra o aplicativo de novo "
                        "(sessões abertas encerradas).")
+            elif action == "2fa-ativar":
+                users.set_mfa_required(name, True)
+                msg = (f"2FA ativado para {name}: no próximo acesso ele cadastra o aplicativo autenticador "
+                       "(sessões abertas encerradas).")
+            elif action == "2fa-desativar":
+                if require_2fa_admin and (users.get(name) or {}).get("role") == "admin":
+                    raise UserError("web.require_2fa_admin está ligado: acesso total sempre exige 2FA")
+                users.set_mfa_required(name, False)
+                msg = f"2FA desativado para {name}: entra só com a senha (sessões abertas encerradas)."
             elif action == "apagar":
                 if name == g.user["name"]:
                     raise UserError("você não pode apagar o próprio usuário")
@@ -3701,8 +3726,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             u = users.get(name)
             if u:
                 session["rev"] = u["rev"]
-                if action == "2fa":
+                if action in ("2fa", "2fa-ativar", "2fa-desativar"):
                     session.clear()
+                    flash(msg + " Entre de novo.", "ok")
                     return redirect(url_for("login"))
         flash(msg, "ok")
         return redirect(url_for("users_page"))

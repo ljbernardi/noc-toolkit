@@ -65,7 +65,7 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 | `tag-remove` | Tira uma tag de todo o inventário | Não | **Sim**: `devices.yaml` (com backup) |
 | `tag-fix` | Separa tags juntadas no `devices.yaml` (`[a+b]`, `a, b`, `[a b]` → `[a, b]`) | Não | **Sim**: `devices.yaml` (com backup) |
 | `web` | Painel web com login (leitura e acesso total): relatórios, inventário, credenciais, tags, identificação, coletas e agendas | Só pelas coletas que disparar | **Sim** (admin): inventário, `settings.yaml`, `.env`, `schedule.yaml` e crontab — com backup e auditoria |
-| `web-user` | Usuários do painel web: `add`, `passwd`, `role`, `reset-2fa`, `del`, `list` | Não | `state/web_users.json` (600) |
+| `web-user` | Usuários do painel web: `add`, `passwd`, `role`, `2fa-on`, `2fa-off`, `reset-2fa`, `del`, `list` | Não | `state/web_users.json` (600) |
 | `schedule` | Agendamento por marcação (`config/schedule.yaml`): `list`, `run`, `crontab` | `run`: sim (só leitura) | Relatórios, como os módulos |
 
 As opções globais podem vir **antes ou depois** do comando. As três formas abaixo são equivalentes:
@@ -2166,7 +2166,7 @@ Painel web com **login** e dois perfis:
 | Perfil | Pode |
 |---|---|
 | **Leitura** (`leitura`) | Ver relatórios (HTML, PDF, JSON, comandos sugeridos), inventário, tags, o **estado** das credenciais (nunca as senhas), agendas, coletas e identificação; **gerar PDF** de um relatório e **gerar o relatório executivo** (não acessam a rede nem alteram configuração) |
-| **Acesso total** (`admin`) | Exige **verificação em duas etapas** (aplicativo autenticador). Tudo da leitura e mais: cadastrar/editar/apagar equipamentos (um a um, em lote ou importando TXT/CSV), tags (renomear, remover, corrigir juntadas), perfis de credencial e senhas, provedor/setor/logotipo, **executar coletas**, criar/editar agendas e **instalar no crontab**, gerir usuários e ver a auditoria |
+| **Acesso total** (`admin`) | Tudo da leitura e mais: cadastrar/editar/apagar equipamentos (um a um, em lote ou importando TXT/CSV), tags (renomear, remover, corrigir juntadas), perfis de credencial e senhas, provedor/setor/logotipo, **executar coletas**, criar/editar agendas e **instalar no crontab**, gerir usuários e ver a auditoria |
 
 ```bash
 noc-toolkit web-user add admin --role admin          # primeiro administrador (pede a senha)
@@ -2251,7 +2251,7 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
 
 **Segurança:**
 
-- **Verificação em duas etapas (TOTP):** obrigatória para quem tem acesso total (`web.require_2fa_admin: true`) e opcional para leitura (em **Minha conta**). No primeiro login, o painel mostra o QR code para o **Google Authenticator, Authy**, Microsoft Authenticator ou FreeOTP (ou a chave para digitar) e, ao confirmar o primeiro código, **8 códigos de recuperação** de uso único, mostrados uma vez. Depois, cada login pede senha e o código de 6 dígitos (aceita o código anterior/seguinte — 30 s de folga no relógio — e nunca o mesmo código duas vezes). Perdeu o celular: um administrador usa **Redefinir 2FA** em Usuários, ou no servidor `noc-toolkit web-user reset-2fa NOME`; o usuário cadastra de novo no próximo login. 5 códigos errados no mesmo usuário travam o código por 15 min (e contam no firewall da aplicação, por IP); a etapa do código expira em 5 min.
+- **Verificação em duas etapas (TOTP) — por usuário, desativada por padrão:** em **Configurações → Usuários**, a coluna 2FA mostra *ativo*, *pendente* (ativado, falta o usuário cadastrar o aplicativo) ou *desativado*, com o botão **Ativar 2FA** / **Desativar 2FA** de cada usuário (ou `noc-toolkit web-user 2fa-on|2fa-off NOME`). Ativar: no próximo acesso o usuário é levado ao cadastro do aplicativo e não usa o painel antes de concluir — e não consegue desligar sozinho. Desativar: volta a entrar só com a senha e o cadastro do aplicativo é apagado. Os dois encerram as sessões abertas dele. Qualquer usuário também pode ativar por conta própria em **Minha conta**. Enquanto a conta estiver sem 2FA, o topo do painel mostra o aviso **"Verificação em duas etapas desativada na sua conta — recomendamos ativar"** (para acesso total, também quantos usuários estão sem), no mesmo formato do aviso de versão nova; desligar com `web.mfa_notice: false`. Para exigir de todo acesso total, `web.require_2fa_admin: true` (aí o botão Desativar não aparece para eles). No cadastro, o painel mostra o QR code para o **Google Authenticator, Authy**, Microsoft Authenticator ou FreeOTP (ou a chave para digitar) e, ao confirmar o primeiro código, **8 códigos de recuperação** de uso único, mostrados uma vez. Depois, cada login pede senha e o código de 6 dígitos (aceita o código anterior/seguinte — 30 s de folga no relógio — e nunca o mesmo código duas vezes). Perdeu o celular: um administrador usa **Redefinir 2FA** em Usuários, ou no servidor `noc-toolkit web-user reset-2fa NOME`; o usuário cadastra de novo no próximo login. 5 códigos errados no mesmo usuário travam o código por 15 min (e contam no firewall da aplicação, por IP); a etapa do código expira em 5 min.
 - **Senhas dos usuários:** hash scrypt em `state/web_users.json` (600); mínimo de 10 caracteres, sem conter o nome do usuário. 5 erros seguidos no mesmo usuário travam o login dele por 15 min; por IP vale o **firewall da aplicação** (abaixo).
 - **Firewall da aplicação** (Configurações → **Firewall da aplicação**, só acesso total): bloqueio progressivo por IP
   para senha ou código 2FA errados — padrão **5 falhas → 10 min**, **mais 5 → 1 hora**, **mais 5 → 1 dia** (e 1 dia
@@ -2311,7 +2311,8 @@ web:
   behind_proxy: true      # IP do cliente pelo X-Forwarded-For (ou X-Real-IP) do nginx
   trusted_proxies: []     # além do loopback, proxies cujos cabeçalhos valem (ex.: [10.9.0.5/32])
   proxy_hops: 1           # proxies na frente do painel (2 = balanceador + nginx, com $proxy_add_x_forwarded_for)
-  require_2fa_admin: true # acesso total exige o aplicativo autenticador
+  require_2fa_admin: false # true = todo acesso total exige o aplicativo autenticador (padrão: 2FA por usuário)
+  mfa_notice: true        # aviso no topo para quem está sem 2FA
   tv_refresh: 120         # modo TV: recarrega a cada N segundos (30 a 3600)
   update_check: true      # aviso de versão nova para quem tem acesso total (git ls-remote a cada 6 h)
   module_priority: [system, environment, bgp]   # Relatórios → problemas: onde fica o repetido (os outros módulos vêm depois, na ordem padrão)
@@ -2324,7 +2325,7 @@ web:
     - Aguardando janela de manutenção
 ```
 
-O painel PHP (`web/index.php`, seção 12 do README) continua disponível como visualizador sem login; com o painel
+O painel PHP (`web/index.php`, README seção 2.3 — Modo A) continua disponível como visualizador sem login; com o painel
 web, ele pode ser desativado.
 
 
