@@ -322,11 +322,12 @@ def build_parser() -> argparse.ArgumentParser:
                     help="nft-sync: só mostra as regras do nftables, sem aplicar")
 
     wu = sub.add_parser("web-user", parents=common,
-                        help="usuários do painel web: add, passwd, role, reset-2fa, del, list",
+                        help="usuários do painel web: add, passwd, role, 2fa-on, 2fa-off, reset-2fa, del, list",
                         description="Gerencia os usuários do painel web (state/web_users.json, hash scrypt). "
                                     "Perfis: admin (acesso total) e leitura.")
-    wu.add_argument("action", choices=["add", "passwd", "role", "reset-2fa", "del", "list"],
-                    help="ação (reset-2fa: desliga a verificação em duas etapas de quem perdeu o celular)")
+    wu.add_argument("action", choices=["add", "passwd", "role", "2fa-on", "2fa-off", "reset-2fa", "del", "list"],
+                    help="ação (2fa-on: o usuário cadastra o aplicativo autenticador no próximo acesso; 2fa-off: "
+                         "volta a só senha; reset-2fa: refaz o cadastro de quem perdeu o celular)")
     wu.add_argument("name", nargs="?", help="nome do usuário")
     wu.add_argument("--role", choices=["admin", "leitura"], help="perfil (add: padrão leitura; role: obrigatório)")
     wu.add_argument("--password-stdin", action="store_true",
@@ -921,7 +922,7 @@ def cmd_web_user(args) -> int:
             if not rows:
                 print("Nenhum usuário. Crie o primeiro: noc-toolkit web-user add admin --role admin")
             for u in rows:
-                mfa = "2FA ativo" if u["totp_enabled"] else "2FA pendente" if u["role"] == "admin" else "sem 2FA"
+                mfa = "2FA ativo" if u["totp_enabled"] else "2FA pendente" if u.get("mfa_required") else "sem 2FA"
                 print(f"{u['name']:<20} {ROLES[u['role']]:<13} {mfa:<13} último acesso: "
                       f"{(u.get('last_login') or '—').replace('T', ' ')}")
             return EXIT_OK
@@ -938,6 +939,11 @@ def cmd_web_user(args) -> int:
                 raise UserError("informe --role admin ou --role leitura")
             store.set_role(args.name, args.role)
             print(f"Perfil de {args.name}: {ROLES[args.role]}.")
+        elif args.action in ("2fa-on", "2fa-off"):
+            store.set_mfa_required(args.name, args.action == "2fa-on")
+            print(f"2FA de {args.name} " + ("ativado: no próximo acesso ele cadastra o aplicativo autenticador."
+                                             if args.action == "2fa-on" else "desativado: entra só com a senha.")
+                  + " Sessões abertas encerradas.")
         elif args.action == "reset-2fa":
             store.totp_reset(args.name)
             print(f"2FA de {args.name} desligado: no próximo login ele cadastra o aplicativo de novo.")

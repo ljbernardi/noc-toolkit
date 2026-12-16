@@ -33,6 +33,7 @@ def _public(name: str, u: dict[str, Any]) -> dict[str, Any]:
     out = {"name": name, **{k: v for k, v in u.items() if k not in SECRET_FIELDS}}
     out["totp_enabled"] = bool(u.get("totp_secret"))
     out["recovery_left"] = len(u.get("recovery") or [])
+    out["mfa_required"] = bool(u.get("mfa_required"))
     return out
 
 
@@ -260,6 +261,21 @@ class UserStore(GroupMixin):
                 self._save(data)
                 return "recuperacao"
             return None
+
+    def set_mfa_required(self, name: str, on: bool) -> None:
+        """2FA do usuário pelo administrador: ligado = cadastra o aplicativo no próximo acesso; desligado = só senha
+        (apaga o cadastro do aplicativo e os códigos de recuperação). Encerra as sessões abertas dele."""
+        with self._lock:
+            data = self._load()
+            u = data["users"].get(name)
+            if u is None:
+                raise UserError(f"usuário '{name}' não existe")
+            u["mfa_required"] = bool(on)
+            if not on:
+                for k in ("totp_secret", "totp_pending", "totp_last_step", "recovery", "totp_since"):
+                    u.pop(k, None)
+            u["rev"] = int(u.get("rev", 1)) + 1
+            self._save(data)
 
     def totp_reset(self, name: str) -> None:
         """Desliga o 2FA (perdeu o celular): no próximo login, quem tem acesso total cadastra de novo."""

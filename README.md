@@ -21,24 +21,58 @@ Histórico de versões: [CHANGELOG.md](CHANGELOG.md).
 
 Detalhes de arquitetura e segurança: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/COMANDOS.md).
-Dúvidas recorrentes da operação: [16. Perguntas frequentes](#16-perguntas-frequentes).
+Dúvidas recorrentes da operação: [15. Perguntas frequentes](#15-perguntas-frequentes).
 
 Projeto de [bernardi.inf.br](https://bernardi.inf.br). O nome do provedor e do setor que usam o toolkit é
 configurado em `general.organization` e `general.department` (ver seção 3).
 
----
+## Sumário
 
-> **Instalar sem clonar:** cada [release](https://github.com/ljbernardi/noc-toolkit/releases) traz o pacote `.whl` e o `noc-toolkit-X.Y.Z-arquivos.tar.gz`. Depois da primeira instalação, atualizar é um comando: `/opt/noc-toolkit/scripts/update.sh` (veja `docs/COMANDOS.md`, seção 24).
+- [1. Requisitos](#1-requisitos)
+- [2. Instalação](#2-instalação)
+  - [2.1 Instalar o toolkit (comum aos dois modos)](#21-instalar-o-toolkit-comum-aos-dois-modos)
+  - [2.2 Escolha o modo](#22-escolha-o-modo)
+  - [2.3 Modo A — sem autenticação (linha de comando + painel de relatórios)](#23-modo-a--sem-autenticação-linha-de-comando--painel-de-relatórios)
+  - [2.4 Modo B — com autenticação (painel web com login)](#24-modo-b--com-autenticação-painel-web-com-login)
+- [3. Configuração](#3-configuração)
+- [4. Uso](#4-uso)
+- [5. Descoberta automática de peers (`bgp-discover`)](#5-descoberta-automática-de-peers-bgp-discover)
+- [6. IGP & MPLS Health Check (`ospf-mpls`)](#6-igp--mpls-health-check-ospf-mpls)
+- [7. System Health Check (`system`)](#7-system-health-check-system)
+- [8. Environment Health Check (`environment`)](#8-environment-health-check-environment)
+- [9. GPON Health Check (`gpon`)](#9-gpon-health-check-gpon)
+- [10. BNG e CGNAT (`bng`, `cgnat`)](#10-bng-e-cgnat-bng-cgnat)
+- [11. Relatório executivo de quedas (`executive-report`)](#11-relatório-executivo-de-quedas-executive-report)
+- [12. Usuário somente leitura nos equipamentos (recomendado)](#12-usuário-somente-leitura-nos-equipamentos-recomendado)
+- [13. Solução de problemas](#13-solução-de-problemas)
+- [14. Estrutura](#14-estrutura)
+- [15. Perguntas frequentes](#15-perguntas-frequentes)
+  - [15.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?](#151-em-qual-arquivo-a-credencial-de-acesso-aos-equipamentos-é-cadastrada)
+  - [15.2 Em qual grupo e com qual plataforma as OLTs devem ser cadastradas?](#152-em-qual-grupo-e-com-qual-plataforma-as-olts-devem-ser-cadastradas)
+  - [15.3 Qual role usar para cada tipo de equipamento e o que ela muda?](#153-qual-role-usar-para-cada-tipo-de-equipamento-e-o-que-ela-muda)
+  - [15.4 Por que o "Gerar PDF" falha no Ubuntu com "cannot track application process"?](#154-por-que-o-gerar-pdf-falha-no-ubuntu-com-cannot-track-application-process)
+  - [15.5 Em uma instalação nova, o check_panel.sh aponta erros no Chromium, na pasta de relatórios, no nginx e no noc-toolkit. Como resolver?](#155-em-uma-instalação-nova-o-check_panelsh-aponta-erros-no-chromium-na-pasta-de-relatórios-no-nginx-e-no-noc-toolkit-como-resolver)
+  - [15.6 Perdi o celular com o aplicativo autenticador. Como volto a entrar no painel?](#156-perdi-o-celular-com-o-aplicativo-autenticador-como-volto-a-entrar-no-painel)
+  - [15.7 Como faço backup completo e restauro a aplicação em outro servidor?](#157-como-faço-backup-completo-e-restauro-a-aplicação-em-outro-servidor)
+  - [15.8 Apareceu "Host key SSH trocada". O que fazer?](#158-apareceu-host-key-ssh-trocada-o-que-fazer)
+
+---
 
 ## 1. Requisitos
 
 - Python **3.10+**
 - Acesso SSH aos equipamentos a partir da máquina que executa o toolkit
-- Usuário somente leitura nos equipamentos (seção 13)
+- Usuário somente leitura nos equipamentos (seção 12)
 
 ## 2. Instalação
 
-### Linux (Fedora/RHEL/Debian/Ubuntu)
+O toolkit roda de dois jeitos. **Os dois começam igual** (2.1); depois escolha o modo (2.2).
+
+### 2.1 Instalar o toolkit (comum aos dois modos)
+
+> **Instalar sem clonar:** cada [release](https://github.com/ljbernardi/noc-toolkit/releases) traz o pacote `.whl` e o `noc-toolkit-X.Y.Z-arquivos.tar.gz`. Depois da primeira instalação, atualizar é um comando: `/opt/noc-toolkit/scripts/update.sh` (veja `docs/COMANDOS.md`, seção 24).
+
+#### Linux (Fedora/RHEL/Debian/Ubuntu)
 
 ```bash
 # Fedora: sudo dnf install python3 python3-pip git
@@ -51,7 +85,7 @@ pip install -c requirements.lock -e ".[keyring,dev]"   # versões exatas testada
 noc-toolkit --version
 ```
 
-### Windows (PowerShell)
+#### Windows (PowerShell)
 
 ```powershell
 cd noc-toolkit
@@ -65,7 +99,7 @@ O `requirements.lock` trava as versões exatas de todas as dependências (as mes
 SSH com SHA-1 — só entra quando o lock for regerado (`scripts/lock_deps.sh`), testado e publicado. Sem o `-c
 requirements.lock` o pip pega as versões mais novas que o `pyproject.toml` permite.
 
-### Validar a instalação sem acessar a rede
+#### Validar a instalação sem acessar a rede
 
 ```bash
 pytest -q                        # testes dos parsers e regras
@@ -78,6 +112,138 @@ noc-toolkit bng --demo --open        # BNGs com e sem CGNAT com dados fictícios
 noc-toolkit cgnat --demo --open      # CGNAT dedicado (A10, SRX, Hillstone, F5) com dados fictícios
 noc-toolkit executive-report --demo --open   # relatório executivo de quedas (14 dias fictícios)
 ```
+
+### 2.2 Escolha o modo
+
+| | **Modo A — sem autenticação** | **Modo B — com autenticação** |
+|---|---|---|
+| O que é | Linha de comando + **painel de relatórios** (nginx + PHP, `web/index.php`), só leitura | **Painel web com login** (`noc-toolkit web`, systemd + nginx) |
+| Quem usa | Analistas com acesso ao servidor; painel para consulta na rede interna | Equipe toda pelo navegador, com perfis e grupos |
+| Acesso ao painel | Sem login: proteja com `allow`/`deny` por rede e/ou `auth_basic` no nginx | Usuário e senha; **2FA por usuário** (aplicativo autenticador) |
+| O que dá para fazer no navegador | Ver relatórios, gerar PDF e relatório executivo | Tudo: equipamentos, importação, credenciais, jump hosts, coletas, agendas, configurações, usuários, backup, auditoria |
+| Coletas e agendas | Pela linha de comando e crontab | Pelo painel (coleta sob demanda, agendas instaladas no crontab) ou pela linha de comando |
+| Instalação | `sudo scripts/install_panel.sh -n <nome>` | `sudo scripts/install_web.sh -n <nome>` |
+
+Dá para usar os dois ao mesmo tempo (o painel PHP como visualizador sem login numa rede restrita), mas o **Modo B é o
+recomendado** para operação em equipe.
+
+### 2.3 Modo A — sem autenticação (linha de comando + painel de relatórios)
+
+Depois do 2.1, configure (seção 3) e rode os módulos pela linha de comando (seção 4) — os relatórios HTML ficam em
+`reports/`. Para consultá-los pelo navegador, instale o painel de relatórios:
+
+`web/index.php` lista todos os relatórios HTML da pasta `reports/`, com o mesmo visual dos relatórios:
+
+- **Última execução de cada módulo**, com status (OK / ALERTA / CRÍTICO), data, "há quanto tempo" e aviso quando o módulo não roda há mais de 24h.
+- **Relatórios por dia** (gráfico dos últimos 14 dias; clique numa barra para filtrar o dia).
+- **Lista completa** agrupada por dia, com hora de geração, módulo, resumo, tamanho e links para o HTML, o PDF (quando gerado com `--pdf`) e o JSON; filtros por texto, módulo, status, período (24h / 7 / 30 dias) e opção de ocultar demonstrações.
+
+**Tema claro / escuro:** o botão no canto do cabeçalho alterna entre **Automático** (segue o sistema), **Claro** e **Escuro**. A escolha fica no navegador e vale para o painel e para todos os relatórios abertos por ele (inclusive em outras abas); os relatórios abertos direto do arquivo também têm o botão. Quem ainda não escolheu vê o **tema padrão**: `'theme' => 'dark'` no `web/config.php` (painel e relatórios abertos por ele) e `general.report_theme` no `settings.yaml` (relatórios abertos direto do arquivo). Na impressão, sempre sai no tema claro.
+
+**Gerar PDF pelo painel:** com o Chromium instalado no servidor (`sudo apt install chromium`), cada relatório da lista tem **Gerar PDF**: um pop-up pede o **nome do arquivo** (até 50 caracteres; caracteres inválidos no Windows/Linux — `< > : " / \ | ? *` — são bloqueados enquanto se digita, e nomes reservados como `CON` e `NUL` são recusados) e a opção "só equipamentos em ALERTA/CRÍTICO". O nome também vai como título no topo do PDF (ex.: "Chamado 12345 - Operadora X"). O PDF é gerado num diretório temporário, baixado e apagado — a pasta `reports/` não é alterada. Um PDF por vez; desligue com `'pdf_generate' => false` no `web/config.php`. Não precisa de extensões extras do PHP; se algo falhar, o pop-up mostra o motivo e o detalhe vai para o log do PHP-FPM (`journalctl -u "php*-fpm"`).
+
+**Gerar relatório executivo pelo painel:** o botão **📊 Gerar relatório executivo** (no topo) abre um pop-up com o
+período (1, 7, 15, 30 ou 90 dias) e o módulo, roda o `noc-toolkit executive-report` no servidor e abre o resultado
+numa aba nova. Ele só lê o histórico (`state/events.jsonl`) e não acessa a rede. Se o PHP puder gravar na pasta de
+relatórios, o arquivo entra na lista do painel; senão, é só exibido. O botão aparece quando o painel acha o toolkit
+em `<instalação>/.venv/bin/noc-toolkit` — a pasta acima de `web/`; senão, a pasta acima da de relatórios (ou `toolkit_dir`/`toolkit_bin` no `web/config.php`;
+`'exec_generate' => false` desliga). O usuário do PHP-FPM (`www-data`) precisa **ler** o histórico e o `settings.yaml`.
+Para o histórico, o recomendado é o **grupo**, que funciona em qualquer sistema de arquivos e não se perde: ponha
+`state_group: www-data` em `general:` no `config/settings.yaml` (o toolkit grava o `events.jsonl` com permissão 640 e
+esse grupo) e, uma vez, deixe a pasta `state/` no grupo com setgid (o `scripts/install_panel.sh` já faz isso):
+
+```bash
+sudo chgrp www-data /opt/noc-toolkit/state /opt/noc-toolkit/state/events.jsonl
+sudo chmod 2750 /opt/noc-toolkit/state && sudo chmod 640 /opt/noc-toolkit/state/events.jsonl
+sudo apt install acl                       # setfacl (o Debian não instala por padrão)
+sudo setfacl -m u:www-data:x /opt/noc-toolkit/config
+sudo setfacl -m u:www-data:r /opt/noc-toolkit/config/settings.yaml
+# para o arquivo aparecer na lista, a pasta de relatórios precisa aceitar gravação do www-data (opcional):
+sudo setfacl -m u:www-data:rwx /opt/noc-toolkit/reports
+```
+
+Sem essa leitura, o pop-up mostra o comando exato. O `.env` (senhas) não é necessário e não precisa ser liberado.
+
+**Filtro por marcação:** relatórios rodados com `-t` (ou `-c`, `-s`...) mostram os filtros como etiquetas no resumo
+(`#regiao-sul`, `senha legado`) e o painel ganha o seletor **"Todas as marcações"**: escolha uma tag para ver só os
+relatórios rodados com ela, ou "Sem filtro de marcação" para os do inventário inteiro. A escolha fica no navegador.
+
+**Busca por tag:** a caixa de busca do painel também procura nas **tags dos equipamentos** de cada relatório (e nas
+do filtro `-t`): `regiao` acha os relatórios com `regiao-sul`, `regiao-norte`...; `#regiao-sul` traz só os que têm
+exatamente essa tag. Vale para relatórios gerados a partir da v0.44.0 (os anteriores não guardam as tags).
+
+**Modo TV / parede:** `http://painel/?tv=1` (ou o link "modo TV" no cabeçalho) mostra só o essencial para uma tela fixa no CGR — cards, última execução de cada módulo e os 10 últimos relatórios (sem demonstrações), em tema escuro, fonte maior, com relógio e **recarga automática** a cada `tv_refresh` segundos (padrão 120; `?refresh=60` muda na URL, mínimo 30). `?tv=1&theme=light` para telas claras.
+
+É somente leitura: os relatórios são entregues pelo próprio `index.php` (`?view=arquivo.html`), com validação do nome do arquivo, então a pasta `reports/` não fica exposta no nginx.
+
+#### Instalação do painel de relatórios (Debian/Ubuntu)
+
+Com o toolkit em `/opt/noc-toolkit`:
+
+```bash
+sudo apt install nginx php-fpm
+# o PHP-FPM (www-data) precisa ler os relatórios (criados com permissão 640):
+sudo chgrp -R www-data /opt/noc-toolkit/reports
+sudo chmod 2750 /opt/noc-toolkit/reports        # setgid: relatórios novos herdam o grupo www-data
+sudo chmod 755 /opt/noc-toolkit /opt/noc-toolkit/web
+cp /opt/noc-toolkit/web/config.example.php /opt/noc-toolkit/web/config.php   # edite title (os caminhos já são os da instalação)
+sudo cp /opt/noc-toolkit/web/nginx.conf.example /etc/nginx/sites-available/noc-toolkit
+sudo ln -s ../sites-available/noc-toolkit /etc/nginx/sites-enabled/noc-toolkit
+# edite server_name e o socket do PHP-FPM no fastcgi_pass (ls /run/php/: php8.4 no Debian 13, php8.2 no Debian 12)
+sudo nginx -t && sudo systemctl reload nginx
+sudo /opt/noc-toolkit/scripts/check_panel.sh      # confere PHP-FPM, Chromium, permissões e nginx (só lê)
+```
+
+Atalho: `sudo scripts/install_panel.sh -n <nome-do-painel>` faz todos os passos acima (pergunta antes de instalar pacotes, baixar o Chrome e desativar o site `default`; `--dry-run` só mostra) e roda o `check_panel.sh` no fim. Veja a pergunta 15.5.
+
+O `scripts/check_panel.sh` aponta, uma linha por item (OK / AVISO / ERRO), o que falta para o painel: `proc_open` bloqueado em `disable_functions` (sem "Gerar PDF"), `open_basedir`, Chromium ausente ou que não abre como `www-data`, pasta de relatórios sem leitura/setgid para o PHP-FPM, `web/config.php`, o site do nginx (sem site, mostra o `sed` que gera um a partir do `nginx.conf.example` com a pasta da instalação e a versão do PHP-FPM instalada) e o `fastcgi_pass` apontando para um socket que não existe ou para outra versão do PHP (mostra a linha certa). No Ubuntu, o `/usr/bin/chromium-browser` só chama o Chromium **snap**, que não roda como `www-data` ("cannot track application process"): o script reconhece e mostra como instalar o Google Chrome `.deb`; o painel e o `--pdf` escolhem sozinhos o navegador `.deb` antes do snap. Para o botão **Gerar relatório executivo**: se o `noc-toolkit` é encontrado, se o `www-data` lê `state/events.jsonl` e `config/settings.yaml` (quando falha, mostra o **diagnóstico**: o `namei -l` do caminho e a pasta que bloqueia a passagem, o `getfacl` do arquivo — entrada do `www-data` ausente ou **máscara zerada** por um `chmod` depois do `setfacl` —, sistema de arquivos montado sem ACL, e o comando que resolve, inclusive pelo grupo com `general.state_group`) e se grava na pasta de relatórios; como root, **gera um executivo de verdade como `www-data`** (`--days 1`, num temporário apagado em seguida) e mostra os avisos dessa execução — os esperados (o `www-data` não lê o `.env` nem grava o log em arquivo) aparecem como `OK`. Rode como root para os testes como `www-data`; o `update.sh` roda ele sozinho no fim. Em instalação por `git clone`, rode depois do `git pull`.
+
+O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>.html`. Qualquer outro caminho (inclusive `/index.php` e `/config.php`) responde 404.
+
+**Fedora/RHEL:** `sudo dnf install nginx php-fpm`; o usuário do PHP-FPM é `apache` (ou `nginx`, conforme `/etc/php-fpm.d/www.conf`), o socket é `/run/php-fpm/www.sock` e não existe `snippets/fastcgi-php.conf` (use `include fastcgi_params;`; o `fastcgi_param SCRIPT_FILENAME` do exemplo continua igual). Com SELinux: `sudo chcon -R -t httpd_sys_content_t /opt/noc-toolkit/web /opt/noc-toolkit/reports`.
+
+**Configuração** do painel (`web/config.php` ou variáveis de ambiente do pool PHP-FPM): `reports_dir` / `NOC_REPORTS_DIR` (mesma pasta de `general.output_dir`; padrão: `<instalação>/reports`, a pasta ao lado de `web/` — instalação em outro caminho, como `/opt/sistemas/noc-toolkit`, funciona sem editar; se o `reports_dir` configurado não existir e o padrão existir, o painel usa o padrão e avisa no topo), `title` / `NOC_TITLE`, `timezone` / `NOC_TIMEZONE`, `max_files` / `NOC_MAX_FILES`.
+
+**Segurança:** os relatórios mostram IPs, nomes e topologia da rede. No `nginx.conf.example` há `allow`/`deny` por rede e `auth_basic` comentados: **ative pelo menos um** antes de expor o painel. O `general.output_dir` deve apontar para uma pasta absoluta (ex.: `/opt/noc-toolkit/reports`), para que relatórios gerados de qualquer diretório apareçam no painel.
+
+**Validar sem nginx:** `NOC_REPORTS_DIR=reports php -S 127.0.0.1:8080 -t web` e abra `http://127.0.0.1:8080`.
+
+### 2.4 Modo B — com autenticação (painel web com login)
+
+O painel com login e dois perfis — **leitura** e **acesso total** — faz pelo navegador o que a linha de comando faz:
+cadastro de equipamentos (um a um, em lote ou importando TXT/CSV), tags, perfis de credencial e senhas (gravadas só no
+`.env`, nunca exibidas), jump hosts, provedor/setor/logotipo, opções do `settings.yaml`, coletas sob demanda com log
+ao vivo, agendas instaladas no crontab, gestão de usuários e grupos, backup e auditoria de cada alteração. Roda como
+o dono do toolkit (systemd) em `127.0.0.1:8088`, atrás do nginx.
+
+**Instalação num comando** — dependências do painel, serviço systemd, site do nginx, log de auditoria só-acréscimo e
+primeiro administrador:
+
+```bash
+sudo scripts/install_web.sh -n <IP-ou-nome-do-painel>          # --dry-run mostra o que faria
+```
+
+Opções: `--dir PASTA`, `--user USUARIO` (dono do serviço; padrão: dono da pasta, nunca root), `--port 8088`,
+`--admin NOME`, `-y`, `--force` (recria serviço e site).
+
+**Depois de instalar:**
+
+1. Entre em `http://<IP-ou-nome-do-painel>/` com o administrador criado.
+2. **Verificação em duas etapas (2FA):** vem **desativada por padrão**. Enquanto a conta estiver sem 2FA, o topo do
+   painel mostra um aviso recomendando ativar. Cada usuário ativa em **Minha conta**; o administrador ativa ou
+   desativa o de cada um em **Configurações → Usuários** (botão **Ativar 2FA / Desativar 2FA**) ou com
+   `noc-toolkit web-user 2fa-on|2fa-off NOME`. Para exigir de todo acesso total: `web.require_2fa_admin: true`.
+3. Crie os usuários (Configurações → Usuários; perfil leitura ou acesso total, grupos por módulo).
+4. Cadastre credenciais, equipamentos e agendas pelo painel; as opções gerais ficam em **Configurações → Sistema**.
+
+**Atualizar:**
+
+```bash
+cd /opt/noc-toolkit && git pull && pip install -c requirements.lock -e .
+sudo systemctl restart noc-toolkit-web
+```
+
+Detalhes, perfis e segurança (firewall da aplicação, proxy/IP do cliente, backup): `docs/COMANDOS.md`, seção 19.
 
 ## 3. Configuração
 
@@ -225,7 +391,7 @@ Se `username_env`/`password_env` tiverem algo que não seja um nome de variável
 A verificação de host key vem ligada. Antes do primeiro uso, adicione as chaves dos equipamentos ao `known_hosts`.
 Pelo painel (Equipamentos → **Host Keys**) ou pelo `noc-toolkit hostkeys`, que também **alerta quando a chave de um equipamento
 muda** e deixa o administrador trocar depois de conferir — e roda sozinho ao importar equipamentos ou restaurar backup
-(seção `hostkeys` de [docs/COMANDOS.md](docs/COMANDOS.md); FAQ 16.8):
+(seção `hostkeys` de [docs/COMANDOS.md](docs/COMANDOS.md); FAQ 15.8):
 
 ```bash
 noc-toolkit hostkeys                       # grava as que faltam, alerta as trocadas (sem login nos equipamentos)
@@ -625,99 +791,7 @@ noc-toolkit executive-report --demo --open               # exemplo
 
 O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`, `system`, `environment` e `gpon` em todo turno para capturar as quedas entre execuções e ter pontos suficientes para as tendências.
 
-## 12. Painel web dos relatórios (nginx + PHP)
-
-`web/index.php` lista todos os relatórios HTML da pasta `reports/`, com o mesmo visual dos relatórios:
-
-- **Última execução de cada módulo**, com status (OK / ALERTA / CRÍTICO), data, "há quanto tempo" e aviso quando o módulo não roda há mais de 24h.
-- **Relatórios por dia** (gráfico dos últimos 14 dias; clique numa barra para filtrar o dia).
-- **Lista completa** agrupada por dia, com hora de geração, módulo, resumo, tamanho e links para o HTML, o PDF (quando gerado com `--pdf`) e o JSON; filtros por texto, módulo, status, período (24h / 7 / 30 dias) e opção de ocultar demonstrações.
-
-**Tema claro / escuro:** o botão no canto do cabeçalho alterna entre **Automático** (segue o sistema), **Claro** e **Escuro**. A escolha fica no navegador e vale para o painel e para todos os relatórios abertos por ele (inclusive em outras abas); os relatórios abertos direto do arquivo também têm o botão. Quem ainda não escolheu vê o **tema padrão**: `'theme' => 'dark'` no `web/config.php` (painel e relatórios abertos por ele) e `general.report_theme` no `settings.yaml` (relatórios abertos direto do arquivo). Na impressão, sempre sai no tema claro.
-
-**Gerar PDF pelo painel:** com o Chromium instalado no servidor (`sudo apt install chromium`), cada relatório da lista tem **Gerar PDF**: um pop-up pede o **nome do arquivo** (até 50 caracteres; caracteres inválidos no Windows/Linux — `< > : " / \ | ? *` — são bloqueados enquanto se digita, e nomes reservados como `CON` e `NUL` são recusados) e a opção "só equipamentos em ALERTA/CRÍTICO". O nome também vai como título no topo do PDF (ex.: "Chamado 12345 - Operadora X"). O PDF é gerado num diretório temporário, baixado e apagado — a pasta `reports/` não é alterada. Um PDF por vez; desligue com `'pdf_generate' => false` no `web/config.php`. Não precisa de extensões extras do PHP; se algo falhar, o pop-up mostra o motivo e o detalhe vai para o log do PHP-FPM (`journalctl -u "php*-fpm"`).
-
-**Gerar relatório executivo pelo painel:** o botão **📊 Gerar relatório executivo** (no topo) abre um pop-up com o
-período (1, 7, 15, 30 ou 90 dias) e o módulo, roda o `noc-toolkit executive-report` no servidor e abre o resultado
-numa aba nova. Ele só lê o histórico (`state/events.jsonl`) e não acessa a rede. Se o PHP puder gravar na pasta de
-relatórios, o arquivo entra na lista do painel; senão, é só exibido. O botão aparece quando o painel acha o toolkit
-em `<instalação>/.venv/bin/noc-toolkit` — a pasta acima de `web/`; senão, a pasta acima da de relatórios (ou `toolkit_dir`/`toolkit_bin` no `web/config.php`;
-`'exec_generate' => false` desliga). O usuário do PHP-FPM (`www-data`) precisa **ler** o histórico e o `settings.yaml`.
-Para o histórico, o recomendado é o **grupo**, que funciona em qualquer sistema de arquivos e não se perde: ponha
-`state_group: www-data` em `general:` no `config/settings.yaml` (o toolkit grava o `events.jsonl` com permissão 640 e
-esse grupo) e, uma vez, deixe a pasta `state/` no grupo com setgid (o `scripts/install_panel.sh` já faz isso):
-
-```bash
-sudo chgrp www-data /opt/noc-toolkit/state /opt/noc-toolkit/state/events.jsonl
-sudo chmod 2750 /opt/noc-toolkit/state && sudo chmod 640 /opt/noc-toolkit/state/events.jsonl
-sudo apt install acl                       # setfacl (o Debian não instala por padrão)
-sudo setfacl -m u:www-data:x /opt/noc-toolkit/config
-sudo setfacl -m u:www-data:r /opt/noc-toolkit/config/settings.yaml
-# para o arquivo aparecer na lista, a pasta de relatórios precisa aceitar gravação do www-data (opcional):
-sudo setfacl -m u:www-data:rwx /opt/noc-toolkit/reports
-```
-
-Sem essa leitura, o pop-up mostra o comando exato. O `.env` (senhas) não é necessário e não precisa ser liberado.
-
-**Filtro por marcação:** relatórios rodados com `-t` (ou `-c`, `-s`...) mostram os filtros como etiquetas no resumo
-(`#regiao-sul`, `senha legado`) e o painel ganha o seletor **"Todas as marcações"**: escolha uma tag para ver só os
-relatórios rodados com ela, ou "Sem filtro de marcação" para os do inventário inteiro. A escolha fica no navegador.
-
-**Busca por tag:** a caixa de busca do painel também procura nas **tags dos equipamentos** de cada relatório (e nas
-do filtro `-t`): `regiao` acha os relatórios com `regiao-sul`, `regiao-norte`...; `#regiao-sul` traz só os que têm
-exatamente essa tag. Vale para relatórios gerados a partir da v0.44.0 (os anteriores não guardam as tags).
-
-**Modo TV / parede:** `http://painel/?tv=1` (ou o link "modo TV" no cabeçalho) mostra só o essencial para uma tela fixa no CGR — cards, última execução de cada módulo e os 10 últimos relatórios (sem demonstrações), em tema escuro, fonte maior, com relógio e **recarga automática** a cada `tv_refresh` segundos (padrão 120; `?refresh=60` muda na URL, mínimo 30). `?tv=1&theme=light` para telas claras.
-
-É somente leitura: os relatórios são entregues pelo próprio `index.php` (`?view=arquivo.html`), com validação do nome do arquivo, então a pasta `reports/` não fica exposta no nginx.
-
-**Instalação (Debian/Ubuntu)** — com o toolkit em `/opt/noc-toolkit`:
-
-```bash
-sudo apt install nginx php-fpm
-# o PHP-FPM (www-data) precisa ler os relatórios (criados com permissão 640):
-sudo chgrp -R www-data /opt/noc-toolkit/reports
-sudo chmod 2750 /opt/noc-toolkit/reports        # setgid: relatórios novos herdam o grupo www-data
-sudo chmod 755 /opt/noc-toolkit /opt/noc-toolkit/web
-cp /opt/noc-toolkit/web/config.example.php /opt/noc-toolkit/web/config.php   # edite title (os caminhos já são os da instalação)
-sudo cp /opt/noc-toolkit/web/nginx.conf.example /etc/nginx/sites-available/noc-toolkit
-sudo ln -s ../sites-available/noc-toolkit /etc/nginx/sites-enabled/noc-toolkit
-# edite server_name e o socket do PHP-FPM no fastcgi_pass (ls /run/php/: php8.4 no Debian 13, php8.2 no Debian 12)
-sudo nginx -t && sudo systemctl reload nginx
-sudo /opt/noc-toolkit/scripts/check_panel.sh      # confere PHP-FPM, Chromium, permissões e nginx (só lê)
-```
-
-Atalho: `sudo scripts/install_panel.sh -n <nome-do-painel>` faz todos os passos acima (pergunta antes de instalar pacotes, baixar o Chrome e desativar o site `default`; `--dry-run` só mostra) e roda o `check_panel.sh` no fim. Veja a pergunta 16.5.
-
-O `scripts/check_panel.sh` aponta, uma linha por item (OK / AVISO / ERRO), o que falta para o painel: `proc_open` bloqueado em `disable_functions` (sem "Gerar PDF"), `open_basedir`, Chromium ausente ou que não abre como `www-data`, pasta de relatórios sem leitura/setgid para o PHP-FPM, `web/config.php`, o site do nginx (sem site, mostra o `sed` que gera um a partir do `nginx.conf.example` com a pasta da instalação e a versão do PHP-FPM instalada) e o `fastcgi_pass` apontando para um socket que não existe ou para outra versão do PHP (mostra a linha certa). No Ubuntu, o `/usr/bin/chromium-browser` só chama o Chromium **snap**, que não roda como `www-data` ("cannot track application process"): o script reconhece e mostra como instalar o Google Chrome `.deb`; o painel e o `--pdf` escolhem sozinhos o navegador `.deb` antes do snap. Para o botão **Gerar relatório executivo**: se o `noc-toolkit` é encontrado, se o `www-data` lê `state/events.jsonl` e `config/settings.yaml` (quando falha, mostra o **diagnóstico**: o `namei -l` do caminho e a pasta que bloqueia a passagem, o `getfacl` do arquivo — entrada do `www-data` ausente ou **máscara zerada** por um `chmod` depois do `setfacl` —, sistema de arquivos montado sem ACL, e o comando que resolve, inclusive pelo grupo com `general.state_group`) e se grava na pasta de relatórios; como root, **gera um executivo de verdade como `www-data`** (`--days 1`, num temporário apagado em seguida) e mostra os avisos dessa execução — os esperados (o `www-data` não lê o `.env` nem grava o log em arquivo) aparecem como `OK`. Rode como root para os testes como `www-data`; o `update.sh` roda ele sozinho no fim. Em instalação por `git clone`, rode depois do `git pull`.
-
-O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>.html`. Qualquer outro caminho (inclusive `/index.php` e `/config.php`) responde 404.
-
-**Fedora/RHEL:** `sudo dnf install nginx php-fpm`; o usuário do PHP-FPM é `apache` (ou `nginx`, conforme `/etc/php-fpm.d/www.conf`), o socket é `/run/php-fpm/www.sock` e não existe `snippets/fastcgi-php.conf` (use `include fastcgi_params;`; o `fastcgi_param SCRIPT_FILENAME` do exemplo continua igual). Com SELinux: `sudo chcon -R -t httpd_sys_content_t /opt/noc-toolkit/web /opt/noc-toolkit/reports`.
-
-**Configuração** do painel (`web/config.php` ou variáveis de ambiente do pool PHP-FPM): `reports_dir` / `NOC_REPORTS_DIR` (mesma pasta de `general.output_dir`; padrão: `<instalação>/reports`, a pasta ao lado de `web/` — instalação em outro caminho, como `/opt/sistemas/noc-toolkit`, funciona sem editar; se o `reports_dir` configurado não existir e o padrão existir, o painel usa o padrão e avisa no topo), `title` / `NOC_TITLE`, `timezone` / `NOC_TIMEZONE`, `max_files` / `NOC_MAX_FILES`.
-
-**Segurança:** os relatórios mostram IPs, nomes e topologia da rede. No `nginx.conf.example` há `allow`/`deny` por rede e `auth_basic` comentados: **ative pelo menos um** antes de expor o painel. O `general.output_dir` deve apontar para uma pasta absoluta (ex.: `/opt/noc-toolkit/reports`), para que relatórios gerados de qualquer diretório apareçam no painel.
-
-**Validar sem nginx:** `NOC_REPORTS_DIR=reports php -S 127.0.0.1:8080 -t web` e abra `http://127.0.0.1:8080`.
-
-### Painel web com login (`noc-toolkit web`)
-
-Além do visualizador PHP, o toolkit tem um **painel com login** e dois perfis — **leitura** e **acesso total** — que
-faz pelo navegador o que a linha de comando faz: cadastro de equipamentos (um a um, em lote ou importando TXT/CSV),
-tags, perfis de credencial e senhas (gravadas só no `.env`, nunca exibidas), provedor/setor/logotipo, coletas sob
-demanda com log ao vivo, agendas instaladas no crontab e gestão de usuários, com auditoria de cada alteração. Roda como
-o dono do toolkit (systemd) em `127.0.0.1:8088`, atrás do nginx. Quem tem acesso total entra com senha e
-**verificação em duas etapas** (Google Authenticator, Authy). Instalação num comando — serviço, site do nginx e
-primeiro administrador:
-
-```bash
-sudo scripts/install_web.sh -n <IP-ou-nome-do-painel>
-```
-
-Detalhes, perfis e segurança: `docs/COMANDOS.md`, seção 19.
-
-## 13. Usuário somente leitura nos equipamentos (recomendado)
+## 12. Usuário somente leitura nos equipamentos (recomendado)
 
 **Juniper**
 ```
@@ -750,7 +824,7 @@ aaa user noc-ro password <senha> group audit
 commit
 ```
 
-## 14. Solução de problemas
+## 13. Solução de problemas
 
 | Sintoma | Causa provável |
 |---|---|
@@ -792,7 +866,7 @@ commit
 | `cgnat`: contadores sem variação | Primeira execução (só registra) ou `--no-history`; a variação aparece a partir da segunda |
 | `executive-report` vazio | Ainda não há `state/events.jsonl`: rode `bgp`/`ospf-mpls` sem `--no-history` |
 
-## 15. Estrutura
+## 14. Estrutura
 
 ```
 noc-toolkit/
@@ -819,21 +893,21 @@ noc-toolkit/
 └── tests/
 ```
 
-## 16. Perguntas frequentes
+## 15. Perguntas frequentes
 
 Esta seção reúne dúvidas recorrentes da operação, com a resposta e os comandos para conferir. Cada pergunta
 remete às seções do README e ao [docs/COMANDOS.md](docs/COMANDOS.md), onde está o detalhamento completo.
 
-- [16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?](#161-em-qual-arquivo-a-credencial-de-acesso-aos-equipamentos-é-cadastrada)
-- [16.2 Em qual grupo e com qual plataforma as OLTs devem ser cadastradas?](#162-em-qual-grupo-e-com-qual-plataforma-as-olts-devem-ser-cadastradas)
-- [16.3 Qual role usar para cada tipo de equipamento e o que ela muda?](#163-qual-role-usar-para-cada-tipo-de-equipamento-e-o-que-ela-muda)
-- [16.4 Por que o "Gerar PDF" falha no Ubuntu com "cannot track application process"?](#164-por-que-o-gerar-pdf-falha-no-ubuntu-com-cannot-track-application-process)
-- [16.5 Em uma instalação nova, o check_panel.sh aponta erros no Chromium, na pasta de relatórios, no nginx e no noc-toolkit. Como resolver?](#165-em-uma-instalação-nova-o-check_panelsh-aponta-erros-no-chromium-na-pasta-de-relatórios-no-nginx-e-no-noc-toolkit-como-resolver)
-- [16.6 Perdi o celular com o aplicativo autenticador. Como volto a entrar no painel?](#166-perdi-o-celular-com-o-aplicativo-autenticador-como-volto-a-entrar-no-painel)
-- [16.7 Como faço backup completo e restauro a aplicação em outro servidor?](#167-como-faço-backup-completo-e-restauro-a-aplicação-em-outro-servidor)
-- [16.8 Apareceu "Host key SSH trocada". O que fazer?](#168-apareceu-host-key-ssh-trocada-o-que-fazer)
+- [15.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?](#151-em-qual-arquivo-a-credencial-de-acesso-aos-equipamentos-é-cadastrada)
+- [15.2 Em qual grupo e com qual plataforma as OLTs devem ser cadastradas?](#152-em-qual-grupo-e-com-qual-plataforma-as-olts-devem-ser-cadastradas)
+- [15.3 Qual role usar para cada tipo de equipamento e o que ela muda?](#153-qual-role-usar-para-cada-tipo-de-equipamento-e-o-que-ela-muda)
+- [15.4 Por que o "Gerar PDF" falha no Ubuntu com "cannot track application process"?](#154-por-que-o-gerar-pdf-falha-no-ubuntu-com-cannot-track-application-process)
+- [15.5 Em uma instalação nova, o check_panel.sh aponta erros no Chromium, na pasta de relatórios, no nginx e no noc-toolkit. Como resolver?](#155-em-uma-instalação-nova-o-check_panelsh-aponta-erros-no-chromium-na-pasta-de-relatórios-no-nginx-e-no-noc-toolkit-como-resolver)
+- [15.6 Perdi o celular com o aplicativo autenticador. Como volto a entrar no painel?](#156-perdi-o-celular-com-o-aplicativo-autenticador-como-volto-a-entrar-no-painel)
+- [15.7 Como faço backup completo e restauro a aplicação em outro servidor?](#157-como-faço-backup-completo-e-restauro-a-aplicação-em-outro-servidor)
+- [15.8 Apareceu "Host key SSH trocada". O que fazer?](#158-apareceu-host-key-ssh-trocada-o-que-fazer)
 
-### 16.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?
+### 15.1 Em qual arquivo a credencial de acesso aos equipamentos é cadastrada?
 
 A credencial é composta por três partes, cada uma em um local distinto. Por segurança, **nenhuma senha é aceita em
 arquivo YAML**: o `settings.yaml` e o inventário guardam apenas referências, e o toolkit recusa o arquivo que contiver
@@ -915,7 +989,7 @@ O `check-config` indica **ERRO** quando o inventário referencia um perfil inexi
 o nome parecido) e **INFO** quando um perfil está definido mas não é utilizado por nenhum equipamento. Para executar
 as verificações apenas nos equipamentos de um perfil, use o filtro `-c`: `noc-toolkit system -c senha-nova`.
 
-### 16.2 Em qual grupo e com qual plataforma as OLTs devem ser cadastradas?
+### 15.2 Em qual grupo e com qual plataforma as OLTs devem ser cadastradas?
 
 **Plataforma.** É a informação que define como o toolkit conversa com a OLT. O módulo `gpon` seleciona os
 equipamentos **pela plataforma**, e não pelo grupo. Utilize o valor correspondente ao modelo:
@@ -948,7 +1022,7 @@ groups:
   olt:
     role: olt
     tags: [olt]
-    # credential: olt     # se as OLTs usarem uma senha própria (ver 16.1)
+    # credential: olt     # se as OLTs usarem uma senha própria (ver 15.1)
 
 devices:
   - name: OLT-CENTRO-01
@@ -979,7 +1053,7 @@ Se uma OLT não aparecer como alvo no `gpon --dry-run`, ela é listada na linha 
 com a plataforma entre parênteses (ex.: `OLT-X (huawei)`). A causa quase sempre é a plataforma: corrija para um dos
 valores da tabela acima.
 
-### 16.3 Qual role usar para cada tipo de equipamento e o que ela muda?
+### 15.3 Qual role usar para cada tipo de equipamento e o que ela muda?
 
 A `role` (função, coluna `funcao` no `inventory-import` e no `list-devices`) é um texto livre que classifica o
 equipamento. Recomenda-se o padrão abaixo, adotado nos modelos e criado automaticamente pelo `inventory-import` a
@@ -1039,7 +1113,7 @@ noc-toolkit list-devices -r bng          # equipamentos com a role bng
 noc-toolkit bng --dry-run                # BNGs que o módulo vai consultar; os demais aparecem em "Ignorados"
 ```
 
-### 16.4 Por que o "Gerar PDF" falha no Ubuntu com "cannot track application process"?
+### 15.4 Por que o "Gerar PDF" falha no Ubuntu com "cannot track application process"?
 
 **Sintoma.** O `scripts/check_panel.sh` (ou o pop-up do "Gerar PDF") mostra:
 
@@ -1071,7 +1145,7 @@ para `~/snap/chromium/common`, a pasta que o snap enxerga. Para fixar o navegado
 (`'pdf_browser' => '/usr/bin/google-chrome-stable',`) e em `config/settings.yaml` (`general.pdf_browser`). Para
 conferir: `sudo scripts/check_panel.sh` deve mostrar `OK  Chromium (/usr/bin/google-chrome) gera PDF como www-data`.
 
-### 16.5 Em uma instalação nova, o check_panel.sh aponta erros no Chromium, na pasta de relatórios, no nginx e no noc-toolkit. Como resolver?
+### 15.5 Em uma instalação nova, o check_panel.sh aponta erros no Chromium, na pasta de relatórios, no nginx e no noc-toolkit. Como resolver?
 
 **Sintoma.** Em um servidor novo, principalmente com o toolkit instalado fora de `/opt/noc-toolkit` (por exemplo,
 `/opt/sistemas/noc-toolkit`), o `check_panel.sh` mostra algo como:
@@ -1087,7 +1161,7 @@ AVISO  noc-toolkit não encontrado em /opt/noc-toolkit/.venv/bin/noc-toolkit —
 
 | Mensagem | Causa | Solução |
 |---|---|---|
-| Chromium não gerou PDF ... `cannot track application process` | Chromium snap (ver 16.4) | Google Chrome `.deb` (Ubuntu) ou `chromium` (Debian) |
+| Chromium não gerou PDF ... `cannot track application process` | Chromium snap (ver 15.4) | Google Chrome `.deb` (Ubuntu) ou `chromium` (Debian) |
 | pasta de relatórios não existe: `/opt/noc-toolkit/reports` | `web/config.php` copiado com o caminho de outra instalação; pasta `reports/` ainda não criada | Criar `<instalação>/reports` e remover a linha `reports_dir` do `web/config.php` (desde a v0.52.0 o padrão é a pasta da instalação); usar a mesma pasta em `general.output_dir` do `config/settings.yaml` |
 | nenhum site do nginx aponta para `<instalação>/web` | Site do nginx não criado ou com o `root` de outra instalação | Gerar o site a partir do `web/nginx.conf.example` com o `root` da instalação, o socket do PHP-FPM instalado (`ls /run/php/`) e o `server_name` |
 | noc-toolkit não encontrado em `/opt/noc-toolkit/.venv/...` | `toolkit_dir`/`toolkit_bin` apontando para outra instalação | Remover essas linhas do `web/config.php` (desde a v0.52.0 o padrão é a pasta da instalação, se ela tiver o `.venv`) |
@@ -1111,9 +1185,9 @@ desativar o site `default` do nginx, ele pergunta (`-y` responde sim). Ele não 
 Se o `state/events.jsonl` ainda não existir (nenhum módulo rodou), rode o script de novo depois da primeira execução
 para aplicar a ACL do histórico.
 
-### 16.6 Perdi o celular com o aplicativo autenticador. Como volto a entrar no painel?
+### 15.6 Perdi o celular com o aplicativo autenticador. Como volto a entrar no painel?
 
-**Contexto.** No painel web com login, quem tem acesso total entra com a senha e o código de 6 dígitos do aplicativo
+**Contexto.** No painel web com login, quem tem o 2FA ativo entra com a senha e o código de 6 dígitos do aplicativo
 autenticador (Google Authenticator, Authy etc.).
 
 **Solução**, da mais simples para a mais drástica:
@@ -1132,7 +1206,7 @@ A redefinição encerra as sessões abertas do usuário e fica registrada na aud
 celular com o antigo em mãos? Basta exportar as contas no próprio aplicativo (Google Authenticator e Authy têm essa
 opção) — o painel não precisa ser alterado.
 
-### 16.7 Como faço backup completo e restauro a aplicação em outro servidor?
+### 15.7 Como faço backup completo e restauro a aplicação em outro servidor?
 
 **Backup.** No painel, Configurações → **Backup** (acesso total) → **Gerar backup agora** → **Baixar** (pede a sua senha). Ou no
 servidor: `.venv/bin/noc-toolkit backup`. O `.tar.gz` leva configuração, inventário, `.env` com as senhas, histórico e
@@ -1150,9 +1224,9 @@ O log de auditoria do servidor novo **não é substituído**: a restauração s�
 auditoria do servidor antigo fica dentro do backup (`logs/web-audit.log`), para consulta.
 
 As host keys SSH também vão no backup: na restauração entram no known_hosts do servidor novo as dos equipamentos que
-ele ainda não conhece, e em seguida todos são conferidos (FAQ 16.8).
+ele ainda não conhece, e em seguida todos são conferidos (FAQ 15.8).
 
-### 16.8 Apareceu "Host key SSH trocada". O que fazer?
+### 15.8 Apareceu "Host key SSH trocada". O que fazer?
 
 **Contexto.** O equipamento apresentou uma chave SSH diferente da gravada no known_hosts — detectado na verificação
 (importação, restauração, botão **Verificar** ou `noc-toolkit hostkeys`) ou numa coleta. O toolkit **não conecta**

@@ -22,7 +22,7 @@
 <div class="card" style="max-width:460px">
   {% if me.totp_enabled %}
   <p><span class="pill ok">ativa</span> desde {{ (me.totp_since or '').replace('T', ' ') }} · códigos de recuperação restantes: <b>{{ me.recovery_left }}</b></p>
-  {% if me.role == 'admin' and require_2fa_admin %}<p class="small muted">Obrigatória para quem tem acesso total. Trocou de celular? Peça a outro administrador para redefinir o 2FA em Usuários.</p>
+  {% if (me.role == 'admin' and require_2fa_admin) or me.mfa_required %}<p class="small muted">{% if me.mfa_required %}Ativada por um administrador para a sua conta{% else %}Obrigatória para quem tem acesso total{% endif %}. Trocou de celular? Peça a um administrador para redefinir o 2FA em Usuários.</p>
   {% else %}
   <form method="post" action="{{ url_for('mfa_disable') }}" data-confirm="Desativar a verificação em duas etapas?">{{ csrf_field() }}
     <label>Senha</label><input type="password" name="password" autocomplete="current-password" required style="width:100%">

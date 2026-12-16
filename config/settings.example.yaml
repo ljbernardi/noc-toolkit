@@ -48,7 +48,9 @@ ssh:
 #   cookie_secure: false        # true com HTTPS no nginx
 #   behind_proxy: true            # IP do cliente pelo X-Forwarded-For/X-Real-IP do nginx
 #   proxy_hops: 1                 # 2 se houver balanceador na frente do nginx
-#   require_2fa_admin: true     # acesso total exige o aplicativo autenticador (Google Authenticator, Authy)
+#   require_2fa_admin: false    # true = todo acesso total exige o aplicativo autenticador (Google Authenticator,
+#                               # Authy). Padrão: 2FA por usuário (Configurações → Usuários → Ativar 2FA)
+#   mfa_notice: true            # aviso no topo para quem está sem 2FA, recomendando ativar
 #   update_check: true          # avisa quem tem acesso total quando sai versão nova (git ls-remote)
 #   threads: 8                  # atendimentos simultâneos do painel (vale ao reiniciar o serviço)
 #   totals_workers: 0           # processos que leem os relatórios dos Totais em paralelo; 0 = núcleos − 1

@@ -37,7 +37,8 @@ DEFAULTS: dict[str, Any] = {
         "session_hours": 8,
         "cookie_secure": False,      # true com HTTPS no nginx
         "behind_proxy": True,        # confia no X-Forwarded-For/Proto do nginx (1 salto)
-        "require_2fa_admin": True,   # acesso total exige o aplicativo autenticador (TOTP)
+        "require_2fa_admin": False,  # true = todo acesso total exige o aplicativo autenticador (TOTP)
+        "mfa_notice": True,          # aviso no topo para quem está sem 2FA (recomenda ativar)
         "tv_refresh": 120,           # modo TV: recarrega a cada N segundos (30 a 3600)
         "threads": 8,                # atendimentos simultâneos do painel (waitress); vale ao reiniciar o serviço
         "totals_workers": 0,         # processos para ler os relatórios (Totais do servidor); 0 = núcleos − 1

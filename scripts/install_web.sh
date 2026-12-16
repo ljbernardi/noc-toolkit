@@ -15,7 +15,7 @@
 #   5. log de auditoria só-acréscimo: logs/web-audit.log com "chattr +a" (nem o dono do arquivo consegue apagar
 #      ou reescrever; só o root, tirando o atributo);
 #   6. confere se o painel responde e mostra o endereço.
-# No primeiro login, quem tem acesso total cadastra o aplicativo autenticador (2FA: Google Authenticator, Authy).
+# 2FA (aplicativo autenticador) vem desativado: o painel recomenda ativar; o admin liga por usuário em Usuários.
 # Opções: --dir PASTA, --user USUARIO (dono do serviço; padrão: dono da pasta), -n/--server-name NOME,
 # --port 8088, --admin NOME (padrão admin), -y/--yes, --force (recria serviço e site), --dry-run.
 set -uo pipefail
@@ -216,7 +216,7 @@ else
   done
   if [ "$okh" -eq 1 ]; then
     info "OK: o painel responde em 127.0.0.1:$PORT"
-    info "acesse: http://$SERVER_NAME/  — no primeiro login, quem tem acesso total cadastra o aplicativo autenticador (2FA)"
+    info "acesse: http://$SERVER_NAME/  — recomendado: ative o 2FA em Minha conta (aplicativo autenticador)"
     info "recomendado: restrinja o acesso (allow/deny ou HTTPS) em $starget"
   else
     info "AVISO: o painel não respondeu em 127.0.0.1:$PORT — veja: journalctl -u $UNIT -n 50"
