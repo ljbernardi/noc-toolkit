@@ -36,8 +36,13 @@ class UnsafeCommandError(Exception):
     pass
 
 
+# qualquer caractere de controle no comando: \r (Enter no CLI do equipamento, rodaria um 2º comando), \n, tab (o
+# CLI completa o comando), \x0b/\x0c, \x03 (Ctrl-C), DEL, os de 8 bits (\x85...) e os separadores de linha Unicode
+_CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+
+
 def assert_read_only(command: str) -> None:
-    if "\n" in command or ";" in command or not _READ_ONLY.match(command.strip()):
+    if _CTRL.search(command) or ";" in command or not _READ_ONLY.match(command.strip(" ")):
         raise UnsafeCommandError(f"Comando bloqueado (apenas show/display/dir, compare configuration e pipes de filtro são permitidos): {command!r}")
 
 

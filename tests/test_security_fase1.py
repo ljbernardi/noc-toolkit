@@ -121,3 +121,47 @@ def test_panel_key_permissions_fixed(tmp_path):
     p.write_bytes(b"x" * 48)
     os.chmod(p, 0o644)
     assert _secret_key(p) == b"x" * 48 and (p.stat().st_mode & 0o777) == 0o600
+
+
+# ------------------------------------------------------------------------------------------------- itens 3 e 4
+@pytest.mark.parametrize("cmd", ["display version\rreboot", "display version\r", "show ver\x0bx", "show ver\tx",
+                                 "show ver\x0cx", "show ver\x85x", "show ver\u2028reload", "show ver\x03",
+                                 "display version\x00", "show ver\x7f"])
+def test_read_only_guard_rejects_control_chars(cmd):
+    from noc_toolkit.core.connection import UnsafeCommandError, assert_read_only
+    with pytest.raises(UnsafeCommandError):
+        assert_read_only(cmd)
+
+
+@pytest.mark.parametrize("cmd", ["display version", "show bgp summary", "display ip interface brief | include Up",
+                                 "show ospf neighbor extensive | display xml", "dir flash:", "compare configuration",
+                                 "display current-configuration | include sysname  "])
+def test_read_only_guard_still_accepts_normal(cmd):
+    from noc_toolkit.core.connection import assert_read_only
+    assert_read_only(cmd)
+
+
+def test_generated_encryption_password_never_in_cookie(inst):
+    import re as _re
+    import test_web as tw
+    root, app = inst
+    c = tw.login(app)
+    r = tw.post(c, "/backup/externo/senha-cifra", action="gerar", password=tw.ADMIN_PW)
+    ser = app.session_interface.get_signing_serializer(app)
+    cookies = [h for k, h in r.headers.items() if k.lower() == "set-cookie"]
+    page = c.get("/backup").get_data(as_text=True)
+    pw = _re.search(r'<span class="mono" style="user-select:all">([^<]+)</span>', page).group(1)
+    for h in cookies:
+        val = h.split(";", 1)[0].split("=", 1)[1]
+        assert pw not in json.dumps(ser.loads(val))
+    assert pw not in c.get("/backup").get_data(as_text=True)                # uma vez só
+    # outro administrador com o código não vê
+    app.extensions["noc"]["users"].add("admin2", "Outro-Admin-pw-123", "admin")
+    tw.enroll(app.extensions["noc"]["users"], "admin2")
+    c2 = tw.login(app, "admin2", "Outro-Admin-pw-123")
+    tw.post(c, "/backup/externo/senha-cifra", action="gerar", password=tw.ADMIN_PW)
+    with c.session_transaction() as s1:
+        tok = s1.get("bk_newpw_tok")
+    with c2.session_transaction() as s2:
+        s2["bk_newpw_tok"] = tok
+    assert "user-select:all" not in c2.get("/backup").get_data(as_text=True)
