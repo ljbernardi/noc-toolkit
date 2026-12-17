@@ -116,7 +116,7 @@ def title_banner(title: str) -> str:
 
 
 def html_to_pdf(html: str, pdf_path: Path, settings: dict[str, Any], timeout: int = 120,
-                only_problems: bool = False, title: str | None = None) -> Path:
+                only_problems: bool = False, title: str | None = None, portrait: bool = False) -> Path:
     browser = find_browser(settings)
     if not browser:
         raise PdfError("nenhum Chromium/Chrome encontrado para gerar o PDF — instale (Debian: sudo apt install "
@@ -132,6 +132,8 @@ def html_to_pdf(html: str, pdf_path: Path, settings: dict[str, Any], timeout: in
     with tempfile.TemporaryDirectory(prefix="noc-pdf-", dir=tmp_base) as tmp:
         src = Path(tmp) / "relatorio.html"
         prep = (_ONLY_PROBLEMS if only_problems else "") + (title_banner(title) if title else "") + _PRINT_PREP
+        if portrait:                            # documento de texto (ex.: manual): A4 retrato, sem o zoom dos relatórios
+            prep += "<style>@page{size:A4 portrait;margin:14mm 12mm} body{zoom:1}</style>"
         src.write_text(html.replace("</body>", prep + "</body>", 1), encoding="utf-8")
         out = Path(tmp) / "relatorio.pdf"
         try:

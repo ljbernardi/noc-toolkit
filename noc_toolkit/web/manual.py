@@ -109,7 +109,51 @@ def render(md: str) -> tuple[Markup, list[tuple[int, str, str]]]:
             j += 1
         html.append("<p>" + _inline(" ".join(buf)) + "</p>")
         i = j
-    return Markup("\n".join(html)), heads
+    # cada seção de nível 2 vira <section class="msec"> (busca do manual esconde as que não casam)
+    out, open_ = [], False
+    for h in html:
+        if h.startswith("<h2 "):
+            if open_:
+                out.append("</section>")
+            out.append('<section class="msec" id="sumario-sec">' if 'id="sumário"' in h else '<section class="msec">')
+            open_ = True
+        out.append(h)
+    if open_:
+        out.append("</section>")
+    return Markup("\n".join(out)), heads
+
+
+# tela do painel (prefixo do endpoint) → número da seção do manual; a âncora sai do título atual da seção
+HELP: list[tuple[tuple[str, ...], int]] = [
+    (("account", "mfa"), 1),
+    (("index",), 3),
+    (("report",), 4),
+    (("marks",), 5),
+    (("run",), 6),
+    (("executive",), 7),
+    (("host", "tags"), 8),
+    (("credential", "jump"), 9),
+    (("ssh_keys", "auth_failures"), 10),
+    (("schedule",), 11),
+    (("users", "groups", "identity", "backup", "firewall", "performance", "system_settings", "audit"), 12),
+]
+
+
+def help_anchor(endpoint: str | None) -> str | None:
+    """Âncora da seção do manual que explica a tela (None se não houver)."""
+    if not endpoint:
+        return None
+    for prefixes, num in HELP:
+        if endpoint.startswith(prefixes):
+            try:
+                heads = load()[1]
+            except OSError:
+                return None
+            for lvl, title, sid in heads:
+                if lvl == 2 and title.startswith(f"{num}. "):
+                    return sid
+            return None
+    return None
 
 
 @lru_cache(maxsize=2)

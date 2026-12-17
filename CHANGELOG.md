@@ -18,6 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.101.0] - 2026-12-17
+
+### Adicionado
+- Botão **?** ao lado do título de cada tela do painel, abrindo a seção do manual sobre ela (o mapa tela → seção usa o
+  número da seção, então renomear o título não quebra o link).
+- Busca no manual: mostra só as seções com todas as palavras (sem diferenciar acento), destaca as ocorrências; Enter
+  vai para a primeira, Esc limpa.
+- **Exportar PDF** do manual (`/manual.pdf`), em A4 retrato, com a identificação da empresa no topo. Auditoria:
+  `manual-pdf`. `html_to_pdf` ganhou `portrait=True`.
+
 ## [0.100.0] - 2026-12-17
 
 ### Adicionado

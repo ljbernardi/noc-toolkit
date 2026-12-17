@@ -1915,3 +1915,36 @@ def test_manual_render_escapes():
     s = str(body)
     assert heads == [(2, "2. Início: X", "2-início-x")]
     assert "<script>" not in s and "&lt;x&gt;" in s and 'href="#"' in s and "<b>b</b>" in s
+
+
+def test_manual_help_search_pdf(inst, monkeypatch):
+    import re
+    from noc_toolkit.web import manual
+    _, app = inst
+    heads = {sid for lvl, _t, sid in manual.load()[1] if lvl == 2}
+    for _prefixes, num in manual.HELP:                     # toda tela mapeada aponta para uma seção que existe
+        assert any(t.startswith(f"{num}. ") for lvl, t, _s in manual.load()[1] if lvl == 2), num
+    c = login(app)
+    for url, sec in [("/equipamentos", "8-"), ("/agendas", "11-"), ("/auditoria", "12-"), ("/", "3-")]:
+        html = c.get(url).get_data(as_text=True)
+        m = re.search(r'class="helpq" href="/manual#([^"]+)"', html)
+        assert m and m.group(1) in heads and m.group(1).startswith(sec), url
+    page = c.get("/manual").get_data(as_text=True)
+    assert 'id="manq"' in page and 'href="/manual.pdf"' in page and 'class="helpq"' not in page
+    assert page.count('<section class="msec"') >= 15 and 'id="sumario-sec"' in page
+
+    import noc_toolkit.core.pdf as pdf
+
+    def fake(html, path, s, **kw):
+        assert "Manual de operação" in html and "<section" in html and "<script" not in html
+        path.write_bytes(b"%PDF-1.4 fake")
+        return path
+    monkeypatch.setattr(pdf, "html_to_pdf", fake)
+    r = c.get("/manual.pdf")
+    assert r.status_code == 200 and r.data.startswith(b"%PDF") and "manual-noc-toolkit-v" in r.headers["Content-Disposition"]
+
+    def broken(*a, **k):
+        raise pdf.PdfError("sem chromium")
+    monkeypatch.setattr(pdf, "html_to_pdf", broken)
+    r = c.get("/manual.pdf")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/manual")
