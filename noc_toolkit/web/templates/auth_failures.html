@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pager, readonly_note with context %}{% block title %}Falhas de autenticação{% endblock %}
+{% block body %}
+<h1>Falhas de autenticação</h1>
+<p class="muted">Equipamentos em que o <b>login SSH foi recusado</b> (usuário, senha ou chave) na última coleta — um por equipamento, sem repetidos. A lista se atualiza sozinha: a coleta que falha no login grava ou atualiza o equipamento (com quantas vezes falhou), e a primeira coleta ou teste em que o login <b>passa</b> tira o equipamento da lista. Falhas de rede (sem resposta, timeout de conexão) e host key não entram aqui.</p>
+{{ readonly_note() }}
+{% if rows %}
+{% if is_admin %}<form method="post" action="{{ url_for('auth_failures_test') }}" data-confirm="Testar o login em {{ total }} equipamento(s)? Cada um abre uma sessão SSH (só login).">{{ csrf_field() }}<input type="hidden" name="all" value="1"><button class="sec">Testar todos ({{ total }})</button> <span class="small muted">até 50 por vez, um de cada vez</span></form>{% endif %}
+<div class="tbl" style="margin-top:10px"><table>
+<tr><th>Equipamento</th><th>Perfil / acesso</th><th>Falhou</th><th>Motivo</th>{% if is_admin %}<th></th>{% endif %}</tr>
+{% for r in rows %}<tr>
+<td><b>{{ r.name }}</b><br><span class="mono small muted">{{ r.host }}{% if r.port and r.port != 22 %}:{{ r.port }}{% endif %}</span> <span class="small muted">{{ r.platform }}</span></td>
+<td><a href="{{ url_for('credentials') }}#perfil-{{ r.credential_now }}">{{ r.credential_now }}</a>{% if r.credential_now != r.credential %} <span class="small muted" title="perfil usado na coleta que falhou">(falhou com {{ r.credential }})</span>{% endif %}{% if r.jump_now %}<br><span class="tag">via {{ r.jump_now }}</span>{% endif %}</td>
+<td class="nw small"><b>{{ r.count }}×</b>{% if r.module %} · {{ r.module }}{% endif %}<br>última: {{ r.last|replace('T', ' ') }}<br><span class="muted">desde {{ r.first|replace('T', ' ') }}</span></td>
+<td class="small" style="max-width:420px">{{ r.message }}{% if r.test %}<div class="muted" style="margin-top:4px">Teste {{ r.test.when|replace('T', ' ') }} ({{ r.test.by }}): {{ r.test.message }}</div>{% endif %}</td>
+{% if is_admin %}<td class="nw"><form class="inline" method="post" action="{{ url_for('auth_failures_test') }}">{{ csrf_field() }}<input type="hidden" name="name" value="{{ r.name }}"><button title="Abre uma sessão SSH com o perfil do equipamento (só login); se passar, sai da lista">Testar autenticação</button></form>
+<a class="btn sec" href="{{ url_for('host_form', name=r.name) }}">Editar</a></td>{% endif %}
+</tr>{% endfor %}
+</table></div>
+{{ pager(P, '') }}
+<p class="small muted">Corrija pelo painel: senha ou chave do perfil em <a href="{{ url_for('credentials') }}">Credenciais</a> (lá dá para testar o perfil em qualquer equipamento), outro perfil no equipamento (Editar, ou em lote em Gestão de equipamentos → Trocar credencial) ou o usuário no próprio equipamento. Depois clique em <b>Testar autenticação</b>.</p>
+{% else %}
+<p class="flash ok">Nenhuma falha de autenticação na última coleta de cada equipamento.</p>
+{% endif %}
+{% endblock %}

@@ -640,6 +640,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             hk_alerts = len(_hk_alerts(state_dir)) if (g.get("user") or {}).get("role") else 0
         except Exception:  # noqa: BLE001
             hk_alerts = 0
+        try:
+            auth_fails = len(_authfails().load()) if (g.get("user") or {}).get("role") else 0
+        except Exception:  # noqa: BLE001
+            auth_fails = 0
         me = g.get("user") if (g.get("user") or {}).get("role") else None    # só usuário que entrou de fato
         upd = None
         if is_admin() and (settings().get("web") or {}).get("update_check", True) is not False:
@@ -657,7 +661,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return {"csrf": session["csrf"], "me": me, "is_admin": is_admin(), "ident": ident, "upd": upd,
                 "ip_warn": ip_warn, "mfa_note": _mfa_note(me),
                 "install_root": str(root),
-                "hk_alerts": hk_alerts,
+                "hk_alerts": hk_alerts, "auth_fails": auth_fails,
                 "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,
                 "require_2fa_admin": require_2fa_admin, "can_view": can_view, "can_exec": can_exec,
                 "PERM_MODULES": PERM_MODULES,
@@ -2418,29 +2422,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                              f"Gravar senha (ou Gerar chave ed25519)")
         return ""
 
-    @app.post("/credenciais/<name>/testar")
-    @admin_required
-    def credential_test(name: str):
-        """Login de verdade com o perfil num equipamento escolhido (só abre a sessão: nada é alterado)."""
-        import dataclasses
+    def _login_test(dev: Any, profile: str, s: dict[str, Any]) -> dict[str, Any]:
+        """Abre e fecha uma sessão SSH no equipamento com o perfil (pelo jump host dele): só login, nada é alterado."""
         import time as _time
 
         from ..core.connection import SSHSession, classify_error
         from ..core.credentials import resolve_credential
         from ..core.sshinfo import host_lookup_key
-        s = settings()
-        _profile(name)
-        devs, _ = devices_safe()
-        dname = request.form.get("device", "").strip()
-        dev = next((d for d in devs if d.name == dname), None) or \
-            next((d for d in devs if d.name.lower() == dname.lower()), None)
-        if dev is None:
-            flash(f"Equipamento '{dname}' não está no inventário — escolha um da lista.", "error")
-            return redirect(url_for("credentials") + f"#perfil-{name}")
-        dev = dataclasses.replace(dev, credential=name)
-        res: dict[str, Any] = {"profile": name, "device": dev.name, "addr": host_lookup_key(dev),
+        res: dict[str, Any] = {"profile": profile, "device": dev.name, "addr": host_lookup_key(dev),
                                "platform": dev.platform_label, "via": dev.jump_host, "steps": [], "ok": False}
-        issue = _profile_issue(name, s)
+        issue = _profile_issue(profile, s)
         jspec = _jump.specs(s).get(dev.jump_host) if dev.jump_host else None
         jissue = (f"o jump host '{dev.jump_host}' não existe (Configurações → Jump hosts)" if dev.jump_host and
                   jspec is None else _profile_issue(jspec.credential, s) if jspec else "")
@@ -2453,7 +2444,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             run_s = dict(s, _env=env)
             t0 = _time.monotonic()
             try:
-                cred = resolve_credential(name, run_s, interactive=False, env=env)
+                cred = resolve_credential(profile, run_s, interactive=False, env=env)
                 res["method"] = "chave SSH" if cred.key_file else "senha"
                 if dev.jump_host:
                     res["steps"].append(("ok", f"Acesso pelo jump host {dev.jump_host}."))
@@ -2463,7 +2454,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                         res["steps"].append(("ok", "Host key do equipamento aceita: o jump host já a conhecia "
                                                    "(gravada no known_hosts)."))
                     prompt = (getattr(sess.conn, "base_prompt", "") or "").strip()
-                    res["steps"].append(("ok", f"Login aceito com o perfil {name} ({res['method']}) em "
+                    res["steps"].append(("ok", f"Login aceito com o perfil {profile} ({res['method']}) em "
                                                f"{res['elapsed']:.1f}s" + (f" — prompt {prompt}" if prompt else "")
                                          + "."))
                     try:
@@ -2481,6 +2472,100 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             finally:
                 if dev.jump_host:
                     _jump.close_all()
+        return res
+
+    # ------------------------------------------------------------------ falhas de autenticação
+    from ..core.authfail import AuthFailures
+
+    def _authfails() -> AuthFailures:
+        return AuthFailures(state_dir, (settings().get("general") or {}).get("state_group"))
+
+    @app.get("/equipamentos/falhas-autenticacao")
+    def auth_failures_page():
+        """Equipamentos em que o login SSH falhou (um por equipamento; sai da lista quando o login passa)."""
+        st = _authfails()
+        items = st.load()
+        devs, _ = devices_safe()
+        by = {d.name: d for d in devs}
+        gone = [n for n in items if n not in by]
+        if gone and devs:                       # saiu do inventário: sai da lista
+            with st.edit() as cur:
+                for n in gone:
+                    cur.pop(n, None)
+            items = {k: v for k, v in items.items() if k not in gone}
+        rows = []
+        for name, e in sorted(items.items(), key=lambda kv: kv[1].get("last", ""), reverse=True):
+            d = by.get(name)
+            rows.append({"name": name, **e, "credential_now": d.credential if d else e.get("credential", ""),
+                         "jump_now": d.jump_host if d else e.get("jump_host", "")})
+        page, P = paginate(rows, "equipamento(s)")
+        return render_template("auth_failures.html", rows=page, P=P, total=len(rows), last=g.pop("_af_last", None))
+
+    def _af_test(name: str, st: AuthFailures, s: dict[str, Any]) -> dict[str, Any] | None:
+        devs, _ = devices_safe()
+        dev = next((d for d in devs if d.name == name), None)
+        if dev is None:
+            st.remove(name)
+            return None
+        res = _login_test(dev, dev.credential or "default", s)
+        now = datetime.now().isoformat(timespec="seconds")
+        if res["ok"]:
+            st.remove(name)
+        else:
+            with st.edit() as cur:
+                if name in cur:
+                    cur[name]["test"] = {"when": now, "by": g.user["name"], "message": res["steps"][-1][1][:300]}
+        audit("falha-autenticacao-teste", name, perfil=dev.credential or "default",
+              resultado="ok" if res["ok"] else "falha",
+              motivo="" if res["ok"] else res["steps"][-1][1][:200])
+        return res
+
+    @app.post("/equipamentos/falhas-autenticacao/testar")
+    @admin_required
+    def auth_failures_test():
+        s = settings()
+        st = _authfails()
+        names = list(st.load()) if request.form.get("all") == "1" else [request.form.get("name", "")]
+        names = [n for n in names if n in st.load()][:50]
+        if not names:
+            flash("Equipamento não está na lista.", "error")
+            return redirect(url_for("auth_failures_page"))
+        ok, fail = [], []
+        for n in names:
+            res = _af_test(n, st, s)
+            if res is None:
+                continue
+            (ok if res["ok"] else fail).append((n, res))
+        if len(names) == 1 and (ok or fail):
+            n, res = (ok or fail)[0]
+            if ok:
+                flash(f"{n}: login aceito com o perfil {res['profile']} ({res.get('method', '')}) — saiu da lista.",
+                      "ok")
+            else:
+                flash(f"{n}: continua falhando — {res['steps'][-1][1]}", "error")
+        else:
+            if ok:
+                flash(f"Login aceito em {len(ok)} equipamento(s), que saíram da lista: "
+                      f"{', '.join(n for n, _ in ok)}.", "ok")
+            if fail:
+                flash(f"{len(fail)} equipamento(s) continuam falhando: {', '.join(n for n, _ in fail)}.", "error")
+        return redirect(url_for("auth_failures_page"))
+
+    @app.post("/credenciais/<name>/testar")
+    @admin_required
+    def credential_test(name: str):
+        """Login de verdade com o perfil num equipamento escolhido (só abre a sessão: nada é alterado)."""
+        import dataclasses
+        s = settings()
+        _profile(name)
+        devs, _ = devices_safe()
+        dname = request.form.get("device", "").strip()
+        dev = next((d for d in devs if d.name == dname), None) or \
+            next((d for d in devs if d.name.lower() == dname.lower()), None)
+        if dev is None:
+            flash(f"Equipamento '{dname}' não está no inventário — escolha um da lista.", "error")
+            return redirect(url_for("credentials") + f"#perfil-{name}")
+        res = _login_test(dataclasses.replace(dev, credential=name), name, s)
         audit("credencial-teste", name, equipamento=dev.name, resultado="ok" if res["ok"] else "falha",
               motivo="" if res["ok"] else res["steps"][-1][1][:200])
         return credentials(ctest=res)
