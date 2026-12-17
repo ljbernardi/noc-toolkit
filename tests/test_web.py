@@ -353,9 +353,10 @@ def test_schedule_create_install_and_delete(inst):
 
 def test_cron_block_replace():
     base = "A=1\n* * * * * x\n"
-    t1 = replace_block(base, "1 1 * * * job")
-    assert t1 == f"A=1\n* * * * * x\n\n{BEGIN}\n1 1 * * * job\n{END}\n"
-    assert replace_block(t1, "2 2 * * * novo").count(BEGIN) == 1 and "1 1 * * *" not in replace_block(t1, "2 2 * * * n")
+    t1 = replace_block(base, "1 1 * * * cd /x && job")
+    assert t1 == f"A=1\n* * * * * x\n\n{BEGIN}\n1 1 * * * cd /x && job\n{END}\n"
+    assert replace_block(t1, "2 2 * * * cd /x && novo").count(BEGIN) == 1
+    assert "1 1 * * *" not in replace_block(t1, "2 2 * * * cd /x && n")
     assert replace_block(t1, None) == base
 
 

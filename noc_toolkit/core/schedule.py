@@ -42,6 +42,14 @@ _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
 _VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}$")
 _HHMM = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 _CRON = re.compile(r"^[\d*/,\-]+(\s+[\d*/,\-]+){4}$")
+# caracteres de controle (inclui \r, \x0b, \x0c, \x85 e os separadores de linha Unicode): num texto que vai para o
+# crontab, qualquer um deles quebraria a linha de comentário e viraria uma linha de comando do cron
+_CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+
+
+def one_line(text: Any, limit: int = 120) -> str:
+    """Texto livre (descrição, rótulo) seguro para uma linha só: sem caracteres de controle, espaços colapsados."""
+    return " ".join(_CTRL.sub(" ", str(text or "")).split())[:limit]
 
 
 class ScheduleError(Exception):
@@ -153,7 +161,7 @@ def parse_jobs(data: Any, modules: Iterable[str]) -> list[Job]:
         if not cron:
             raise ScheduleError(f"{where}: informe 'at' (HH:MM) ou 'cron'")
         jobs.append(Job(name, mods, filters, options, cron, raw.get("enabled", True) is not False,
-                        str(raw.get("description", ""))))
+                        one_line(raw.get("description", ""))))
     return jobs
 
 
@@ -179,10 +187,10 @@ def crontab(jobs: list[Job], root: Path, exe: str, schedule_file: Path, log: str
              "# Regere depois de mudar o schedule.yaml. Horários no fuso do servidor."]
     for j in jobs:
         if not j.enabled:
-            lines.append(f"# (desativada) {j.name}")
+            lines.append("# (desativada) " + one_line(j.name, 64))
             continue
-        lines.append(f"# {j.name}: {', '.join(j.modules)} — {j.filter_text}"
-                     + (f" — {j.description}" if j.description else ""))
+        lines.append("# " + one_line(f"{j.name}: {', '.join(j.modules)} — {j.filter_text}"
+                                     + (f" — {j.description}" if j.description else ""), 400))
         cmd = (f"cd {shlex.quote(str(root))} && flock -n /tmp/noc-toolkit-{j.name}.lock "
                f"{shlex.quote(exe)}{' ' + g if g else ''} schedule run --file {shlex.quote(str(schedule_file))} "
                f"{j.name} >> {log} 2>&1")

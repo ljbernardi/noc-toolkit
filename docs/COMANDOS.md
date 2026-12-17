@@ -2176,6 +2176,7 @@ noc-toolkit web-user passwd operador                 # redefine (encerra as sess
 noc-toolkit web-user role operador --role admin
 noc-toolkit web-user reset-2fa operador             # perdeu o celular: cadastra o autenticador de novo
 noc-toolkit web-user del operador
+noc-toolkit web-user rotate-key                     # troca a chave das sessões (todos entram de novo após reiniciar)
 echo 'senha-longa-aqui' | noc-toolkit web-user add bot --password-stdin
 noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd (abaixo)
 ```
@@ -2457,7 +2458,7 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
 
 | Vai no backup | Não vai |
 |---|---|
-| `config/`, `inventory/`, `.env` (senhas), `state/` (histórico, usuários do painel com 2FA, grupos, alertas de host key), `web/config.php`, cópia do `logs/web-audit.log`, o known_hosts (`ssh/known_hosts`, de `ssh.known_hosts_file`); relatórios só com `--with-reports` | `state/backups/` (outros backups), saídas de coletas do painel (`state/web_jobs/`), o `.venv` e o código |
+| `config/`, `inventory/`, `.env` (senhas), `state/` (histórico, usuários do painel com 2FA, grupos, alertas de host key), `web/config.php`, cópia do `logs/web-audit.log`, o known_hosts (`ssh/known_hosts`, de `ssh.known_hosts_file`); relatórios só com `--with-reports` | `state/backups/` (outros backups), saídas de coletas do painel (`state/web_jobs/`), **a chave das sessões do painel (`state/web_secret.key`)**, o `.venv` e o código |
 
 - O arquivo tem um `MANIFEST.json` com o SHA-256 de cada arquivo. A restauração **confere tudo antes de gravar**
   (recusa caminhos absolutos, `..`, links e qualquer coisa fora das pastas acima) e **gera antes um backup do estado
@@ -2466,6 +2467,11 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
 - Os backups **contêm as senhas**: `state/backups` tem permissão 700 e os arquivos 600. No painel, baixar, restaurar e
   apagar pedem a senha do usuário (restaurar pede também digitar `RESTAURAR`).
 - Depois de restaurar, reinicie o painel: `sudo systemctl restart noc-toolkit-web`.
+- **Chave das sessões:** `state/web_secret.key` assina os cookies de sessão do painel; quem tem a chave consegue se
+  passar por qualquer usuário (sem senha nem 2FA). Por isso ela **nunca vai no backup**, a de um backup antigo é
+  ignorada na restauração e a restauração **apaga a chave atual**: o painel gera outra ao reiniciar e todos entram de
+  novo. Trocar à mão (ex.: depois de um backup antigo ter saído do servidor): `noc-toolkit web-user rotate-key` e
+  reiniciar o painel. O painel também corrige a permissão do arquivo para 600 ao subir.
 - **Host keys:** entram no known_hosts só as do backup de equipamentos que ainda não estão nele (nenhuma chave já
   gravada é trocada); em seguida roda o `hostkeys scan` em todos (grava as que faltam, alerta as trocadas).
 
@@ -2695,6 +2701,11 @@ noc-toolkit schedule run sul-manha --dry-run               # alvos e comandos, s
 noc-toolkit schedule run sul-manha                         # roda agora
 noc-toolkit schedule crontab                               # linhas para o cron
 noc-toolkit schedule crontab | crontab -                   # instala (SUBSTITUI o crontab do usuário)
+
+> Segurança do crontab: textos livres (como `description`) entram no crontab só como comentário de uma linha,
+> sem caracteres de controle (quebra de linha, `\r`, tabulação vertical...). Antes de gravar, o painel ainda confere
+> o bloco inteiro: qualquer linha que não seja comentário ou uma entrada gerada pelo toolkit (`cd <instalação> && ...`)
+> faz a gravação ser recusada.
 ```
 
 **Execuções simultâneas (fila):** `general.schedule_max_parallel` (padrão `0` = sem limite) define quantas agendas

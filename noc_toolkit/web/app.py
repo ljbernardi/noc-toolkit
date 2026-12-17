@@ -298,6 +298,8 @@ def _secret_key(path: Path) -> bytes:
     try:
         key = path.read_bytes()
         if len(key) >= 32:
+            if path.stat().st_mode & 0o077:
+                os.chmod(path, 0o600)              # só o usuário do serviço lê a chave das sessões
             return key
     except OSError:
         pass
@@ -3813,8 +3815,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from ..modules import REGISTRY
         f = request.form
         job: dict[str, Any] = {"name": f.get("name", "").strip()}
-        if f.get("description", "").strip():
-            job["description"] = f.get("description", "").strip()[:120]
+        from ..core.schedule import one_line
+        desc = one_line(f.get("description", ""))
+        if desc:
+            job["description"] = desc
         mods = [m for m in f.getlist("modules") if m in REGISTRY]
         if not mods:
             raise ValueError("escolha pelo menos um módulo")
@@ -4259,10 +4263,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         audit("backup-restaurado", src.name, arquivos=len(res["restored"]),
               gerado_em=res["manifest"].get("created"), gerado_por=res["manifest"].get("user"),
               versao=res["manifest"].get("version"), copia_anterior=pre.name,
-              known_hosts_acrescentadas=res.get("known_hosts_added", 0), origem=origin or "servidor")
+              known_hosts_acrescentadas=res.get("known_hosts_added", 0), origem=origin or "servidor",
+              chave_sessao_trocada=res.get("session_key_rotated", False))
         flash(f"Backup {src.name} restaurado: {len(res['restored'])} arquivo(s). Cópia do estado anterior: "
               f"{pre.name}. O log de auditoria não foi alterado. Reinicie o serviço "
-              "(sudo systemctl restart noc-toolkit-web) para recarregar usuários e chave de sessão.", "ok")
+              "(sudo systemctl restart noc-toolkit-web) para recarregar os usuários; a chave das sessões foi trocada "
+              "(a do backup nunca é restaurada), então todos entram de novo depois do reinício.", "ok")
         if start_hostkeys(None, "restauração de backup"):
             flash("Conferindo as host keys SSH de todos os equipamentos restaurados (grava as que faltam e "
                   "alerta as trocadas) — veja em Host keys.", "ok")

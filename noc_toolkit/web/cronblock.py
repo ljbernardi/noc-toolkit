@@ -1,6 +1,7 @@
 """Bloco gerenciado no crontab do usuário do serviço: só as linhas entre os marcadores são trocadas."""
 from __future__ import annotations
 
+import re
 import subprocess
 
 BEGIN = "# >>> noc-toolkit (painel web) — não edite entre estes marcadores >>>"
@@ -8,6 +9,24 @@ END = "# <<< noc-toolkit (painel web) <<<"
 # bloco separado do backup automático (instalar as agendas não mexe nele, e vice-versa)
 BACKUP = ("# >>> noc-toolkit backup automático (painel web) — não edite entre estes marcadores >>>",
           "# <<< noc-toolkit backup automático (painel web) <<<")
+
+
+# o que o painel aceita gravar no bloco: comentário, linha vazia ou "5 campos de horário + cd <instalação> && ..."
+_CTRL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029]")
+_ENTRY = re.compile(r"^[\d*/,\-]+( [\d*/,\-]+){4} cd \S")
+
+
+def check_block(block: str) -> None:
+    """Recusa o bloco se alguma linha não for comentário, vazia ou uma entrada gerada pelo toolkit. Última barreira
+    contra texto do usuário (descrição de agenda, destino de backup) virar comando no cron."""
+    if _CTRL.search(block):
+        raise RuntimeError("bloco do crontab recusado: caractere de controle no texto (\\r, tabulação vertical...)")
+    for line in block.split("\n"):
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        if not _ENTRY.match(s):
+            raise RuntimeError(f"bloco do crontab recusado: linha inesperada {s[:80]!r}")
 
 
 def read_crontab() -> str:
@@ -29,6 +48,8 @@ def current_block(text: str, marks: tuple[str, str] = (BEGIN, END)) -> str | Non
 def replace_block(text: str, block: str | None, marks: tuple[str, str] = (BEGIN, END)) -> str:
     """Texto do crontab com o bloco novo (None remove). O resto do crontab do usuário fica como está."""
     begin, end = marks
+    if block is not None:
+        check_block(block)
     lines = text.splitlines()
     out, inside = [], False
     for line in lines:
@@ -45,7 +66,7 @@ def replace_block(text: str, block: str | None, marks: tuple[str, str] = (BEGIN,
     if block is not None:
         if out:
             out.append("")
-        out += [begin, *block.strip("\n").splitlines(), end]
+        out += [begin, *block.strip("\n").split("\n"), end]
     return "\n".join(out) + "\n" if out else ""
 
 

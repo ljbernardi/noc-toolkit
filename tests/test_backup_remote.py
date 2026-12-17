@@ -412,12 +412,13 @@ def test_cron_block():
            "backup --auto >> /opt/x/logs/backup.log 2>&1" in line and "toda sábado" in line
     assert bauto.cron_block(bauto.config({}), Path("/x"), "e", "l") is None
     from noc_toolkit.web import cronblock
-    text = cronblock.replace_block("0 1 * * * outro\n", "linha agendas")
-    text = cronblock.replace_block(text, "linha backup", cronblock.BACKUP)
-    assert "linha agendas" in text and "linha backup" in text and text.startswith("0 1 * * * outro")
+    ag, bk_ = "# agendas\n0 2 * * * cd /x && agendas", "# backup\n30 2 * * * cd /x && backup"
+    text = cronblock.replace_block("0 1 * * * outro\n", ag)
+    text = cronblock.replace_block(text, bk_, cronblock.BACKUP)
+    assert "&& agendas" in text and "&& backup" in text and text.startswith("0 1 * * * outro")
     text = cronblock.replace_block(text, None)                   # reinstalar as agendas não mexe no backup
-    assert "linha backup" in text and "linha agendas" not in text
-    assert cronblock.current_block(text, cronblock.BACKUP) == "linha backup"
+    assert "&& backup" in text and "&& agendas" not in text
+    assert cronblock.current_block(text, cronblock.BACKUP) == bk_
 
 
 def test_cli_backup_auto_and_send(tmp_path, s3, monkeypatch, capsys):
