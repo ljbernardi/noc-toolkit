@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.3.0] - 2026-12-17
+
+### Adicionado
+- **Teste de restauração** na aba Restauração: baixa o backup (do servidor externo, ou o local), decifra se for
+  `.enc`, confere manifesto, SHA-256 e tamanho de cada arquivo e os arquivos essenciais, e apaga a cópia, sem
+  restaurar. Manual (o mais recente, ou **Testar** em cada backup das listas) e **periódico** pelo cron
+  (`backup.verify`, diário ou semanal). Histórico dos testes na tela. CLI: `noc-toolkit backup --verify [NOME]`
+  (`--local`).
+- **Alarme de backup**: teste que falha abre um alarme vermelho no topo de todas as telas para todos os
+  administradores, com **Reconhecer alarme** (observação opcional). Reconhecido, vira aviso aguardando um teste com
+  sucesso, que encerra o alarme. Tudo na auditoria.
+
 ## [1.2.0] - 2026-12-17
 
 ### Adicionado
