@@ -18,6 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.3.2] - 2026-12-17
+
+### Segurança
+- **Trava de comandos só de leitura aceitava `\r`** (média): `display version\rreboot` passava, e no CLI do
+  equipamento o `\r` vale como Enter (2º comando). Agora qualquer caractere de controle no comando (`\r`, `\n`,
+  tab, `\x0b`, `\x0c`, Ctrl-C, DEL, `\x85`, separadores de linha Unicode) bloqueia o envio.
+- **Senha de criptografia gerada passava pelo cookie de sessão** (média): o cookie do painel é assinado, não
+  cifrado. Agora a senha fica só na memória do painel, com um código de uso único válido por 2 minutos e só para
+  quem gerou; o cookie leva apenas o código.
+
 ## [1.3.1] - 2026-12-17
 
 ### Segurança

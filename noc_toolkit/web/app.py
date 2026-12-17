@@ -4417,7 +4417,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         audit("backup-cifra-senha", ENC_ENV, acao="gerada" if request.form.get("action") == "gerar" else "definida",
               substituiu=had)
         if request.form.get("action") == "gerar":
-            session["bk_newpw"] = pw               # mostrada uma vez na próxima página
+            # mostrada uma vez: fica só na memória do painel, com um código de uso único e validade curta; nada vai
+            # no cookie (o cookie da sessão é assinado, não cifrado) nem na URL
+            tok = secrets.token_urlsafe(24)
+            with _onetime_lock:
+                now = time.time()
+                for k in [k for k, (_v, exp, _u) in _onetime.items() if exp < now]:
+                    _onetime.pop(k, None)
+                _onetime[tok] = (pw, now + 120, g.user["name"])
+            session["bk_newpw_tok"] = tok
         flash("Senha de criptografia gravada no .env." + (" Backups já cifrados com a senha anterior só abrem com "
                                                           "ela: guarde as duas." if had else ""), "ok")
         return redirect(url_for("backup_page") + "#externo")
@@ -4450,10 +4458,22 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "cron_ok": (installed or None) == (expected or None), "cron_installed": installed,
                 "cron_err": cron_err, "trust": session.get("bk_trust"),
                 "rport": (((s.get("backup") or {}).get("remote") or {}).get("port") or ""),
-                "has_enc": len(env.get(ENC_ENV) or "") >= 12, "newpw": session.pop("bk_newpw", None),
+                "has_enc": len(env.get(ENC_ENV) or "") >= 12, "newpw": _take_onetime(session.pop("bk_newpw_tok", None)),
                 "health": bauto.health(s, state_dir), **_remote_listing(rcfg, env, s), **_verify_ctx(s)}
 
     _verify_running = threading.Lock()
+    _onetime: dict[str, tuple[str, float, str]] = {}      # código → (segredo, validade, usuário): mostrar uma vez
+    _onetime_lock = threading.Lock()
+
+    def _take_onetime(tok: str | None) -> str | None:
+        """Segredo guardado para ser mostrado uma única vez, só para o mesmo usuário e dentro da validade."""
+        if not tok:
+            return None
+        with _onetime_lock:
+            item = _onetime.pop(tok, None)
+        if not item or item[1] < time.time() or item[2] != (g.get("user") or {}).get("name"):
+            return None
+        return item[0]
 
     def _verify_ctx(s: dict[str, Any]) -> dict[str, Any]:
         from ..core import backup_verify as bver

@@ -44,6 +44,11 @@ source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
 noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 ```
 
+"Só leitura" é garantido no código: antes de enviar, cada comando precisa ser `show`/`display`/`dir` ou
+`compare configuration`, com no máximo dois pipes de filtro (`include`, `exclude`, `section`, `no-more`, `display
+xml/json/set`...). Comando com `;` ou qualquer caractere de controle (`\r`, quebra de linha, tab, Ctrl-C) é bloqueado
+e não chega ao equipamento.
+
 | Comando | O que faz | Conecta nos equipamentos? | Altera arquivos? |
 |---|---|---|---|
 | `bgp` | Verifica a saúde das sessões BGP e gera relatório HTML | Sim (só leitura) | Relatórios e histórico (`state/`) |
@@ -2504,7 +2509,7 @@ externo e a lista com baixar, enviar e apagar) e **Restauração** (restaurar um
 - **Criptografia** (`backup.remote.encrypt: true`): o backup sai do servidor como `.tar.gz.enc`, cifrado com
   AES-256-GCM e chave derivada da senha por scrypt (N=2^15, r=8, p=1); a tag GCM confere o arquivo inteiro (senha
   errada ou arquivo alterado não geram saída). Senha em `NOC_BACKUP_ENCRYPTION_PASSWORD` no `.env`: no painel,
-  **Gerar senha forte** (mostrada uma vez) ou defina a sua (mínimo 12), as duas pedem a sua senha do painel. **Guarde a
+  **Gerar senha forte** (mostrada uma vez, só para quem gerou e por até 2 minutos; nunca vai no cookie nem na URL) ou defina a sua (mínimo 12), as duas pedem a sua senha do painel. **Guarde a
   senha fora do servidor**: sem ela os backups cifrados não podem ser restaurados. Trocar a senha não recifra os
   antigos. Os backups locais em `state/backups` continuam sem cifra (o servidor já tem o `.env`).
 - **Restaurar do servidor externo** (aba Restauração): **Listar backups do servidor externo** conecta no destino
