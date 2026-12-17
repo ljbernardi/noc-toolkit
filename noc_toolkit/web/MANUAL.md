@@ -175,7 +175,7 @@ Itens do menu Configurações visíveis só para acesso total.
 | Identificação da Empresa | Nome do provedor, setor, logotipos (claro e escuro), favicon e tema de cores do painel, dos relatórios e do modo TV. |
 | Desempenho | Conexões SSH simultâneas das coletas, threads do painel e processos de leitura dos Totais. |
 | Sistema (settings.yaml) | Edita as opções do `config/settings.yaml` com prévia das mudanças e histórico de versões para restaurar. Campo em branco usa o padrão. |
-| Backup | **Gerar backup agora**, baixar e restaurar (digitando RESTAURAR e sua senha). O backup contém segredos: guarde com cuidado. |
+| Backup | Duas abas. *Backup*: **Gerar backup agora**, backup automático local (diário ou semanal, horário e quantos manter; instala no cron) e envio automático para servidor externo por FTP/FTPS, SFTP, SCP ou Amazon S3 (com **Testar envio**); a lista permite baixar, enviar e apagar. *Restauração*: restaurar um backup do servidor ou um arquivo (digitando RESTAURAR e sua senha). O backup contém segredos: guarde com cuidado. |
 | Firewall da aplicação | Bloquear IP ou rede, lista branca, bloqueio por país e falhas de login das últimas 24 h. |
 | Auditoria | Aba *Alterações no painel*: quem fez o quê, encadeado por SHA-256 e sem como apagar. Aba *Logs de execução*: logs das coletas e da saída do cron, com filtros de tag, equipamento, IP, palavras-chave e nível. Nas duas abas: baixar o arquivo completo ou exportar o resultado do filtro (TXT ou CSV). |
 
@@ -225,6 +225,7 @@ sudo systemctl restart noc-toolkit-web
 | Agenda não rodou (aviso no Início) | Em Agendamentos, compare esperado e instalado; reinstale no cron. Veja a aba Saída das agendas em Auditoria → Logs de execução. |
 | Agenda marcada como *pulada* | Faltou vaga no limite de execuções simultâneas. Aumente o limite ou o tempo de fila, ou espalhe os horários. |
 | Totais do servidor desatualizados | Configurações → Desempenho → Ler os pendentes agora. |
+| Backup automático com ERRO na última execução | Veja a mensagem em Configurações → Backup e o `logs/backup.log`. No envio externo, use **Testar envio**; host key desconhecida pede **Confiar nesta chave**. |
 | Gerar PDF falha | Veja README, perguntas frequentes 15.4 e 15.5 (Chromium no servidor). |
 | Perdeu o celular do 2FA | Administrador: Usuários → Redefinir 2FA, ou `noc-toolkit web-user reset-2fa NOME`. |
 | Erro sem causa aparente | Auditoria → Logs de execução, filtrando pelo equipamento ou pelo IP e nível ERROR. |

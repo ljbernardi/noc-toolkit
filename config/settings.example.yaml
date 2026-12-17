@@ -105,6 +105,32 @@ credentials:
 #     learn_host_keys: true
 #     description: Bastião da regional Sul
 
+# Backup automático (cron) e envio para servidor externo. Pelo painel: Configurações → Backup.
+# Segredos só no .env: NOC_BACKUP_REMOTE_PASSWORD (FTP/SFTP/SCP), NOC_BACKUP_KEY_PASSPHRASE (chave SSH
+# protegida), NOC_BACKUP_S3_ACCESS_KEY e NOC_BACKUP_S3_SECRET_KEY (S3).
+backup:
+  auto:
+    enabled: false
+    frequency: daily          # daily | weekly
+    weekday: 0                # semanal: 0 = domingo ... 6 = sábado
+    time: "02:30"             # horário do servidor
+    keep: 7                   # backups automáticos mantidos no servidor (os manuais nunca são apagados)
+    with_reports: false
+  remote:
+    enabled: false
+    protocol: sftp            # ftp | sftp | scp | s3
+    # host: backup.exemplo.net
+    # port: 22                # padrão: 21 (FTP), 22 (SFTP/SCP), 443 (S3)
+    # username: noc-backup
+    # key_file: /opt/noc-toolkit/state/ssh_keys/backup_ed25519   # SFTP/SCP (opcional)
+    # path: backups/noc-toolkit          # pasta (relativa à pasta inicial do usuário) ou prefixo no S3
+    # tls: true               # FTP: FTPS explícito (recomendado)
+    # passive: true           # FTP passivo
+    # keep: 14                # retenção no destino (só os automáticos; 0 = não apaga; SCP não apaga)
+    # bucket: meu-bucket      # S3
+    # region: sa-east-1       # S3
+    # endpoint: https://s3.exemplo.net   # S3 compatível (MinIO, Wasabi...); vazio = AWS
+
 modules:
   bgp:
     flap_threshold_minutes: 60   # sessão estabelecida há menos que isso = ALERTA (possível flap)

@@ -2431,6 +2431,8 @@ Backup completo da aplicação em `.tar.gz`, pelo menu Configurações → **Bac
 ```bash
 noc-toolkit backup                                   # state/backups/noc-toolkit-backup_AAAAMMDD_HHMMSS.tar.gz
 noc-toolkit backup --with-reports --label antes-da-migracao
+noc-toolkit backup --auto                            # o que o cron roda: backup.auto + envio de backup.remote
+noc-toolkit backup --send noc-toolkit-backup_20261211_101500.tar.gz   # só envia um existente
 noc-toolkit restore state/backups/noc-toolkit-backup_20261211_101500.tar.gz --check   # só confere
 noc-toolkit restore state/backups/noc-toolkit-backup_20261211_101500.tar.gz           # pede "RESTAURAR"
 noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
@@ -2440,6 +2442,8 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
 |---|---|---|
 | `--with-reports` (`backup`) | Inclui a pasta de relatórios (pode ficar grande) | não |
 | `--label TEXTO` (`backup`) | Identificação no nome do arquivo | — |
+| `--auto` (`backup`) | Backup automático: gera com o rótulo `automatico` (relatórios conforme `backup.auto.with_reports`), apaga os automáticos além de `backup.auto.keep` e, com `backup.remote.enabled`, envia e aplica a retenção remota. Resultado em `state/backup_auto.json` e na auditoria; código de saída 1 se o backup ou o envio falhar | — |
+| `--send ARQUIVO` (`backup`) | Só envia um backup existente (nome em `state/backups` ou caminho) para o servidor de `backup.remote` | — |
 | `--check` (`restore`) | Só confere o arquivo (manifesto, caminhos), sem restaurar | — |
 | `-y`, `--yes` (`restore`) | Não pergunta a confirmação | — |
 | `--no-hostkeys` (`restore`) | Não confere as host keys SSH de todos os equipamentos depois | confere, se `ssh.auto_hostkeys` |
@@ -2457,6 +2461,35 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
 - Depois de restaurar, reinicie o painel: `sudo systemctl restart noc-toolkit-web`.
 - **Host keys:** entram no known_hosts só as do backup de equipamentos que ainda não estão nele (nenhuma chave já
   gravada é trocada); em seguida roda o `hostkeys scan` em todos (grava as que faltam, alerta as trocadas).
+
+#### Backup automático e servidor externo
+
+No painel, Configurações → **Backup** tem duas abas: **Backup** (gerar agora, backup automático local, servidor
+externo e a lista com baixar, enviar e apagar) e **Restauração** (restaurar um backup do servidor ou um arquivo enviado).
+
+- **Backup automático local** (`backup.auto` no `config/settings.yaml`): diário ou semanal, no horário escolhido,
+  mantendo os `keep` automáticos mais recentes em `state/backups` (os gerados à mão nunca são apagados pela retenção).
+  Gravar instala a linha no crontab do usuário do serviço, num bloco próprio (instalar as agendas não mexe nele):
+  `M H * * D cd <instalação> && flock -n /tmp/noc-toolkit-backup-auto.lock noc-toolkit backup --auto >> logs/backup.log 2>&1`.
+  **Executar agora** roda o mesmo processo em segundo plano. A tela mostra o resultado da última execução.
+- **Servidor externo** (`backup.remote`): cada backup automático também é enviado para o destino. Protocolos:
+
+| Protocolo | Campos | Observações |
+|---|---|---|
+| `ftp` | servidor, porta (21), usuário, senha, pasta, `tls` (FTPS explícito, recomendado), `passive` | cria a pasta se faltar; envia como `.part` e renomeia no fim |
+| `sftp` | servidor, porta (22), usuário, senha e/ou chave SSH (`key_file`), pasta | confere a host key no known_hosts; cria a pasta; envia como `.part` e renomeia |
+| `scp` | como SFTP | a pasta precisa existir; **não apaga** os antigos (retenção remota indisponível) |
+| `s3` | bucket, região, prefixo (`path`), `endpoint` (S3 compatível: MinIO, Wasabi...; vazio = AWS), access key e secret key | assinatura AWS SigV4 própria (sem dependência nova); AWS usa `bucket.s3.<região>.amazonaws.com`, endpoint próprio usa caminho `/<bucket>/` |
+
+  Segredos só no `.env`: `NOC_BACKUP_REMOTE_PASSWORD`, `NOC_BACKUP_KEY_PASSPHRASE` (senha da chave SSH, se tiver),
+  `NOC_BACKUP_S3_ACCESS_KEY`, `NOC_BACKUP_S3_SECRET_KEY`. Os campos do painel nunca mostram o valor gravado (em branco
+  mantém). `keep` no destino apaga só backups automáticos (`*_automatico.tar.gz`); se a retenção remota falhar, o envio
+  continua valendo e a falha aparece como observação. **Testar envio** manda e apaga um arquivo pequeno de teste.
+  Host key desconhecida no SFTP/SCP: o teste mostra a fingerprint e o botão **Confiar nesta chave** (grava no
+  known_hosts só se a chave ainda for a mesma); chave diferente da gravada é sempre recusada.
+- Na lista de backups, **Enviar para o servidor externo** manda um backup existente na hora.
+- Auditoria: `backup-automatico-config`, `backup-externo-config`, `backup-externo-teste`, `backup-externo-confiar`,
+  `backup-automatico`, `backup-automatico-falhou`, `backup-enviado-externo`, `backup-envio-externo-falhou`.
 
 **Auditoria só-acréscimo.** Gerar, baixar, enviar, restaurar e apagar backup (e as falhas e senhas incorretas) ficam
 em Configurações → **Auditoria**; pela linha de comando, com o usuário do sistema e IP `cli`. O log `logs/web-audit.log` não tem
