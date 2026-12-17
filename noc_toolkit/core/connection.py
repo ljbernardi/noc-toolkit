@@ -226,6 +226,65 @@ class SSHSession:
         return out
 
 
+_METHOD = {"password": "senha (método password)", "keyboard-interactive": "senha (keyboard-interactive)"}
+
+
+def _auth_info(exc: BaseException) -> dict[str, Any] | None:
+    """Tentativas registradas pelo KbdInteractiveSSHClient (procura na cadeia: o Netmiko embrulha a exceção)."""
+    seen = 0
+    cur: BaseException | None = exc
+    while cur is not None and seen < 10:
+        info = getattr(cur, "noc_auth", None)
+        if info:
+            return info
+        cur = cur.__cause__ or cur.__context__
+        seen += 1
+    return None
+
+
+def auth_failure_text(exc: BaseException) -> str:
+    """Mensagem de falha de login dizendo o que foi tentado de fato: método, tipo da chave, resultado e se a
+    conexão foi encerrada pelo equipamento."""
+    info = _auth_info(exc)
+    tail = "usuário, chave ou senha incorretos, ou sem permissão"
+    if not info or not info.get("attempts"):
+        return f"Falha de autenticação ({tail})"
+    parts: list[str] = []
+    tried_password = False
+    closed_by_device = False
+    for a in info["attempts"]:
+        m, r = a.get("method"), a.get("result")
+        if r == "not_sent":
+            continue
+        if m == "publickey":
+            what = f"chave {(a.get('key_type') or 'SSH').removeprefix('ssh-')}"
+        else:
+            what = _METHOD.get(m, m or "?")
+            tried_password = True
+        if r == "ok":
+            continue
+        if r == "partial":
+            parts.append(f"{what} aceita, mas o equipamento pediu outro fator")
+        elif r == "not_allowed":
+            allowed = ", ".join(a.get("allowed") or []) or "nenhum"
+            parts.append(f"{what} não aceita pelo equipamento (métodos aceitos: {allowed})")
+        elif r == "closed":
+            parts.append(f"{what} recusada")
+            closed_by_device = True
+        else:
+            parts.append(f"{what} recusada")
+    if info.get("closed") and not closed_by_device and parts:
+        closed_by_device = True
+    text = "; ".join(parts) if parts else "nenhum método aceito"
+    if closed_by_device:
+        text += " e conexão encerrada pelo equipamento"
+    if info.get("has_password") and not tried_password:
+        text += "; senha não tentada"
+        if closed_by_device:
+            text += " (o equipamento desconectou antes; use um perfil sem chave para quem entra por senha)"
+    return f"Falha de autenticação: {text} ({tail})"
+
+
 def classify_error(exc: BaseException, stage: str = "") -> str:
     """Mensagem curta para o relatório. `stage` vazio = falhou ao abrir a sessão (conexão, login, preparação
     da sessão — enable, paginação); preenchido = falhou durante um comando, com a sessão já aberta."""
@@ -253,8 +312,7 @@ def classify_error(exc: BaseException, stage: str = "") -> str:
     if "authentication timeout" in low:
         return "Timeout na autenticação — o equipamento não concluiu o login a tempo (aumente ssh.auth_timeout)"
     if "Authentication" in name or "authentication" in low:
-        return ("Falha de autenticação (usuário, senha ou chave incorretos / sem permissão; "
-                "tentados os métodos password e keyboard-interactive)")
+        return auth_failure_text(exc)
     if "failed to enter enable mode" in low:
         if "autoriza" in low:
             return ("Login aceito, mas o enable foi recusado pela autorização de comandos (TACACS) — libere o "

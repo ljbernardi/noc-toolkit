@@ -131,6 +131,8 @@ Menu **Configurações → Credenciais**. Um perfil de credencial reúne usuári
 
 Use nos equipamentos um usuário só de leitura (README, seção 12).
 
+Atenção com chave: vincule chave a um perfil só quando o usuário entra por chave em todos os equipamentos que usam esse perfil. O toolkit oferece a chave primeiro; se o equipamento recusar a chave e desconectar (acontece em alguns Huawei S), a senha não chega a ser tentada e o login falha com "chave ... recusada e conexão encerrada pelo equipamento; senha não tentada". Para quem entra por senha, crie um perfil separado, sem chave.
+
 Menu **Configurações → Jump hosts**: cadastre o gateway SSH (nome, host, porta e credencial), clique em **Testar** e confirme a host key em **Confiar nesta chave**. Depois escolha o jump host no cadastro de cada equipamento ou na importação.
 
 ## 10. Host keys e falhas de autenticação
@@ -216,6 +218,7 @@ sudo systemctl restart noc-toolkit-web
 | Sintoma | O que fazer |
 |---|---|
 | Equipamento em Falhas de autenticação | Teste o perfil em Credenciais → Testar login. Confira usuário, senha e se o perfil certo está no equipamento. Depois clique em Testar na lista de falhas. |
+| "chave ... recusada e conexão encerrada pelo equipamento; senha não tentada" | O equipamento não aceita a chave do perfil e desconecta antes da senha. Use nele um perfil sem chave, ou cadastre a chave no equipamento. |
 | "Senha do perfil X não encontrada" | Grave a senha do perfil em Credenciais (ou `noc-toolkit keyring-set X`). |
 | Timeout ou porta SSH bloqueada | Teste ping e SSH a partir do servidor. Se o equipamento exige jump host, confira se ele está definido no cadastro. |
 | "Host key SSH trocada" | Siga a seção 10. Não aceite sem confirmar a troca. |

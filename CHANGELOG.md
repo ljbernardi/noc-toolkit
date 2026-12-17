@@ -18,6 +18,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.0.1] - 2026-12-17
+
+### Corrigido
+- Mensagem de falha de login dizia sempre "tentados os métodos password e keyboard-interactive", mesmo com chave.
+  Agora diz o que foi tentado de fato: cada método (chave e o tipo dela, senha por `password` ou
+  keyboard-interactive), o resultado, se o equipamento encerrou a conexão e se a senha ficou sem ser tentada. Ex.:
+  "Falha de autenticação: chave ed25519 recusada e conexão encerrada pelo equipamento; senha não tentada". Vale para
+  coletas, Falhas de autenticação, Testar login e logs.
+- Equipamento que derruba a conexão no meio da autenticação passa a contar como falha de autenticação (antes podia
+  aparecer como erro genérico de SSH).
+
+### Documentação
+- Aviso no README, no `docs/COMANDOS.md`, no manual e na tela de Credenciais: vincular chave só a perfis cujo
+  usuário entra por chave em todos os equipamentos do perfil; quem entra por senha usa outro perfil, sem chave.
+
 ## [1.0.0] - 2026-12-17
 
 Primeira versão estável. Coletas via SSH somente leitura (BGP, OSPF/MPLS, system, environment, GPON, BNG, CGNAT),
