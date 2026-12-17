@@ -166,4 +166,11 @@ def run_module(module, devices: list[Device], credentials: dict[str, Credential]
     order = {d.name: i for i, d in enumerate(devices)}
     run.results = sorted(results, key=lambda r: order[r.device.name])
     run.finished_at = datetime.now()
+    if not demo:
+        try:                              # lista de falhas de autenticação (painel → Equipamentos)
+            from .authfail import store as _af
+            _af(settings).record([(r.device, r.credential, r.error or "") for r in run.results
+                                  if r.reachable or r.error], module=module.name)
+        except Exception as exc:  # noqa: BLE001 — a lista é auxiliar: nunca derruba a coleta
+            log.warning("não consegui atualizar a lista de falhas de autenticação: %s", exc)
     return run

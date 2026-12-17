@@ -55,7 +55,7 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '0.96.0';
+const VERSION = '0.97.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',

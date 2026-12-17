@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.97.0] - 2026-12-17
+
+### Adicionado
+- **Equipamentos → Falhas de autenticação:** os equipamentos em que o login SSH foi recusado, um por equipamento
+  (contagem, primeira/última vez, módulo, perfil, jump host, motivo). A coleta grava; a primeira coleta ou teste em
+  que o login passa remove. **Testar autenticação** ao lado de cada um (sessão SSH só de login, pelo jump host do
+  equipamento) e **Testar todos**. Contagem no menu. `state/auth_failures.json`; auditoria
+  `falha-autenticacao-teste`.
+
 ## [0.96.0] - 2026-12-17
 
 ### Adicionado
