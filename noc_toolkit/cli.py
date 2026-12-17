@@ -566,9 +566,20 @@ def cmd_backup(args) -> int:
     from .core.hostkeys import target_file
     kh = target_file(settings["ssh"])
     from .core.backup_crypt import PASSWORD_ENV as ENC_ENV
+    # o backup não carrega o .env inteiro (não precisa das senhas dos equipamentos): só as variáveis NOC_BACKUP_*
+    # (servidor externo, S3, criptografia), que o cron precisa para enviar, testar e decifrar
+    benv = dict(os.environ)
+    try:
+        from dotenv import dotenv_values
+        envf = root / ".env"
+        if envf.is_file():
+            benv.update({k: v for k, v in dotenv_values(envf).items() if k.startswith("NOC_BACKUP_") and v
+                         and k not in os.environ})
+    except (ImportError, OSError):
+        pass
 
     def enc_password() -> str | None:
-        pw = os.environ.get(ENC_ENV)
+        pw = benv.get(ENC_ENV)
         if not pw and sys.stdin.isatty():
             pw = getpass.getpass("Senha de criptografia do backup: ")
         return pw or None
@@ -578,7 +589,7 @@ def cmd_backup(args) -> int:
 
         from .core import backup_verify
         name = "" if args.verify == "__ultimo__" else args.verify
-        res = backup_verify.run(state_dir, settings, dict(os.environ), who, origin="cron", name=name,
+        res = backup_verify.run(state_dir, settings, benv, who, origin="cron", name=name,
                                 source="local" if args.local else "",
                                 audit=lambda a, t, **kw: audit.write(log_dir, who, "cron", a, t, **kw))
         stamp = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
@@ -622,7 +633,7 @@ def cmd_backup(args) -> int:
             return EXIT_ERROR
         rcfg = backup_remote.config(settings)
         try:
-            res = backup_remote.send(src, rcfg, dict(os.environ), settings.get("ssh") or {})
+            res = backup_remote.send(src, rcfg, benv, settings.get("ssh") or {})
         except backup_remote.RemoteError as exc:
             audit.write(log_dir, who, "cli", "backup-envio-externo-falhou", src.name, erro=str(exc)[:300])
             print(f"ERRO: envio para {backup_remote.describe(rcfg)}: {exc}", file=sys.stderr)
@@ -635,7 +646,7 @@ def cmd_backup(args) -> int:
     if args.command == "backup" and getattr(args, "auto", False):
         from .core import backup_auto
         from datetime import datetime
-        st = backup_auto.run(root, state_dir, log_dir, reports, settings, dict(os.environ), who,
+        st = backup_auto.run(root, state_dir, log_dir, reports, settings, benv, who,
                              version=__version__, known_hosts=kh, origin="cron",
                              audit=lambda a, t, **kw: audit.write(log_dir, who, "cron", a, t, **kw))
         stamp = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
@@ -1261,9 +1272,11 @@ def cmd_schedule(args) -> int:
     globals_ = ["--settings", str(settings_path), "--inventory", str(inventory_path)]
     if args.action == "crontab":
         exe = shutil.which("noc-toolkit") or str(Path(sys.executable).with_name("noc-toolkit"))
+        st = Path(str(load_settings(settings_path)["general"].get("state_dir", "state"))).expanduser()
         sys.stdout.write(crontab(jobs, Path.cwd(), exe, sched_path.resolve(), args.log,
                                  ["--settings", str(settings_path.resolve()),
-                                  "--inventory", str(inventory_path.resolve())]))
+                                  "--inventory", str(inventory_path.resolve())],
+                                 lock_dir=(st if st.is_absolute() else Path.cwd() / st) / "locks"))
         return EXIT_OK
     # run
     by_name = {j.name.lower(): j for j in jobs}
@@ -2116,6 +2129,8 @@ def main(argv: list[str] | None = None) -> int:
         if pre:
             setup_logging(Path(pre["general"]["log_dir"]).expanduser(), pre["general"]["log_level"],
                           args.verbose)
+            from .core import audit as _audit
+            _audit.configure(pre)
         if args.command == "list-modules":
             return cmd_list_modules()
         if args.command == "check-config":

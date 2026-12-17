@@ -19,9 +19,27 @@ ExecStart=/opt/noc-toolkit/.venv/bin/noc-toolkit web --host 127.0.0.1 --port 808
 Restart=on-failure
 RestartSec=5
 UMask=0027
-# endurecimento leve: /usr, /boot e /etc só leitura. Não use NoNewPrivileges=true: o comando crontab é setgid
-# e deixaria de conseguir instalar as agendas.
+# Isolamento: /usr, /boot e /etc só leitura, /tmp próprio do serviço, sem acesso a parâmetros e módulos do kernel,
+# relógio, hostname e cgroups, sem capabilities, sem criar arquivos setuid/setgid e só sockets UNIX/IP/netlink.
+# Não use NoNewPrivileges=true: o comando crontab é setgid e deixaria de conseguir instalar as agendas e o backup
+# automático. Nem RestrictNamespaces/PrivateDevices: o Chromium do PDF usa namespaces e /dev/shm no sandbox.
+# Depois de mudar: sudo systemctl daemon-reload && sudo systemctl restart noc-toolkit-web, gere um PDF, instale as
+# agendas no cron e rode uma coleta para conferir; "systemd-analyze security noc-toolkit-web" mostra a nota.
 ProtectSystem=full
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 
 [Install]
 WantedBy=multi-user.target

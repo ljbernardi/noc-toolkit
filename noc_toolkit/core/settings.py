@@ -31,6 +31,8 @@ DEFAULTS: dict[str, Any] = {
         "log_level": "INFO",
         "workers": 10,
         "archive_after_days": 90,
+        "audit_syslog": False,       # cópia de cada registro da auditoria no syslog (AUTHPRIV)
+        "pdf_allow_root": False,     # PDF como root exigiria o Chromium sem sandbox: recusado por padrão
         "schedule_max_parallel": 0,  # agendas (cron) rodando ao mesmo tempo; 0 = sem limite
         "schedule_queue_minutes": 30,  # sem vaga: espera até N min na fila; depois a execução é pulada    # relatórios mais antigos vão para reports/arquivo/AAAA-MM (0 = não arquiva)
         "check_saved_config": True,  # Huawei VRP: compare configuration em todos os módulos (não salva = crítico)
@@ -60,7 +62,9 @@ DEFAULTS: dict[str, Any] = {
         "auth_timeout": 20,
         "banner_timeout": 20,
         "read_timeout": 90,
-        "keyboard_interactive": True,   # senha recusada por 'password' → tenta keyboard-interactive (A10...)
+        "keyboard_interactive": True,
+        "legacy_algorithms": True,      # SHA-1 (kex group1/14-sha1, ssh-rsa, hmac-sha1) para equipamentos antigos;
+                                        # false = desligados, exceto em equipamentos/grupos com legacy_ssh: true   # senha recusada por 'password' → tenta keyboard-interactive (A10...)
     },
     "credentials": {
         "default": {

@@ -2280,6 +2280,33 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
   (padrão) marca o cookie como `Secure` quando o acesso chega por HTTPS e o painel manda `Strict-Transport-Security`
   (`web.hsts`); sem HTTPS, administradores veem um aviso (`web.http_notice`). Site do nginx com HTTPS:
   `scripts/install_web.sh --tls-cert ARQ --tls-key ARQ` ou `web/nginx-web-https.conf.example`.
+- **Endurecimento (1.5.0):**
+  - **Relatórios abertos pelo painel** usam CSP sem `'unsafe-inline'`: só rodam os `<script>` dos modelos do toolkit,
+    autorizados pelo SHA-256 (`noc_toolkit/web/report_script_hashes.txt` guarda os de versões anteriores, para os
+    relatórios antigos continuarem funcionando). Um script injetado num relatório não roda. Ao mudar um `<script>`
+    de modelo: `python3 scripts/report_script_hashes.py`.
+  - **Login**: 5 erros travam o par usuário + IP por 15 min; o usuário inteiro só trava com 50 erros somados de
+    vários IPs (antes, 5 erros de qualquer IP travavam o administrador legítimo).
+  - Pedido com corpo `chunked` sem `Content-Length` fora da restauração de backup: recusado (411).
+  - Favicon SVG servido com `Content-Security-Policy: sandbox` (nada de script, mesmo aberto direto).
+  - **PDF como root é recusado** (o Chromium só abre como root sem sandbox): rode o painel/CLI com o usuário da
+    instalação, ou `general.pdf_allow_root: true` por sua conta.
+  - `.env` gravado com lock e de forma atômica (arquivo novo + rename, mesmo dono e 600).
+  - Locks das agendas, do backup automático e do teste de restauração em `state/locks/` (antes em `/tmp`, onde
+    outro usuário do servidor podia segurar o lock); o painel PHP usa uma pasta temporária própria (0700).
+  - **Algoritmos SSH com SHA-1** (kex `diffie-hellman-group1/14-sha1`, `group-exchange-sha1`, host key/assinatura
+    `ssh-rsa`/`ssh-dss`, MAC `hmac-sha1`): `ssh.legacy_algorithms: true` (padrão, compatível) deixa o paramiko usá-los
+    quando o equipamento não oferece nada melhor; `false` desliga em todos, e `legacy_ssh: true` no equipamento ou
+    grupo do inventário libera só onde precisa. A busca de host keys usa a mesma regra.
+  - **Unit do systemd** (`web/noc-toolkit-web.service.example`): `PrivateTmp`, `ProtectKernel*`,
+    `ProtectControlGroups`, `ProtectClock`, `ProtectHostname`, `RestrictRealtime`, `RestrictSUIDSGID`,
+    `LockPersonality`, `SystemCallArchitectures=native`, sem capabilities e só sockets UNIX/IP/netlink.
+    `NoNewPrivileges` fica de fora (o `crontab` é setgid). Em instalação já feita: `sudo scripts/install_web.sh
+    --force ...` recria a unit; depois gere um PDF, instale as agendas e rode uma coleta para conferir.
+  - **Painel sem login (modo A, PHP):** o `web/nginx.conf.example` vem com `allow` das redes privadas e `deny all`
+    ativos, e "Gerar PDF" e "Gerar relatório executivo" vêm desligados (`pdf_generate`/`exec_generate` no
+    `web/config.php`, ou `NOC_PDF_GENERATE=1`/`NOC_EXEC_GENERATE=1`), porque abrem processos no servidor para
+    qualquer visitante.
 - **Formulários:** token CSRF em todo POST; Content-Security-Policy sem recursos externos; `X-Frame-Options: DENY`.
 - **Senhas dos equipamentos:** gravadas só no `.env` (600), entre aspas, nunca exibidas nem registradas; o painel não carrega o `.env` — cada coleta o lê ao começar, então senha nova vale na próxima coleta.
 - **Arquivos YAML** (`devices.yaml`, `settings.yaml`, `schedule.yaml`): cada alteração é validada numa cópia antes de gravar (erro = nada muda), mantém comentários, dono e ACL, e cria `*.bak-<data>`.
@@ -2559,6 +2586,15 @@ sudo chattr +a /opt/sistemas/noc-toolkit/logs/web-audit.log && lsattr /opt/siste
 ```
 
 O `cleanup` não mexe nesse arquivo; se usar `logrotate` na pasta `logs/`, deixe-o de fora (com `+a` a rotação falha).
+
+**Assinatura HMAC (1.5.0).** Só o encadeamento não impede quem tem o arquivo de reescrever uma linha e refazer a
+corrente inteira de forma coerente. Por isso cada linha nova leva também `mac` = HMAC-SHA256 da linha, com a chave
+`logs/.web-audit.key` (600, criada na primeira gravação, **nunca vai no backup**). A tela Auditoria mostra quantas
+linhas têm a assinatura conferida, as de antes da assinatura, as assinadas com uma chave que não está no servidor
+(log trazido de outra máquina) e, se alguma não conferir, a linha. **Cópia fora do servidor:**
+`general.audit_syslog: true` manda cada registro também para o syslog (`noc-toolkit-audit`, facility AUTHPRIV);
+encaminhe para um servidor de log central (rsyslog/journald) para ter uma cópia que quem mexe nos arquivos do
+toolkit não alcança.
 
 ---
 

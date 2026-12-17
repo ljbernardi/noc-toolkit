@@ -259,7 +259,8 @@ def check_device(device: Device, ssh_cfg: dict[str, Any], known, timeout: float 
     host; chave nova é comparada com a que o jump host conhece ("jump": confere | desconhecida; outra = fail)."""
     name = host_lookup_key(device)
     old = _stored(known, name)
-    dis = ssh_cfg.get("disabled_algorithms") or None
+    from .connection import legacy_disabled
+    dis = legacy_disabled(ssh_cfg, device)
     jh = getattr(device, "jump_host", "") if settings is not None else ""
     if jh:
         settings = dict(settings, ssh=ssh_cfg)
@@ -344,7 +345,8 @@ def replace(device: Device, ssh_cfg: dict[str, Any], state_dir: Path, expected_b
         raise HostKeyError(f"{device.name}: o alerta mudou desde que a página foi aberta — confira de novo")
     try:
         jset = dict(settings, ssh=ssh_cfg) if settings is not None else None
-        key = _scan_dev(device, jset, timeout, ssh_cfg.get("disabled_algorithms") or None,
+        from .connection import legacy_disabled
+        key = _scan_dev(device, jset, timeout, legacy_disabled(ssh_cfg, device),
                         key_types=FAMILY.get(cur["new"]["type"], [cur["new"]["type"]]))
     except Exception as exc:  # noqa: BLE001
         raise HostKeyError(f"{device.name}: sem resposta SSH para conferir a chave ({exc})") from exc

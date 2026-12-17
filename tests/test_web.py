@@ -116,7 +116,8 @@ def test_login_required_and_headers(inst):
 
 
 def test_bad_password_and_throttle(inst):
-    """Senha errada no mesmo usuário vinda de IPs diferentes: trava o usuário (429)."""
+    """Senha errada de outros IPs não trava o usuário legítimo (trava por usuário + IP); muitas falhas somadas de
+    vários IPs (ataque distribuído) travam o usuário inteiro (429)."""
     _, app = inst
     for i in range(auth.MAX_FAILS):
         c = app.test_client()
@@ -125,6 +126,15 @@ def test_bad_password_and_throttle(inst):
         assert r.status_code == 401
     c = app.test_client()
     c.environ_base["REMOTE_ADDR"] = "198.51.100.99"
+    r = c.post("/login", data={"csrf": tok(c.get("/login")), "user": "admin", "password": ADMIN_PW})
+    assert r.status_code == 302                                             # o admin legítimo entra
+    throttle = app.extensions["noc"].get("throttle")
+    if throttle is None:
+        return
+    for i in range(auth.USER_MAX_FAILS):
+        throttle.fail(f"ug:admin")
+    c = app.test_client()
+    c.environ_base["REMOTE_ADDR"] = "198.51.100.98"
     r = c.post("/login", data={"csrf": tok(c.get("/login")), "user": "admin", "password": ADMIN_PW})
     assert r.status_code == 429 and "Muitas tentativas" in r.get_data(as_text=True)
 
@@ -423,10 +433,11 @@ def test_reports_served_safely(inst):
     assert "System Health Check" in page and "2 alertas" in page
     r = c.get("/relatorios/system_health_20261211_100000.html")
     csp = r.headers["Content-Security-Policy"]
-    assert r.status_code == 200 and "script-src 'self' 'unsafe-inline'" in csp and "connect-src 'self'" in csp
+    assert r.status_code == 200 and "script-src 'self' 'sha256-" in csp and "unsafe-inline'; connect" not in csp \
+        and "'unsafe-inline' 'sha" not in csp and "connect-src 'self'" in csp
     assert "default-src 'none'" in csp and 'data-can="0"' in r.get_data(as_text=True)    # leitor não trata
     r = c.get("/relatorios/system_health_20261211_100000.html?baixar=1")
-    assert "script-src 'unsafe-inline'" in r.headers["Content-Security-Policy"] and b"tratativas" not in r.data
+    assert "script-src 'sha256-" in r.headers["Content-Security-Policy"] and b"tratativas" not in r.data
     assert c.get("/relatorios/..%2Fconfig%2Fsettings.yaml").status_code == 404
     assert c.get("/relatorios/.env").status_code == 404
 
@@ -1493,7 +1504,7 @@ def test_theme_preview_tv_theme_update_notice(inst):
     r = c.get("/identificacao/previa?tema=roxo")
     doc = r.get_data(as_text=True)
     assert r.status_code == 200 and "--accent:#660099" in doc and "#0050a0" not in doc and "nada foi gravado" in doc
-    assert "script-src 'unsafe-inline'" in r.headers["Content-Security-Policy"]
+    assert "script-src 'sha256-" in r.headers["Content-Security-Policy"]
     assert "#0050a0" in (rep / name).read_text()
     assert c.get("/identificacao/previa?tema=verde").status_code == 404
     # tema do modo TV: só na TV

@@ -18,6 +18,32 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.5.0] - 2026-12-17
+
+### Segurança (fase 3)
+- **CSP dos relatórios sem `'unsafe-inline'`**: no painel só rodam os `<script>` dos modelos do toolkit, autorizados
+  por SHA-256 (histórico em `noc_toolkit/web/report_script_hashes.txt`; relatórios antigos continuam funcionando).
+- **Auditoria assinada com HMAC** (chave `logs/.web-audit.key`, fora do backup): reescrever uma linha e refazer a
+  corrente é detectado. `general.audit_syslog: true` copia cada registro para o syslog (AUTHPRIV).
+- **Locks fora do `/tmp`**: agendas, backup automático e teste de restauração em `state/locks/`; painel PHP com
+  pasta temporária própria (0700, conferida).
+- **Unit do systemd endurecida** (`PrivateTmp`, `ProtectKernel*`, sem capabilities, famílias de socket restritas...).
+- **Login travado por usuário + IP**: erros de outro IP não travam mais o usuário legítimo; o usuário inteiro só
+  trava com 50 erros somados (ataque distribuído).
+- Corpo `chunked` sem tamanho recusado (411); favicon SVG com `CSP: sandbox`; **PDF como root recusado** (Chromium
+  sem sandbox), salvo `general.pdf_allow_root: true`.
+- **`.env` com lock e gravação atômica**.
+- **Algoritmos SSH SHA-1 por equipamento**: `ssh.legacy_algorithms` (padrão `true`, compatível) e `legacy_ssh` no
+  equipamento/grupo para liberar só onde precisa.
+- **Painel sem login (modo A)**: exemplo do nginx com `allow` das redes privadas e `deny all` ativos; "Gerar PDF" e
+  "Gerar relatório executivo" desligados por padrão.
+
+### Corrigido
+- `noc-toolkit backup --auto`, `--send`, `--verify` e a restauração de `.enc` pela linha de comando (o que o cron
+  roda) não liam do `.env` as variáveis `NOC_BACKUP_*` (servidor externo, S3, senha de criptografia): o envio
+  automático pelo cron falhava por falta de senha. Agora carregam só essas variáveis (as senhas dos equipamentos
+  continuam fora).
+
 ## [1.4.0] - 2026-12-17
 
 ### Segurança

@@ -32,6 +32,26 @@ _READ_ONLY = re.compile(
 )
 
 
+# algoritmos SSH com SHA-1 (troca de chaves, assinatura RSA da host key/da chave do cliente e MAC). O paramiko 4 só
+# os usa quando o equipamento não oferece nada melhor; com ssh.legacy_algorithms: false eles ficam desligados e só
+# os equipamentos (ou grupos) com legacy_ssh: true no inventário continuam podendo usá-los.
+LEGACY_SHA1 = {"kex": ["diffie-hellman-group1-sha1", "diffie-hellman-group14-sha1",
+                       "diffie-hellman-group-exchange-sha1"],
+               "keys": ["ssh-rsa", "ssh-dss"], "pubkeys": ["ssh-rsa", "ssh-dss"],
+               "macs": ["hmac-sha1", "hmac-sha1-96"]}
+
+
+def legacy_disabled(ssh_cfg: dict[str, Any], device: Any = None) -> dict[str, list[str]] | None:
+    """disabled_algorithms do paramiko: os do settings + os SHA-1, se o legado estiver desligado para o equipamento."""
+    base = {k: list(v) for k, v in (ssh_cfg.get("disabled_algorithms") or {}).items()}
+    dev = (getattr(device, "vars", None) or {}).get("legacy_ssh") if device is not None else None
+    allow = bool(dev) if dev is not None else bool(ssh_cfg.get("legacy_algorithms", True))
+    if not allow:
+        for k, v in LEGACY_SHA1.items():
+            base[k] = sorted(set(base.get(k, [])) | set(v))
+    return base or None
+
+
 class UnsafeCommandError(Exception):
     pass
 
@@ -119,8 +139,9 @@ class SSHSession:
             # A10: o 1º pedido de autenticação de cada conexão leva ~15 s (descartado pelo equipamento)
             params["auth_timeout"] = max(int(params["auth_timeout"]), 30)
             params["banner_timeout"] = max(int(params["banner_timeout"]), 30)
-        if cfg.get("disabled_algorithms"):
-            params["disabled_algorithms"] = cfg["disabled_algorithms"]
+        dis = legacy_disabled(cfg, self.device)
+        if dis:
+            params["disabled_algorithms"] = dis
         return params
 
     def __enter__(self) -> "SSHSession":

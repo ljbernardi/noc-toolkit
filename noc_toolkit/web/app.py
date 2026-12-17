@@ -41,10 +41,13 @@ HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-:]{0,252}$")
 FIELD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.\-/]{0,63}$")
 PANEL_CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; "
              "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-REPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+# relatórios servidos pelo painel: scripts inline só os dos modelos do toolkit (por SHA-256), nunca 'unsafe-inline'
+from .report_csp import script_src as _report_scripts  # noqa: E402
+REPORT_CSP = (f"default-src 'none'; style-src 'unsafe-inline'; script-src {_report_scripts()}; img-src data:; "
+              "form-action 'none'; base-uri 'none'")
 # relatório aberto no painel com o script das tratativas (mesma origem; nada de terceiros)
-REPORT_CSP_PANEL = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
-                    "connect-src 'self'; img-src data:; form-action 'self'")
+REPORT_CSP_PANEL = (f"default-src 'none'; style-src 'unsafe-inline'; script-src 'self' {_report_scripts()}; "
+                    "connect-src 'self'; img-src data:; form-action 'self'; base-uri 'none'")
 TOTAL_PERIODS = (7, 15, 30, 45, 60, 90)
 SERIES_COLORS = ("#2f6fdf", "#e3832a", "#1f9a6b", "#c23b5a", "#7d5bd6", "#1597a8", "#b2861d")
 MARK_COMMENTS = ("Manutenção programada", "Falso positivo", "Equipamento em desativação",
@@ -311,6 +314,14 @@ def _secret_key(path: Path) -> bytes:
     return key
 
 
+def _try_settings(path: Path) -> dict[str, Any] | None:
+    try:
+        from ..core.settings import load_settings
+        return load_settings(path)
+    except Exception:  # noqa: BLE001 — settings quebrado: o painel sobe e mostra o erro nas telas
+        return None
+
+
 def _split_list(text: str) -> list[str]:
     return [x for x in re.split(r"[,\s;]+", text or "") if x]
 
@@ -374,6 +385,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     log_dir = rel(gen.get("log_dir", "logs"))
     env_path = root / ".env"
 
+    from ..core import audit as _audit_mod
+    _audit_mod.configure(_s0 if (_s0 := _try_settings(settings_path)) else None)
     app = Flask(__name__, template_folder=str(Path(__file__).with_name("templates")), static_folder=None)
     app.secret_key = _secret_key(state_dir / "web_secret.key")
     cs = str(web_cfg.get("cookie_secure", "auto")).strip().lower()
@@ -459,7 +472,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return s
     base_args = list(global_args or [])
     jobs = JobManager(root, state_dir / "web_jobs", base_args)
-    app.extensions["noc"] = {"users": users, "jobs": jobs, "root": root, "firewall": fw, "updater": updater}
+    app.extensions["noc"] = {"users": users, "jobs": jobs, "root": root, "firewall": fw, "updater": updater, "throttle": throttle}
 
     # ------------------------------------------------------------------ utilidades
     _file_cache: dict[str, tuple[Any, Any]] = {}
@@ -610,6 +623,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         g.user = None
         if (request.content_length or 0) > 2 * 1024 * 1024 and request.path != "/backup":
             abort(413)
+        if request.method in ("POST", "PUT", "PATCH") and request.content_length is None \
+                and "chunked" in request.headers.get("Transfer-Encoding", "").lower() and request.path != "/backup":
+            abort(411)              # corpo sem tamanho declarado escaparia do limite de 2 MB acima
         blk = fw.blocked(request.remote_addr or "")
         if blk and request.endpoint not in ("health", "favicon"):
             until = "sem prazo (bloqueio manual)" if blk["until"] is None else \
@@ -800,6 +816,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.errorhandler(401)
     @app.errorhandler(403)
     @app.errorhandler(404)
+    @app.errorhandler(411)
     @app.errorhandler(413)
     def _err(exc):
         code = getattr(exc, "code", 500)
@@ -824,6 +841,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             mime, b64 = logo[5:].split(";base64,", 1)
             resp = Response(base64.b64decode(b64), mimetype=mime)
             resp.headers["Cache-Control"] = "max-age=3600"
+            if "svg" in mime:       # SVG aberto direto na mesma origem: nada de script, nem com o arquivo adulterado
+                resp.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
             return resp
         return Response(status=204)
 
@@ -841,19 +860,22 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             name = request.form.get("user", "").strip().lower()[:64]
             pw = request.form.get("password", "")
             ip = request.remote_addr or "?"
-            wait = throttle.locked(f"u:{name}")
+            from .auth import USER_MAX_FAILS
+            # trava por usuário + IP (5 erros): quem erra de outro IP não trava o usuário legítimo; o usuário
+            # inteiro só trava com muitas falhas somadas de todos os IPs (ataque distribuído)
+            wait = throttle.locked(f"u:{name}|{ip}") or throttle.locked(f"ug:{name}", limit=USER_MAX_FAILS)
             if wait:
                 flash(f"Muitas tentativas. Tente de novo em {wait // 60 + 1} min.", "error")
                 return render_template("login.html", first=first), 429
             u = users.verify(name, pw)
             if not u:
-                throttle.fail(f"u:{name}")
+                throttle.fail(f"u:{name}|{ip}", f"ug:{name}")
                 audit("login-falhou", name, who=name)
                 if _fw_fail(ip, name, "senha"):
                     return redirect(url_for("login"))
                 flash("Usuário ou senha inválidos.", "error")
                 return render_template("login.html", first=first), 401
-            throttle.ok(f"u:{name}")
+            throttle.ok(f"u:{name}|{ip}")
             nxt = request.args.get("next", "")
             nxt = nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index")
             session.clear()
@@ -3698,7 +3720,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if not Path(exe).exists():
             exe = shutil.which("noc-toolkit") or exe
         logrel = str(log_dir / "schedule.log")
-        return crontab(jl, root, exe, schedule_path.resolve(), logrel, base_args)
+        return crontab(jl, root, exe, schedule_path.resolve(), logrel, base_args, lock_dir=state_dir / "locks")
 
     _sched_cache: dict[str, Any] = {"at": 0.0, "val": None}
 
@@ -4554,8 +4576,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if not Path(exe).exists():
             exe = shutil.which("noc-toolkit") or exe
         from ..core import backup_verify as bver
-        parts = [bauto.cron_block(acfg, root, exe, str(log_dir / "backup.log"), base_args),
-                 bver.cron_line(bver.config(s), root, exe, str(log_dir / "backup.log"), base_args)]
+        parts = [bauto.cron_block(acfg, root, exe, str(log_dir / "backup.log"), base_args, state_dir / "locks"),
+                 bver.cron_line(bver.config(s), root, exe, str(log_dir / "backup.log"), base_args, state_dir / "locks")]
         parts = [x for x in parts if x]
         return "\n".join(parts) if parts else None
 

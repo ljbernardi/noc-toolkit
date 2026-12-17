@@ -14,6 +14,8 @@ general:
   keep_days: 90                      # noc-toolkit cleanup: mantém os relatórios dos últimos N dias
   schedule_max_parallel: 0           # agendas (cron) rodando ao mesmo tempo (0 = sem limite); as outras esperam
   schedule_queue_minutes: 30         # tempo máximo na fila esperando vaga; depois a execução é pulada (log)
+  # audit_syslog: false             # true: cada registro da auditoria também vai para o syslog (AUTHPRIV)
+  # pdf_allow_root: false           # PDF como root (Chromium sem sandbox) é recusado; true só por sua conta
   archive_after_days: 90             # mais antigos → reports/arquivo/AAAA-MM (.tar.gz + resumo p/ os Totais); 0 = não arquiva
   # keep_demo_days: 7                # prazo menor para relatórios de demonstração
   report_theme: auto                 # tema padrão dos relatórios: auto (sistema) | light | dark — o botão no navegador prevalece
@@ -36,6 +38,8 @@ ssh:
   auth_timeout: 20
   banner_timeout: 20
   read_timeout: 90                     # aumente se tabelas VPNv4 forem muito grandes
+  # legacy_algorithms: true          # SHA-1 (kex group1/14-sha1, ssh-rsa, hmac-sha1) para equipamentos antigos;
+                                     # false = desligado, exceto equipamentos/grupos com legacy_ssh: true no inventário
   keyboard_interactive: true           # true: senha recusada pelo método 'password' → tenta keyboard-interactive
                                        #   (A10 já usa keyboard-interactive primeiro, como o ssh do terminal)
                                        # first: keyboard-interactive primeiro em todos | false: só password
