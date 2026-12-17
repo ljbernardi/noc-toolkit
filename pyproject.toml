@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "noc-toolkit"
-version = "1.1.0"
+version = "1.2.0"
 description = "NOC Automation Toolkit - verificações de rede via SSH (BGP, IGP, MPLS, L2VPN) com relatórios HTML"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -19,6 +19,7 @@ dependencies = [
     "defusedxml>=0.7",
     "python-dotenv>=1.0",
     "ruamel.yaml>=0.18",
+    "cryptography>=42",   # chaves SSH do painel e criptografia dos backups enviados para fora
     # painel web com login (noc-toolkit web)
     "Flask>=3.0",
     "waitress>=3.0",

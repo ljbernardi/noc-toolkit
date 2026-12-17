@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_m.html" import chips, status_pill with context %}{% block title %}Início{% endblock %}
 {% block body %}
 {% from "_m.html" import sched_missed with context %}{{ sched_missed(sched_alerts) }}
+{% if bk_health %}<div class="flash {{ 'error' if bk_health.level == 'error' else 'warning' }}"><b>⚠ Backup:</b> {{ bk_health.text }}. <a href="{{ url_for('backup_page') }}#automatico">Ver em Configurações → Backup</a>.</div>{% endif %}
 <div class="viewtabs" role="tablist">
   <a role="tab" href="{{ url_for('index') }}" class="{{ 'on' if view != 'totais' }}" aria-selected="{{ 'true' if view != 'totais' else 'false' }}">Última leitura</a>
   <a role="tab" href="{{ url_for('index', view='totais') }}" class="{{ 'on' if view == 'totais' }}" aria-selected="{{ 'true' if view == 'totais' else 'false' }}">Totais do servidor</a>

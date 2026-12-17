@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import hashlib
+import os
 import hmac
 import posixpath
 import re
@@ -22,7 +23,9 @@ from typing import Any, Callable
 
 PROTOCOLS = {"ftp": "FTP", "sftp": "SFTP", "scp": "SCP", "s3": "Amazon S3 (ou compatível)"}
 DEFAULT_PORT = {"ftp": 21, "sftp": 22, "scp": 22, "s3": 443}
-AUTO_RE = re.compile(r"^noc-toolkit-backup_\d{8}_\d{6}_automatico\.tar\.gz$")
+AUTO_RE = re.compile(r"^noc-toolkit-backup_\d{8}_\d{6}_automatico\.tar\.gz(?:\.enc)?$")
+# qualquer backup do toolkit no destino (para listar e restaurar), cifrado ou não
+REMOTE_NAME_RE = re.compile(r"^noc-toolkit-backup_\d{8}_\d{6}(?:_[a-z0-9-]{1,40})?\.tar\.gz(?:\.enc)?$")
 PASSWORD_ENV = "NOC_BACKUP_REMOTE_PASSWORD"
 S3_ACCESS_ENV = "NOC_BACKUP_S3_ACCESS_KEY"
 S3_SECRET_ENV = "NOC_BACKUP_S3_SECRET_KEY"
@@ -31,7 +34,7 @@ REMOTE_DEFAULTS: dict[str, Any] = {
     "enabled": False, "protocol": "sftp", "host": "", "port": 0, "username": "", "password_env": PASSWORD_ENV,
     "key_file": "", "path": "noc-toolkit", "tls": True, "passive": True, "keep": 0, "timeout": 60,
     "bucket": "", "region": "us-east-1", "endpoint": "", "access_key_env": S3_ACCESS_ENV,
-    "secret_key_env": S3_SECRET_ENV,
+    "secret_key_env": S3_SECRET_ENV, "encrypt": False,
 }
 
 
@@ -58,10 +61,13 @@ def config(settings: dict[str, Any]) -> dict[str, Any]:
 
 def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
     """O que falta para enviar (sem conectar)."""
+    from .backup_crypt import PASSWORD_ENV as ENC_ENV
     p = cfg["protocol"]
     out = []
     if p not in PROTOCOLS:
         return [f"protocolo '{p}' inválido (use {', '.join(PROTOCOLS)})"]
+    if cfg.get("encrypt") and len(env.get(ENC_ENV) or "") < 12:
+        out.append(f"criptografia ligada sem senha (.env: {ENC_ENV}, mínimo 12 caracteres)")
     if p == "s3":
         if not cfg.get("bucket"):
             out.append("informe o bucket")
@@ -102,6 +108,7 @@ class Result:
     location: str
     pruned: list[str]
     prune_note: str = ""
+    encrypted: bool = False
 
 
 def send(path: Path, cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str, Any] | None = None,
@@ -110,6 +117,19 @@ def send(path: Path, cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str
     bad = problems(cfg, env)
     if bad:
         raise RemoteError("; ".join(bad))
+    if cfg.get("encrypt") and not path.name.endswith(".enc"):
+        import tempfile
+
+        from .backup_crypt import PASSWORD_ENV as ENC_ENV, CryptError, encrypt_file
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".enviar-") as td:
+            enc = Path(td) / (path.name + ".enc")
+            try:
+                encrypt_file(path, enc, env[ENC_ENV])
+            except (CryptError, OSError) as exc:
+                raise RemoteError(f"não consegui cifrar o backup: {exc}") from exc
+            res = send(enc, dict(cfg, encrypt=False), env, ssh_cfg, progress)
+            res.encrypted = True
+            return res
     p = cfg["protocol"]
     try:
         if p == "ftp":
@@ -135,8 +155,9 @@ def test(cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str, Any] | Non
         c = dict(cfg, keep=0)
         res = send(f, c, env, ssh_cfg)
         try:
-            _delete_one(c, env, ssh_cfg or {}, f.name)
-            return f"envio e remoção de um arquivo de teste em {res.location} OK"
+            _delete_one(c, env, ssh_cfg or {}, posixpath.basename(res.location))
+            return (f"envio e remoção de um arquivo de teste em {res.location} OK"
+                    + (" (cifrado com AES-256-GCM)" if res.encrypted else ""))
         except Exception as exc:  # noqa: BLE001
             return (f"envio OK em {res.location}, mas não consegui apagar o arquivo de teste {f.name} "
                     f"({exc}); apague à mão")
@@ -398,7 +419,7 @@ def sigv4(method: str, host: str, path: str, query: dict[str, str], headers: dic
 
 def _s3_request(cfg: dict[str, Any], env: dict[str, str], method: str, key: str = "",
                 query: dict[str, str] | None = None, body: Any = b"", size: int | None = None,
-                payload_hash: str | None = None) -> bytes:
+                payload_hash: str | None = None, sink: Any = None) -> bytes:
     base, host, pfx = _s3_base(cfg)
     path = f"{pfx}/{key}" if key else (pfx + "/" if pfx else "/")
     q = query or {}
@@ -416,6 +437,10 @@ def _s3_request(cfg: dict[str, Any], env: dict[str, str], method: str, key: str 
         req.add_header("Content-Length", str(size))
     try:
         with urllib.request.urlopen(req, timeout=cfg["timeout"]) as r:  # noqa: S310 — URL montada do settings
+            if sink is not None:
+                for chunk in iter(lambda: r.read(1 << 20), b""):
+                    sink.write(chunk)
+                return b""
             return r.read()
     except urllib.error.HTTPError as exc:
         detail = exc.read()[:2000].decode(errors="replace")
@@ -436,7 +461,12 @@ def _sha_file(path: Path) -> str:
 
 
 def _s3_list(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
-    out, token = [], None
+    return list(_s3_list_sizes(cfg, env))
+
+
+def _s3_list_sizes(cfg: dict[str, Any], env: dict[str, str]) -> dict[str, int]:
+    out: list[tuple[str, int]] = []
+    token = None
     pfx = _s3_prefix(cfg)
     for _ in range(50):
         q = {"list-type": "2", "prefix": pfx}
@@ -444,11 +474,12 @@ def _s3_list(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
             q["continuation-token"] = token
         root = ET.fromstring(_s3_request(cfg, env, "GET", query=q))
         ns = root.tag.split("}")[0] + "}" if root.tag.startswith("{") else ""
-        out += [(c.findtext(f"{ns}Key") or "") for c in root.findall(f"{ns}Contents")]
+        out += [((c.findtext(f"{ns}Key") or ""), int(c.findtext(f"{ns}Size") or 0))
+                for c in root.findall(f"{ns}Contents")]
         if (root.findtext(f"{ns}IsTruncated") or "").lower() != "true":
             break
         token = root.findtext(f"{ns}NextContinuationToken")
-    return [k[len(pfx):] for k in out if k.startswith(pfx) and "/" not in k[len(pfx):]]
+    return {k[len(pfx):]: sz for k, sz in out if k.startswith(pfx) and "/" not in k[len(pfx):]}
 
 
 def _s3_send(path: Path, cfg: dict[str, Any], env: dict[str, str]) -> Result:
@@ -484,3 +515,88 @@ def _delete_one(cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str, Any
     else:
         raise RemoteError("SCP não apaga arquivos")
 
+
+
+# ------------------------------------------------------------------------------------------------- restaurar do destino
+def list_remote(cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Backups do toolkit no destino (mais novo primeiro): [{"name", "size", "encrypted"}]."""
+    p = cfg["protocol"]
+    bad = [x for x in problems(cfg, env) if not x.startswith("criptografia")]
+    if bad:
+        raise RemoteError("; ".join(bad))
+    try:
+        if p == "scp":
+            raise RemoteError("SCP não lista arquivos: use SFTP no mesmo servidor para restaurar de lá")
+        if p == "ftp":
+            ftp = _ftp_connect(cfg, env)
+            try:
+                found = {}
+                for n in [posixpath.basename(x) for x in ftp.nlst()]:
+                    if REMOTE_NAME_RE.match(n):
+                        try:
+                            found[n] = int(ftp.size(n) or 0)
+                        except Exception:  # noqa: BLE001
+                            found[n] = 0
+            finally:
+                ftp.close()
+        elif p == "sftp":
+            import paramiko
+            t = _ssh_transport(cfg, env, ssh_cfg or {})
+            try:
+                sftp = paramiko.SFTPClient.from_transport(t)
+                try:
+                    found = {a.filename: int(a.st_size or 0) for a in sftp.listdir_attr(_rdir(cfg) or ".")
+                             if REMOTE_NAME_RE.match(a.filename)}
+                except FileNotFoundError:
+                    found = {}
+                sftp.close()
+            finally:
+                t.close()
+        else:
+            found = {n: sz for n, sz in _s3_list_sizes(cfg, env).items() if REMOTE_NAME_RE.match(n)}
+    except RemoteError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise RemoteError(f"{type(exc).__name__}: {exc}") from exc
+    return [{"name": n, "size": found[n], "encrypted": n.endswith(".enc")}
+            for n in sorted(found, key=lambda x: x.split("_", 1)[1], reverse=True)]
+
+
+def fetch(cfg: dict[str, Any], env: dict[str, str], name: str, dest_dir: Path,
+          ssh_cfg: dict[str, Any] | None = None) -> Path:
+    """Baixa um backup do destino para dest_dir (nome conferido; arquivo parcial nunca fica com o nome final)."""
+    if not REMOTE_NAME_RE.match(name):
+        raise RemoteError("nome de backup inválido")
+    p = cfg["protocol"]
+    dest = Path(dest_dir) / name
+    tmp = dest.with_name(dest.name + ".baixando")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            if p == "ftp":
+                ftp = _ftp_connect(cfg, env)
+                try:
+                    ftp.retrbinary(f"RETR {name}", out.write)
+                finally:
+                    ftp.close()
+            elif p == "sftp":
+                import paramiko
+                t = _ssh_transport(cfg, env, ssh_cfg or {})
+                try:
+                    sftp = paramiko.SFTPClient.from_transport(t)
+                    sftp.getfo(_join(_rdir(cfg), name), out)
+                    sftp.close()
+                finally:
+                    t.close()
+            elif p == "s3":
+                _s3_request(cfg, env, "GET", _s3_prefix(cfg) + name, sink=out)
+            else:
+                raise RemoteError("SCP não baixa arquivos pelo painel: use SFTP no mesmo servidor")
+        os.replace(tmp, dest)
+    except RemoteError:
+        tmp.unlink(missing_ok=True)
+        raise
+    except Exception as exc:  # noqa: BLE001
+        tmp.unlink(missing_ok=True)
+        raise RemoteError(f"download de {name} falhou: {type(exc).__name__}: {exc}") from exc
+    return dest

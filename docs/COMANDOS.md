@@ -2433,6 +2433,8 @@ noc-toolkit backup                                   # state/backups/noc-toolkit
 noc-toolkit backup --with-reports --label antes-da-migracao
 noc-toolkit backup --auto                            # o que o cron roda: backup.auto + envio de backup.remote
 noc-toolkit backup --send noc-toolkit-backup_20261211_101500.tar.gz   # só envia um existente
+noc-toolkit backup --decrypt noc-toolkit-backup_20261211_101500_automatico.tar.gz.enc   # decifra um baixado do destino
+noc-toolkit restore ARQUIVO.tar.gz.enc               # restaura cifrado (senha de NOC_BACKUP_ENCRYPTION_PASSWORD ou pergunta)
 noc-toolkit restore state/backups/noc-toolkit-backup_20261211_101500.tar.gz --check   # só confere
 noc-toolkit restore state/backups/noc-toolkit-backup_20261211_101500.tar.gz           # pede "RESTAURAR"
 noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
@@ -2443,6 +2445,7 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
 | `--with-reports` (`backup`) | Inclui a pasta de relatórios (pode ficar grande) | não |
 | `--label TEXTO` (`backup`) | Identificação no nome do arquivo | — |
 | `--auto` (`backup`) | Backup automático: gera com o rótulo `automatico` (relatórios conforme `backup.auto.with_reports`), apaga os automáticos além de `backup.auto.keep` e, com `backup.remote.enabled`, envia e aplica a retenção remota. Resultado em `state/backup_auto.json` e na auditoria; código de saída 1 se o backup ou o envio falhar | — |
+| `--decrypt ARQUIVO` (`backup`) | Decifra um `.tar.gz.enc` para `.tar.gz` ao lado dele (senha de `NOC_BACKUP_ENCRYPTION_PASSWORD` ou pergunta no terminal). O `restore` decifra sozinho | — |
 | `--send ARQUIVO` (`backup`) | Só envia um backup existente (nome em `state/backups` ou caminho) para o servidor de `backup.remote` | — |
 | `--check` (`restore`) | Só confere o arquivo (manifesto, caminhos), sem restaurar | — |
 | `-y`, `--yes` (`restore`) | Não pergunta a confirmação | — |
@@ -2488,8 +2491,22 @@ externo e a lista com baixar, enviar e apagar) e **Restauração** (restaurar um
   Host key desconhecida no SFTP/SCP: o teste mostra a fingerprint e o botão **Confiar nesta chave** (grava no
   known_hosts só se a chave ainda for a mesma); chave diferente da gravada é sempre recusada.
 - Na lista de backups, **Enviar para o servidor externo** manda um backup existente na hora.
+- **Criptografia** (`backup.remote.encrypt: true`): o backup sai do servidor como `.tar.gz.enc`, cifrado com
+  AES-256-GCM e chave derivada da senha por scrypt (N=2^15, r=8, p=1); a tag GCM confere o arquivo inteiro (senha
+  errada ou arquivo alterado não geram saída). Senha em `NOC_BACKUP_ENCRYPTION_PASSWORD` no `.env`: no painel,
+  **Gerar senha forte** (mostrada uma vez) ou defina a sua (mínimo 12), as duas pedem a sua senha do painel. **Guarde a
+  senha fora do servidor**: sem ela os backups cifrados não podem ser restaurados. Trocar a senha não recifra os
+  antigos. Os backups locais em `state/backups` continuam sem cifra (o servidor já tem o `.env`).
+- **Restaurar do servidor externo** (aba Restauração): **Listar backups do servidor externo** conecta no destino
+  (FTP, SFTP ou S3; SCP não lista) e mostra os backups do toolkit, cifrados ou não. **Baixar e restaurar** pede a sua
+  senha e `RESTAURAR`, baixa para `state/backups` (arquivo parcial nunca fica com o nome final), decifra com a senha do
+  `.env` (ou a informada, num servidor novo) e restaura como os outros. A restauração por arquivo também aceita
+  `.tar.gz.enc`.
+- **Aviso no Início** (acesso total): o último backup automático falhou (com o motivo, inclusive do envio) ou está
+  atrasado (mais de um dia, ou uma semana no semanal, além de 3 h de tolerância, sem rodar).
 - Auditoria: `backup-automatico-config`, `backup-externo-config`, `backup-externo-teste`, `backup-externo-confiar`,
-  `backup-automatico`, `backup-automatico-falhou`, `backup-enviado-externo`, `backup-envio-externo-falhou`.
+  `backup-automatico`, `backup-automatico-falhou`, `backup-enviado-externo`, `backup-envio-externo-falhou`,
+  `backup-cifra-senha`, `backup-externo-baixado`, `backup-externo-baixar-falhou`.
 
 **Auditoria só-acréscimo.** Gerar, baixar, enviar, restaurar e apagar backup (e as falhas e senhas incorretas) ficam
 em Configurações → **Auditoria**; pela linha de comando, com o usuário do sistema e IP `cli`. O log `logs/web-audit.log` não tem

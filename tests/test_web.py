@@ -2083,3 +2083,81 @@ def test_backup_tabs_auto_and_remote(inst, monkeypatch):
     # inválidos
     post(c, "/backup/externo", enabled="1", protocol="sftp", host="a b", username="x")
     assert "servidor inválido" in c.get("/backup").get_data(as_text=True)
+
+
+def test_backup_encryption_remote_restore_and_home_alert(inst, monkeypatch):
+    import http.server
+    import threading as _th
+    from noc_toolkit.core import backup_auto as bauto
+    from noc_toolkit.core import backup_crypt as bc
+    root, app = inst
+    c = login(app)
+    for v in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+        monkeypatch.delenv(v, raising=False)
+    store = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, body=b""):
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_PUT(self):
+            store[self.path] = self.rfile.read(int(self.headers["Content-Length"]))
+            self._send(200)
+
+        def do_DELETE(self):
+            store.pop(self.path, None)
+            self._send(204)
+
+        def do_GET(self):
+            if "?" in self.path:
+                keys = "".join(f"<Contents><Key>{k[len('/bkt/'):]}</Key><Size>{len(v)}</Size></Contents>"
+                               for k, v in store.items())
+                self._send(200, f"<ListBucketResult>{keys}<IsTruncated>false</IsTruncated></ListBucketResult>".encode())
+            else:
+                self._send(200, store[self.path]) if self.path in store else self._send(404)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    _th.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        # senha de criptografia gerada: aparece uma vez, fica só no .env
+        post(c, "/backup/externo/senha-cifra", action="gerar", password=ADMIN_PW)
+        page = c.get("/backup").get_data(as_text=True)
+        pw = re.search(r'<span class="mono" style="user-select:all">([^<]+)</span>', page).group(1)
+        assert len(pw) >= 30 and pw in (root / ".env").read_text()
+        assert pw not in c.get("/backup").get_data(as_text=True)                    # só uma vez
+        assert pw not in (root / "logs" / "web-audit.log").read_text()
+        post(c, "/backup/externo", enabled="1", protocol="s3", bucket="bkt", region="sa-east-1", encrypt="1",
+             endpoint=f"http://127.0.0.1:{srv.server_port}", s3_access="AKIA", s3_secret="SEGREDO")
+        post(c, "/backup", action="gerar", label="para-enviar")
+        name = next((root / "state" / "backups").glob("*_para-enviar.tar.gz")).name
+        post(c, "/backup/enviar", name=name)
+        key = f"/bkt/noc-toolkit/{name}.enc"
+        assert key in store and store[key].startswith(bc.MAGIC)
+        # lista do servidor externo na aba Restauração e restauração direta
+        page = c.get("/backup?aba=restaurar&remoto=1").get_data(as_text=True)
+        assert f"{name}.enc" in page and "cifrado" in page and "Baixar e restaurar" in page
+        (root / "state" / "backups" / name).unlink()
+        cfgp = root / "config" / "settings.yaml"
+        before = cfgp.read_text()
+        cfgp.write_text(before + "\n# alterado depois do backup\n")
+        r = post(c, "/backup/externo/restaurar", name=name + ".enc", password=ADMIN_PW, confirm="RESTAURAR")
+        assert r.status_code == 302
+        assert "# alterado depois do backup" not in cfgp.read_text()
+        assert (root / "state" / "backups" / name).is_file()
+        assert not list((root / "state" / "backups").glob("*.enc"))
+        txt = (root / "logs" / "web-audit.log").read_text()
+        assert "backup-externo-baixado" in txt and "backup-restaurado" in txt
+    finally:
+        srv.shutdown()
+    # aviso no Início: último backup automático com erro
+    post(c, "/backup/automatico", enabled="1", time="02:30", keep="3")
+    bauto.save_status(root / "state", {"started": "2026-12-17T02:30:00", "ok": False, "error": "disco cheio"})
+    home = c.get("/").get_data(as_text=True)
+    assert "Backup:" in home and "disco cheio" in home
+    leitor = login(app, "leitor", READ_PW)
+    assert "disco cheio" not in leitor.get("/").get_data(as_text=True)

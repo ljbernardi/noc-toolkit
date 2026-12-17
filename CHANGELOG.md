@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.2.0] - 2026-12-17
+
+### Adicionado
+- **Criptografia dos backups enviados para fora** (`backup.remote.encrypt`): `.tar.gz.enc` com AES-256-GCM e chave
+  derivada por scrypt; senha em `NOC_BACKUP_ENCRYPTION_PASSWORD` (gerar uma forte no painel, mostrada uma vez, ou
+  definir a sua). `noc-toolkit backup --decrypt` e `restore` de arquivo cifrado.
+- **Aviso no Início** quando o último backup automático falhou (com o motivo, inclusive do envio externo) ou está
+  atrasado.
+- **Restaurar do servidor externo** na aba Restauração: listar os backups do destino (FTP, SFTP, S3), baixar, decifrar
+  e restaurar numa ação, com a sua senha e `RESTAURAR`. Upload de restauração aceita `.tar.gz.enc`.
+- `cryptography` passa a ser dependência declarada (já vinha com o paramiko).
+
 ## [1.1.0] - 2026-12-17
 
 ### Adicionado
