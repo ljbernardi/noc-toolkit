@@ -1948,3 +1948,39 @@ def test_manual_help_search_pdf(inst, monkeypatch):
     monkeypatch.setattr(pdf, "html_to_pdf", broken)
     r = c.get("/manual.pdf")
     assert r.status_code == 302 and r.headers["Location"].endswith("/manual")
+
+
+def test_logs_download_and_export(inst):
+    import io
+    import zipfile
+    tmp, app = inst
+    logs = tmp / "logs"
+    logs.mkdir(exist_ok=True)
+    (logs / "noc-toolkit.log.1").write_text("2026-12-05 10:00:00,000 WARNING noc_toolkit.core.runner: X (192.0.2.6): antigo\n")
+    (logs / "noc-toolkit.log").write_text(
+        "2026-12-06 10:00:00,000 INFO    noc_toolkit: ok\n"
+        "2026-12-06 10:00:01,000 ERROR   noc_toolkit.core.runner: X (192.0.2.6): =falha\nTraceback (x)\n")
+    c = login(app)
+    page = c.get("/auditoria?aba=logs&nivel=WARNING").get_data(as_text=True)
+    assert "Exportar filtrado" in page and "/auditoria/logs/exportar?aba=logs&amp;nivel=WARNING&amp;formato=csv" in page
+    r = c.get("/auditoria/logs/baixar?fonte=toolkit")
+    assert r.status_code == 200 and r.mimetype == "application/zip"
+    z = zipfile.ZipFile(io.BytesIO(r.data))
+    assert sorted(z.namelist()) == ["noc-toolkit.log", "noc-toolkit.log.1"]
+    r = c.get("/auditoria/logs/exportar?nivel=WARNING&ip=192.0.2.6&formato=txt")
+    txt = r.get_data(as_text=True)
+    assert "filtrado" in r.headers["Content-Disposition"]
+    assert txt.splitlines() == ["2026-12-05 10:00:00 WARNING noc_toolkit.core.runner: X (192.0.2.6): antigo",
+                                "2026-12-06 10:00:01 ERROR   noc_toolkit.core.runner: X (192.0.2.6): =falha",
+                                "Traceback (x)"]
+    csvt = c.get("/auditoria/logs/exportar?formato=csv").get_data(as_text=True)
+    assert csvt.startswith("\ufeffquando;nivel") and csvt.count("\r\n") == 4 and ";'=falha" not in csvt  # mensagem começa com X
+    assert c.get("/auditoria/logs/baixar?fonte=cron").status_code == 302        # sem schedule.log ainda
+    r = c.get("/auditoria/baixar")
+    assert r.status_code == 200 and b"logs-baixar" in r.data and b"logs-exportar" in r.data
+    r = c.get("/auditoria/baixar?formato=csv&q=logs-exportar")
+    body = r.get_data(as_text=True)
+    assert "filtrada" in r.headers["Content-Disposition"] and body.count("logs-exportar") == 2
+    leitor = login(app, "leitor", READ_PW)
+    for url in ("/auditoria/logs/baixar", "/auditoria/logs/exportar", "/auditoria/baixar"):
+        assert leitor.get(url).status_code in (302, 403)

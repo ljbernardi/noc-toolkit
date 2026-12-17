@@ -175,7 +175,7 @@ Itens do menu Configurações visíveis só para acesso total.
 | Sistema (settings.yaml) | Edita as opções do `config/settings.yaml` com prévia das mudanças e histórico de versões para restaurar. Campo em branco usa o padrão. |
 | Backup | **Gerar backup agora**, baixar e restaurar (digitando RESTAURAR e sua senha). O backup contém segredos: guarde com cuidado. |
 | Firewall da aplicação | Bloquear IP ou rede, lista branca, bloqueio por país e falhas de login das últimas 24 h. |
-| Auditoria | Aba *Alterações no painel*: quem fez o quê, encadeado por SHA-256 e sem como apagar. Aba *Logs de execução*: logs das coletas e da saída do cron, com filtros de tag, equipamento, IP, palavras-chave e nível. |
+| Auditoria | Aba *Alterações no painel*: quem fez o quê, encadeado por SHA-256 e sem como apagar. Aba *Logs de execução*: logs das coletas e da saída do cron, com filtros de tag, equipamento, IP, palavras-chave e nível. Nas duas abas: baixar o arquivo completo ou exportar o resultado do filtro (TXT ou CSV). |
 
 Mudanças permanentes de configuração são feitas no arquivo `config/settings.yaml`. Depois de editar à mão, reinicie o painel:
 
@@ -225,6 +225,7 @@ sudo systemctl restart noc-toolkit-web
 | Gerar PDF falha | Veja README, perguntas frequentes 15.4 e 15.5 (Chromium no servidor). |
 | Perdeu o celular do 2FA | Administrador: Usuários → Redefinir 2FA, ou `noc-toolkit web-user reset-2fa NOME`. |
 | Erro sem causa aparente | Auditoria → Logs de execução, filtrando pelo equipamento ou pelo IP e nível ERROR. |
+| Precisa anexar o log num chamado | Auditoria → Logs de execução: filtre pelo equipamento ou período e use Exportar filtrado (TXT). Para o suporte analisar tudo, Baixar arquivos completos (.zip). |
 
 ## 15. Onde fica cada arquivo
 

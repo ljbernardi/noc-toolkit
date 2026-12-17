@@ -11,7 +11,7 @@ tr.lv-ERROR td,tr.lv-CRITICAL td{background:rgba(207,34,46,.07)}tr.lv-WARNING td
 <h1>Auditoria</h1>
 <nav class="tabs"><a href="{{ url_for('audit_page') }}" class="{{ 'on' if aba != 'logs' }}">Alterações no painel</a><a href="{{ url_for('audit_page', aba='logs') }}" class="{{ 'on' if aba == 'logs' }}">Logs de execução</a></nav>
 {% if aba == 'logs' %}
-<p class="muted small">Logs da ferramenta em <span class="mono">{{ log_dir }}</span>: coletas, conexões, erros e avisos de cada execução (CLI, agendas e coletas do painel) — {{ files|join(', ') or 'nenhum arquivo ainda' }}. Mais recentes primeiro; senhas já saem mascaradas.</p>
+<p class="muted small">Logs da ferramenta em <span class="mono">{{ log_dir }}</span>: coletas, conexões, erros e avisos de cada execução (CLI, agendas e coletas do painel) — {{ files|map('first')|join(', ') or 'nenhum arquivo ainda' }}. Mais recentes primeiro; senhas já saem mascaradas.</p>
 <nav class="tabs" style="margin-bottom:8px;border:0">{% for k, v in sources.items() %}<a href="{{ url_for('audit_page', aba='logs', fonte=k) }}" class="{{ 'on' if src == k }}" style="border-bottom:1px solid var(--line)">{{ v[1] }}</a>{% endfor %}</nav>
 {% call fbox('Filtros e busca', filtered, ('filtro ativo — ' ~ matched ~ ' de ' ~ total ~ ' registro(s)') if filtered else 'tag, equipamento, IP, palavras-chave e nível', 'filtros') %}
 <form method="get" class="row" style="align-items:flex-end">
@@ -25,7 +25,13 @@ tr.lv-ERROR td,tr.lv-CRITICAL td{background:rgba(207,34,46,.07)}tr.lv-WARNING td
 </form>
 {% if tags_sel %}<p class="small muted" style="margin:6px 0 0">Tag(s) {{ tags_sel|join(', ') }}: registros que citam algum dos {{ ntargets }} nome(s)/IP(s) dos equipamentos com a tag.</p>{% endif %}
 {% endcall %}
-<p class="small muted">{{ matched }} de {{ total }} registro(s){% if filtered %} com o filtro{% endif %}.</p>
+<div class="row card dlbar" style="align-items:center;gap:8px">
+  <div style="flex:1;min-width:240px" class="small"><b>{{ matched }}</b> de {{ total }} registro(s){% if filtered %} com o filtro{% endif %}. A exportação lê os arquivos inteiros{% if filtered %} e aplica os mesmos filtros{% endif %}.</div>
+  <div style="flex:0 0 auto" class="nw"><span class="small muted">{{ 'Exportar filtrado' if filtered else 'Exportar tudo' }}:</span>
+    <a class="btn sec" href="{{ url_for('tool_logs_export') }}?{{ qs }}&amp;formato=txt">TXT</a>
+    <a class="btn sec" href="{{ url_for('tool_logs_export') }}?{{ qs }}&amp;formato=csv">CSV</a></div>
+  <div style="flex:0 0 auto" class="nw"><a class="btn" href="{{ url_for('tool_logs_download', fonte=src) }}" title="{{ files|map('first')|join(', ') }}">⬇ Arquivos completos (.zip, {{ ('%.1f MB'|format(files_total / 1048576)) if files_total >= 1048576 else ('%.0f KB'|format(files_total / 1024 or 0)) }})</a></div>
+</div>
 {{ pager(P) }}
 <div class="tbl"><table><tr><th>Quando</th><th>Nível</th><th>Origem</th><th>Mensagem</th></tr>
 {% for e in logs %}<tr class="lv-{{ e.level }}"><td class="nw small">{{ e.ts.strftime('%d/%m/%Y %H:%M:%S') if e.ts else '—' }}</td>
@@ -38,8 +44,12 @@ tr.lv-ERROR td,tr.lv-CRITICAL td{background:rgba(207,34,46,.07)}tr.lv-WARNING td
 {% if check.ok %}<div class="flash ok">Log íntegro: {{ check.lines }} registro(s) encadeados por SHA-256{% if check.legacy %} ({{ check.legacy }} de antes do encadeamento){% endif %}. Nenhum registro foi apagado ou alterado.</div>
 {% else %}<div class="flash error">ATENÇÃO: o encadeamento do log quebra na linha {{ check.broken_at }} — um registro anterior a ela foi apagado ou alterado fora do painel.</div>{% endif %}
 <p class="muted small">Arquivo <span class="mono">{{ path }}</span> — só recebe registros novos: o painel e o toolkit não apagam nem alteram este log (nem a restauração de backup). Senhas nunca são registradas.</p>
-{% call fbox('Busca', q, ('busca: ' ~ q) if q else 'usuário, ação, alvo, IP', 'filtros') %}<form class="row" method="get"><div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="usuário, ação, alvo, IP" style="width:100%"></div><div style="flex:0" class="nw"><button>Filtrar</button>{% if q %} <a class="btn sec" href="{{ url_for('audit_page') }}">Limpar</a>{% endif %}</div></form>{% endcall %}
-<p class="small muted">{{ total }} registro(s){% if total > rows|length %}; mostrando os {{ rows|length }} mais recentes{% endif %}.</p>
+{% call fbox('Busca', q, ('busca: ' ~ q) if q else 'usuário, ação, alvo, IP', 'filtros') %}<form class="row" method="get"><div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="usuário, ação, alvo, IP" style="width:100%"></div><div style="flex:0 0 auto" class="nw"><button>Filtrar</button>{% if q %} <a class="btn sec" href="{{ url_for('audit_page') }}">Limpar</a>{% endif %}</div></form>{% endcall %}
+<div class="row card dlbar" style="align-items:center;gap:8px">
+  <div style="flex:1;min-width:240px" class="small"><b>{{ total }}</b> registro(s){% if q %} com a busca{% endif %}.</div>
+  <div style="flex:0 0 auto" class="nw"><a class="btn sec" href="{{ url_for('audit_download', formato='csv', q=q) }}">Exportar {{ 'busca' if q else 'tudo' }} (CSV)</a></div>
+  <div style="flex:0 0 auto" class="nw"><a class="btn" href="{{ url_for('audit_download') }}" title="arquivo original, JSON por linha, com o encadeamento SHA-256 para conferir">⬇ Baixar log completo</a></div>
+</div>
 {{ pager(P) }}
 <div class="tbl"><table><tr><th>Quando</th><th>Usuário</th><th>IP</th><th>Ação</th><th>Alvo</th><th>Detalhes</th></tr>
 {% for r in rows %}<tr class="{{ 'sev-warning' if 'falh' in (r.action or '') or 'incorreta' in (r.action or '') }}"><td class="nw small">{{ (r.ts or '').replace('T', ' ') }}</td><td>{{ r.user or '—' }}</td><td class="mono small">{{ r.ip }}</td><td>{{ r.action }}</td><td class="small">{{ r.target }}</td>

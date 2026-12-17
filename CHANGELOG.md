@@ -18,6 +18,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.0.0] - 2026-12-17
+
+Primeira versão estável. Coletas via SSH somente leitura (BGP, OSPF/MPLS, system, environment, GPON, BNG, CGNAT),
+relatórios HTML/PDF, relatório executivo, painel web com login, 2FA, grupos, agendas no cron, auditoria encadeada,
+backup/restauração e manual de operação.
+
+### Adicionado
+- Auditoria → Logs de execução: **⬇ Arquivos completos (.zip)** (.zip com o log atual e as rotações) e
+  **Exportar filtrado / Exportar tudo** em TXT (formato original, com traceback) ou CSV (`;` e BOM), lendo os
+  arquivos inteiros com os mesmos filtros da tela (tag, equipamento, IP, palavras-chave, nível).
+- Auditoria → Alterações no painel: **⬇ Baixar log completo** (`web-audit.log` original, com o encadeamento
+  SHA-256) e **Exportar (CSV)** da busca atual.
+- Cada download registrado na auditoria com o filtro usado (`logs-baixar`, `logs-exportar`, `auditoria-baixar`,
+  `auditoria-exportar`). Só acesso total. Células do CSV protegidas contra fórmula.
+
 ## [0.101.0] - 2026-12-17
 
 ### Adicionado

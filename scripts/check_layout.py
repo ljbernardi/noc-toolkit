@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT))
 
 USER, PASSWORD = "conferente", "Tela-Larga-2026-ok"
 # links que não são páginas (arquivo, ação ou saída)
-SKIP = re.compile(r"(/sair|/logout|/baixar|/modelo/|/static/|/favicon|\.pdf$|\.csv(\?|$)|\.json$|\.txt$|[?&]txt=|[?&]download|"
+SKIP = re.compile(r"(/sair|/logout|/baixar|/exportar|/modelo/|/static/|/favicon|\.pdf$|\.csv(\?|$)|\.json$|\.txt$|[?&]txt=|[?&]download|"
                   r"/apagar|/pdf$)")
 CHECK = """() => {
   const W = document.documentElement.clientWidth, bad = [];
