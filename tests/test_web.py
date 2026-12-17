@@ -1892,3 +1892,26 @@ def test_group_requires_2fa(inst):
     assert not users.get("leitor")["totp_enabled"]
     log = (root / "logs/web-audit.log").read_text()
     assert '"exige_2fa": true' in log
+
+
+def test_manual_page(inst):
+    import re
+    _, app = inst
+    anon = app.test_client()
+    assert anon.get("/manual").status_code == 302                       # exige login
+    c = login(app, "leitor", READ_PW)
+    html = c.get("/manual").get_data(as_text=True)
+    assert 'href="/manual"' in html and ">Manual</a>" in html          # link no menu, ao lado de Configurações
+    assert "<h1" in html and 'id="sumário"' in html and "<table>" in html and "<pre><code>" in html
+    ids = set(re.findall(r'id="([^"]+)"', html))
+    links = re.findall(r'href="#([^"]+)"', html)
+    assert len(links) >= 15 and not [x for x in links if x not in ids]   # sumário sem âncora quebrada
+    assert "<script" not in html.split("<article", 1)[1].split("</article>", 1)[0]
+
+
+def test_manual_render_escapes():
+    from noc_toolkit.web import manual
+    body, heads = manual.render("## 2. Início: X\n\nTexto **b** `<x>` [l](javascript:alert(1)) <script>\n")
+    s = str(body)
+    assert heads == [(2, "2. Início: X", "2-início-x")]
+    assert "<script>" not in s and "&lt;x&gt;" in s and 'href="#"' in s and "<b>b</b>" in s

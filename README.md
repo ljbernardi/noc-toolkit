@@ -28,6 +28,8 @@ configurado em `general.organization` e `general.department` (ver seção 3).
 
 ## Sumário
 
+Manual de operação do dia a dia (telas do painel, rotina do turno, problemas comuns): [`noc_toolkit/web/MANUAL.md`](noc_toolkit/web/MANUAL.md), também no painel pelo menu **Manual**.
+
 - [1. Requisitos](#1-requisitos)
 - [2. Instalação](#2-instalação)
   - [2.1 Instalar o toolkit (comum aos dois modos)](#21-instalar-o-toolkit-comum-aos-dois-modos)

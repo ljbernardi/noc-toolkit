@@ -1,0 +1,241 @@
+# Manual de operação
+
+Guia de uso do NOC Automation Toolkit no dia a dia: o que fazer em cada tela do painel e os comandos de linha mais usados. Instalação e referência completa das opções ficam no `README.md` e em `docs/COMANDOS.md`.
+
+## Sumário
+
+1. [Acesso ao painel](#1-acesso-ao-painel)
+2. [Rotina do turno](#2-rotina-do-turno)
+3. [Início: última leitura e totais](#3-início-última-leitura-e-totais)
+4. [Relatórios](#4-relatórios)
+5. [Tratativas](#5-tratativas)
+6. [Rodar uma coleta](#6-rodar-uma-coleta)
+7. [Relatório executivo](#7-relatório-executivo)
+8. [Equipamentos e tags](#8-equipamentos-e-tags)
+9. [Credenciais e jump hosts](#9-credenciais-e-jump-hosts)
+10. [Host keys e falhas de autenticação](#10-host-keys-e-falhas-de-autenticação)
+11. [Agendamentos](#11-agendamentos)
+12. [Administração](#12-administração)
+13. [Linha de comando](#13-linha-de-comando)
+14. [Problemas comuns](#14-problemas-comuns)
+15. [Onde fica cada arquivo](#15-onde-fica-cada-arquivo)
+
+## 1. Acesso ao painel
+
+Entre com usuário e senha. Se a conta tiver verificação em duas etapas (2FA), o painel pede o código de 6 dígitos do aplicativo (Google Authenticator, Authy, Microsoft Authenticator ou FreeOTP). No primeiro acesso com 2FA exigido, o painel mostra o QR code para cadastrar o aplicativo e 8 códigos de recuperação; guarde os códigos fora do computador.
+
+Há dois perfis:
+
+| Perfil | O que faz |
+|---|---|
+| Leitura | Vê relatórios, totais, tratativas e o relatório executivo dos módulos liberados. Não altera nada. |
+| Acesso total | Tudo da leitura, mais coletas, equipamentos, credenciais, agendas, usuários, backup, firewall e auditoria. |
+
+Grupos (Configurações → Grupos) liberam módulos específicos para usuários de leitura, inclusive a permissão de executar coletas.
+
+Em **Minha conta** (clique no seu nome, no topo) você troca a senha, ativa o 2FA e escolhe o tema de cores. O botão Automático/Claro/Escuro troca o modo de cor e **modo TV** abre a visão para a tela de parede do NOC.
+
+Perdeu o celular do 2FA: peça a um administrador **Redefinir 2FA** em Configurações → Usuários. Você cadastra o aplicativo de novo no próximo login.
+
+## 2. Rotina do turno
+
+1. Abra o **Início** e veja os avisos do topo (host key trocada, agenda que não rodou, falhas de autenticação). Eles têm prioridade.
+2. Na aba **Última leitura**, confira os módulos com crítico ou alerta e o horário da última execução de cada um. Uma execução antiga indica agenda parada.
+3. Abra **Equipamentos → Relatório**, filtre pelo que interessa (tag, módulo) e trabalhe a lista "Problemas da última leitura".
+4. Para cada problema tratado, use **Tratar ▾** no relatório (resolvido, ignorar ou alterar criticidade). Veja a seção 5.
+5. Se houver equipamento em **Falhas de autenticação**, teste de novo depois de corrigir a credencial (seção 10).
+6. Precisou confirmar uma correção na hora: rode uma coleta só daquele equipamento (seção 6).
+
+## 3. Início: última leitura e totais
+
+O Início tem duas abas.
+
+**Última leitura** mostra quantos relatórios existem, quantos foram gerados nas últimas 24 h, a última execução de cada módulo e os relatórios por dia dos últimos 14 dias.
+
+**Totais do servidor** soma todos os problemas (crítico e alerta) dos relatórios guardados, por tag, equipamento e módulo. Use o quadro **Filtros** para limitar por tags, período (últimos N dias) e situação. A leitura dos relatórios roda em segundo plano; se os números parecerem atrasados, um administrador pode usar **Ler os pendentes agora** em Configurações → Desempenho.
+
+## 4. Relatórios
+
+Menu **Equipamentos → Relatório**.
+
+Todos os filtros ficam no quadro recolhido **Filtros e busca** (clique no título para abrir). Campos:
+
+- Buscar: texto livre que procura também nas tags; `#tag` busca a tag exata.
+- Tags, Equipamentos e Módulos: escolha um ou vários.
+- De / até: período dos relatórios.
+
+**Salvar este filtro** guarda a combinação para usar depois. O quadro **Problemas da última leitura** lista os problemas do relatório mais recente de cada módulo dentro do filtro, sem repetir o mesmo problema do mesmo equipamento. **⬇ PDF** exporta essa lista.
+
+Clique num relatório para abri-lo. No relatório, cada ocorrência tem o botão **Tratar ▾**.
+
+Relatórios com mais de 90 dias (padrão de `general.archive_after_days`) viram um arquivo mensal `.tar.gz` com resumo, listado em **Arquivo mensal** no fim da página.
+
+## 5. Tratativas
+
+Marque um problema pelo botão **Tratar ▾** no relatório aberto pelo painel. A marcação vale para o mesmo problema no mesmo equipamento e é aplicada na próxima execução do módulo.
+
+| Marcação | Efeito na próxima execução |
+|---|---|
+| Resolvido | Se o problema sumiu, fica *validado*. Se continua, volta ao relatório como *Solução não validada*. |
+| Ignorar | Sai da contagem e aparece no fim do relatório em *Problemas Suprimidos/Ignorados* até a marcação ser removida. |
+| Alterar criticidade | Muda a criticidade só naquele equipamento; o relatório mostra ▲ ou ▼ e quem alterou. |
+
+O menu **Equipamentos → Tratativas** lista as marcações ativas e as não validadas; **Todas (histórico)** mostra também as encerradas. Use **Remover** para desfazer uma marcação.
+
+## 6. Rodar uma coleta
+
+Menu **Equipamentos → Coletas** (acesso total ou grupo com permissão de executar).
+
+1. Escolha o **Módulo**: bgp, ospf-mpls, system, environment, gpon, bng ou cgnat.
+2. Selecione os alvos: Tags, Equipamentos (nomes), Função, Plataforma, Site ou Credencial. Sem filtro, roda em todos os equipamentos do módulo.
+3. Clique em **Executar**. A tela acompanha o andamento e, ao terminar, mostra o link do relatório.
+
+Os comandos enviados aos equipamentos são somente de leitura (`display`/`show`). O **Histórico** na mesma página lista as coletas anteriores.
+
+Equipamento com erro de login entra em **Falhas de autenticação**. Timeout aparece no relatório e nos logs (Auditoria → Logs de execução).
+
+## 7. Relatório executivo
+
+Menu **Equipamentos → Relatório executivo**. Junta quedas, retornos, picos de CPU, padronização de descrições e outros indicadores do período a partir do histórico das coletas.
+
+1. Informe os dias do período e marque os módulos (nenhum marcado inclui todos).
+2. Opcional: escreva um título para o topo do PDF.
+3. Clique em **Gerar relatório executivo**. Os gerados ficam listados abaixo para baixar.
+
+## 8. Equipamentos e tags
+
+Menu **Equipamentos → Gestão de equipamentos**.
+
+Para cadastrar um equipamento, clique em **+ Novo** e preencha Nome, Host (IP ou DNS) e Plataforma. Os demais campos são opcionais: porta, grupo, função (role), site/POP, credencial, jump host, tags e criticidade por item. A função define quais checagens cada módulo aplica (borda, core, pe, olt, bng, cgnat).
+
+Para importar em lote, use **Importar TXT/CSV**. O arquivo pode ser TXT, CSV ou planilha .xlsx (só a primeira aba). Baixe o modelo em **Modelos: TXT · CSV**, preencha, envie e confira a **prévia** antes de **Importar agora**. A importação aceita a coluna `jump_host`; as linhas sem ela recebem o jump host escolhido na tela. O painel sugere a grafia de tags parecidas com as já existentes. A importação pode ser desfeita.
+
+Ações em lote: marque os equipamentos na lista e use **Ação com os selecionados** (adicionar tag, remover tag, trocar credencial, vincular jump host ou apagar).
+
+Limites por equipamento: em cada equipamento é possível ajustar os limites de alerta de um módulo só para ele.
+
+Tags (menu **Equipamentos → Tags**): renomeie uma tag em todos os equipamentos, remova uma tag ou corrija tags juntadas num campo só (ex.: `a+b` ou `'a, b'` viram duas tags) e padronize as grafias.
+
+Toda alteração no inventário gera backup do arquivo anterior e registro na Auditoria.
+
+## 9. Credenciais e jump hosts
+
+Menu **Configurações → Credenciais**. Um perfil de credencial reúne usuário SSH e senha (ou chave). As senhas ficam no `.env` do servidor ou no cofre (keyring), nunca no YAML, e o painel não mostra senha gravada.
+
+1. Crie o perfil em **Novo perfil** (nome e usuário SSH).
+2. Grave a senha em **Gravar senha** ou use uma chave: **Gerar chave ed25519** ou **Usar chave do servidor (caminho)**.
+3. Clique em **Testar login**, escolha um equipamento e confira se o login passa antes de usar o perfil em massa.
+4. Associe o perfil aos equipamentos (no cadastro ou pela ação em lote).
+
+Use nos equipamentos um usuário só de leitura (README, seção 12).
+
+Menu **Configurações → Jump hosts**: cadastre o gateway SSH (nome, host, porta e credencial), clique em **Testar** e confirme a host key em **Confiar nesta chave**. Depois escolha o jump host no cadastro de cada equipamento ou na importação.
+
+## 10. Host keys e falhas de autenticação
+
+**Host keys** (Equipamentos → Host Keys). O toolkit grava a chave SSH de cada equipamento no primeiro acesso e recusa a coleta se ela mudar, para evitar ataque de intermediário. Quando aparecer "Host key SSH trocada":
+
+1. Confirme com a equipe se houve troca de equipamento, de supervisora ou reinstalação.
+2. Se a troca for esperada, clique em **Aceitar a nova** (pede sua senha). Se não for, não aceite e investigue.
+
+**Buscar as que faltam** grava as chaves dos equipamentos que ainda não têm, e **Verificar todos** confere todas.
+
+**Falhas de autenticação** (Equipamentos → Falhas de autenticação) lista os equipamentos em que o login falhou na última coleta, sem repetição, com o perfil usado, a mensagem e quantas vezes falhou. Corrija a senha ou o perfil e clique em **Testar** ao lado do equipamento (ou testar todos). Quando o login passa, o equipamento sai da lista; ele também sai sozinho na próxima coleta que logar com sucesso.
+
+## 11. Agendamentos
+
+Menu **Configurações → Agendamentos**. As agendas ficam no `config/schedule.yaml` e rodam pelo cron do servidor.
+
+1. Crie a agenda: nome, módulos (rodam em sequência), alvos (tags, equipamentos, função, plataforma, site ou credencial), dias e horários.
+2. Clique em **Instalar no cron**. A tela compara o esperado com o instalado.
+3. Use **rodar agora** para testar a agenda.
+
+**Execuções simultâneas** limita quantas agendas rodam ao mesmo tempo (0 = sem limite) e quanto tempo uma agenda espera na fila. Passado esse tempo, a execução fica como *pulada*. O mesmo ajuste vale em `config/settings.yaml`:
+
+```yaml
+general:
+  schedule_max_parallel: 2
+  schedule_queue_minutes: 30
+```
+
+**Execuções das agendas** mostra o histórico com resultado (ok, alerta, erro, pulada) e o motivo. Agenda que deveria ter rodado e não rodou aparece como aviso no Início.
+
+## 12. Administração
+
+Itens do menu Configurações visíveis só para acesso total.
+
+| Tela | Uso |
+|---|---|
+| Usuários | Criar usuário (senha com no mínimo 10 caracteres), trocar perfil, redefinir senha, ativar/desativar 2FA, redefinir 2FA e incluir em grupos. |
+| Grupos | Liberar módulos e a execução de coletas por grupo. **Exigir 2FA dos membros** obriga o 2FA de todos do grupo. |
+| Identificação da Empresa | Nome do provedor, setor, logotipos (claro e escuro), favicon e tema de cores do painel, dos relatórios e do modo TV. |
+| Desempenho | Conexões SSH simultâneas das coletas, threads do painel e processos de leitura dos Totais. |
+| Sistema (settings.yaml) | Edita as opções do `config/settings.yaml` com prévia das mudanças e histórico de versões para restaurar. Campo em branco usa o padrão. |
+| Backup | **Gerar backup agora**, baixar e restaurar (digitando RESTAURAR e sua senha). O backup contém segredos: guarde com cuidado. |
+| Firewall da aplicação | Bloquear IP ou rede, lista branca, bloqueio por país e falhas de login das últimas 24 h. |
+| Auditoria | Aba *Alterações no painel*: quem fez o quê, encadeado por SHA-256 e sem como apagar. Aba *Logs de execução*: logs das coletas e da saída do cron, com filtros de tag, equipamento, IP, palavras-chave e nível. |
+
+Mudanças permanentes de configuração são feitas no arquivo `config/settings.yaml`. Depois de editar à mão, reinicie o painel:
+
+```
+sudo systemctl restart noc-toolkit-web
+```
+
+## 13. Linha de comando
+
+Os comandos rodam no servidor, com o ambiente ativado (`cd /opt/sistemas/noc-toolkit && source .venv/bin/activate`).
+
+| Tarefa | Comando |
+|---|---|
+| Conferir configuração e inventário | `noc-toolkit check-config` |
+| Listar módulos / equipamentos | `noc-toolkit list-modules` · `noc-toolkit list-devices` |
+| BGP das bordas | `noc-toolkit bgp -r borda` |
+| Saúde de core e bordas | `noc-toolkit system -r core -r borda` |
+| Um equipamento só, com detalhe | `noc-toolkit bgp -d BORDA-01 -v` |
+| GPON | `noc-toolkit gpon -r olt` |
+| Executivo dos últimos 7 dias | `noc-toolkit executive-report --days 7` |
+| Gravar senha no cofre | `noc-toolkit keyring-set default` |
+| Agendas: conferir e rodar | `noc-toolkit schedule list` · `noc-toolkit schedule run NOME --dry-run` |
+| Usuários do painel | `noc-toolkit web-user list` · `noc-toolkit web-user passwd NOME` · `noc-toolkit web-user reset-2fa NOME` |
+| Backup (gera em `state/backups`) e restauração | `noc-toolkit backup` · `noc-toolkit restore ARQUIVO` |
+| Host keys: buscar e conferir / pendentes | `noc-toolkit hostkeys scan` · `noc-toolkit hostkeys list` |
+
+`--dry-run` mostra alvos e comandos sem conectar. `--open` abre o relatório ao final. Todas as opções estão em `docs/COMANDOS.md`.
+
+Atualizar a ferramenta:
+
+```
+cd /opt/sistemas/noc-toolkit && git pull && pip install -c requirements.lock -e .
+sudo systemctl restart noc-toolkit-web
+```
+
+## 14. Problemas comuns
+
+| Sintoma | O que fazer |
+|---|---|
+| Equipamento em Falhas de autenticação | Teste o perfil em Credenciais → Testar login. Confira usuário, senha e se o perfil certo está no equipamento. Depois clique em Testar na lista de falhas. |
+| "Senha do perfil X não encontrada" | Grave a senha do perfil em Credenciais (ou `noc-toolkit keyring-set X`). |
+| Timeout ou porta SSH bloqueada | Teste ping e SSH a partir do servidor. Se o equipamento exige jump host, confira se ele está definido no cadastro. |
+| "Host key SSH trocada" | Siga a seção 10. Não aceite sem confirmar a troca. |
+| Agenda não rodou (aviso no Início) | Em Agendamentos, compare esperado e instalado; reinstale no cron. Veja a aba Saída das agendas em Auditoria → Logs de execução. |
+| Agenda marcada como *pulada* | Faltou vaga no limite de execuções simultâneas. Aumente o limite ou o tempo de fila, ou espalhe os horários. |
+| Totais do servidor desatualizados | Configurações → Desempenho → Ler os pendentes agora. |
+| Gerar PDF falha | Veja README, perguntas frequentes 15.4 e 15.5 (Chromium no servidor). |
+| Perdeu o celular do 2FA | Administrador: Usuários → Redefinir 2FA, ou `noc-toolkit web-user reset-2fa NOME`. |
+| Erro sem causa aparente | Auditoria → Logs de execução, filtrando pelo equipamento ou pelo IP e nível ERROR. |
+
+## 15. Onde fica cada arquivo
+
+Caminhos relativos à pasta de instalação (ex.: `/opt/sistemas/noc-toolkit`).
+
+| Arquivo ou pasta | Conteúdo |
+|---|---|
+| `config/settings.yaml` | Configuração geral, limites e opções do painel |
+| `inventory/devices.yaml` | Inventário de equipamentos |
+| `config/schedule.yaml` | Agendas |
+| `.env` | Senhas dos perfis de credencial (permissão 600) |
+| `reports/` | Relatórios HTML e arquivos mensais |
+| `logs/noc-toolkit.log` | Log de execução das coletas (com rotação .1 a .5) |
+| `logs/schedule.log` | Saída das agendas do cron |
+| `logs/web-audit.log` | Auditoria do painel (só recebe registros novos) |
+| `state/` | Estado interno: histórico, falhas de autenticação, filas e caches |

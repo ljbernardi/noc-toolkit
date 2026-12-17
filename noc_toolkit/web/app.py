@@ -845,6 +845,17 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         session.clear()
         return redirect(url_for("login"))
 
+    @app.get("/manual")
+    def manual_page():
+        """Manual de operação (noc_toolkit/web/MANUAL.md), para qualquer usuário logado."""
+        from . import manual as _manual
+        try:
+            body, heads = _manual.load()
+        except OSError as exc:
+            from markupsafe import Markup, escape
+            body, heads = Markup(f"<div class=\"flash error\">Manual não encontrado: {escape(str(exc))}</div>"), []
+        return render_template("manual.html", body=body, heads=[h for h in heads if h[0] == 2])
+
     @app.route("/conta", methods=["GET", "POST"])
     def account():
         if request.method == "POST":

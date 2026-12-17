@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "noc-toolkit"
-version = "0.99.0"
+version = "0.100.0"
 description = "NOC Automation Toolkit - verificações de rede via SSH (BGP, IGP, MPLS, L2VPN) com relatórios HTML"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -42,7 +42,7 @@ where = ["."]
 include = ["noc_toolkit*"]
 
 [tool.setuptools.package-data]
-noc_toolkit = ["templates/*.html", "modules/*/samples/*", "web/templates/*.html"]
+noc_toolkit = ["templates/*.html", "modules/*/samples/*", "web/templates/*.html", "web/MANUAL.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
