@@ -68,6 +68,12 @@ DEFAULTS: dict[str, Any] = {
         }
     },
     "modules": {},
+    # backup automático (cron) e envio para servidor externo — veja core/backup_auto.py e core/backup_remote.py
+    "backup": {
+        "auto": {"enabled": False, "frequency": "daily", "weekday": 0, "time": "02:30", "keep": 7,
+                 "with_reports": False},
+        "remote": {"enabled": False, "protocol": "sftp", "keep": 0},
+    },
 }
 
 FORBIDDEN_KEYS = {"password", "secret", "passphrase", "key_passphrase"}

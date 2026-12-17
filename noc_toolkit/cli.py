@@ -353,6 +353,12 @@ def build_parser() -> argparse.ArgumentParser:
                                     "senhas: permissão 600. Registrado na auditoria.")
     bk.add_argument("--with-reports", action="store_true", help="inclui a pasta de relatórios")
     bk.add_argument("--label", default="", help="identificação no nome do arquivo (ex.: antes-da-migracao)")
+    bk.add_argument("--auto", action="store_true",
+                    help="backup automático (o que o cron roda): usa backup.auto do settings.yaml (relatórios, "
+                         "retenção local) e envia para o servidor externo de backup.remote, se ligado")
+    bk.add_argument("--send", metavar="ARQUIVO", default="",
+                    help="só envia um backup já existente (nome em state/backups ou caminho) para o servidor "
+                         "externo configurado em backup.remote")
     rs = sub.add_parser("restore", parents=common, help="restaura um backup gerado pelo backup/painel",
                         description="Confere o backup (manifesto e SHA-256), gera antes um backup do estado atual e "
                                     "restaura config, inventário, .env, histórico e usuários. Nunca altera o log de "
@@ -548,6 +554,43 @@ def cmd_backup(args) -> int:
     who = getpass.getuser()
     from .core.hostkeys import target_file
     kh = target_file(settings["ssh"])
+    if args.command == "backup" and getattr(args, "send", ""):
+        from .core import backup_remote
+        src = Path(args.send)
+        if not src.is_file():
+            src = bk.backup_dir(state_dir) / args.send
+        if not src.is_file():
+            print(f"ERRO: backup {args.send} não encontrado", file=sys.stderr)
+            return EXIT_ERROR
+        rcfg = backup_remote.config(settings)
+        try:
+            res = backup_remote.send(src, rcfg, dict(os.environ), settings.get("ssh") or {})
+        except backup_remote.RemoteError as exc:
+            audit.write(log_dir, who, "cli", "backup-envio-externo-falhou", src.name, erro=str(exc)[:300])
+            print(f"ERRO: envio para {backup_remote.describe(rcfg)}: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        audit.write(log_dir, who, "cli", "backup-enviado-externo", src.name, destino=res.location,
+                    apagados=len(res.pruned))
+        print(f"Enviado: {res.location}" + (f"; apagados no destino: {', '.join(res.pruned)}" if res.pruned else "")
+              + (f" ({res.prune_note})" if res.prune_note else ""))
+        return EXIT_OK
+    if args.command == "backup" and getattr(args, "auto", False):
+        from .core import backup_auto
+        from datetime import datetime
+        st = backup_auto.run(root, state_dir, log_dir, reports, settings, dict(os.environ), who,
+                             version=__version__, known_hosts=kh, origin="cron",
+                             audit=lambda a, t, **kw: audit.write(log_dir, who, "cron", a, t, **kw))
+        stamp = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+        if st.get("file"):
+            print(f"[{stamp}] backup automático: {st['file']} ({st['size'] / 1048576:.1f} MB)"
+                  + (f"; apagados (retenção): {', '.join(st['pruned_local'])}" if st["pruned_local"] else ""))
+        r = st.get("remote")
+        if r:
+            print(f"[{stamp}] envio para {r['target']}: " + (f"OK {r.get('location')}" if r["ok"] else
+                                                               f"ERRO {r.get('error')}"))
+        if st.get("error"):
+            print(f"[{stamp}] ERRO: {st['error']}", file=sys.stderr)
+        return EXIT_OK if st.get("ok") else EXIT_ERROR
     if args.command == "backup":
         try:
             dest = bk.create(root, state_dir, log_dir, reports, who, with_reports=args.with_reports, known_hosts=kh,

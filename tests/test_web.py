@@ -2014,3 +2014,72 @@ def test_builtin_default_profile_editable_without_section(inst):
     assert r.status_code == 302 and "default" in load_settings(cfgp)["credentials"]
     page = c.get("/credenciais").get_data(as_text=True)
     assert "não pode ser apagado" in page or "usado por" in page
+
+
+def test_backup_tabs_auto_and_remote(inst, monkeypatch):
+    import http.server
+    import threading as _th
+    from noc_toolkit.core.settings import load_settings
+    root, app = inst
+    c = login(app)
+    page = c.get("/backup").get_data(as_text=True)
+    assert "Backup automático local" in page and "servidor externo" in page and "Restaurar de um arquivo" not in page
+    page = c.get("/backup?aba=restaurar").get_data(as_text=True)
+    assert "Restaurar de um arquivo" in page and "Backup automático local" not in page
+    # automático: grava no settings.yaml e instala o bloco próprio no crontab
+    r = post(c, "/backup/automatico", enabled="1", frequency="weekly", weekday="0", time="03:15", keep="5")
+    assert r.status_code == 302
+    s = load_settings(root / "config" / "settings.yaml")
+    assert s["backup"]["auto"]["enabled"] is True and s["backup"]["auto"]["time"] == "03:15"
+    ct = (root / "crontab.txt").read_text()
+    assert "15 3 * * 0 cd " in ct and "backup --auto" in ct and "backup automático (painel web)" in ct
+    assert "instalado no cron" in c.get("/backup").get_data(as_text=True)
+    assert post(c, "/backup/automatico", time="25:00").status_code == 302
+    assert load_settings(root / "config" / "settings.yaml")["backup"]["auto"]["time"] == "03:15"   # inválido: não grava
+    # servidor externo S3 local: segredos no .env, nunca no YAML nem na página
+    for v in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+        monkeypatch.delenv(v, raising=False)
+    store = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_PUT(self):
+            store[self.path] = self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_DELETE(self):
+            store.pop(self.path, None)
+            self.send_response(204)
+            self.end_headers()
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    _th.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        r = post(c, "/backup/externo", enabled="1", protocol="s3", bucket="meu-bkt", region="sa-east-1",
+                 endpoint=f"http://127.0.0.1:{srv.server_port}", path="noc", keep="3",
+                 s3_access="AKIAPAINEL", s3_secret="SEGREDO-S3-xyz")
+        assert r.status_code == 302
+        yml = (root / "config" / "settings.yaml").read_text()
+        assert "meu-bkt" in yml and "SEGREDO-S3" not in yml and "AKIAPAINEL" not in yml
+        assert "SEGREDO-S3-xyz" in (root / ".env").read_text()
+        page = c.get("/backup").get_data(as_text=True)
+        assert "SEGREDO-S3" not in page and "gravadas" in page and "S3 s3://meu-bkt/noc/" in page
+        r = post(c, "/backup/externo/testar")
+        msgs = c.get("/backup").get_data(as_text=True)
+        assert "envio e remoção de um arquivo de teste" in msgs and not store
+        post(c, "/backup", action="gerar")
+        name = sorted(p.name for p in (root / "state" / "backups").glob("*.tar.gz"))[-1]
+        post(c, "/backup/enviar", name=name)
+        assert f"/meu-bkt/noc/{name}" in store
+    finally:
+        srv.shutdown()
+    audit_txt = (root / "logs" / "web-audit.log").read_text()
+    for a in ("backup-automatico-config", "backup-externo-config", "backup-externo-teste", "backup-enviado-externo"):
+        assert a in audit_txt
+    assert "SEGREDO-S3" not in audit_txt
+    # inválidos
+    post(c, "/backup/externo", enabled="1", protocol="sftp", host="a b", username="x")
+    assert "servidor inválido" in c.get("/backup").get_data(as_text=True)

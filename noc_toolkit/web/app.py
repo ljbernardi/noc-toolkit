@@ -222,6 +222,18 @@ document.addEventListener('click', function (e) {
   b.setAttribute('aria-expanded', open ? 'true' : 'false');
   b.firstChild.nodeValue = open ? '✕' : '☰';
 });
+// Backup → servidor externo: mostra só os campos do protocolo escolhido
+(function () {
+  var sel = document.getElementById('bk-proto');
+  if (!sel) { return; }
+  function upd() {
+    document.querySelectorAll('.bkp[data-proto]').forEach(function (el) {
+      el.hidden = el.getAttribute('data-proto').split(' ').indexOf(sel.value) < 0;
+    });
+  }
+  sel.addEventListener('change', upd);
+  upd();
+})();
 // "?" de ajuda: vai para o lado do título da tela
 (function () {
   var q = document.querySelector('main > .helpq'), h = document.querySelector('main h1');
@@ -4176,15 +4188,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 except (OSError, bk.BackupError) as exc:
                     audit("backup-falhou", "", erro=str(exc)[:200])
                     flash(f"Backup não gerado: {exc}", "error")
-                    return redirect(url_for("backup_page"))
+                    return redirect(_bk_back())
                 audit("backup-gerado", dest.name, tamanho=dest.stat().st_size,
                       relatorios=request.form.get("reports") == "1")
                 flash(f"Backup gerado: {dest.name}.", "ok")
-                return redirect(url_for("backup_page"))
+                return redirect(_bk_back())
             if not _confirm_password():
                 audit("backup-senha-incorreta", request.form.get("name", ""), acao=action)
                 flash("Senha incorreta — confirme com a sua senha do painel.", "error")
-                return redirect(url_for("backup_page"))
+                return redirect(_bk_back())
             if action == "apagar":
                 name = request.form.get("name", "")
                 f = bk.backup_dir(state_dir) / name
@@ -4193,11 +4205,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 f.unlink()
                 audit("backup-apagado", name)
                 flash(f"Backup {name} apagado.", "ok")
-                return redirect(url_for("backup_page"))
+                return redirect(_bk_back())
             if action == "restaurar":
                 if request.form.get("confirm", "").strip().upper() != "RESTAURAR":
                     flash("Digite RESTAURAR para confirmar.", "error")
-                    return redirect(url_for("backup_page"))
+                    return redirect(_bk_back())
                 up = request.files.get("file")
                 if up and up.filename:
                     src = bk.backup_dir(state_dir) / ("noc-toolkit-backup_" + datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -4221,7 +4233,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 except (OSError, bk.BackupError, ValueError) as exc:
                     audit("backup-restauracao-falhou", src.name, erro=str(exc)[:300])
                     flash(f"Restauração não feita: {exc}", "error")
-                    return redirect(url_for("backup_page"))
+                    return redirect(_bk_back())
                 audit("backup-restaurado", src.name, arquivos=len(res["restored"]),
                       gerado_em=res["manifest"].get("created"), gerado_por=res["manifest"].get("user"),
                       versao=res["manifest"].get("version"), copia_anterior=pre.name,
@@ -4232,9 +4244,290 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if start_hostkeys(None, "restauração de backup"):
                     flash("Conferindo as host keys SSH de todos os equipamentos restaurados (grava as que faltam e "
                           "alerta as trocadas) — veja em Host keys.", "ok")
-                return redirect(url_for("backup_page"))
+                return redirect(_bk_back())
             abort(400)
-        return render_template("backup.html", rows=bk.list_backups(state_dir))
+        return render_template("backup.html", rows=bk.list_backups(state_dir), **_backup_ctx())
+
+    def _bk_back() -> str:
+        aba = request.form.get("aba") or request.args.get("aba") or ""
+        return url_for("backup_page", aba=aba) if aba in ("restaurar",) else url_for("backup_page")
+
+    def _backup_ctx() -> dict[str, Any]:
+        from ..core import backup_auto as bauto
+        from ..core import backup_remote as brem
+        s = settings()
+        acfg, rcfg = bauto.config(s), brem.config(s)
+        env = _dotenv()
+        installed, cron_err = None, ""
+        try:
+            installed = cronblock.current_block(cronblock.read_crontab(), cronblock.BACKUP)
+        except (RuntimeError, OSError) as exc:
+            cron_err = str(exc)
+        expected = _backup_cron_text(s)
+        return {"aba": request.args.get("aba", ""), "acfg": acfg, "rcfg": rcfg, "when": bauto.when_text(acfg),
+                "weekdays": bauto.WEEKDAYS, "protocols": brem.PROTOCOLS, "status": bauto.load_status(state_dir),
+                "rproblems": brem.problems(rcfg, env) if rcfg["enabled"] or rcfg.get("host") or rcfg.get("bucket")
+                else [], "rdesc": brem.describe(rcfg),
+                "has_pw": bool(env.get(str(rcfg.get("password_env") or ""))),
+                "has_s3": bool(env.get(str(rcfg.get("access_key_env") or "")))
+                and bool(env.get(str(rcfg.get("secret_key_env") or ""))),
+                "has_kp": bool(env.get("NOC_BACKUP_KEY_PASSPHRASE")),
+                "cron_ok": (installed or None) == (expected or None), "cron_installed": installed,
+                "cron_err": cron_err, "trust": session.get("bk_trust"),
+                "rport": (((s.get("backup") or {}).get("remote") or {}).get("port") or "")}
+
+    def _backup_cron_text(s: dict[str, Any]) -> str | None:
+        import shutil
+        import sys
+        from ..core import backup_auto as bauto
+        from ..core import backup_remote as brem
+        acfg = bauto.config(s)
+        rcfg = brem.config(s)
+        if rcfg["enabled"]:
+            acfg["_remote"] = brem.describe(rcfg)
+        exe = str(Path(sys.executable).with_name("noc-toolkit"))
+        if not Path(exe).exists():
+            exe = shutil.which("noc-toolkit") or exe
+        return bauto.cron_block(acfg, root, exe, str(log_dir / "backup.log"), base_args)
+
+    def _backup_cron_install() -> str:
+        """Instala/remove a linha do backup automático no crontab (bloco próprio). "" = ok, senão o erro."""
+        try:
+            cronblock.install(_backup_cron_text(settings()), cronblock.BACKUP)
+            return ""
+        except (RuntimeError, OSError) as exc:
+            return str(exc)
+
+    @app.post("/backup/automatico")
+    @admin_required
+    def backup_auto_save():
+        from ..core import backup_auto as bauto
+        f = request.form
+        t = f.get("time", "").strip()
+        if not bauto.valid_time(t):
+            flash("Horário inválido (use HH:MM, ex.: 02:30).", "error")
+            return redirect(url_for("backup_page") + "#automatico")
+        try:
+            keep = int(f.get("keep") or 7)
+            wd = int(f.get("weekday") or 0)
+        except ValueError:
+            flash("Retenção e dia da semana precisam ser números.", "error")
+            return redirect(url_for("backup_page") + "#automatico")
+        if not 1 <= keep <= 365 or not 0 <= wd <= 6:
+            flash("Retenção entre 1 e 365 backups.", "error")
+            return redirect(url_for("backup_page") + "#automatico")
+        vals = {"enabled": f.get("enabled") == "1", "frequency": "weekly" if f.get("frequency") == "weekly" else "daily",
+                "weekday": wd, "time": t, "keep": keep, "with_reports": f.get("with_reports") == "1"}
+
+        def mutate(data):
+            from ruamel.yaml.comments import CommentedMap
+            if data.get("backup") is None:
+                data["backup"] = CommentedMap()
+            if data["backup"].get("auto") is None:
+                data["backup"]["auto"] = CommentedMap()
+            for k, v in vals.items():
+                data["backup"]["auto"][k] = v
+        settings_edit(mutate, origin="Backup → backup automático")
+        err = _backup_cron_install()
+        audit("backup-automatico-config", "ligado" if vals["enabled"] else "desligado",
+              quando=bauto.when_text(bauto.config({"backup": {"auto": vals}})), manter=keep,
+              relatorios=vals["with_reports"], crontab="ok" if not err else f"erro: {err[:150]}")
+        if err:
+            flash(f"Configuração gravada, mas o crontab não foi atualizado: {err}", "error")
+        else:
+            flash("Backup automático " + (f"ligado: {bauto.when_text(bauto.config({'backup': {'auto': vals}}))}, "
+                                          f"mantendo {keep} no servidor." if vals["enabled"] else "desligado.")
+                  + " Crontab atualizado.", "ok")
+        return redirect(url_for("backup_page") + "#automatico")
+
+    @app.post("/backup/externo")
+    @admin_required
+    def backup_remote_save():
+        from ..core import backup_remote as brem
+        f = request.form
+        proto = f.get("protocol", "sftp")
+        if proto not in brem.PROTOCOLS:
+            abort(400)
+        host = f.get("host", "").strip()
+        user = f.get("username", "").strip()
+        path_ = f.get("path", "").strip()
+        keyf = f.get("key_file", "").strip()
+        bucket = f.get("bucket", "").strip()
+        region = f.get("region", "").strip() or "us-east-1"
+        endpoint = f.get("endpoint", "").strip()
+        bad = []
+        if host and not re.match(r"^[A-Za-z0-9.\-:\[\]]{1,253}$", host):
+            bad.append("servidor inválido")
+        if user and (len(user) > 64 or any(c in user for c in " \r\n\t:")):
+            bad.append("usuário inválido")
+        if any(c in path_ for c in "\r\n\x00") or ".." in path_.split("/") or len(path_) > 200:
+            bad.append("pasta inválida")
+        if bucket and not re.match(r"^[a-z0-9][a-z0-9.\-]{1,61}[a-z0-9]$", bucket):
+            bad.append("bucket inválido (minúsculas, números, ponto e hífen)")
+        if not re.match(r"^[a-z0-9-]{2,30}$", region):
+            bad.append("região inválida (ex.: sa-east-1)")
+        if endpoint and not re.match(r"^https?://[A-Za-z0-9.\-:\[\]]+/?$", endpoint):
+            bad.append("endpoint inválido (ex.: https://s3.exemplo.net)")
+        if keyf and not Path(keyf).is_absolute():
+            bad.append("a chave SSH precisa de caminho absoluto")
+        try:
+            port = int(f.get("port") or 0)
+            keep = int(f.get("keep") or 0)
+        except ValueError:
+            port, keep = -1, -1
+        if not 0 <= port <= 65535 or not 0 <= keep <= 365:
+            bad.append("porta ou retenção inválida")
+        if bad:
+            flash("Não gravado: " + "; ".join(bad) + ".", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        vals = {"enabled": f.get("enabled") == "1", "protocol": proto, "host": host, "port": port or None,
+                "username": user, "path": path_, "key_file": keyf, "tls": f.get("tls") == "1",
+                "passive": "1" in f.getlist("passive") or not f.getlist("passive"), "keep": keep, "bucket": bucket, "region": region,
+                "endpoint": endpoint}
+
+        def mutate(data):
+            from ruamel.yaml.comments import CommentedMap
+            if data.get("backup") is None:
+                data["backup"] = CommentedMap()
+            if data["backup"].get("remote") is None:
+                data["backup"]["remote"] = CommentedMap()
+            node = data["backup"]["remote"]
+            for k, v in vals.items():
+                if v in ("", None) and k not in ("enabled",):
+                    if k in node:
+                        del node[k]
+                else:
+                    node[k] = v
+        settings_edit(mutate, origin="Backup → servidor externo")
+        changed = []
+        for field, var in (("password", brem.PASSWORD_ENV), ("s3_access", brem.S3_ACCESS_ENV),
+                           ("s3_secret", brem.S3_SECRET_ENV), ("key_passphrase", "NOC_BACKUP_KEY_PASSPHRASE")):
+            v = f.get(field, "")
+            if f.get(field + "_clear") == "1" or (field.startswith("s3_") and f.get("s3_clear") == "1"):
+                envfile.set_var(env_path, var, None)
+                changed.append(f"{var} removida")
+            elif v:
+                try:
+                    envfile.set_var(env_path, var, v)
+                except ValueError as exc:
+                    flash(f"{var} não gravada: {exc}", "error")
+                    continue
+                changed.append(f"{var} gravada")
+        err = _backup_cron_install()            # o comentário da linha do cron mostra o destino
+        audit("backup-externo-config", brem.describe(brem.config(settings())),
+              ligado=vals["enabled"], segredos=", ".join(changed) or "sem alteração")
+        flash("Servidor externo gravado" + (" e ligado" if vals["enabled"] else " (desligado)")
+              + (f"; {', '.join(changed)} no .env" if changed else "") + "."
+              + (f" Crontab não atualizado: {err}" if err else ""), "error" if err else "ok")
+        return redirect(url_for("backup_page") + "#externo")
+
+    @app.post("/backup/externo/testar")
+    @admin_required
+    def backup_remote_test():
+        from ..core import backup_remote as brem
+        s = settings()
+        rcfg = brem.config(s)
+        try:
+            msg = brem.test(rcfg, _dotenv(), s.get("ssh") or {}, tmp_dir=state_dir)
+        except brem.UnknownHostKey as exc:
+            session["bk_trust"] = {"host": exc.host, "port": exc.port, "type": exc.key.get_name(),
+                                   "fp": exc.fingerprint}
+            audit("backup-externo-teste", brem.describe(rcfg), resultado="host key desconhecida")
+            flash(f"Teste: {exc}", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        except brem.RemoteError as exc:
+            audit("backup-externo-teste", brem.describe(rcfg), resultado=f"erro: {str(exc)[:200]}")
+            flash(f"Teste de envio para {brem.describe(rcfg)} falhou: {exc}", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        session.pop("bk_trust", None)
+        audit("backup-externo-teste", brem.describe(rcfg), resultado="ok")
+        flash(f"Teste: {msg}.", "ok")
+        return redirect(url_for("backup_page") + "#externo")
+
+    @app.post("/backup/externo/confiar")
+    @admin_required
+    def backup_remote_trust():
+        from ..core import jumphost as _jump
+        pend = session.get("bk_trust") or {}
+        s = settings()
+        ssh_cfg = s.get("ssh") or {}
+        if not pend or request.form.get("fp") != pend.get("fp"):
+            flash("Nada para confirmar — teste de novo.", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        try:
+            key = _jump.server_key(pend["host"], int(pend["port"]), timeout=15.0, ssh_cfg=ssh_cfg)
+        except Exception as exc:  # noqa: BLE001
+            flash(f"Não consegui conectar em {pend['host']}:{pend['port']}: {exc}", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        fp = _jump.fingerprint(key)
+        if fp != pend["fp"]:
+            session.pop("bk_trust", None)
+            flash("A chave mudou entre o teste e a confirmação — nada foi gravado. Teste de novo.", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        if _jump._host_keys(ssh_cfg).lookup(_jump.hostspec(pend["host"], int(pend["port"]))):
+            flash("Já existe outra chave gravada para este servidor no known_hosts — remova a antiga antes.", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        path = _jump.save_known_host(ssh_cfg, pend["host"], int(pend["port"]), key,
+                                     note=f"servidor de backup confirmado no painel por {g.user['name']} ({fp})")
+        session.pop("bk_trust", None)
+        audit("backup-externo-confiar", f"{pend['host']}:{pend['port']}", chave=f"{key.get_name()} {fp}",
+              arquivo=str(path))
+        flash(f"Chave {fp} do servidor de backup gravada em {path}. Teste o envio de novo.", "ok")
+        return redirect(url_for("backup_page") + "#externo")
+
+    _bk_running = threading.Lock()
+
+    @app.post("/backup/automatico/rodar")
+    @admin_required
+    def backup_auto_run_now():
+        from .. import __version__
+        from ..core import backup_auto as bauto
+        if not _bk_running.acquire(blocking=False):
+            flash("Já há um backup automático rodando.", "error")
+            return redirect(url_for("backup_page") + "#automatico")
+        s, env, who = settings(), _dotenv(), g.user["name"]
+        ip = request.remote_addr or ""
+        kh, rdir = _kh(), reports_dir()
+
+        def job() -> None:
+            from ..core import audit as _audit
+            try:
+                bauto.run(root, state_dir, log_dir, rdir, s, env, who, version=__version__, known_hosts=kh,
+                          origin="painel", audit=lambda a, t, **kw: _audit.write(log_dir, who, ip, a, t, **kw))
+            finally:
+                _bk_running.release()
+        threading.Thread(target=job, name="noc-backup-auto", daemon=True).start()
+        flash("Backup automático iniciado agora (gera, aplica a retenção e envia, se configurado). "
+              "Recarregue a página em alguns segundos para ver o resultado.", "ok")
+        return redirect(url_for("backup_page") + "#automatico")
+
+    @app.post("/backup/enviar")
+    @admin_required
+    def backup_send():
+        from ..core import backup as bk
+        from ..core import backup_remote as brem
+        name = request.form.get("name", "")
+        f = bk.backup_dir(state_dir) / name
+        if not bk.NAME_RE.match(name) or not f.is_file():
+            abort(404)
+        s = settings()
+        rcfg = brem.config(s)
+        try:
+            res = brem.send(f, rcfg, _dotenv(), s.get("ssh") or {})
+        except brem.UnknownHostKey as exc:
+            session["bk_trust"] = {"host": exc.host, "port": exc.port, "type": exc.key.get_name(),
+                                   "fp": exc.fingerprint}
+            flash(f"Não enviado: {exc}", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        except brem.RemoteError as exc:
+            audit("backup-envio-externo-falhou", name, destino=brem.describe(rcfg), erro=str(exc)[:300])
+            flash(f"Não enviado para {brem.describe(rcfg)}: {exc}", "error")
+            return redirect(url_for("backup_page"))
+        audit("backup-enviado-externo", name, destino=res.location, apagados=len(res.pruned))
+        flash(f"Backup {name} enviado: {res.location}." + (f" Apagados no destino (retenção): {', '.join(res.pruned)}."
+                                                           if res.pruned else "")
+              + (f" {res.prune_note}." if res.prune_note else ""), "ok")
+        return redirect(url_for("backup_page"))
 
     @app.post("/backup/baixar")
     @admin_required

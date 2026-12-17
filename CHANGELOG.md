@@ -18,6 +18,20 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.1.0] - 2026-12-17
+
+### Adicionado
+- Configurações → Backup em duas abas: **Backup** e **Restauração**.
+- **Backup automático local**: diário ou semanal, no horário escolhido, mantendo os N automáticos mais recentes
+  (os manuais nunca são apagados). Instala a linha no crontab num bloco próprio; **Executar agora**; resultado da
+  última execução na tela e em `state/backup_auto.json`. Configuração em `backup.auto` do `config/settings.yaml`.
+- **Backup automático em servidor externo** (`backup.remote`): FTP (com FTPS explícito), SFTP, SCP e Amazon S3 (ou
+  compatível: MinIO, Wasabi...). Segredos só no `.env`; SFTP/SCP conferem a host key (botão **Confiar nesta chave**
+  com a fingerprint); envio com nome temporário e renomeação no fim (FTP/SFTP); retenção remota dos automáticos
+  (FTP, SFTP, S3); **Testar envio**; **Enviar** um backup existente pela lista. S3 com assinatura SigV4 própria,
+  validada com os exemplos oficiais da AWS, sem dependência nova.
+- CLI: `noc-toolkit backup --auto` (o que o cron roda) e `noc-toolkit backup --send ARQUIVO`.
+
 ## [1.0.2] - 2026-12-17
 
 ### Corrigido
