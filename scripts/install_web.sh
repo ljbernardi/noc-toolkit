@@ -17,13 +17,16 @@
 #   6. confere se o painel responde e mostra o endereço.
 # 2FA (aplicativo autenticador) vem desativado: o painel recomenda ativar; o admin liga por usuário em Usuários.
 # Opções: --dir PASTA, --user USUARIO (dono do serviço; padrão: dono da pasta), -n/--server-name NOME,
-# --port 8088, --admin NOME (padrão admin), -y/--yes, --force (recria serviço e site), --dry-run.
+# --port 8088, --admin NOME (padrão admin), -y/--yes, --force (recria serviço e site), --dry-run,
+# --tls-cert ARQUIVO --tls-key ARQUIVO (site com HTTPS: 80 redireciona para 443; recomendado).
 set -uo pipefail
 
 DIR=""
 SVC_USER=""
 SERVER_NAME=""
 PORT=8088
+TLS_CERT=""
+TLS_KEY=""
 ADMIN=admin
 YES=0
 FORCE=0
@@ -35,6 +38,8 @@ while [ $# -gt 0 ]; do
     -n|--server-name) SERVER_NAME=$2; shift 2 ;;
     --port) PORT=$2; shift 2 ;;
     --admin) ADMIN=$2; shift 2 ;;
+    --tls-cert) TLS_CERT=$2; shift 2 ;;
+    --tls-key) TLS_KEY=$2; shift 2 ;;
     -y|--yes) YES=1; shift ;;
     --force) FORCE=1; shift ;;
     --dry-run) DRY=1; shift ;;
@@ -51,6 +56,14 @@ UNIT=noc-toolkit-web.service
 SITE=noc-toolkit-web
 
 case "$PORT" in ''|*[!0-9]*) echo "--port inválida: $PORT" >&2; exit 2 ;; esac
+if [ -n "$TLS_CERT$TLS_KEY" ]; then
+  if [ -z "$TLS_CERT" ] || [ -z "$TLS_KEY" ]; then echo "use --tls-cert e --tls-key juntos" >&2; exit 2; fi
+  for f in "$TLS_CERT" "$TLS_KEY"; do
+    case "$f" in /*) ;; *) echo "caminho do certificado/chave precisa ser absoluto: $f" >&2; exit 2 ;; esac
+    case "$f" in *[!A-Za-z0-9_./-]*) echo "caminho com caractere não aceito: $f" >&2; exit 2 ;; esac
+    [ "$DRY" -eq 1 ] || [ -f "$f" ] || { echo "não encontrado: $f" >&2; exit 2; }
+  done
+fi
 if ! [[ "$ADMIN" =~ ^[a-z0-9][a-z0-9_.-]{1,31}$ ]]; then echo "--admin inválido: $ADMIN" >&2; exit 2; fi
 if [ "$DRY" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then
   echo "Rode como root: sudo $0 $*   (ou --dry-run para só ver o que seria feito)" >&2
@@ -146,10 +159,18 @@ step "4. Site do nginx ($SITE)"
 [ -n "$SERVER_NAME" ] || SERVER_NAME=$(hostname -I 2>/dev/null | awk '{print $1}')
 [ -n "$SERVER_NAME" ] || SERVER_NAME=$(hostname -f 2>/dev/null || hostname)
 site_text() {
-  sed -e "s#server_name noc-painel.local;#server_name $SERVER_NAME;#" \
-      -e "s#proxy_pass http://127.0.0.1:[0-9]*;#proxy_pass http://127.0.0.1:$PORT;#" "$DIR/web/nginx-web.conf.example"
+  if [ -n "$TLS_CERT" ]; then
+    sed -e "s#server_name noc-painel.local;#server_name $SERVER_NAME;#g" \
+        -e "s#ssl_certificate     /etc/ssl/certs/noc-toolkit.crt;#ssl_certificate     $TLS_CERT;#" \
+        -e "s#ssl_certificate_key /etc/ssl/private/noc-toolkit.key;#ssl_certificate_key $TLS_KEY;#" \
+        -e "s#proxy_pass http://127.0.0.1:[0-9]*;#proxy_pass http://127.0.0.1:$PORT;#" "$DIR/web/nginx-web-https.conf.example"
+  else
+    sed -e "s#server_name noc-painel.local;#server_name $SERVER_NAME;#" \
+        -e "s#proxy_pass http://127.0.0.1:[0-9]*;#proxy_pass http://127.0.0.1:$PORT;#" "$DIR/web/nginx-web.conf.example"
+  fi
 }
 starget="$NGINX_AVAIL/$SITE"
+[ -n "$TLS_CERT" ] || info "AVISO: site sem HTTPS — senha, código 2FA e cookie da sessão vão em texto claro na rede. Recomendado: --tls-cert ARQ --tls-key ARQ (veja web/nginx-web-https.conf.example)"
 if [ ! -d "$NGINX_AVAIL" ]; then
   info "pulado: $NGINX_AVAIL não existe — instale o nginx (sudo apt install nginx) e rode de novo"
 else

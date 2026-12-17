@@ -34,7 +34,7 @@ REMOTE_DEFAULTS: dict[str, Any] = {
     "enabled": False, "protocol": "sftp", "host": "", "port": 0, "username": "", "password_env": PASSWORD_ENV,
     "key_file": "", "path": "noc-toolkit", "tls": True, "passive": True, "keep": 0, "timeout": 60,
     "bucket": "", "region": "us-east-1", "endpoint": "", "access_key_env": S3_ACCESS_ENV,
-    "secret_key_env": S3_SECRET_ENV, "encrypt": False,
+    "secret_key_env": S3_SECRET_ENV, "encrypt": "auto",
 }
 
 
@@ -56,7 +56,34 @@ def config(settings: dict[str, Any]) -> dict[str, Any]:
     cfg["port"] = int(cfg.get("port") or 0) or DEFAULT_PORT.get(cfg["protocol"], 22)
     cfg["keep"] = max(0, int(cfg.get("keep") or 0))
     cfg["timeout"] = max(5, int(cfg.get("timeout") or 60))
+    e = cfg.get("encrypt", "auto")
+    if not isinstance(e, bool):
+        txt = str(e).strip().lower()
+        e = True if txt in ("true", "1", "yes", "sim") else False if txt in ("false", "0", "no", "nao", "não") \
+            else "auto"
+    cfg["encrypt"] = e
     return cfg
+
+
+def will_encrypt(cfg: dict[str, Any], env: dict[str, str]) -> bool:
+    """Cifra no envio? true: sempre (sem senha = erro); false: nunca; auto (padrão): sempre que houver senha."""
+    from .backup_crypt import PASSWORD_ENV as ENC_ENV
+    if cfg.get("encrypt") == "auto":
+        return len(env.get(ENC_ENV) or "") >= 12
+    return bool(cfg.get("encrypt"))
+
+
+def warnings(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
+    """Riscos da configuração do envio (não impedem o envio)."""
+    out = []
+    if not will_encrypt(cfg, env):
+        out.append("os backups saem do servidor SEM criptografia (levam o .env com as senhas dos equipamentos e as "
+                   "chaves SSH): gere a senha de criptografia e deixe 'Cifrar antes de enviar' marcado")
+    if cfg["protocol"] == "ftp" and not cfg.get("tls"):
+        out.append("FTP sem TLS: usuário, senha e o arquivo passam em texto claro — marque 'FTP com TLS' ou use SFTP")
+    if cfg["protocol"] == "s3" and str(cfg.get("endpoint") or "").lower().startswith("http://"):
+        out.append("endpoint S3 por http://: o arquivo passa sem TLS — use https://")
+    return out
 
 
 def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
@@ -66,7 +93,7 @@ def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
     out = []
     if p not in PROTOCOLS:
         return [f"protocolo '{p}' inválido (use {', '.join(PROTOCOLS)})"]
-    if cfg.get("encrypt") and len(env.get(ENC_ENV) or "") < 12:
+    if cfg.get("encrypt") is True and len(env.get(ENC_ENV) or "") < 12:
         out.append(f"criptografia ligada sem senha (.env: {ENC_ENV}, mínimo 12 caracteres)")
     if p == "s3":
         if not cfg.get("bucket"):
@@ -117,7 +144,7 @@ def send(path: Path, cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str
     bad = problems(cfg, env)
     if bad:
         raise RemoteError("; ".join(bad))
-    if cfg.get("encrypt") and not path.name.endswith(".enc"):
+    if will_encrypt(cfg, env) and not path.name.endswith(".enc"):
         import tempfile
 
         from .backup_crypt import PASSWORD_ENV as ENC_ENV, CryptError, encrypt_file

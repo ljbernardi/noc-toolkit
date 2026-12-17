@@ -15,7 +15,8 @@ def setup(base: Path, owner: str | None = None) -> tuple[Path, dict]:
     inst = base / "opt" / "sistemas" / "noc-toolkit"
     (inst / "web").mkdir(parents=True)
     (inst / "scripts").mkdir()
-    for f in ("web/noc-toolkit-web.service.example", "web/nginx-web.conf.example", "scripts/install_web.sh"):
+    for f in ("web/noc-toolkit-web.service.example", "web/nginx-web.conf.example", "web/nginx-web-https.conf.example",
+              "scripts/install_web.sh"):
         shutil.copy2(ROOT / f, inst / f)
     venv = inst / ".venv" / "bin"
     venv.mkdir(parents=True)
@@ -57,6 +58,16 @@ def test_dry_run(tmp_path):
     assert not list((tmp_path / "systemd").iterdir()) and not list((tmp_path / "avail").iterdir())
 
 
+def test_tls_validation(tmp_path):
+    inst, env = setup(tmp_path)
+    r = go(inst, env, "--dry-run", "--tls-cert", "/x.crt")
+    assert r.returncode == 2 and "juntos" in r.stderr
+    r = go(inst, env, "--dry-run", "--tls-cert", "rel.crt", "--tls-key", "/k")
+    assert r.returncode == 2 and "absoluto" in r.stderr
+    r = go(inst, env, "--dry-run", "--tls-cert", "/a b.crt", "--tls-key", "/k")
+    assert r.returncode == 2 and "não aceito" in r.stderr
+
+
 def test_validation(tmp_path):
     inst, env = setup(tmp_path)
     assert go(inst, env, "--dry-run", "--port", "80a").returncode == 2
@@ -89,5 +100,18 @@ def test_real_run_as_root():
         assert "já está assim" in r2.stdout and "daemon-reload" not in r2.stdout
         r3 = go(inst, env, "-n", "outro", "--port", "8091")
         assert "já existe com outro conteúdo" in r3.stdout
+        assert "AVISO: site sem HTTPS" in r.stdout
+        # com HTTPS: 80 só redireciona, 443 com o certificado informado
+        crt, key = base / "c.crt", base / "c.key"
+        crt.write_text("x")
+        key.write_text("y")
+        r4 = go(inst, env, "-n", "painel.teste", "--port", "8091", "--force", "-y", "--tls-cert", str(crt),
+                "--tls-key", str(key))
+        site = (base / "avail" / "noc-toolkit-web").read_text()
+        assert r4.returncode == 0, r4.stderr
+        assert "return 301 https://$host$request_uri;" in site and "listen 443 ssl;" in site
+        assert f"ssl_certificate     {crt};" in site and f"ssl_certificate_key {key};" in site
+        assert site.count("server_name painel.teste;") == 2 and "proxy_pass http://127.0.0.1:8091;" in site
+        assert "AVISO: site sem HTTPS" not in r4.stdout
     finally:
         shutil.rmtree(base, ignore_errors=True)

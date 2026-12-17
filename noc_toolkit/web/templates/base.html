@@ -194,7 +194,7 @@ pre,code{overflow-wrap:anywhere}
         <a href="{{ url_for('marks_page') }}" class="{{ 'on' if ep.startswith('marks') }}">Tratativas</a>
         {% if can_view('executivo') %}<a href="{{ url_for('executive') }}" class="{{ 'on' if ep == 'executive' }}">Relatório executivo</a>{% endif %}
         <a href="{{ url_for('tags') }}" class="{{ 'on' if ep.startswith('tags') }}">Tags</a>
-        <a href="{{ url_for('ssh_keys') }}" class="{{ 'on' if ep == 'ssh_keys' }}">Host Keys{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %}</a>
+        {% if is_admin %}<a href="{{ url_for('ssh_keys') }}" class="{{ 'on' if ep == 'ssh_keys' }}">Host Keys{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %}</a>{% endif %}
         <a href="{{ url_for('auth_failures_page') }}" class="{{ 'on' if ep.startswith('auth_failures') }}">Falhas de autenticação{% if auth_fails %} <span class="pill critical">{{ auth_fails }}</span>{% endif %}</a>
       </div>
     </div>
@@ -202,10 +202,10 @@ pre,code{overflow-wrap:anywhere}
       <button type="button" class="menu-btn{{ ' on' if cfg_on }}" aria-haspopup="true">Configurações <span class="caret">▾</span></button>
       <div class="sub">
         <a href="{{ url_for('schedules') }}" class="{{ 'on' if ep.startswith('schedule') }}">Agendamentos</a>
-        <a href="{{ url_for('credentials') }}" class="{{ 'on' if ep.startswith('credential') }}">Credenciais</a>
+        {% if is_admin %}<a href="{{ url_for('credentials') }}" class="{{ 'on' if ep.startswith('credential') }}">Credenciais</a>
         <a href="{{ url_for('jump_hosts') }}" class="{{ 'on' if ep.startswith('jump') }}">Jump hosts</a>
         <a href="{{ url_for('identity_page') }}" class="{{ 'on' if ep == 'identity_page' }}">Identificação da Empresa</a>
-        {% if is_admin %}<a href="{{ url_for('users_page') }}" class="{{ 'on' if ep == 'users_page' }}">Usuários</a>
+        <a href="{{ url_for('users_page') }}" class="{{ 'on' if ep == 'users_page' }}">Usuários</a>
         <a href="{{ url_for('groups_page') }}" class="{{ 'on' if ep == 'groups_page' }}">Grupos</a>
         <a href="{{ url_for('backup_page') }}" class="{{ 'on' if ep == 'backup_page' }}">Backup</a>
         <a href="{{ url_for('firewall_page') }}" class="{{ 'on' if ep == 'firewall_page' }}">Firewall da aplicação</a>
@@ -237,12 +237,14 @@ sudo systemctl restart noc-toolkit-web</pre><span class="small muted">Só quem t
 <p class="small" style="margin:8px 0 4px">Com o 2FA, além da senha o login pede o código de 6 dígitos de um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator, Authy, FreeOTP…) — senha vazada sozinha não entra no painel.</p>
 <p style="margin:6px 0">{% if mfa_note.mine %}<a class="btn" href="{{ url_for('mfa_setup') }}">Ativar na minha conta</a> {% endif %}{% if is_admin and mfa_note.others %}<a class="btn sec" href="{{ url_for('users_page') }}">Ver usuários sem 2FA</a>{% endif %}</p>
 <span class="small muted">Administradores ativam ou desativam o 2FA de cada usuário em Configurações → Usuários. Desligar este aviso: <span class="mono">web.mfa_notice: false</span>.</span></details>{% endif %}
-{% if bk_alarm and bk_alarm.state == 'ativo' %}<div class="flash error bkalarm" role="alert"><b>⚠ ALARME: teste de restauração do backup falhou</b> em {{ (bk_alarm.last_fail.when or '').replace('T', ' ') }}{% if bk_alarm.fails > 1 %} ({{ bk_alarm.fails }} falhas desde {{ (bk_alarm.since or '').replace('T', ' ') }}){% endif %}: {{ bk_alarm.last_fail.message }}{% if bk_alarm.last_fail.file %} <span class="mono small">[{{ bk_alarm.last_fail.file }}]</span>{% endif %}. <a href="{{ url_for('backup_page', aba='restaurar') }}#teste">Ver testes de restauração</a>
+{% if http_note %}<details class="flash warning small"><summary><b>Painel acessado sem HTTPS</b> — senha, código 2FA e cookie da sessão estão indo em texto claro pela rede. Ver como ativar</summary>
+<p style="margin:6px 0">Gere o site do nginx com certificado: <span class="mono">sudo scripts/install_web.sh --tls-cert /etc/ssl/certs/noc-toolkit.crt --tls-key /etc/ssl/private/noc-toolkit.key --force</span> (modelo em <span class="mono">web/nginx-web-https.conf.example</span>). Com HTTPS, o cookie fica Secure sozinho e o painel envia o HSTS. Só administradores veem este aviso; desligar: <span class="mono">web.http_notice: false</span>.</p></details>
+{% endif %}{% if bk_alarm and bk_alarm.state == 'ativo' %}<div class="flash error bkalarm" role="alert"><b>⚠ ALARME: teste de restauração do backup falhou</b> em {{ (bk_alarm.last_fail.when or '').replace('T', ' ') }}{% if bk_alarm.fails > 1 %} ({{ bk_alarm.fails }} falhas desde {{ (bk_alarm.since or '').replace('T', ' ') }}){% endif %}: {{ bk_alarm.last_fail.message }}{% if bk_alarm.last_fail.file %} <span class="mono small">[{{ bk_alarm.last_fail.file }}]</span>{% endif %}. <a href="{{ url_for('backup_page', aba='restaurar') }}#teste">Ver testes de restauração</a>
 <form method="post" action="{{ url_for('backup_verify_ack') }}" class="row" style="margin-top:8px;align-items:flex-end"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
   <div><label class="small">Observação (opcional)</label><input name="note" maxlength="300" placeholder="ex.: verificando a senha de criptografia"></div>
   <div style="flex:0 0 auto"><button class="danger">Reconhecer alarme</button></div></form></div>
 {% elif bk_alarm %}<div class="flash warning small"><b>Alarme de backup reconhecido</b> por {{ bk_alarm.ack_by }} em {{ (bk_alarm.ack_at or '').replace('T', ' ') }}{% if bk_alarm.ack_note %} ({{ bk_alarm.ack_note }}){% endif %}: aguardando um teste de restauração com sucesso. Última falha: {{ bk_alarm.last_fail.message }}. <a href="{{ url_for('backup_page', aba='restaurar') }}#teste">Testar agora</a></div>{% endif %}
-{% if hk_alerts and request.endpoint != 'ssh_keys' %}<div class="flash error"><b>⚠ Host key SSH trocada em {{ hk_alerts }} equipamento(s)</b> — a coleta nesses equipamentos é recusada até alguém conferir. <a href="{{ url_for('ssh_keys') }}">Revisar em Host keys</a>.</div>{% endif %}
+{% if hk_alerts and request.endpoint != 'ssh_keys' %}<div class="flash error"><b>⚠ Host key SSH trocada em {{ hk_alerts }} equipamento(s)</b> — a coleta nesses equipamentos é recusada até alguém conferir. {% if is_admin %}<a href="{{ url_for('ssh_keys') }}">Revisar em Host keys</a>{% else %}Um administrador precisa revisar em Host keys{% endif %}.</div>{% endif %}
 {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
 {% if help_anchor %}<a class="helpq" href="{{ url_for('manual_page') }}#{{ help_anchor }}" title="Ajuda desta tela no manual" aria-label="Ajuda desta tela no manual">?</a>{% endif %}
 {% block body %}{% endblock %}

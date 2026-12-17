@@ -3,7 +3,7 @@
 <div class="card" id="tot-warming"><h2 style="margin-top:0">Calculando os totais…</h2>
 <p>Lendo os relatórios gerados até agora{% if W.total %}: <b>{{ W.done }}</b> de <b>{{ W.total }}</b>{% endif %}, em <b>{{ W.workers }}</b> processo(s) em paralelo. Só acontece na primeira vez (ou depois de limpar o cache): depois, só os relatórios novos são lidos. O painel continua livre enquanto isso — esta tela atualiza sozinha.</p>
 <div style="height:10px;border-radius:5px;background:var(--line);overflow:hidden"><div style="height:100%;width:{{ ((W.done / W.total * 100) if W.total else 3)|round(1) }}%;background:var(--accent)"></div></div>
-<p class="small muted">Processos: Configurações → <a href="{{ url_for('performance_page') }}">Desempenho</a>.</p>
+<p class="small muted">Processos: Configurações → {% if is_admin %}<a href="{{ url_for('performance_page') }}">Desempenho</a>{% else %}Desempenho{% endif %}.</p>
 </div>
 {% else %}
 {% set keep = {'view': 'totais', 't': sel_tags, 'op': op if sel_tags|length > 1 else None, 'dias': tp.days or None, 'sit': tp.sit or None} %}{% set keep_evo = dict(keep, evo=tp.evo or None) %}

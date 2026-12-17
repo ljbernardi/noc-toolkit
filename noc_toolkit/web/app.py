@@ -29,7 +29,7 @@ from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inv
 from ..core.settings import (DEFAULTS, COLOR_THEMES, color_theme, theme_css, with_user_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
                              identity_mutator, load_settings, logo_check, logo_path)
 from ..core.yamledit import edit_inventory
-from ..core.utils import yaml_load
+from ..core.utils import csv_row, yaml_load
 from . import cronblock, envfile
 from .auth import ROLES, Throttle, UserError, UserStore
 from .jobs import JobManager
@@ -376,9 +376,18 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     app = Flask(__name__, template_folder=str(Path(__file__).with_name("templates")), static_folder=None)
     app.secret_key = _secret_key(state_dir / "web_secret.key")
+    cs = str(web_cfg.get("cookie_secure", "auto")).strip().lower()
+    cookie_mode = "always" if cs in ("true", "1", "yes", "sim") else "never" if cs in ("false", "0", "no", "nao", "não") \
+        else "auto"
+    from flask.sessions import SecureCookieSessionInterface
+
+    class _Sessions(SecureCookieSessionInterface):
+        def get_cookie_secure(self, app_: Flask) -> bool:     # auto: Secure quando o acesso chegou por HTTPS
+            return cookie_mode == "always" or (cookie_mode == "auto" and request.is_secure)
+    app.session_interface = _Sessions()
     app.config.update(
         SESSION_COOKIE_NAME="noc_session", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
-        SESSION_COOKIE_SECURE=bool(web_cfg.get("cookie_secure", False)),
+        SESSION_COOKIE_SECURE=cookie_mode == "always",
         PERMANENT_SESSION_LIFETIME=timedelta(hours=float(web_cfg.get("session_hours", 8))),
         MAX_CONTENT_LENGTH=1024 * 1024 * 1024,        # 1 GB: só a restauração de backup; o resto é limitado a 2 MB
     )
@@ -402,6 +411,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return bool(u.get("mfa_required")) or (require_2fa_admin and u.get("role") == "admin") or \
             bool(u.get("groups") and users.mfa_groups(u))
     throttle = Throttle()
+    from .sessions import SessionRegistry
+    sessions_reg = SessionRegistry(state_dir, float(web_cfg.get("session_hours", 8)) * 3600)
+
+    def _start_session(name: str) -> str:
+        return sessions_reg.new(name, request.remote_addr or "", request.headers.get("User-Agent", ""))
     from .firewall import (MANUAL_CHOICES, Firewall, FirewallError, human, parse_policy, policy_text,
                            server_status, stage_label)
     from .geo import SOURCE_V4 as GEO_V4
@@ -616,14 +630,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         name = session.get("user")
         if name:
             u = users.get(name)
-            if u and u.get("rev") == session.get("rev") and (not u.get("totp_enabled") or session.get("mfa")):
+            if u and u.get("rev") == session.get("rev") and (not u.get("totp_enabled") or session.get("mfa")) \
+                    and sessions_reg.valid(session.get("sid"), name, request.remote_addr or ""):
                 g.user = u
         if g.user is None:
             if session.get("pending") and request.method == "GET":   # senha certa, falta o código
                 return redirect(url_for("mfa"))
             # tira só o login: o token do formulário (csrf) fica — senão um pedido paralelo do navegador
             # (ex.: /favicon.ico) troca o token e o login que está na tela falha
-            for k in ("user", "rev", "mfa"):
+            for k in ("user", "rev", "mfa", "sid"):
                 session.pop(k, None)
             if request.method == "GET":
                 return redirect(url_for("login", next=request.full_path if request.query_string else request.path))
@@ -661,6 +676,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["Cache-Control"] = "no-store"
+        if request.is_secure and web_cfg.get("hsts", True):
+            resp.headers["Strict-Transport-Security"] = "max-age=31536000"
         return resp
 
     # ------------------------------------------------------------------ paginação (20 / 50 / todos)
@@ -695,6 +712,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return request.path + ("?" + urlencode(args) if args else "")
 
     app.jinja_env.globals["page_url"] = page_url
+
+    def _http_note() -> bool:
+        """Aviso para administradores: painel acessado sem HTTPS (fora do próprio servidor)."""
+        if request.is_secure or not (g.get("user") or {}).get("role") or not is_admin():
+            return False
+        if not (settings().get("web") or {}).get("http_notice", True):
+            return False
+        host = (request.host or "").rsplit(":", 1)[0].strip("[]")
+        return host not in ("127.0.0.1", "localhost", "::1")
 
     def _bk_alarm() -> dict[str, Any] | None:
         """Alarme do teste de restauração (só para administradores)."""
@@ -744,7 +770,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "csrf": session["csrf"], "me": me, "is_admin": is_admin(), "ident": ident, "upd": upd,
                 "ip_warn": ip_warn, "mfa_note": _mfa_note(me),
                 "install_root": str(root),
-                "hk_alerts": hk_alerts, "auth_fails": auth_fails, "bk_alarm": _bk_alarm(),
+                "hk_alerts": hk_alerts, "auth_fails": auth_fails, "bk_alarm": _bk_alarm(), "http_note": _http_note(),
                 "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,
                 "require_2fa_admin": require_2fa_admin, "can_view": can_view, "can_exec": can_exec,
                 "PERM_MODULES": PERM_MODULES,
@@ -836,7 +862,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 session.update(pending=u["name"], prev=u["rev"], pts=int(time.time()), nxt=nxt,
                                csrf=secrets.token_urlsafe(32))
                 return redirect(url_for("mfa"))
-            session.update(user=u["name"], rev=u["rev"], csrf=secrets.token_urlsafe(32))
+            session.update(user=u["name"], rev=u["rev"], csrf=secrets.token_urlsafe(32), sid=_start_session(u["name"]))
             users.touch_login(u["name"])
             fw.ok(ip)
             g.user = u
@@ -873,7 +899,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             nxt = session.get("nxt") or url_for("index")
             session.clear()
             session.permanent = True
-            session.update(user=name, rev=u["rev"], mfa=True, csrf=secrets.token_urlsafe(32))
+            session.update(user=name, rev=u["rev"], mfa=True, csrf=secrets.token_urlsafe(32), sid=_start_session(name))
             users.touch_login(name)
             g.user = u
             audit("login", metodo="senha+2fa" if how == "totp" else "senha+recuperacao")
@@ -925,6 +951,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.post("/logout")
     def logout():
         audit("logout")
+        sessions_reg.drop(session.get("sid"))     # o cookie (mesmo copiado) deixa de valer na hora
         session.clear()
         return redirect(url_for("login"))
 
@@ -967,6 +994,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     @app.route("/conta", methods=["GET", "POST"])
     def account():
+        if request.method == "POST" and request.form.get("action") == "encerrar-outras":
+            n = sessions_reg.drop_user(g.user["name"], keep=session.get("sid"))
+            audit("sessoes-encerradas", g.user["name"], quantas=n)
+            flash(f"{n} outra(s) sessão(ões) encerrada(s)." if n else "Nenhuma outra sessão aberta.", "ok")
+            return redirect(url_for("account") + "#sessoes")
         if request.method == "POST":
             if not users.verify(g.user["name"], request.form.get("current", "")):
                 flash("Senha atual incorreta.", "error")
@@ -984,7 +1016,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     return redirect(url_for("account"))
         return render_template("account.html", THEMES=COLOR_THEMES, org_theme=color_theme(settings())[0],
                                THEME_CSS={k: theme_css(k, "panel") for k in COLOR_THEMES},
-                               my_theme=(g.user.get("prefs") or {}).get("color_theme", ""))
+                               my_theme=(g.user.get("prefs") or {}).get("color_theme", ""),
+                               my_sessions=sessions_reg.of_user(g.user["name"]), my_sid=session.get("sid"),
+                               fromts=lambda t: datetime.fromtimestamp(float(t)).strftime("%d/%m/%Y %H:%M"))
 
     # ------------------------------------------------------------------ relatórios
     _meta_cache: dict[tuple[str, float], dict[str, Any]] = {}
@@ -1240,10 +1274,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         w.writerow(["situacao", "severidade", "modulo", "equipamento", "tags", "objeto", "descricao", "vezes",
                     "primeira", "ultima", "relatorio"])
         for p in items:
-            w.writerow(["aberto" if p["open"] else "resolvido", "CRÍTICO" if p["severity"] == "critical" else "ALERTA",
-                        REPORT_MODULES.get(p["module"], p["module"]), p["device"], " ".join(p["tags"]),
-                        p["subject"], p["message"], p["count"], p["first"].strftime("%d/%m/%Y %H:%M"),
-                        p["last"].strftime("%d/%m/%Y %H:%M"), p["report"]])
+            w.writerow(csv_row(["aberto" if p["open"] else "resolvido",
+                                "CRÍTICO" if p["severity"] == "critical" else "ALERTA",
+                                REPORT_MODULES.get(p["module"], p["module"]), p["device"], " ".join(p["tags"]),
+                                p["subject"], p["message"], p["count"], p["first"].strftime("%d/%m/%Y %H:%M"),
+                                p["last"].strftime("%d/%m/%Y %H:%M"), p["report"]]))
         audit("exportar-totais", f"{len(items)} problema(s)", tags=",".join(tp["tags"]), dias=tp["days"],
               situacao=tp["sit"])
         name = f"totais_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"
@@ -1540,9 +1575,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         w.writerow(["severidade", "modulo", "equipamento", "objeto", "descricao", "tambem_em", "leitura",
                     "relatorio"])
         for p in items:
-            w.writerow(["CRÍTICO" if p["severity"] == "critical" else "ALERTA", p["module_label"], p["device"],
-                        p["subject"], p["message"], ", ".join(p["also_labels"]), p["ts"].strftime("%d/%m/%Y %H:%M"),
-                        p["report"]])
+            w.writerow(csv_row(["CRÍTICO" if p["severity"] == "critical" else "ALERTA", p["module_label"],
+                                p["device"], p["subject"], p["message"], ", ".join(p["also_labels"]),
+                                p["ts"].strftime("%d/%m/%Y %H:%M"), p["report"]]))
         audit("exportar-problemas", f"{len(items)} problema(s)", formato="csv", filtro="; ".join(_filter_summary(ctx)))
         name = f"problemas_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"
         return Response(buf.getvalue(), mimetype="text/csv; charset=utf-8",
@@ -2278,6 +2313,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "learn_host_keys": f.get("learn_host_keys") == "1", "description": desc}
 
     @app.get("/jump-hosts")
+    @admin_required
     def jump_hosts():
         return render_template("jump_hosts.html", rows=_jump_rows(), creds=sorted((settings().get("credentials") or {})),
                                test=None, strict=(settings().get("ssh") or {}).get("strict_host_key_checking", True))
@@ -2428,6 +2464,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     # ------------------------------------------------------------------ credenciais
     @app.get("/credenciais")
+    @admin_required
     def credentials(ctest: dict[str, Any] | None = None):
         s = settings()
         devs, _ = devices_safe()
@@ -2951,6 +2988,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return v if v in COLOR_THEMES else ""
 
     @app.get("/identificacao/previa")
+    @admin_required
     def identity_preview():
         """O relatório mais recente com o tema escolhido — só a resposta muda; nada é gravado."""
         tema = request.args.get("tema", "padrao")
@@ -3005,6 +3043,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return {}
 
     @app.route("/configuracoes/sistema", methods=["GET", "POST"])
+    @admin_required
     def system_settings_page():
         """Configurações → Sistema: as opções do config/settings.yaml (em branco = vale o padrão)."""
         fields = _schema()
@@ -3269,6 +3308,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                modules=_ss.DEVICE_MODULES, group=group)
 
     @app.route("/desempenho", methods=["GET", "POST"])
+    @admin_required
     def performance_page():
         """Configurações → Desempenho: coletas simultâneas, threads do painel e processos dos Totais."""
         s = settings()
@@ -3328,6 +3368,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                running_threads=app.config.get("NOC_THREADS"))
 
     @app.route("/identificacao", methods=["GET", "POST"])
+    @admin_required
     def identity_page():
         s = settings()
         if request.method == "POST":
@@ -3400,6 +3441,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     # ------------------------------------------------------------------ host keys SSH
     @app.route("/host-keys", methods=["GET", "POST"])
+    @admin_required
     def ssh_keys():
         from ..core import hostkeys as hk
         from ..core.sshinfo import host_lookup_key, missing_host_keys
@@ -4458,7 +4500,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "cron_ok": (installed or None) == (expected or None), "cron_installed": installed,
                 "cron_err": cron_err, "trust": session.get("bk_trust"),
                 "rport": (((s.get("backup") or {}).get("remote") or {}).get("port") or ""),
-                "has_enc": len(env.get(ENC_ENV) or "") >= 12, "newpw": _take_onetime(session.pop("bk_newpw_tok", None)),
+                "has_enc": len(env.get(ENC_ENV) or "") >= 12,
+                "rwarnings": brem.warnings(rcfg, env) if rcfg["enabled"] else [], "newpw": _take_onetime(session.pop("bk_newpw_tok", None)),
                 "health": bauto.health(s, state_dir), **_remote_listing(rcfg, env, s), **_verify_ctx(s)}
 
     _verify_running = threading.Lock()

@@ -1153,7 +1153,7 @@ def test_identity_in_settings_menu(inst):
     cfg = page[page.index("Configurações <span"):page.index("</nav>")]
     assert "identificacao" not in eq and "Identificação da Empresa</a>" in cfg
     assert "<h1>Identificação da Empresa</h1>" in login(app).get("/identificacao").get_data(as_text=True)
-    assert "Identificação da Empresa</a>" in login(app, "leitor", READ_PW).get("/").get_data(as_text=True)
+    assert "Identificação da Empresa</a>" not in login(app, "leitor", READ_PW).get("/").get_data(as_text=True)  # só admin
 
 
 def test_identity_color_themes(inst):

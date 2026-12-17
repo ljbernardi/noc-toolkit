@@ -47,7 +47,9 @@ ssh:
 # Painel web com login (noc-toolkit web) — opcional
 # web:
 #   session_hours: 8
-#   cookie_secure: false        # true com HTTPS no nginx
+#   cookie_secure: auto         # auto (padrão): cookie Secure quando o acesso chega por HTTPS; true/false fixa
+#   http_notice: true           # aviso para administradores quando o painel é acessado sem HTTPS
+#   hsts: true                  # Strict-Transport-Security nas respostas por HTTPS (o navegador passa a exigir HTTPS)
 #   behind_proxy: true            # IP do cliente pelo X-Forwarded-For/X-Real-IP do nginx
 #   proxy_hops: 1                 # 2 se houver balanceador na frente do nginx
 #   require_2fa_admin: false    # true = todo acesso total exige o aplicativo autenticador (Google Authenticator,
@@ -126,7 +128,8 @@ backup:
     # path: backups/noc-toolkit          # pasta (relativa à pasta inicial do usuário) ou prefixo no S3
     # tls: true               # FTP: FTPS explícito (recomendado)
     # passive: true           # FTP passivo
-    encrypt: false            # cifra antes de enviar (.tar.gz.enc); segredo NOC_BACKUP_ENCRYPTION_PASSWORD no .env
+    encrypt: auto             # auto: cifra (.tar.gz.enc) sempre que houver NOC_BACKUP_ENCRYPTION_PASSWORD no .env;
+                              # true: sem NOC_BACKUP_ENCRYPTION_PASSWORD não envia; false: nunca cifra (não recomendado)
     # keep: 14                # retenção no destino (só os automáticos; 0 = não apaga; SCP não apaga)
     # bucket: meu-bucket      # S3
     # region: sa-east-1       # S3

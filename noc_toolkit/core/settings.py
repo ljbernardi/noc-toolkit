@@ -37,7 +37,8 @@ DEFAULTS: dict[str, Any] = {
     },
     "web": {                         # painel web com login (noc-toolkit web)
         "session_hours": 8,
-        "cookie_secure": False,      # true com HTTPS no nginx
+        "cookie_secure": "auto",     # auto: cookie Secure quando o acesso chega por HTTPS; true/false fixa
+        "hsts": True,                # Strict-Transport-Security nas respostas por HTTPS
         "behind_proxy": True,        # confia no X-Forwarded-For/Proto do nginx (1 salto)
         "require_2fa_admin": False,  # true = todo acesso total exige o aplicativo autenticador (TOTP)
         "mfa_notice": True,          # aviso no topo para quem está sem 2FA (recomenda ativar)
