@@ -325,9 +325,11 @@ def build_parser() -> argparse.ArgumentParser:
                         help="usuários do painel web: add, passwd, role, 2fa-on, 2fa-off, reset-2fa, del, list",
                         description="Gerencia os usuários do painel web (state/web_users.json, hash scrypt). "
                                     "Perfis: admin (acesso total) e leitura.")
-    wu.add_argument("action", choices=["add", "passwd", "role", "2fa-on", "2fa-off", "reset-2fa", "del", "list"],
+    wu.add_argument("action", choices=["add", "passwd", "role", "2fa-on", "2fa-off", "reset-2fa", "del", "list",
+                                       "rotate-key"],
                     help="ação (2fa-on: o usuário cadastra o aplicativo autenticador no próximo acesso; 2fa-off: "
-                         "volta a só senha; reset-2fa: refaz o cadastro de quem perdeu o celular)")
+                         "volta a só senha; reset-2fa: refaz o cadastro de quem perdeu o celular; rotate-key: troca "
+                         "a chave das sessões — todos entram de novo depois de reiniciar o painel)")
     wu.add_argument("name", nargs="?", help="nome do usuário")
     wu.add_argument("--role", choices=["admin", "leitura"], help="perfil (add: padrão leitura; role: obrigatório)")
     wu.add_argument("--password-stdin", action="store_true",
@@ -688,12 +690,14 @@ def cmd_backup(args) -> int:
         print(f"ERRO: {exc}", file=sys.stderr)
         return EXIT_ERROR
     audit.write(log_dir, who, "cli", "backup-restaurado", src.name, arquivos=len(res["restored"]),
+                chave_sessao_trocada=res.get("session_key_rotated", False),
                 gerado_em=man.get("created"), gerado_por=man.get("user"), copia_anterior=pre.name)
     print(f"Restaurado: {len(res['restored'])} arquivo(s). Cópia do estado anterior: {pre}")
     if res.get("known_hosts_added"):
         print(f"known_hosts: {res['known_hosts_added']} host key(s) do backup acrescentada(s) em {kh} "
               "(as já conhecidas não foram trocadas)")
-    print("O log de auditoria não foi alterado. Reinicie o painel: sudo systemctl restart noc-toolkit-web")
+    print("O log de auditoria não foi alterado. A chave das sessões do painel foi trocada (a do backup nunca é "
+          "restaurada). Reinicie o painel: sudo systemctl restart noc-toolkit-web")
     if not args.no_hostkeys:
         _auto_hostkeys(args, None, "restauração")
     return EXIT_OK
@@ -1020,6 +1024,16 @@ def cmd_web_user(args) -> int:
         return pw
 
     try:
+        if args.action == "rotate-key":
+            from .core import audit
+            from .core.backup import SESSION_KEY, rotate_session_key
+            had = rotate_session_key(store.path.parent)
+            log_dir = Path(load_settings(_paths(args)[0])["general"].get("log_dir", "logs")).expanduser()
+            audit.write(log_dir if log_dir.is_absolute() else Path.cwd() / log_dir, getpass.getuser(), "cli",
+                        "chave-sessao-trocada", SESSION_KEY, havia=had)
+            print(("Chave das sessões apagada" if had else "Não havia chave de sessão") + f" ({store.path.parent / SESSION_KEY}). "
+                  "Reinicie o painel (sudo systemctl restart noc-toolkit-web): ele gera outra e todos entram de novo.")
+            return EXIT_OK
         if args.action == "list":
             rows = store.list()
             if not rows:

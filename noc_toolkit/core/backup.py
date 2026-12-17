@@ -35,7 +35,10 @@ MANIFEST = "MANIFEST.json"
 AUDIT_ARC = "logs/web-audit.log"
 KH_ARC = "ssh/known_hosts"
 NAME_RE = re.compile(r"^noc-toolkit-backup_\d{8}_\d{6}(?:_[a-z0-9-]{1,40})?\.tar\.gz$")
-STATE_SKIP = {"backups", "web_jobs", "web_import"}
+# chave que assina os cookies de sessão do painel: quem tem a chave forja a sessão de qualquer usuário (sem senha
+# nem 2FA). Nunca vai no backup; na restauração, a de um backup antigo é ignorada e a atual é trocada.
+SESSION_KEY = "web_secret.key"
+STATE_SKIP = {"backups", "web_jobs", "web_import", SESSION_KEY}
 SECRET_PREFIXES = (".env", "state/")             # restaurados com permissão 600
 RESTORABLE = ("config/", "inventory/", "state/", "reports/", "web/config.php", ".env")
 
@@ -217,7 +220,7 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
             n = _safe_name(m.name)
             if n == MANIFEST:
                 continue
-            if n == AUDIT_ARC:
+            if n in (AUDIT_ARC, f"state/{SESSION_KEY}"):
                 skipped.append(n)
                 continue
             data = tar.extractfile(m).read()  # type: ignore[union-attr]
@@ -259,8 +262,20 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
             restored.append(n)
             if progress:
                 progress(n)
+    rotated = rotate_session_key(state_dir)
     return {"manifest": {k: v for k, v in man.items() if k != "files"}, "restored": restored, "skipped": skipped,
-            "known_hosts_added": kh_added}
+            "known_hosts_added": kh_added, "session_key_rotated": rotated}
+
+
+def rotate_session_key(state_dir: Path) -> bool:
+    """Apaga a chave de sessão do painel: no próximo início o painel gera outra e todas as sessões abertas (e
+    qualquer cookie forjado com a chave antiga) deixam de valer. True se havia chave."""
+    p = Path(state_dir) / SESSION_KEY
+    try:
+        p.unlink()
+        return True
+    except FileNotFoundError:
+        return False
 
 
 def decrypt_for_restore(src: Path, state_dir: Path, password: str | None) -> Path:

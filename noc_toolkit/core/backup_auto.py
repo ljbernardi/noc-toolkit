@@ -56,8 +56,9 @@ def cron_block(cfg: dict[str, Any], root: Path, exe: str, log: str, global_args:
     g = " ".join(shlex.quote(a) for a in (global_args or []))
     cmd = (f"cd {shlex.quote(str(root))} && flock -n /tmp/noc-toolkit-backup-auto.lock {shlex.quote(exe)}"
            f"{' ' + g if g else ''} backup --auto >> {shlex.quote(log)} 2>&1")
-    return "\n".join([f"# backup automático: {when_text(cfg)}, mantém {cfg['keep']} no servidor"
-                      + ("" if not cfg.get("_remote") else f", envia para {cfg['_remote']}"),
+    from .schedule import one_line
+    return "\n".join(["# " + one_line(f"backup automático: {when_text(cfg)}, mantém {cfg['keep']} no servidor"
+                                     + ("" if not cfg.get("_remote") else f", envia para {cfg['_remote']}"), 300),
                       f"{m} {h} * * {dow} {cmd}"])
 
 

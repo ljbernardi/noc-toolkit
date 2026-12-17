@@ -18,6 +18,25 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.3.1] - 2026-12-17
+
+### Segurança
+- **Injeção de comando no crontab pela descrição da agenda** (alta): uma descrição com quebra de linha (ou `\r`,
+  tabulação vertical, separadores Unicode) virava uma linha de comando do cron, executada como o usuário do serviço.
+  Agora todo texto livre que vai para o crontab é reduzido a uma linha sem caracteres de controle (ao gravar no
+  painel e ao ler o `schedule.yaml`), e o bloco inteiro é conferido antes de instalar: linha que não seja
+  comentário ou entrada gerada pelo toolkit faz a gravação ser recusada. Vale para agendas, backup automático e
+  teste de restauração.
+- **Chave das sessões do painel nos backups** (alta): `state/web_secret.key`, que assina os cookies de sessão, ia no
+  backup; com ela dava para forjar a sessão de qualquer usuário sem senha nem 2FA. Agora ela nunca vai no backup, a
+  de um backup antigo é ignorada na restauração e a restauração troca a chave atual (todos entram de novo depois de
+  reiniciar). Novo `noc-toolkit web-user rotate-key` para trocar à mão; o painel corrige a permissão do arquivo
+  para 600 ao subir.
+
+### Recomendado depois de atualizar
+- `noc-toolkit web-user rotate-key` e reiniciar o painel; apagar do servidor externo (e de outras cópias) os
+  backups gerados antes desta versão, que contêm a chave antiga.
+
 ## [1.3.0] - 2026-12-17
 
 ### Adicionado
