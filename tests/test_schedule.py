@@ -55,7 +55,8 @@ def test_crontab_lines_flock_and_quoting():
     out = crontab(jobs, Path("/opt/noc toolkit"), "/opt/noc toolkit/.venv/bin/noc-toolkit",
                   Path("/opt/noc toolkit/config/schedule.yaml"))
     line = next(ln for ln in out.splitlines() if not ln.startswith("#"))
-    assert line.startswith("5 6 * * 1,3,4,5 cd '/opt/noc toolkit' && flock -n /tmp/noc-toolkit-sul.lock ")
+    assert line.startswith("5 6 * * 1,3,4,5 cd '/opt/noc toolkit' && mkdir -p '/opt/noc toolkit/state/locks' && "
+                           "flock -n '/opt/noc toolkit/state/locks'/agenda-sul.lock ")
     assert "schedule run --file '/opt/noc toolkit/config/schedule.yaml' sul >> logs/schedule.log 2>&1" in line
     assert "# (desativada) off" in out and "0 1 * * *" not in out
 

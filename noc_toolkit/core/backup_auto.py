@@ -47,14 +47,16 @@ def when_text(cfg: dict[str, Any]) -> str:
     return (f"toda {WEEKDAYS[cfg['weekday']]}" if cfg["frequency"] == "weekly" else "todo dia") + f" às {cfg['time']}"
 
 
-def cron_block(cfg: dict[str, Any], root: Path, exe: str, log: str, global_args: list[str] | None = None) -> str | None:
+def cron_block(cfg: dict[str, Any], root: Path, exe: str, log: str, global_args: list[str] | None = None,
+               lock_dir: Path | None = None) -> str | None:
     """Linha do cron do backup automático (None = desligado)."""
     if not cfg["enabled"]:
         return None
     h, m = (int(x) for x in cfg["time"].split(":"))
     dow = str(cfg["weekday"]) if cfg["frequency"] == "weekly" else "*"
     g = " ".join(shlex.quote(a) for a in (global_args or []))
-    cmd = (f"cd {shlex.quote(str(root))} && flock -n /tmp/noc-toolkit-backup-auto.lock {shlex.quote(exe)}"
+    ld = shlex.quote(str(lock_dir or (Path(root) / "state" / "locks")))
+    cmd = (f"cd {shlex.quote(str(root))} && mkdir -p {ld} && flock -n {ld}/backup-auto-cron.lock {shlex.quote(exe)}"
            f"{' ' + g if g else ''} backup --auto >> {shlex.quote(log)} 2>&1")
     from .schedule import one_line
     return "\n".join(["# " + one_line(f"backup automático: {when_text(cfg)}, mantém {cfg['keep']} no servidor"

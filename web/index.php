@@ -17,9 +17,9 @@
  *   NOC_TV_REFRESH   modo TV (?tv=1): recarrega a cada N segundos (padrão: 120)
  *
  *   NOC_PDF_BROWSER  Chromium/Chrome para "Gerar PDF" (padrão: procura chromium/google-chrome)
- *   NOC_PDF_GENERATE 0 desliga o botão "Gerar PDF" (padrão: ligado se houver navegador e proc_open)
+ *   NOC_PDF_GENERATE 1 liga o botão "Gerar PDF" (padrão: desligado; precisa de navegador e proc_open)
  *
- *   NOC_EXEC_GENERATE 0 desliga o botão "Gerar relatório executivo" (padrão: ligado se o toolkit for encontrado)
+ *   NOC_EXEC_GENERATE 1 liga o botão "Gerar relatório executivo" (padrão: desligado; precisa do toolkit)
  *   NOC_TOOLKIT_DIR   pasta do toolkit (config/, state/)   (padrão: a pasta acima da de relatórios)
  *   NOC_TOOLKIT_BIN   executável noc-toolkit               (padrão: <NOC_TOOLKIT_DIR>/.venv/bin/noc-toolkit)
  *
@@ -38,8 +38,10 @@ $config = [
     'theme'       => getenv('NOC_THEME') ?: 'auto',
     'tv_refresh'  => (int)(getenv('NOC_TV_REFRESH') ?: 120),
     'pdf_browser' => getenv('NOC_PDF_BROWSER') ?: '',
-    'pdf_generate' => getenv('NOC_PDF_GENERATE') !== '0',
-    'exec_generate' => getenv('NOC_EXEC_GENERATE') !== '0',
+    // sem autenticação neste modo: gerar PDF e o executivo abre processos no servidor para qualquer visitante;
+    // desligados por padrão (ligue em web/config.php ou com NOC_PDF_GENERATE=1 / NOC_EXEC_GENERATE=1)
+    'pdf_generate' => getenv('NOC_PDF_GENERATE') === '1',
+    'exec_generate' => getenv('NOC_EXEC_GENERATE') === '1',
     'toolkit_dir' => getenv('NOC_TOOLKIT_DIR') ?: '',
     'toolkit_bin' => getenv('NOC_TOOLKIT_BIN') ?: '',
 ];
@@ -55,7 +57,7 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -192,6 +194,22 @@ function is_snap_browser(string $path): bool
 }
 
 /** Caminho seguro de um relatório: só nome simples (.html/.json) dentro da pasta. */
+/** Pasta temporária só deste usuário (0700, conferida): locks e arquivos de trabalho fora do /tmp compartilhado,
+ *  onde outro usuário do servidor poderia criar o arquivo antes e segurar o lock ou trocar o conteúdo. */
+function private_tmp(): string
+{
+    $base = rtrim(sys_get_temp_dir(), '/') . '/noc-toolkit-' . (function_exists('posix_geteuid') ? posix_geteuid() : getmyuid());
+    if (!is_dir($base)) {
+        @mkdir($base, 0700);
+    }
+    $st = @lstat($base);
+    if ($st === false || is_link($base) || ($st['mode'] & 0077) !== 0
+        || (function_exists('posix_geteuid') && $st['uid'] !== posix_geteuid())) {
+        pdf_fail(500, "Pasta temporária insegura: $base (precisa ser do usuário do PHP, 0700, sem link).");
+    }
+    return $base;
+}
+
 function safe_path(?string $dir, string $name, string $ext): ?string
 {
     if ($dir === null || !preg_match('/^[A-Za-z0-9][A-Za-z0-9_.\-]{0,200}\.' . $ext . '$/', $name)) {
@@ -535,11 +553,11 @@ function pdf_generate(array $config, ?string $dir): void
     if ($name === null) {
         pdf_fail(400, 'Nome inválido: até ' . PDF_NAME_MAX . ' caracteres, sem < > : " / \\ | ? * e sem nomes reservados (CON, NUL, COM1...).');
     }
-    $lock = fopen(sys_get_temp_dir() . '/noc-toolkit-pdf.lock', 'c');
+    $lock = fopen(private_tmp() . '/pdf.lock', 'c');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
         pdf_fail(429, 'Outro PDF está sendo gerado agora; tente de novo em alguns segundos.');
     }
-    $tmp = sys_get_temp_dir() . '/noc-pdf-' . bin2hex(random_bytes(8));
+    $tmp = private_tmp() . '/pdf-' . bin2hex(random_bytes(8));
     mkdir($tmp, 0700);
     try {
         file_put_contents("$tmp/r.html", pdf_prepare((string)file_get_contents($src), $name, ($_POST['only'] ?? '') === '1'));
@@ -633,11 +651,11 @@ function exec_generate(array $config, ?string $dir): void
                 . "sudo setfacl -m u:$user:x " . dirname($f) . " && sudo setfacl -m u:$user:r $f   (ver README, painel web).");
         }
     }
-    $lock = fopen(sys_get_temp_dir() . '/noc-toolkit-exec.lock', 'c');
+    $lock = fopen(private_tmp() . '/exec.lock', 'c');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
         pdf_fail(429, 'Outro relatório executivo está sendo gerado agora; tente de novo em alguns segundos.');
     }
-    $tmp = sys_get_temp_dir() . '/noc-exec-' . bin2hex(random_bytes(8));
+    $tmp = private_tmp() . '/exec-' . bin2hex(random_bytes(8));
     mkdir($tmp, 0700);
     try {
         $cmd = [$bin, 'executive-report', '--days', (string)$days, '-o', $tmp];

@@ -117,6 +117,11 @@ def title_banner(title: str) -> str:
 
 def html_to_pdf(html: str, pdf_path: Path, settings: dict[str, Any], timeout: int = 120,
                 only_problems: bool = False, title: str | None = None, portrait: bool = False) -> Path:
+    if hasattr(os, "geteuid") and os.geteuid() == 0 and \
+            not (settings.get("general") or {}).get("pdf_allow_root", False):
+        raise PdfError("o PDF não é gerado como root: o Chromium só abre como root sem o sandbox (--no-sandbox), e o "
+                       "relatório tem texto vindo dos equipamentos. Rode o painel/CLI com o usuário da instalação "
+                       "(ou, por sua conta, general.pdf_allow_root: true)")
     browser = find_browser(settings)
     if not browser:
         raise PdfError("nenhum Chromium/Chrome encontrado para gerar o PDF — instale (Debian: sudo apt install "

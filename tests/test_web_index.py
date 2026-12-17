@@ -19,6 +19,8 @@ def php(code: str, reports: Path, bare: bool = False) -> str:
     # checkout é a própria instalação (ex.: /opt/noc-toolkit) e ignora o toolkit falso de _fake_toolkit()
     env = dict(os.environ, NOC_REPORTS_DIR=str(reports), NOC_TITLE="Teste <CGR>", NOC_TIMEZONE="America/Sao_Paulo",
                NOC_TOOLKIT_DIR=str(reports.parent))
+    env.setdefault("NOC_PDF_GENERATE", "1")       # desligados por padrão (modo sem login): os testes ligam
+    env.setdefault("NOC_EXEC_GENERATE", "1")
     r = subprocess.run(["php"] + (["-n"] if bare else []) + ["-r", code], cwd=ROOT, env=env, capture_output=True,
                        text=True, timeout=30)
     assert r.returncode == 0, r.stderr
@@ -292,3 +294,14 @@ def test_exec_generate_failure_explains_permission(tmp_path):
     out = php(post + 'include "web/index.php";', rep)
     assert out.startswith("O toolkit não gerou o relatório: o PHP (usuário ")
     assert "não tem permissão em /opt/noc-toolkit/logs/noc-toolkit.log" in out
+
+
+def test_generate_buttons_off_by_default(tmp_path, monkeypatch):
+    """Modo sem autenticação: gerar PDF e o executivo (processos no servidor) vêm desligados."""
+    monkeypatch.setenv("NOC_PDF_GENERATE", "")
+    monkeypatch.setenv("NOC_EXEC_GENERATE", "")
+    d = tmp_path / "reports"
+    d.mkdir()
+    make_reports(d)
+    out = php("$_GET=[]; include 'web/index.php';", d)
+    assert "Gerar PDF" not in out and "Gerar relatório executivo" not in out

@@ -17,9 +17,15 @@ server {
     server_tokens off;
     add_header X-Content-Type-Options nosniff always;
 
-    # Recomendado: restringir à rede do NOC e/ou exigir senha
-    # allow 10.0.0.0/8;
-    # deny all;
+    # Este painel não tem login: só a rede interna chega nele (ajuste às redes do NOC; acrescente auth_basic se quiser
+    # senha). Tirar estas linhas deixa os relatórios abertos para qualquer um que alcance o servidor.
+    allow 127.0.0.1;
+    allow ::1;
+    allow 10.0.0.0/8;
+    allow 172.16.0.0/12;
+    allow 192.168.0.0/16;
+    allow 100.64.0.0/10;
+    deny all;
     # auth_basic "NOC";
     # auth_basic_user_file /etc/nginx/noc-toolkit.htpasswd;   # htpasswd -c /etc/nginx/noc-toolkit.htpasswd usuario
 

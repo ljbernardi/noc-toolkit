@@ -6,6 +6,13 @@ import pytest
 from noc_toolkit.core import pdf
 
 
+@pytest.fixture(autouse=True)
+def _not_root(monkeypatch, request):
+    """Os testes rodam como usuário comum (como no CI); o caso root tem teste próprio."""
+    if "as_root" not in request.node.name:
+        monkeypatch.setattr(pdf.os, "geteuid", lambda: 1000)
+
+
 def test_find_browser(monkeypatch, tmp_path):
     monkeypatch.setattr(pdf, "EXTRA_PATHS", ())
     monkeypatch.setattr(pdf.shutil, "which", lambda n: f"/usr/bin/{n}" if n == "google-chrome" else None)
@@ -115,3 +122,18 @@ def test_safe_pdf_name_and_title(monkeypatch, tmp_path):
     cli.main(["bgp", "--demo", "-q", "--pdf-title", "Chamado 9: Op/X", "-o", str(tmp_path)])
     assert seen["title"] == "Chamado 9 OpX"
     assert cli.main(["executive-report", "--demo", "--pdf-title", "CON", "-o", str(tmp_path)]) == cli.EXIT_ERROR
+
+
+def test_refuses_as_root(monkeypatch, tmp_path):
+    monkeypatch.setattr(pdf.os, "geteuid", lambda: 0)
+    with pytest.raises(pdf.PdfError, match="não é gerado como root"):
+        pdf.html_to_pdf("<html></html>", tmp_path / "x.pdf", {"general": {}})
+
+
+def test_allowed_as_root_when_configured(monkeypatch, tmp_path):
+    monkeypatch.setattr(pdf.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(pdf, "find_browser", lambda s: None)
+    with pytest.raises(pdf.PdfError, match="nenhum Chromium"):       # passou da recusa de root
+        pdf.html_to_pdf("<html></html>", tmp_path / "x.pdf", {"general": {"pdf_allow_root": True}})
+    cmd = pdf.browser_command("/usr/bin/chromium", tmp_path / "a.html", tmp_path / "a.pdf", tmp_path / "p")
+    assert "--no-sandbox" in cmd

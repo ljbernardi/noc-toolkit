@@ -11,9 +11,9 @@ return [
     'max_files'   => 3000,                           // relatórios listados (os mais recentes)
     'theme'       => 'auto',                         // tema padrão: auto (sistema) | light | dark — o botão prevalece
     'tv_refresh'  => 120,                            // modo TV (?tv=1): recarrega a cada N segundos
-    'pdf_generate' => true,                          // botão "Gerar PDF" (precisa do chromium no servidor)
+    'pdf_generate' => false,                         // botão "Gerar PDF" (abre processo no servidor: ligue só com acesso restrito no nginx)
     // 'pdf_browser' => '/usr/bin/google-chrome-stable', // padrão: chromium/google-chrome .deb antes do snap
-    'exec_generate' => true,                         // botão "Gerar relatório executivo" (ver README, painel web)
+    'exec_generate' => false,                         // botão "Gerar relatório executivo" (ver README, painel web)
     // 'toolkit_dir' => '/opt/noc-toolkit',          // padrão: a instalação (acima de web/) ou a acima de reports_dir
     // 'toolkit_bin' => '/opt/noc-toolkit/.venv/bin/noc-toolkit',
 ];

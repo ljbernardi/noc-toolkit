@@ -18,6 +18,9 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.\-]{1,31}$")
 MIN_PASSWORD = 10
 MAX_FAILS = 5
 LOCK_SECONDS = 15 * 60
+# senha errada vinda de vários IPs para o mesmo usuário (ataque distribuído): trava o usuário só com muitas falhas,
+# para que alguém de outro IP não consiga travar o administrador legítimo com 5 tentativas
+USER_MAX_FAILS = 50
 # hash fixo para comparar mesmo quando o usuário não existe (o tempo de resposta não revela quem existe)
 _DUMMY = generate_password_hash("noc-toolkit-dummy-password", method="scrypt")
 
@@ -365,14 +368,14 @@ class Throttle:
     def _recent(self, key: str, now: float) -> list[float]:
         return [t for t in self._fails.get(key, []) if now - t < LOCK_SECONDS]
 
-    def locked(self, *keys: str) -> int:
+    def locked(self, *keys: str, limit: int = MAX_FAILS) -> int:
         now = time.time()
         with self._lock:
             worst = 0
             for k in keys:
                 r = self._recent(k, now)
-                if len(r) >= MAX_FAILS:
-                    worst = max(worst, int(LOCK_SECONDS - (now - r[-MAX_FAILS])))
+                if len(r) >= limit:
+                    worst = max(worst, int(LOCK_SECONDS - (now - r[-limit])))
             return worst
 
     def fail(self, *keys: str) -> None:

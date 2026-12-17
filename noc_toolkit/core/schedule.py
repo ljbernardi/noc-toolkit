@@ -180,9 +180,12 @@ def load_schedule(path: Path, modules: Iterable[str]) -> list[Job]:
 
 
 def crontab(jobs: list[Job], root: Path, exe: str, schedule_file: Path, log: str = "logs/schedule.log",
-            global_args: list[str] | None = None) -> str:
+            global_args: list[str] | None = None, lock_dir: Path | None = None) -> str:
     """Linhas do cron, uma por horário. ``flock -n`` impede a mesma tarefa de rodar em dobro."""
     g = " ".join(shlex.quote(a) for a in (global_args or []))
+    # locks numa pasta do toolkit (state/locks), não no /tmp: lá outro usuário do servidor poderia criar o arquivo
+    # antes e segurar o lock (a agenda nunca rodaria)
+    ld = shlex.quote(str(lock_dir or (Path(root) / "state" / "locks")))
     lines = [f"# NOC Automation Toolkit — gerado por 'noc-toolkit schedule crontab' a partir de {schedule_file}",
              "# Regere depois de mudar o schedule.yaml. Horários no fuso do servidor."]
     for j in jobs:
@@ -191,7 +194,7 @@ def crontab(jobs: list[Job], root: Path, exe: str, schedule_file: Path, log: str
             continue
         lines.append("# " + one_line(f"{j.name}: {', '.join(j.modules)} — {j.filter_text}"
                                      + (f" — {j.description}" if j.description else ""), 400))
-        cmd = (f"cd {shlex.quote(str(root))} && flock -n /tmp/noc-toolkit-{j.name}.lock "
+        cmd = (f"cd {shlex.quote(str(root))} && mkdir -p {ld} && flock -n {ld}/agenda-{j.name}.lock "
                f"{shlex.quote(exe)}{' ' + g if g else ''} schedule run --file {shlex.quote(str(schedule_file))} "
                f"{j.name} >> {log} 2>&1")
         for expr in j.cron:

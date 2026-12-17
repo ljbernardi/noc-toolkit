@@ -41,8 +41,9 @@ tr.lv-ERROR td,tr.lv-CRITICAL td{background:rgba(207,34,46,.07)}tr.lv-WARNING td
 </table></div>
 {{ pager(P) }}
 {% else %}
-{% if check.ok %}<div class="flash ok">Log íntegro: {{ check.lines }} registro(s) encadeados por SHA-256{% if check.legacy %} ({{ check.legacy }} de antes do encadeamento){% endif %}. Nenhum registro foi apagado ou alterado.</div>
-{% else %}<div class="flash error">ATENÇÃO: o encadeamento do log quebra na linha {{ check.broken_at }} — um registro anterior a ela foi apagado ou alterado fora do painel.</div>{% endif %}
+{% if check.ok %}<div class="flash ok">Log íntegro: {{ check.lines }} registro(s) encadeados por SHA-256{% if check.legacy %} ({{ check.legacy }} de antes do encadeamento){% endif %}; {{ check.signed }} com assinatura HMAC conferida{% if check.unsigned %} ({{ check.unsigned }} de antes da assinatura){% endif %}{% if check.unverified %}; {{ check.unverified }} assinado(s) com uma chave que não está neste servidor{% endif %}. Nenhum registro foi apagado ou alterado.</div>
+{% elif check.bad_mac_at and not check.broken_at %}<div class="flash error">ATENÇÃO: a assinatura HMAC não confere na linha {{ check.bad_mac_at }} — o registro foi reescrito por quem não tem a chave do log (o encadeamento pode ter sido refeito junto).</div>
+{% else %}<div class="flash error">ATENÇÃO: o encadeamento do log quebra na linha {{ check.broken_at }} — um registro anterior a ela foi apagado ou alterado fora do painel.{% if check.bad_mac_at %} A assinatura HMAC também não confere a partir da linha {{ check.bad_mac_at }}.{% endif %}</div>{% endif %}
 <p class="muted small">Arquivo <span class="mono">{{ path }}</span> — só recebe registros novos: o painel e o toolkit não apagam nem alteram este log (nem a restauração de backup). Senhas nunca são registradas.</p>
 {% call fbox('Busca', q, ('busca: ' ~ q) if q else 'usuário, ação, alvo, IP', 'filtros') %}<form class="row" method="get"><div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="usuário, ação, alvo, IP" style="width:100%"></div><div style="flex:0 0 auto" class="nw"><button>Filtrar</button>{% if q %} <a class="btn sec" href="{{ url_for('audit_page') }}">Limpar</a>{% endif %}</div></form>{% endcall %}
 <div class="row card dlbar" style="align-items:center;gap:8px">

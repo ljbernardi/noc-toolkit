@@ -408,7 +408,8 @@ def test_auto_run_local_retention_and_remote(tmp_path, s3):
 def test_cron_block():
     cfg = bauto.config({"backup": {"auto": {"enabled": True, "frequency": "weekly", "weekday": 6, "time": "3:05"}}})
     line = bauto.cron_block(cfg, Path("/opt/x"), "/opt/x/.venv/bin/noc-toolkit", "/opt/x/logs/backup.log")
-    assert "5 3 * * 6 cd /opt/x && flock -n /tmp/noc-toolkit-backup-auto.lock /opt/x/.venv/bin/noc-toolkit " \
+    assert "5 3 * * 6 cd /opt/x && mkdir -p /opt/x/state/locks && flock -n /opt/x/state/locks/backup-auto-cron.lock " \
+           "/opt/x/.venv/bin/noc-toolkit " \
            "backup --auto >> /opt/x/logs/backup.log 2>&1" in line and "toda sábado" in line
     assert bauto.cron_block(bauto.config({}), Path("/x"), "e", "l") is None
     from noc_toolkit.web import cronblock
@@ -652,4 +653,27 @@ def test_cli_verify(tmp_path, monkeypatch, capsys):
     assert "teste de restauração OK" in capsys.readouterr().out and bver.alarm(state) is None
     cfg = bver.config({"backup": {"verify": {"enabled": True, "frequency": "daily", "time": "4:10"}}})
     line = bver.cron_line(cfg, Path("/x"), "/x/bin/noc-toolkit", "/x/logs/backup.log")
-    assert "10 4 * * * cd /x && flock -n /tmp/noc-toolkit-backup-verify.lock /x/bin/noc-toolkit backup --verify" in line
+    assert ("10 4 * * * cd /x && mkdir -p /x/state/locks && flock -n /x/state/locks/backup-verify-cron.lock "
+            "/x/bin/noc-toolkit backup --verify") in line and "/tmp" not in line
+
+
+def test_cli_backup_reads_backup_secrets_from_dotenv(tmp_path, s3, monkeypatch, capsys):
+    """O cron não tem as variáveis no ambiente: o backup lê só as NOC_BACKUP_* do .env."""
+    from noc_toolkit.cli import main
+    root = tmp_path / "inst"
+    (root / "config").mkdir(parents=True)
+    (root / "inventory").mkdir()
+    (root / "inventory" / "devices.yaml").write_text("devices: []\n")
+    remote = "\n".join(f"    {k}: {v}" for k, v in dict(s3, enabled="true").items())
+    (root / "config" / "settings.yaml").write_text(f"backup:\n  remote:\n{remote}\n")
+    (root / ".env").write_text("".join(f"{k}='{v}'\n" for k, v in S3ENV.items())
+                               + "NOC_SSH_PASSWORD='nao-deve-carregar'\n")
+    (root / ".env").chmod(0o600)
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for k in [*S3ENV, "NOC_SSH_PASSWORD"]:
+        monkeypatch.delenv(k, raising=False)
+    assert main(["backup", "--auto"]) == 0
+    assert "OK s3://bkt/noc/" in capsys.readouterr().out
+    import os
+    assert "NOC_SSH_PASSWORD" not in os.environ

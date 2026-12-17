@@ -48,13 +48,15 @@ def when_text(cfg: dict[str, Any]) -> str:
     return (f"toda {WEEKDAYS[cfg['weekday']]}" if cfg["frequency"] == "weekly" else "todo dia") + f" às {cfg['time']}"
 
 
-def cron_line(cfg: dict[str, Any], root: Path, exe: str, log: str, global_args: list[str] | None = None) -> str | None:
+def cron_line(cfg: dict[str, Any], root: Path, exe: str, log: str, global_args: list[str] | None = None,
+              lock_dir: Path | None = None) -> str | None:
     if not cfg["enabled"]:
         return None
     h, m = (int(x) for x in cfg["time"].split(":"))
     dow = str(cfg["weekday"]) if cfg["frequency"] == "weekly" else "*"
     g = " ".join(shlex.quote(a) for a in (global_args or []))
-    cmd = (f"cd {shlex.quote(str(root))} && flock -n /tmp/noc-toolkit-backup-verify.lock {shlex.quote(exe)}"
+    ld = shlex.quote(str(lock_dir or (Path(root) / "state" / "locks")))
+    cmd = (f"cd {shlex.quote(str(root))} && mkdir -p {ld} && flock -n {ld}/backup-verify-cron.lock {shlex.quote(exe)}"
            f"{' ' + g if g else ''} backup --verify >> {shlex.quote(log)} 2>&1")
     return f"# teste de restauração: {when_text(cfg)}\n{m} {h} * * {dow} {cmd}"
 
