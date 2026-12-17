@@ -564,3 +564,91 @@ def test_cli_decrypt_and_restore_encrypted(tmp_path, monkeypatch, capsys):
     assert "# mudou" not in (root / "config" / "settings.yaml").read_text()
     monkeypatch.setenv(bc.PASSWORD_ENV, "errada-errada-123")
     assert main(["restore", str(enc), "-y", "--no-hostkeys"]) != 0
+
+
+# ------------------------------------------------------------------------------------------------- teste de restauração
+def _mini_install(tmp_path):
+    root = tmp_path / "inst"
+    (root / "config").mkdir(parents=True)
+    (root / "inventory").mkdir()
+    (root / "config" / "settings.yaml").write_text("general: {}\n")
+    (root / "inventory" / "devices.yaml").write_text("devices: []\n")
+    return root, root / "state", root / "logs"
+
+
+def test_verify_archive_detects_tampering(tmp_path):
+    import io
+    import tarfile
+    from noc_toolkit.core import backup as bk
+    from noc_toolkit.core import backup_verify as bver
+    root, state, logs = _mini_install(tmp_path)
+    good = bk.create(root, state, logs, None, "t", label="x")
+    sm = bver.verify_archive(good)
+    assert sm["files"] >= 2 and sm["created"]
+    bad = tmp_path / "noc-toolkit-backup_20261217_010101_x.tar.gz"
+    with tarfile.open(good, "r:gz") as src, tarfile.open(bad, "w:gz") as dst:
+        for m in src:
+            data = src.extractfile(m).read()
+            if m.name == "config/settings.yaml":
+                data = b"general: {alterado: 1}\n"
+                m.size = len(data)
+            dst.addfile(m, io.BytesIO(data))
+    with pytest.raises(bver.VerifyError, match="SHA-256"):
+        bver.verify_archive(bad)
+
+
+def test_verify_alarm_lifecycle_local(tmp_path):
+    from noc_toolkit.core import backup as bk
+    from noc_toolkit.core import backup_verify as bver
+    root, state, logs = _mini_install(tmp_path)
+    seen = []
+    r = bver.run(state, {}, {}, "cron-user", audit=lambda a, t, **k: seen.append(k))
+    assert not r["ok"] and "nenhum backup" in r["error"] and r["alarm_change"] == "aberto"
+    a = bver.alarm(state)
+    assert a["state"] == "ativo" and a["fails"] == 1
+    assert bver.acknowledge(state, "ana", "verificando")["state"] == "reconhecido"
+    assert bver.acknowledge(state, "ana") is None                         # só reconhece alarme ativo
+    r = bver.run(state, {}, {}, "cron-user")
+    a = bver.alarm(state)
+    assert r["alarm_change"] == "atualizado" and a["state"] == "reconhecido" and a["fails"] == 2
+    bk.create(root, state, logs, None, "t", label="ok")
+    r = bver.run(state, {}, {}, "painel-user", origin="painel")
+    assert r["ok"] and r["alarm_change"] == "encerrado" and bver.alarm(state) is None
+    data = bver.load(state)
+    assert data["last_alarm"]["state"] == "encerrado" and data["last_alarm"]["ack_by"] == "ana"
+    assert [h["ok"] for h in data["history"]] == [True, False, False]
+    assert seen[0]["alarme"] == "aberto" and seen[0]["resultado"] == "falhou"
+    assert not [p for p in (state / "backups").iterdir() if p.name.startswith(".teste-restauracao-")]
+
+
+def test_verify_remote_encrypted(tmp_path, s3):
+    from noc_toolkit.core import backup as bk
+    from noc_toolkit.core import backup_crypt as bc
+    from noc_toolkit.core import backup_verify as bver
+    root, state, logs = _mini_install(tmp_path)
+    f = bk.create(root, state, logs, None, "t", label="automatico")
+    env = dict(S3ENV, **{bc.PASSWORD_ENV: "senha-de-cifra-123"})
+    settings = {"backup": {"remote": dict(s3, enabled=True, encrypt=True)}}
+    brem.send(f, brem.config(settings), env)
+    r = bver.run(state, settings, env, "t")
+    assert r["ok"] and r["source"] == "remoto" and r["decrypted"] and r["file"] == f.name + ".enc"
+    r = bver.run(state, settings, dict(env, **{bc.PASSWORD_ENV: "senha-errada-123"}), "t")
+    assert not r["ok"] and "senha de criptografia errada" in r["error"] and bver.alarm(state)["state"] == "ativo"
+    r = bver.run(state, settings, S3ENV, "t")
+    assert not r["ok"] and "sem a senha" in r["error"]
+
+
+def test_cli_verify(tmp_path, monkeypatch, capsys):
+    from noc_toolkit.cli import main
+    from noc_toolkit.core import backup_verify as bver
+    root, state, logs = _mini_install(tmp_path)
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    assert main(["backup", "--verify"]) != 0
+    assert "alarme aberto" in capsys.readouterr().err
+    assert main(["backup"]) == 0
+    assert main(["backup", "--verify", "--local"]) == 0
+    assert "teste de restauração OK" in capsys.readouterr().out and bver.alarm(state) is None
+    cfg = bver.config({"backup": {"verify": {"enabled": True, "frequency": "daily", "time": "4:10"}}})
+    line = bver.cron_line(cfg, Path("/x"), "/x/bin/noc-toolkit", "/x/logs/backup.log")
+    assert "10 4 * * * cd /x && flock -n /tmp/noc-toolkit-backup-verify.lock /x/bin/noc-toolkit backup --verify" in line

@@ -694,6 +694,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     app.jinja_env.globals["page_url"] = page_url
 
+    def _bk_alarm() -> dict[str, Any] | None:
+        """Alarme do teste de restauração (só para administradores)."""
+        if not (g.get("user") or {}).get("role") or not is_admin():
+            return None
+        try:
+            from ..core import backup_verify as _bver
+            return _bver.alarm(state_dir)
+        except Exception:  # noqa: BLE001
+            return None
+
     @app.context_processor
     def _ctx() -> dict[str, Any]:
         if "csrf" not in session:
@@ -732,7 +742,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "csrf": session["csrf"], "me": me, "is_admin": is_admin(), "ident": ident, "upd": upd,
                 "ip_warn": ip_warn, "mfa_note": _mfa_note(me),
                 "install_root": str(root),
-                "hk_alerts": hk_alerts, "auth_fails": auth_fails,
+                "hk_alerts": hk_alerts, "auth_fails": auth_fails, "bk_alarm": _bk_alarm(),
                 "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,
                 "require_2fa_admin": require_2fa_admin, "can_view": can_view, "can_exec": can_exec,
                 "PERM_MODULES": PERM_MODULES,
@@ -4291,6 +4301,93 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if local.name.endswith(".enc"):
                 local.unlink(missing_ok=True)          # o .tar.gz decifrado fica na lista; o .enc baixado sai
 
+    @app.post("/backup/verificacao")
+    @admin_required
+    def backup_verify_save():
+        from ..core import backup_auto as bauto
+        from ..core import backup_verify as bver
+        f = request.form
+        t = f.get("time", "").strip()
+        try:
+            wd = int(f.get("weekday") or 0)
+        except ValueError:
+            wd = -1
+        if not bauto.valid_time(t) or not 0 <= wd <= 6:
+            flash("Horário (HH:MM) ou dia da semana inválido.", "error")
+            return redirect(url_for("backup_page", aba="restaurar") + "#teste")
+        vals = {"enabled": f.get("enabled") == "1", "frequency": "daily" if f.get("frequency") == "daily" else "weekly",
+                "weekday": wd, "time": t}
+
+        def mutate(data):
+            from ruamel.yaml.comments import CommentedMap
+            if data.get("backup") is None:
+                data["backup"] = CommentedMap()
+            if data["backup"].get("verify") is None:
+                data["backup"]["verify"] = CommentedMap()
+            for k, v in vals.items():
+                data["backup"]["verify"][k] = v
+        settings_edit(mutate, origin="Backup → teste de restauração")
+        err = _backup_cron_install()
+        when = bver.when_text(bver.config({"backup": {"verify": vals}}))
+        audit("backup-teste-restauracao-config", "ligado" if vals["enabled"] else "desligado", quando=when,
+              crontab="ok" if not err else f"erro: {err[:150]}")
+        flash(("Teste periódico de restauração " + (f"ligado: {when}." if vals["enabled"] else "desligado."))
+              + (f" Crontab não atualizado: {err}" if err else " Crontab atualizado."), "error" if err else "ok")
+        return redirect(url_for("backup_page", aba="restaurar") + "#teste")
+
+    @app.post("/backup/verificacao/testar")
+    @admin_required
+    def backup_verify_now():
+        from ..core import backup_remote as brem
+        from ..core import backup_verify as bver
+        source = request.form.get("source", "")
+        name = request.form.get("name", "")
+        if source not in ("", "remoto", "local") or (name and not brem.REMOTE_NAME_RE.match(name)):
+            abort(400)
+        if not _verify_running.acquire(blocking=False):
+            flash("Já há um teste de restauração rodando.", "error")
+            return redirect(url_for("backup_page", aba="restaurar") + "#teste")
+        s, env, who, ip = settings(), _dotenv(), g.user["name"], request.remote_addr or ""
+
+        def job() -> None:
+            from ..core import audit as _audit
+            try:
+                bver.run(state_dir, s, env, who, origin="painel", name=name, source=source,
+                         audit=lambda a, t, **kw: _audit.write(log_dir, who, ip, a, t, **kw))
+            finally:
+                _verify_running.release()
+        th = threading.Thread(target=job, name="noc-backup-teste", daemon=True)
+        th.start()
+        th.join(timeout=8.0)                    # teste rápido: o resultado já sai na volta; senão, segue em 2º plano
+        if th.is_alive():
+            flash("Teste de restauração iniciado (download, decifragem e conferência). Recarregue a página para ver "
+                  "o resultado.", "ok")
+        else:
+            last = bver.load(state_dir).get("last") or {}
+            if last.get("ok"):
+                flash(f"Teste de restauração OK: {last.get('file')} — {last['summary']['files']} arquivo(s) conferidos "
+                      "pelo manifesto e SHA-256." + (" Alarme encerrado." if not bver.alarm(state_dir) and
+                                                     (bver.load(state_dir).get("last_alarm") or {}).get("closed_at")
+                                                     == last.get("finished") else ""), "ok")
+            else:
+                flash(f"Teste de restauração FALHOU: {last.get('error')}", "error")
+        return redirect(url_for("backup_page", aba="restaurar") + "#teste")
+
+    @app.post("/backup/verificacao/reconhecer")
+    @admin_required
+    def backup_verify_ack():
+        from ..core import backup_verify as bver
+        a = bver.acknowledge(state_dir, g.user["name"], request.form.get("note", ""))
+        if a is None:
+            flash("Nenhum alarme ativo para reconhecer.", "error")
+        else:
+            audit("backup-alarme-reconhecido", a.get("last_fail", {}).get("file", ""), nota=a.get("ack_note", ""),
+                  falhas=a.get("fails", 1))
+            flash("Alarme reconhecido. Ele continua registrado até um teste de restauração passar (manual ou o "
+                  "periódico).", "ok")
+        back = request.form.get("next", "")
+        return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("index"))
+
     @app.post("/backup/externo/senha-cifra")
     @admin_required
     def backup_encryption_password():
@@ -4348,7 +4445,17 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "cron_err": cron_err, "trust": session.get("bk_trust"),
                 "rport": (((s.get("backup") or {}).get("remote") or {}).get("port") or ""),
                 "has_enc": len(env.get(ENC_ENV) or "") >= 12, "newpw": session.pop("bk_newpw", None),
-                "health": bauto.health(s, state_dir), **_remote_listing(rcfg, env, s)}
+                "health": bauto.health(s, state_dir), **_remote_listing(rcfg, env, s), **_verify_ctx(s)}
+
+    _verify_running = threading.Lock()
+
+    def _verify_ctx(s: dict[str, Any]) -> dict[str, Any]:
+        from ..core import backup_verify as bver
+        vcfg = bver.config(s)
+        data = bver.load(state_dir)
+        return {"vcfg": vcfg, "vwhen": bver.when_text(vcfg), "vlast": data.get("last"),
+                "vhist": (data.get("history") or [])[:10], "vlast_alarm": data.get("last_alarm"),
+                "vrunning": _verify_running.locked()}
 
     def _remote_listing(rcfg: dict[str, Any], env: dict[str, str], s: dict[str, Any]) -> dict[str, Any]:
         """Lista do servidor externo na aba Restauração (só quando pedida: conecta no destino)."""
@@ -4377,7 +4484,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         exe = str(Path(sys.executable).with_name("noc-toolkit"))
         if not Path(exe).exists():
             exe = shutil.which("noc-toolkit") or exe
-        return bauto.cron_block(acfg, root, exe, str(log_dir / "backup.log"), base_args)
+        from ..core import backup_verify as bver
+        parts = [bauto.cron_block(acfg, root, exe, str(log_dir / "backup.log"), base_args),
+                 bver.cron_line(bver.config(s), root, exe, str(log_dir / "backup.log"), base_args)]
+        parts = [x for x in parts if x]
+        return "\n".join(parts) if parts else None
 
     def _backup_cron_install() -> str:
         """Instala/remove a linha do backup automático no crontab (bloco próprio). "" = ok, senão o erro."""

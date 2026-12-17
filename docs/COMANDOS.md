@@ -2434,6 +2434,8 @@ noc-toolkit backup --with-reports --label antes-da-migracao
 noc-toolkit backup --auto                            # o que o cron roda: backup.auto + envio de backup.remote
 noc-toolkit backup --send noc-toolkit-backup_20261211_101500.tar.gz   # só envia um existente
 noc-toolkit backup --decrypt noc-toolkit-backup_20261211_101500_automatico.tar.gz.enc   # decifra um baixado do destino
+noc-toolkit backup --verify                          # teste de restauração do mais recente do destino (sem restaurar)
+noc-toolkit backup --verify --local                  # idem com o mais recente de state/backups
 noc-toolkit restore ARQUIVO.tar.gz.enc               # restaura cifrado (senha de NOC_BACKUP_ENCRYPTION_PASSWORD ou pergunta)
 noc-toolkit restore state/backups/noc-toolkit-backup_20261211_101500.tar.gz --check   # só confere
 noc-toolkit restore state/backups/noc-toolkit-backup_20261211_101500.tar.gz           # pede "RESTAURAR"
@@ -2445,6 +2447,8 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
 | `--with-reports` (`backup`) | Inclui a pasta de relatórios (pode ficar grande) | não |
 | `--label TEXTO` (`backup`) | Identificação no nome do arquivo | — |
 | `--auto` (`backup`) | Backup automático: gera com o rótulo `automatico` (relatórios conforme `backup.auto.with_reports`), apaga os automáticos além de `backup.auto.keep` e, com `backup.remote.enabled`, envia e aplica a retenção remota. Resultado em `state/backup_auto.json` e na auditoria; código de saída 1 se o backup ou o envio falhar | — |
+| `--verify [NOME]` (`backup`) | Teste de restauração sem restaurar (o que o cron roda): baixa o backup mais recente do servidor externo (ou NOME), decifra se for `.enc`, confere manifesto, SHA-256 e tamanho de cada arquivo e a presença de `config/settings.yaml` e `inventory/devices.yaml`, e apaga a cópia. Falha abre o alarme do painel; sucesso encerra o alarme. Código de saída 1 na falha | — |
+| `--local` (`backup`) | Com `--verify`: usa `state/backups` em vez do servidor externo (padrão quando `backup.remote` está desligado) | — |
 | `--decrypt ARQUIVO` (`backup`) | Decifra um `.tar.gz.enc` para `.tar.gz` ao lado dele (senha de `NOC_BACKUP_ENCRYPTION_PASSWORD` ou pergunta no terminal). O `restore` decifra sozinho | — |
 | `--send ARQUIVO` (`backup`) | Só envia um backup existente (nome em `state/backups` ou caminho) para o servidor de `backup.remote` | — |
 | `--check` (`restore`) | Só confere o arquivo (manifesto, caminhos), sem restaurar | — |
@@ -2502,6 +2506,17 @@ externo e a lista com baixar, enviar e apagar) e **Restauração** (restaurar um
   senha e `RESTAURAR`, baixa para `state/backups` (arquivo parcial nunca fica com o nome final), decifra com a senha do
   `.env` (ou a informada, num servidor novo) e restaura como os outros. A restauração por arquivo também aceita
   `.tar.gz.enc`.
+- **Teste de restauração** (aba Restauração, `backup.verify`): **Testar agora o backup mais recente** (do servidor
+  externo, ou local se ele estiver desligado), **Testar** em cada backup das listas local e externa, e o **teste
+  periódico** (diário ou semanal, no horário escolhido, linha `noc-toolkit backup --verify` no mesmo bloco do crontab do
+  backup automático). Nada é restaurado: a cópia baixada/decifrada fica numa pasta temporária em `state/backups` e é
+  apagada no fim. A tela mostra o último resultado e o histórico (últimos 30 em `state/backup_verify.json`).
+- **Alarme de backup**: um teste que falha abre um alarme em **vermelho, no topo de todas as telas, para todos os
+  administradores**, com a falha e o botão **Reconhecer alarme** (com observação opcional). Reconhecido, ele vira um
+  aviso "aguardando um teste de restauração com sucesso" (também para todos os administradores) e continua contando as
+  novas falhas, sem voltar ao vermelho. O primeiro teste com sucesso, manual ou periódico, encerra o alarme (fica o
+  registro do último alarme na aba). Auditoria: `backup-teste-restauracao` (com o resultado e a mudança no alarme),
+  `backup-alarme-reconhecido`, `backup-teste-restauracao-config`.
 - **Aviso no Início** (acesso total): o último backup automático falhou (com o motivo, inclusive do envio) ou está
   atrasado (mais de um dia, ou uma semana no semanal, além de 3 h de tolerância, sem rodar).
 - Auditoria: `backup-automatico-config`, `backup-externo-config`, `backup-externo-teste`, `backup-externo-confiar`,

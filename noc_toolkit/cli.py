@@ -356,6 +356,12 @@ def build_parser() -> argparse.ArgumentParser:
     bk.add_argument("--auto", action="store_true",
                     help="backup automático (o que o cron roda): usa backup.auto do settings.yaml (relatórios, "
                          "retenção local) e envia para o servidor externo de backup.remote, se ligado")
+    bk.add_argument("--verify", nargs="?", const="__ultimo__", default=None, metavar="NOME",
+                    help="teste de restauração sem restaurar (o que o cron roda): baixa o backup mais recente do "
+                         "servidor externo (ou NOME), decifra, confere manifesto e SHA-256 e apaga a cópia; falha "
+                         "abre o alarme do painel")
+    bk.add_argument("--local", action="store_true",
+                    help="com --verify: testa um backup de state/backups em vez do servidor externo")
     bk.add_argument("--decrypt", metavar="ARQUIVO", default="",
                     help="decifra um backup .tar.gz.enc (do servidor externo) para .tar.gz ao lado dele, com a senha "
                          "de NOC_BACKUP_ENCRYPTION_PASSWORD (ou pergunta, no terminal)")
@@ -565,6 +571,25 @@ def cmd_backup(args) -> int:
             pw = getpass.getpass("Senha de criptografia do backup: ")
         return pw or None
 
+    if args.command == "backup" and getattr(args, "verify", None) is not None:
+        from datetime import datetime
+
+        from .core import backup_verify
+        name = "" if args.verify == "__ultimo__" else args.verify
+        res = backup_verify.run(state_dir, settings, dict(os.environ), who, origin="cron", name=name,
+                                source="local" if args.local else "",
+                                audit=lambda a, t, **kw: audit.write(log_dir, who, "cron", a, t, **kw))
+        stamp = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+        if res["ok"]:
+            sm = res["summary"]
+            print(f"[{stamp}] teste de restauração OK: {res['file']} ({res['source']}"
+                  + (", decifrado" if res.get("decrypted") else "") + f"): {sm['files']} arquivo(s) conferidos, "
+                  f"backup de {sm.get('created')}" + ("; alarme encerrado" if res["alarm_change"] == "encerrado" else ""))
+            return EXIT_OK
+        print(f"[{stamp}] teste de restauração FALHOU ({res['source']}{': ' + res['file'] if res.get('file') else ''}): "
+              f"{res.get('error')}" + ("; alarme aberto no painel" if res["alarm_change"] == "aberto" else ""),
+              file=sys.stderr)
+        return EXIT_ERROR
     if args.command == "backup" and getattr(args, "decrypt", ""):
         from .core.backup_crypt import CryptError, decrypt_file, is_encrypted, plain_name
         src = Path(args.decrypt)

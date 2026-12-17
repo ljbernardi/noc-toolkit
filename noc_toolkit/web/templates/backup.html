@@ -112,12 +112,40 @@
 </table></div>{% endif %}
 
 {% else %}
+<div class="card" id="teste">
+<h2 style="margin-top:0">Teste de restauração</h2>
+<p class="small muted">Confere se um backup realmente restauraria, sem restaurar: baixa o backup ({{ 'do servidor externo' if rcfg.enabled else 'local; o servidor externo está desligado' }}), decifra se for <span class="mono">.enc</span>, confere o manifesto e o SHA-256 de cada arquivo e apaga a cópia. Falha abre um alarme em vermelho para todos os administradores, que fica até alguém reconhecer; reconhecido, aguarda um teste com sucesso. Arquivo: <span class="mono">config/settings.yaml</span>, seção <span class="mono">backup.verify</span>.</p>
+{% if vlast %}<p class="small">Último teste ({{ vlast.origin }}{% if vlast.by %}, {{ vlast.by }}{% endif %}): {{ (vlast.finished or vlast.started or '').replace('T', ' ') }} —
+{% if vlast.ok %}<span class="pill ok">OK</span> <span class="mono">{{ vlast.file }}</span> ({{ vlast.source }}{{ ', decifrado' if vlast.decrypted }}): {{ vlast.summary.files }} arquivo(s) conferidos, backup de {{ (vlast.summary.created or '').replace('T', ' ') }}
+{% else %}<span class="pill critical">FALHOU</span>{% if vlast.file %} <span class="mono">{{ vlast.file }}</span>{% endif %}: {{ vlast.error }}{% endif %}</p>{% endif %}
+{% if vrunning %}<p class="small"><span class="pill info">teste em andamento</span> recarregue em alguns segundos.</p>{% endif %}
+<form method="post" action="{{ url_for('backup_verify_now') }}" class="bkst">{{ csrf_field() }}
+  <button>Testar agora o backup mais recente</button>
+  <select name="source"><option value="">{{ 'do servidor externo' if rcfg.enabled else 'local' }} (padrão)</option>{% if rcfg.enabled %}<option value="local">local (state/backups)</option>{% endif %}</select></form>
+<h3>Teste periódico</h3>
+<form method="post" action="{{ url_for('backup_verify_save') }}">{{ csrf_field() }}
+<div class="bkgrid">
+  <div><label><input type="checkbox" name="enabled" value="1"{{ ' checked' if vcfg.enabled }}> Ligar teste periódico</label></div>
+  <div><label>Frequência</label><select name="frequency"><option value="weekly"{{ ' selected' if vcfg.frequency == 'weekly' }}>Semanal</option><option value="daily"{{ ' selected' if vcfg.frequency == 'daily' }}>Diário</option></select></div>
+  <div><label>Dia da semana (semanal)</label><select name="weekday">{% for d in weekdays %}<option value="{{ loop.index0 }}"{{ ' selected' if vcfg.weekday == loop.index0 }}>{{ d }}</option>{% endfor %}</select></div>
+  <div><label>Horário (HH:MM)</label><input name="time" value="{{ vcfg.time }}" pattern="[0-2]?[0-9]:[0-5][0-9]" required></div>
+</div>
+<p class="bkst"><button class="sec">Gravar e instalar no cron</button>{% if vcfg.enabled %}<span class="small muted">{{ vwhen }}; saída em logs/backup.log</span>{% endif %}</p>
+</form>
+{% if vhist %}<details><summary class="small">Histórico dos testes ({{ vhist|length }})</summary>
+<div class="tbl"><table><tr><th>Quando</th><th>Origem</th><th>Backup</th><th>Resultado</th></tr>
+{% for h in vhist %}<tr><td class="nw small">{{ (h.finished or '').replace('T', ' ') }}</td><td class="small">{{ h.origin }}{% if h.by %} ({{ h.by }}){% endif %} · {{ h.source }}</td><td class="mono small">{{ h.file }}</td>
+<td class="small">{% if h.ok %}<span class="pill ok">OK</span> {{ h.summary.files }} arquivo(s){% else %}<span class="pill critical">FALHOU</span> {{ h.error }}{% endif %}</td></tr>{% endfor %}
+</table></div></details>{% endif %}
+{% if vlast_alarm %}<p class="small muted">Último alarme: aberto em {{ (vlast_alarm.since or '').replace('T', ' ') }} ({{ vlast_alarm.fails }} falha(s)){% if vlast_alarm.ack_by %}, reconhecido por {{ vlast_alarm.ack_by }}{% endif %}, encerrado em {{ (vlast_alarm.closed_at or '').replace('T', ' ') }} pelo teste de {{ vlast_alarm.closed_file }}.</p>{% endif %}
+</div>
 <h2>Restaurar um backup do servidor</h2>
 {% if not rows %}<p class="muted">Nenhum backup no servidor.</p>{% else %}
-<div class="tbl"><table><tr><th>Gerado em</th><th>Arquivo</th><th>Tamanho</th><th>Restaurar (pede a sua senha)</th></tr>
+<div class="tbl"><table><tr><th>Gerado em</th><th>Arquivo</th><th>Tamanho</th><th>Testar / restaurar (pede a sua senha)</th></tr>
 {% for b in rows %}<tr><td class="nw">{{ b.mtime.strftime('%d/%m/%Y %H:%M') }}</td><td class="mono small">{{ b.name }}</td>
 <td class="nw">{{ '%.1f'|format(b.size / 1048576) }} MB</td>
-<td><details><summary>restaurar</summary>
+<td><form method="post" action="{{ url_for('backup_verify_now') }}" style="display:inline">{{ csrf_field() }}<input type="hidden" name="source" value="local"><input type="hidden" name="name" value="{{ b.name }}"><button class="sec">Testar</button></form>
+<details><summary>restaurar</summary>
 <form method="post" class="row" data-confirm="Restaurar {{ b.name }}? A configuração, o inventário, as senhas, os usuários e o histórico atuais serão substituídos (uma cópia do estado atual é feita antes).">{{ csrf_field() }}
   <input type="hidden" name="action" value="restaurar"><input type="hidden" name="aba" value="restaurar"><input type="hidden" name="name" value="{{ b.name }}">
   <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
@@ -133,7 +161,8 @@
 {% elif not remote_list %}<p class="muted" id="externo-lista">Nenhum backup do toolkit no destino.</p>
 {% else %}<div class="tbl" id="externo-lista"><table><tr><th>Arquivo</th><th>Tamanho</th><th>Restaurar (baixa, {{ 'decifra, ' if remote_list|selectattr('encrypted')|list }}confere e restaura)</th></tr>
 {% for b in remote_list %}<tr><td class="mono small">{{ b.name }}{% if b.encrypted %} <span class="pill info">cifrado</span>{% endif %}</td><td class="nw">{{ '%.1f'|format(b.size / 1048576) }} MB</td>
-<td><details><summary>restaurar</summary>
+<td><form method="post" action="{{ url_for('backup_verify_now') }}" style="display:inline">{{ csrf_field() }}<input type="hidden" name="source" value="remoto"><input type="hidden" name="name" value="{{ b.name }}"><button class="sec">Testar</button></form>
+<details><summary>restaurar</summary>
 <form method="post" action="{{ url_for('backup_remote_restore') }}" class="row" data-confirm="Baixar {{ b.name }} e restaurar? O estado atual será substituído (uma cópia dele é feita antes).">{{ csrf_field() }}
   <input type="hidden" name="name" value="{{ b.name }}"><input type="hidden" name="aba" value="restaurar">
   {% if b.encrypted and not has_enc %}<div><label>Senha de criptografia</label><input type="password" name="enc_password" autocomplete="off" required></div>{% endif %}

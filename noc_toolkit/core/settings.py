@@ -73,6 +73,7 @@ DEFAULTS: dict[str, Any] = {
         "auto": {"enabled": False, "frequency": "daily", "weekday": 0, "time": "02:30", "keep": 7,
                  "with_reports": False},
         "remote": {"enabled": False, "protocol": "sftp", "keep": 0},
+        "verify": {"enabled": False, "frequency": "weekly", "weekday": 1, "time": "04:00"},
     },
 }
 

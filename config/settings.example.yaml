@@ -131,6 +131,11 @@ backup:
     # bucket: meu-bucket      # S3
     # region: sa-east-1       # S3
     # endpoint: https://s3.exemplo.net   # S3 compatível (MinIO, Wasabi...); vazio = AWS
+  verify:                     # teste de restauração (baixa, decifra e confere, sem restaurar); falha = alarme no painel
+    enabled: false
+    frequency: weekly         # daily | weekly
+    weekday: 1                # 0 = domingo ... 6 = sábado
+    time: "04:00"
 
 modules:
   bgp:

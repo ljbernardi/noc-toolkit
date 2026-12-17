@@ -2161,3 +2161,41 @@ def test_backup_encryption_remote_restore_and_home_alert(inst, monkeypatch):
     assert "Backup:" in home and "disco cheio" in home
     leitor = login(app, "leitor", READ_PW)
     assert "disco cheio" not in leitor.get("/").get_data(as_text=True)
+
+
+def test_backup_verify_panel_alarm_for_all_admins(inst):
+    from noc_toolkit.core import backup_verify as bver
+    root, app = inst
+    c = login(app)
+    # teste manual sem nenhum backup: falha e abre o alarme vermelho, visível em qualquer tela para admin
+    r = post(c, "/backup/verificacao/testar")
+    assert r.status_code == 302
+    for url in ("/", "/equipamentos", "/backup?aba=restaurar"):
+        html = c.get(url).get_data(as_text=True)
+        assert "ALARME: teste de restauração do backup falhou" in html and "Reconhecer alarme" in html, url
+    leitor = login(app, "leitor", READ_PW)
+    assert "ALARME" not in leitor.get("/").get_data(as_text=True)
+    # outro administrador também vê
+    app.extensions["noc"]["users"].add("admin2", "Outro-Admin-pw-123", "admin")
+    enroll(app.extensions["noc"]["users"], "admin2")
+    c2 = login(app, "admin2", "Outro-Admin-pw-123")
+    assert "Reconhecer alarme" in c2.get("/").get_data(as_text=True)
+    # reconhecer: sai o vermelho, fica o aviso aguardando validação (para todos os admins)
+    r = post(c2, "/backup/verificacao/reconhecer", note="olhando o servidor", next="/equipamentos")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/equipamentos")
+    html = c.get("/").get_data(as_text=True)
+    assert "Reconhecer alarme" not in html and "Alarme de backup reconhecido" in html and "admin2" in html
+    assert "olhando o servidor" in html
+    # teste com sucesso encerra
+    post(c, "/backup", action="gerar")
+    post(c, "/backup/verificacao/testar", source="local")
+    html = c.get("/backup?aba=restaurar").get_data(as_text=True)
+    assert "Alarme de backup reconhecido" not in html and "ALARME" not in html and "Último alarme" in html
+    assert bver.alarm(root / "state") is None
+    # periódico: grava e instala a linha no bloco do backup
+    post(c, "/backup/verificacao", enabled="1", frequency="weekly", weekday="1", time="04:20")
+    ct = (root / "crontab.txt").read_text()
+    assert "20 4 * * 1 cd " in ct and "backup --verify" in ct
+    txt = (root / "logs" / "web-audit.log").read_text()
+    for a in ("backup-teste-restauracao", "backup-alarme-reconhecido", "backup-teste-restauracao-config"):
+        assert a in txt
