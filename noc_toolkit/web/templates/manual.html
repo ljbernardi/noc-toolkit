@@ -5,9 +5,13 @@
 .manual h2#sumário{border:0}.manual code{font-family:var(--mono,monospace);font-size:.92em;background:var(--info-bg);padding:1px 4px;border-radius:4px}
 .manual pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow:auto}
 .manual pre code{background:none;padding:0}.manual td,.manual th{vertical-align:top}
-.manual li{margin:3px 0}.toplink{position:fixed;right:18px;bottom:18px;z-index:5}
+.manual li{margin:3px 0}.mantools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.mantools input{flex:1;min-width:220px}.manual mark.mq{background:rgba(255,200,0,.5);color:inherit;border-radius:2px}.toplink{position:fixed;right:18px;bottom:18px;z-index:5}
 </style>{% endblock %}
 {% block body %}
+<div class="mantools card"><input type="search" id="manq" placeholder="Buscar no manual (ex.: jump host, 2FA, timeout)" aria-label="Buscar no manual" autocomplete="off">
+<span id="manqinfo" class="small muted"></span>
+<a class="btn sec" href="{{ url_for('manual_pdf') }}">⬇ Exportar PDF</a></div>
 <article class="manual card">{{ body }}</article>
 <a class="btn sec toplink" href="#sumário">↑ Sumário</a>
 {% endblock %}

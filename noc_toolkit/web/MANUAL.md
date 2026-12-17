@@ -35,6 +35,8 @@ Grupos (Configurações → Grupos) liberam módulos específicos para usuários
 
 Em **Minha conta** (clique no seu nome, no topo) você troca a senha, ativa o 2FA e escolhe o tema de cores. O botão Automático/Claro/Escuro troca o modo de cor e **modo TV** abre a visão para a tela de parede do NOC.
 
+Ajuda no painel: o botão **?** ao lado do título de cada tela abre a seção deste manual sobre ela. No menu **Manual**, o campo de busca mostra só as seções com todas as palavras digitadas (Enter vai para a primeira ocorrência, Esc limpa) e **Exportar PDF** baixa o manual inteiro para impressão ou treinamento.
+
 Perdeu o celular do 2FA: peça a um administrador **Redefinir 2FA** em Configurações → Usuários. Você cadastra o aplicativo de novo no próximo login.
 
 ## 2. Rotina do turno

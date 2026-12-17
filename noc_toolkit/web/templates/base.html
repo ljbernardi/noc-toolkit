@@ -26,7 +26,7 @@ header.top .org{font-size:11px;color:var(--muted);text-transform:uppercase;lette
 header.top .app{font-weight:600}
 nav.main{display:flex;gap:2px;flex-wrap:wrap}nav.main a{padding:5px 8px;font-size:13.5px;border-radius:6px;color:var(--fg)}
 nav.main a.on,nav.main a:hover{background:var(--info-bg);color:var(--info);text-decoration:none}
-nav.main{align-items:center}.menu{position:relative}
+nav.main{align-items:center}.helpq{float:right;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--info);color:var(--info);font-size:13px;font-weight:700;text-decoration:none;margin:4px 0 0 8px;vertical-align:middle}.helpq:hover{background:var(--info-bg);text-decoration:none}h1 .helpq{float:none;margin:-3px 0 0 10px}.menu{position:relative}
 .menu-btn{background:none;border:0;color:var(--fg);padding:5px 8px;font-size:13.5px;border-radius:6px;cursor:pointer}
 .menu-btn.on,.menu-btn:hover,.menu:focus-within .menu-btn{background:var(--info-bg);color:var(--info)}
 .menu .sub{display:none;position:absolute;z-index:30;left:0;top:100%;min-width:220px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.18);padding:6px}
@@ -239,6 +239,7 @@ sudo systemctl restart noc-toolkit-web</pre><span class="small muted">Só quem t
 <span class="small muted">Administradores ativam ou desativam o 2FA de cada usuário em Configurações → Usuários. Desligar este aviso: <span class="mono">web.mfa_notice: false</span>.</span></details>{% endif %}
 {% if hk_alerts and request.endpoint != 'ssh_keys' %}<div class="flash error"><b>⚠ Host key SSH trocada em {{ hk_alerts }} equipamento(s)</b> — a coleta nesses equipamentos é recusada até alguém conferir. <a href="{{ url_for('ssh_keys') }}">Revisar em Host keys</a>.</div>{% endif %}
 {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
+{% if help_anchor %}<a class="helpq" href="{{ url_for('manual_page') }}#{{ help_anchor }}" title="Ajuda desta tela no manual" aria-label="Ajuda desta tela no manual">?</a>{% endif %}
 {% block body %}{% endblock %}
 </main>
 <footer>{{ ident.header }} · NOC Automation Toolkit v{{ version }} · <a href="https://bernardi.inf.br" rel="noopener" target="_blank">bernardi.inf.br</a></footer>

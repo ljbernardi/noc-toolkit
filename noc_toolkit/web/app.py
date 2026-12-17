@@ -222,6 +222,63 @@ document.addEventListener('click', function (e) {
   b.setAttribute('aria-expanded', open ? 'true' : 'false');
   b.firstChild.nodeValue = open ? '✕' : '☰';
 });
+// "?" de ajuda: vai para o lado do título da tela
+(function () {
+  var q = document.querySelector('main > .helpq'), h = document.querySelector('main h1');
+  if (q && h) { h.appendChild(q); }
+})();
+// busca no manual: esconde as seções que não têm todas as palavras e marca as ocorrências
+(function () {
+  var inp = document.getElementById('manq');
+  if (!inp) { return; }
+  var secs = Array.prototype.slice.call(document.querySelectorAll('.manual .msec'));
+  var info = document.getElementById('manqinfo');
+  function norm(t) { return t.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, ''); }
+  function unmark(root) {
+    root.querySelectorAll('mark.mq').forEach(function (m) {
+      var t = document.createTextNode(m.textContent); m.parentNode.replaceChild(t, m);
+    });
+    root.normalize();
+  }
+  function mark(root, words) {
+    var walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), nodes = [], n;
+    while ((n = walk.nextNode())) { if (n.nodeValue.trim()) { nodes.push(n); } }
+    nodes.forEach(function (node) {
+      var txt = node.nodeValue, low = norm(txt), hits = [];
+      words.forEach(function (w) {
+        var i = low.indexOf(w);
+        while (i >= 0) { hits.push([i, i + w.length]); i = low.indexOf(w, i + w.length); }
+      });
+      if (!hits.length) { return; }
+      hits.sort(function (a, b) { return a[0] - b[0]; });
+      var frag = document.createDocumentFragment(), pos = 0;
+      hits.forEach(function (h) {
+        if (h[0] < pos) { return; }
+        frag.appendChild(document.createTextNode(txt.slice(pos, h[0])));
+        var m = document.createElement('mark'); m.className = 'mq'; m.textContent = txt.slice(h[0], h[1]);
+        frag.appendChild(m); pos = h[1];
+      });
+      frag.appendChild(document.createTextNode(txt.slice(pos)));
+      node.parentNode.replaceChild(frag, node);
+    });
+  }
+  function run() {
+    var words = norm(inp.value).split(/\\s+/).filter(function (w) { return w.length > 1; }), shown = 0;
+    secs.forEach(function (s) {
+      unmark(s);
+      var ok = !words.length || (s.id !== 'sumario-sec' && words.every(function (w) { return norm(s.textContent).indexOf(w) >= 0; }));
+      s.hidden = !ok;
+      if (ok && words.length) { mark(s, words); shown++; }
+    });
+    if (info) { info.textContent = words.length ? (shown ? shown + ' seção(ões) com o termo' : 'nada encontrado') : ''; }
+  }
+  inp.addEventListener('input', run);
+  inp.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { inp.value = ''; run(); }
+    if (e.key === 'Enter') { e.preventDefault(); var m = document.querySelector('.manual mark.mq'); if (m) { m.scrollIntoView({block: 'center'}); } }
+  });
+  if (inp.value) { run(); }
+})();
 """
 
 
@@ -658,7 +715,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 and request.host.split(":")[0].strip("[]") not in ("127.0.0.1", "localhost", "::1"):
             # acesso direto na porta do painel (túnel SSH) não passa pelo nginx: aí 127.0.0.1 é o certo
             ip_warn = request.remote_addr
-        return {"csrf": session["csrf"], "me": me, "is_admin": is_admin(), "ident": ident, "upd": upd,
+        from .manual import help_anchor as _help
+        return {"help_anchor": _help(request.endpoint) if g.get("user") else None,
+                "csrf": session["csrf"], "me": me, "is_admin": is_admin(), "ident": ident, "upd": upd,
                 "ip_warn": ip_warn, "mfa_note": _mfa_note(me),
                 "install_root": str(root),
                 "hk_alerts": hk_alerts, "auth_fails": auth_fails,
@@ -855,6 +914,32 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             from markupsafe import Markup, escape
             body, heads = Markup(f"<div class=\"flash error\">Manual não encontrado: {escape(str(exc))}</div>"), []
         return render_template("manual.html", body=body, heads=[h for h in heads if h[0] == 2])
+
+    @app.get("/manual.pdf")
+    def manual_pdf():
+        """Manual em PDF (Chromium do servidor), com a identificação da empresa no topo."""
+        from ..core.pdf import PdfError, html_to_pdf
+        from ..core.report import report_theme
+        from . import manual as _manual
+        from .. import __version__
+        s = settings()
+        try:
+            body, heads = _manual.load()
+        except OSError as exc:
+            flash(f"Manual não encontrado: {exc}", "error")
+            return redirect(url_for("manual_page"))
+        html = render_template("manual_export.html", body=body, org=identity(s, with_logo=True), now=datetime.now(),
+                               version=__version__, theme_default=report_theme(s))
+        with tempfile.TemporaryDirectory(prefix="noc-manual-") as td:
+            try:
+                data = html_to_pdf(html, Path(td) / "manual.pdf", s, portrait=True).read_bytes()
+            except PdfError as exc:
+                flash(f"PDF não gerado: {exc}", "error")
+                return redirect(url_for("manual_page"))
+        audit("manual-pdf", "manual de operação")
+        name = f"manual-noc-toolkit-v{__version__}.pdf"
+        return Response(data, mimetype="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.route("/conta", methods=["GET", "POST"])
     def account():
