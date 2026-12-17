@@ -1984,3 +1984,33 @@ def test_logs_download_and_export(inst):
     leitor = login(app, "leitor", READ_PW)
     for url in ("/auditoria/logs/baixar", "/auditoria/logs/exportar", "/auditoria/baixar"):
         assert leitor.get(url).status_code in (302, 403)
+
+
+def test_builtin_default_profile_editable_without_section(inst):
+    """Perfil "default" só pelo padrão interno (settings.yaml sem credentials.default): editar não pode dar
+    KeyError, e o username_env do padrão não pode voltar a valer depois da troca."""
+    import yaml as _y
+    from noc_toolkit.core.settings import load_settings
+    root, app = inst
+    cfgp = root / "config" / "settings.yaml"
+    data = _y.safe_load(cfgp.read_text())
+    data["credentials"] = {"juniper": {"username": "x", "password_env": "NOC_JUNIPER_PASSWORD"}}
+    cfgp.write_text(_y.safe_dump(data, allow_unicode=True))
+    c = login(app)
+    r = post(c, "/credenciais/default/usuario", username="noc-leitura")
+    assert r.status_code == 302 and "Usuário do perfil default alterado" in c.get("/credenciais").get_data(as_text=True)
+    s = load_settings(cfgp)
+    prof = s["credentials"]["default"]
+    assert prof["username"] == "noc-leitura" and prof.get("username_env") is None
+    assert prof["password_env"] == "NOC_SSH_PASSWORD" and "juniper" in s["credentials"]
+    r = post(c, "/credenciais/default/chave", action="gerar")
+    assert r.status_code == 302
+    prof = load_settings(cfgp)["credentials"]["default"]
+    assert prof["key_file"] and prof["password_env"] == "NOC_SSH_PASSWORD"
+    post(c, "/credenciais/default/chave", action="remover")
+    assert not load_settings(cfgp)["credentials"]["default"].get("key_file")
+    # apagar o padrão interno: recusado com mensagem, sem erro
+    r = post(c, "/credenciais/default/apagar")
+    assert r.status_code == 302 and "default" in load_settings(cfgp)["credentials"]
+    page = c.get("/credenciais").get_data(as_text=True)
+    assert "não pode ser apagado" in page or "usado por" in page
