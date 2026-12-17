@@ -19,7 +19,8 @@ from pathlib import Path
 from typing import Any
 
 MAX_LINES = 5000
-EXIT_LABEL = {0: "ok", 1: "alerta", 2: "crítico", 3: "erro"}
+EXIT_LABEL = {0: "ok", 1: "alerta", 2: "crítico", 3: "erro", 4: "pulada"}
+RC_SKIPPED = 4            # agenda não rodou: sem vaga (general.schedule_max_parallel) no prazo da fila
 STALE = timedelta(hours=6)
 
 
@@ -74,6 +75,11 @@ class SchedLog:
                             "at": datetime.now().isoformat(timespec="seconds"),
                             "seconds": round((datetime.now() - started).total_seconds(), 1)}, self.group)
 
+    def skipped(self, rid: str, job: str, reason: str, started: datetime) -> None:
+        _append(self.path, {"id": rid, "event": "end", "job": job, "results": [], "rc": RC_SKIPPED,
+                            "reason": reason[:300], "at": datetime.now().isoformat(timespec="seconds"),
+                            "seconds": round((datetime.now() - started).total_seconds(), 1)}, self.group)
+
     def runs(self, limit: int = 100) -> list[dict[str, Any]]:
         """Execuções mais recentes primeiro: start + end juntos; sem end = rodando ou interrompida."""
         try:
@@ -95,7 +101,8 @@ class SchedLog:
                 order.append(rid)
             elif r.get("event") == "end" and rid in by:
                 by[rid].update(end=r.get("at"), results=r.get("results") or [], rc=r.get("rc", 0),
-                               seconds=r.get("seconds"), status=EXIT_LABEL.get(r.get("rc", 0), "erro"))
+                               seconds=r.get("seconds"), status=EXIT_LABEL.get(r.get("rc", 0), "erro"),
+                               reason=r.get("reason", ""))
         now = datetime.now()
         out = []
         for rid in reversed(order):

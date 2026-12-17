@@ -1167,6 +1167,9 @@ def cmd_schedule(args) -> int:
         settings = {}
     slog = None if args.dry_run else schedlog.for_settings(settings)
     out_dir = Path((settings.get("general") or {}).get("output_dir", "reports")).expanduser()
+    from .core import jobslots
+    lim = jobslots.limits(settings) if not args.dry_run else jobslots.Limits(0)
+    state_dir = Path(str((settings.get("general") or {}).get("state_dir", "state"))).expanduser()
     for j in selected:
         started = datetime.now()
         rid = None
@@ -1175,27 +1178,51 @@ def cmd_schedule(args) -> int:
                 rid = slog.start(j.name, list(j.modules), j.filter_text)
             except OSError as exc:
                 log.warning("registro das agendas (state/schedule_runs.jsonl): %s", exc)
-        results = []
-        for mod in j.modules:
-            argv = globals_ + j.argv(mod) + (["--dry-run"] if args.dry_run else [])
-            print(f"\n=== {j.name} · {mod} · {j.filter_text} — {datetime.now():%d/%m/%Y %H:%M:%S}", flush=True)
-            print("    noc-toolkit " + " ".join(argv), flush=True)
-            t0 = datetime.now()
-            rc = main(argv)
-            worst = max(worst, rc)
-            rep = ""
-            with contextlib.suppress(OSError):
-                cands = [p for p in out_dir.glob(f"{mod}_health_*.html")
-                         if p.stat().st_mtime >= t0.timestamp() - 1]
-                rep = max(cands, key=lambda p: p.stat().st_mtime).name if cands else ""
-            results.append({"module": mod, "rc": rc, "report": rep,
-                            "seconds": round((datetime.now() - t0).total_seconds(), 1)})
-        if slog and rid:
-            try:
-                slog.end(rid, j.name, results, started)
-            except OSError as exc:
-                log.warning("registro das agendas (state/schedule_runs.jsonl): %s", exc)
+
+        def waiting(busy, _j=j):
+            names = ", ".join(f"{b.get('job', '?')} (desde {str(b.get('since', ''))[11:16]})" for b in busy)
+            print(f"\n... {_j.name}: as {lim.max_parallel} vaga(s) de execução simultânea estão ocupadas "
+                  f"({names or 'outra execução'}); aguardando até {lim.queue_minutes:g} min na fila", flush=True)
+        try:
+            with jobslots.slot(state_dir, lim, j.name, on_wait=waiting) as vaga:
+                if vaga:
+                    print(f"\n{j.name}: vaga {vaga} de {lim.max_parallel} (general.schedule_max_parallel)",
+                          flush=True)
+                worst = _run_job(j, globals_, args, out_dir, slog, rid, started, worst)
+        except jobslots.NoSlot as exc:
+            print(f"\n{j.name}: PULADA — {exc}. Ajuste general.schedule_max_parallel / schedule_queue_minutes "
+                  "ou os horários das agendas.", file=sys.stderr, flush=True)
+            worst = max(worst, EXIT_ERROR)
+            if slog and rid:
+                with contextlib.suppress(OSError):
+                    slog.skipped(rid, j.name, f"sem vaga: {exc}", started)
     print(f"\nAgendamento: {len(selected)} tarefa(s) concluída(s), pior código de saída {worst}")
+    return worst
+
+
+def _run_job(j, globals_, args, out_dir, slog, rid, started, worst):
+    """Roda os módulos de uma tarefa (já com a vaga ocupada) e grava o fim no log das agendas."""
+    from datetime import datetime
+    results = []
+    for mod in j.modules:
+        argv = globals_ + j.argv(mod) + (["--dry-run"] if args.dry_run else [])
+        print(f"\n=== {j.name} · {mod} · {j.filter_text} — {datetime.now():%d/%m/%Y %H:%M:%S}", flush=True)
+        print("    noc-toolkit " + " ".join(argv), flush=True)
+        t0 = datetime.now()
+        rc = main(argv)
+        worst = max(worst, rc)
+        rep = ""
+        with contextlib.suppress(OSError):
+            cands = [p for p in out_dir.glob(f"{mod}_health_*.html")
+                     if p.stat().st_mtime >= t0.timestamp() - 1]
+            rep = max(cands, key=lambda p: p.stat().st_mtime).name if cands else ""
+        results.append({"module": mod, "rc": rc, "report": rep,
+                        "seconds": round((datetime.now() - t0).total_seconds(), 1)})
+    if slog and rid:
+        try:
+            slog.end(rid, j.name, results, started)
+        except OSError as exc:
+            log.warning("registro das agendas (state/schedule_runs.jsonl): %s", exc)
     return worst
 
 

@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.98.0] - 2026-12-17
+
+### Adicionado
+- **Limite de agendas simultâneas:** `general.schedule_max_parallel` (0 = sem limite) e
+  `general.schedule_queue_minutes` (fila, padrão 30 min). Sem vaga, a agenda espera; passado o prazo é **pulada** e
+  fica registrada como "pulada" (com o motivo) no histórico do painel. Vagas por trava `flock` em `state/locks/` —
+  processo morto libera a vaga. Pelo painel: Configurações → Agendamentos → **Execuções simultâneas**, com o que está
+  rodando agora; também em Configurações → Sistema. Auditoria `agendas-limite`.
+
 ## [0.97.0] - 2026-12-17
 
 ### Adicionado
