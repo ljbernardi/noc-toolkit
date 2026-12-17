@@ -156,7 +156,7 @@ def highlight(text: str, words: Iterable[str]):
         out.append("<mark>" + str(escape(m.group(0))) + "</mark>")
         pos = m.end()
     out.append(str(escape(text[pos:])))
-    return Markup("".join(out))
+    return Markup("".join(out))  # cada pedaço passou por escape(); só as tags <mark> são nossas  # nosec B704
 
 
 def _words(q: str) -> list[str]:

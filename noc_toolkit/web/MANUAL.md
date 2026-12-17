@@ -146,6 +146,12 @@ Menu **Configurações → Jump hosts**: cadastre o gateway SSH (nome, host, por
 
 **Falhas de autenticação** (Equipamentos → Falhas de autenticação) lista os equipamentos em que o login falhou na última coleta, sem repetição, com o perfil usado, a mensagem e quantas vezes falhou. Corrija a senha ou o perfil e clique em **Testar** ao lado do equipamento (ou testar todos). Quando o login passa, o equipamento sai da lista; ele também sai sozinho na próxima coleta que logar com sucesso.
 
+**SSH com SHA-1** (Equipamentos → SSH com SHA-1, só administradores) lista os equipamentos que, na última coleta, ainda negociaram o SSH com algoritmos SHA-1 (ou recusaram a conexão sem eles), com o que foi negociado e se já têm a exceção `legacy_ssh: true`. Para desligar o SHA-1 sem perder acesso:
+
+1. Rode uma coleta de qualquer módulo em todos os equipamentos, para a lista ficar completa.
+2. Marque os equipamentos da lista e clique em **Liberar SHA-1 nos marcados** (grava `legacy_ssh: true` no inventário).
+3. Clique em **Desligar o SHA-1 nos demais** (grava `ssh.legacy_algorithms: false` no `config/settings.yaml`). Se ainda houver equipamento com SHA-1 sem a exceção, o painel avisa e só desliga marcando "desligar mesmo assim".
+
 ## 11. Agendamentos
 
 Menu **Configurações → Agendamentos**. As agendas ficam no `config/schedule.yaml` e rodam pelo cron do servidor.
@@ -175,7 +181,7 @@ Itens do menu Configurações visíveis só para acesso total.
 | Identificação da Empresa | Nome do provedor, setor, logotipos (claro e escuro), favicon e tema de cores do painel, dos relatórios e do modo TV. |
 | Desempenho | Conexões SSH simultâneas das coletas, threads do painel e processos de leitura dos Totais. |
 | Sistema (settings.yaml) | Edita as opções do `config/settings.yaml` com prévia das mudanças e histórico de versões para restaurar. Campo em branco usa o padrão. |
-| Backup | Duas abas. *Backup*: **Gerar backup agora**, backup automático local (diário ou semanal, horário e quantos manter; instala no cron) e envio automático para servidor externo por FTP/FTPS, SFTP, SCP ou Amazon S3 (com **Testar envio**), opcionalmente cifrado (AES-256-GCM; guarde a senha de criptografia fora do servidor); a lista permite baixar, enviar e apagar. *Restauração*: restaurar um backup do servidor, do servidor externo (**Listar** e **Baixar e restaurar**) ou de um arquivo, inclusive `.tar.gz.enc` (digitando RESTAURAR e sua senha). Falha ou atraso do backup automático aparece como aviso no Início. Na aba Restauração, o **teste de restauração** (manual ou periódico) baixa o backup, decifra e confere tudo sem restaurar; se falhar, abre um alarme vermelho para todos os administradores, que fica até alguém reconhecer e depois aguarda um teste com sucesso. O backup contém segredos: guarde com cuidado. |
+| Backup | Duas abas. *Backup*: **Gerar backup agora**, backup automático local (diário ou semanal, horário e quantos manter; instala no cron) e envio automático para servidor externo por FTP/FTPS, SFTP, SCP ou Amazon S3 (com **Testar envio**), opcionalmente cifrado (AES-256-GCM; guarde a senha de criptografia fora do servidor); **Cifrar os backups locais** faz os backups de `state/backups` saírem como `.tar.gz.enc` com a mesma senha; a lista permite baixar, enviar e apagar. *Restauração*: restaurar um backup do servidor, do servidor externo (**Listar** e **Baixar e restaurar**) ou de um arquivo, inclusive `.tar.gz.enc` (digitando RESTAURAR e sua senha). Falha ou atraso do backup automático aparece como aviso no Início. Na aba Restauração, o **teste de restauração** (manual ou periódico) baixa o backup, decifra e confere tudo sem restaurar; se falhar, abre um alarme vermelho para todos os administradores, que fica até alguém reconhecer e depois aguarda um teste com sucesso. O backup contém segredos: guarde com cuidado. |
 | Firewall da aplicação | Bloquear IP ou rede, lista branca, bloqueio por país e falhas de login das últimas 24 h. |
 | Auditoria | Aba *Alterações no painel*: quem fez o quê, encadeado por SHA-256 e sem como apagar. Aba *Logs de execução*: logs das coletas e da saída do cron, com filtros de tag, equipamento, IP, palavras-chave e nível. Nas duas abas: baixar o arquivo completo ou exportar o resultado do filtro (TXT ou CSV). |
 

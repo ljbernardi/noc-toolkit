@@ -44,7 +44,7 @@ def _append(path: Path, rec: dict[str, Any], group: str | None) -> None:
         fcntl.flock(fd, fcntl.LOCK_EX)
         os.write(fd, (json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8"))
         if new:
-            os.chmod(path, 0o660)
+            os.chmod(path, 0o660)  # 660 de propósito: painel e coletas com usuários diferentes (general.state_group)  # nosec B103
             if group:
                 with contextlib.suppress(KeyError, OSError):
                     os.chown(path, -1, grp.getgrnam(group).gr_gid)
@@ -52,7 +52,7 @@ def _append(path: Path, rec: dict[str, Any], group: str | None) -> None:
             lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-MAX_LINES // 2:]
             tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
             tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            os.chmod(tmp, 0o660)
+            os.chmod(tmp, 0o660)  # 660 de propósito: painel e coletas com usuários diferentes (general.state_group)  # nosec B103
             os.replace(tmp, path)
     finally:
         os.close(fd)

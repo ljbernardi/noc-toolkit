@@ -196,6 +196,7 @@ pre,code{overflow-wrap:anywhere}
         <a href="{{ url_for('tags') }}" class="{{ 'on' if ep.startswith('tags') }}">Tags</a>
         {% if is_admin %}<a href="{{ url_for('ssh_keys') }}" class="{{ 'on' if ep == 'ssh_keys' }}">Host Keys{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %}</a>{% endif %}
         <a href="{{ url_for('auth_failures_page') }}" class="{{ 'on' if ep.startswith('auth_failures') }}">Falhas de autenticação{% if auth_fails %} <span class="pill critical">{{ auth_fails }}</span>{% endif %}</a>
+        {% if is_admin %}<a href="{{ url_for('ssh_sha1_page') }}" class="{{ 'on' if ep == 'ssh_sha1_page' }}">SSH com SHA-1</a>{% endif %}
       </div>
     </div>
     <div class="menu">

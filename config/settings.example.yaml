@@ -115,6 +115,8 @@ credentials:
 # Segredos só no .env: NOC_BACKUP_REMOTE_PASSWORD (FTP/SFTP/SCP), NOC_BACKUP_KEY_PASSPHRASE (chave SSH
 # protegida), NOC_BACKUP_S3_ACCESS_KEY e NOC_BACKUP_S3_SECRET_KEY (S3).
 backup:
+  encrypt_local: false        # true: backups em state/backups saem cifrados (.tar.gz.enc) com
+                              # NOC_BACKUP_ENCRYPTION_PASSWORD do .env (sem ela, o backup não é gerado)
   auto:
     enabled: false
     frequency: daily          # daily | weekly

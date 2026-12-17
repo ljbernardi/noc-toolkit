@@ -120,7 +120,7 @@ def render(md: str) -> tuple[Markup, list[tuple[int, str, str]]]:
         out.append(h)
     if open_:
         out.append("</section>")
-    return Markup("\n".join(out)), heads
+    return Markup("\n".join(out)), heads  # todo texto passou por escape() em _inline/render  # nosec B704
 
 
 # tela do painel (prefixo do endpoint) → número da seção do manual; a âncora sai do título atual da seção

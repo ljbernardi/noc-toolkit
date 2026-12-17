@@ -294,6 +294,12 @@ document.addEventListener('click', function (e) {
   });
   if (inp.value) { run(); }
 })();
+document.addEventListener('change', function (e) {
+  var n = e.target.getAttribute && e.target.getAttribute('data-checkall');
+  if (!n) { return; }
+  var f = e.target.form || document;
+  f.querySelectorAll('input[type=checkbox][name="' + n + '"]').forEach(function (c) { c.checked = e.target.checked; });
+});
 """
 
 
@@ -985,7 +991,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             body, heads = _manual.load()
         except OSError as exc:
             from markupsafe import Markup, escape
-            body, heads = Markup(f"<div class=\"flash error\">Manual não encontrado: {escape(str(exc))}</div>"), []
+            body, heads = Markup(f"<div class=\"flash error\">Manual não encontrado: {escape(str(exc))}</div>"), []  # texto escapado  # nosec B704
         return render_template("manual.html", body=body, heads=[h for h in heads if h[0] == 2])
 
     @app.get("/manual.pdf")
@@ -2661,6 +2667,82 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def _authfails() -> AuthFailures:
         return AuthFailures(state_dir, (settings().get("general") or {}).get("state_group"))
 
+    def _ssh_rows() -> dict[str, Any]:
+        from ..core.sshlegacy import SshAlgos
+        data = SshAlgos(state_dir).load()
+        devs, _ = devices_safe()
+        raw = {str(x.get("name")): x for x in (raw_inventory().get("devices") or []) if isinstance(x, dict)}
+        glob = bool((settings().get("ssh") or {}).get("legacy_algorithms", True))
+        rows, modern = [], 0
+        for d in devs:
+            e = data.get(d.name)
+            if not e:
+                continue
+            eff = d.vars.get("legacy_ssh")
+            if e.get("legacy"):
+                rows.append({"name": d.name, **e, "legacy_dev": raw.get(d.name, {}).get("legacy_ssh"),
+                             "legacy_eff": glob if eff is None else bool(eff), "from_group": eff is not None and
+                             "legacy_ssh" not in raw.get(d.name, {})})
+            else:
+                modern += 1
+        rows.sort(key=lambda r: (r.get("legacy_dev") is True, r["name"]))
+        return {"rows": rows, "modern": modern, "seen": len([d for d in devs if d.name in data]),
+                "total": len(devs), "glob": glob, "missing": [r["name"] for r in rows if not r.get("legacy_dev")
+                                                               and not r.get("from_group")]}
+
+    @app.route("/equipamentos/ssh-sha1", methods=["GET", "POST"])
+    @admin_required
+    def ssh_sha1_page():
+        """Equipamentos que ainda negociam SSH com SHA-1, para liberar o legado só neles (legacy_ssh: true)."""
+        if request.method == "POST":
+            action = request.form.get("action", "")
+            names = [n for n in request.form.getlist("name") if DEVICE_NAME_RE.match(n)][:2000]
+            if action in ("liberar", "remover"):
+                if not names:
+                    flash("Marque ao menos um equipamento.", "error")
+                    return redirect(url_for("ssh_sha1_page"))
+                want = set(names)
+
+                def mutate(data):
+                    n = 0
+                    for d in data.get("devices") or []:
+                        if str(d.get("name")) in want:
+                            if action == "liberar":
+                                d["legacy_ssh"] = True
+                            elif "legacy_ssh" in d:
+                                del d["legacy_ssh"]
+                            n += 1
+                    return n
+                inv_edit(mutate)
+                audit("ssh-sha1-" + action, f"{len(names)} equipamento(s)", equipamentos=",".join(names)[:500])
+                flash(("SHA-1 liberado (legacy_ssh: true) em " if action == "liberar" else
+                       "Exceção legacy_ssh removida de ") + f"{len(names)} equipamento(s).", "ok")
+                return redirect(url_for("ssh_sha1_page"))
+            if action in ("desligar-global", "ligar-global"):
+                st = _ssh_rows()
+                if action == "desligar-global" and st["missing"] and request.form.get("forcar") != "1":
+                    flash(f"{len(st['missing'])} equipamento(s) ainda negociam SHA-1 sem a exceção legacy_ssh: "
+                          f"{', '.join(st['missing'][:10])}{'…' if len(st['missing']) > 10 else ''}. Libere neles "
+                          "primeiro (senão deixam de conectar) ou confirme marcando 'desligar mesmo assim'.", "error")
+                    return redirect(url_for("ssh_sha1_page"))
+                val = action == "ligar-global"
+
+                def mutate_s(data):
+                    from ruamel.yaml.comments import CommentedMap
+                    if data.get("ssh") is None:
+                        data["ssh"] = CommentedMap()
+                    data["ssh"]["legacy_algorithms"] = val
+                settings_edit(mutate_s, origin="Equipamentos → SSH com SHA-1")
+                audit("ssh-sha1-global", "ligado" if val else "desligado")
+                flash("SHA-1 " + ("liberado para todos os equipamentos (ssh.legacy_algorithms: true)." if val else
+                                  "desligado; continua só nos equipamentos com legacy_ssh: true."), "ok")
+                return redirect(url_for("ssh_sha1_page"))
+            abort(400)
+        st = _ssh_rows()
+        page, P = paginate(st["rows"], "equipamento(s)")
+        return render_template("ssh_sha1.html", rows=page, P=P, **{k: v for k, v in st.items() if k != "rows"},
+                               nlegacy=len(st["rows"]))
+
     @app.get("/equipamentos/falhas-autenticacao")
     def auth_failures_page():
         """Equipamentos em que o login SSH falhou (um por equipamento; sai da lista quando o login passa)."""
@@ -4264,13 +4346,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 try:
                     dest = bk.create(root, state_dir, log_dir, reports_dir(), g.user["name"], known_hosts=_kh(),
                                      with_reports=request.form.get("reports") == "1",
-                                     label=request.form.get("label", ""), version=__version__)
+                                     label=request.form.get("label", ""), version=__version__,
+                                     encrypt_password=bk.local_password(settings(), _dotenv()))
                 except (OSError, bk.BackupError) as exc:
                     audit("backup-falhou", "", erro=str(exc)[:200])
                     flash(f"Backup não gerado: {exc}", "error")
                     return redirect(_bk_back())
                 audit("backup-gerado", dest.name, tamanho=dest.stat().st_size,
-                      relatorios=request.form.get("reports") == "1")
+                      relatorios=request.form.get("reports") == "1", cifrado=dest.name.endswith(".enc"))
                 flash(f"Backup gerado: {dest.name}.", "ok")
                 return redirect(_bk_back())
             if not _confirm_password():
@@ -4280,7 +4363,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if action == "apagar":
                 name = request.form.get("name", "")
                 f = bk.backup_dir(state_dir) / name
-                if not bk.NAME_RE.match(name) or not f.is_file():
+                if not bk.LOCAL_NAME_RE.match(name) or not f.is_file():
                     abort(404)
                 f.unlink()
                 audit("backup-apagado", name)
@@ -4301,29 +4384,44 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 else:
                     name = request.form.get("name", "")
                     src = bk.backup_dir(state_dir) / name
-                    if not bk.NAME_RE.match(name) or not src.is_file():
+                    if not bk.LOCAL_NAME_RE.match(name) or not src.is_file():
                         abort(404)
                 return _restore_file(src)
             abort(400)
         return render_template("backup.html", rows=bk.list_backups(state_dir), **_backup_ctx())
 
-    def _restore_file(src: Path, origin: str = "") -> Any:
+    def _restore_file(src: Path, origin: str = "", keep_plain: bool = False) -> Any:
         """Restaura `src` (decifra antes, se for .enc): backup do estado atual, restauração, auditoria e avisos."""
         from .. import __version__
         from ..core import backup as bk
         from ..core.backup_crypt import PASSWORD_ENV as ENC_ENV
+        orig = src
+        env = _dotenv()
         try:
-            src = bk.decrypt_for_restore(src, state_dir, request.form.get("enc_password") or _dotenv().get(ENC_ENV))
+            src = bk.decrypt_for_restore(src, state_dir, request.form.get("enc_password") or env.get(ENC_ENV))
             man = bk.inspect(src)
+            # cópia do estado atual: cifrada se backup.encrypt_local estiver ligado; sem a senha no .env, usa a
+            # digitada para decifrar o backup; sem nenhuma, sai em claro (com aviso) para não travar a restauração
+            try:
+                pre_pw = bk.local_password(settings(), env)
+            except bk.BackupError:
+                pre_pw = request.form.get("enc_password") or None
+                if not pre_pw:
+                    flash("backup.encrypt_local está ligado, mas falta a senha de criptografia no .env: a cópia do "
+                          "estado anterior ficou em claro.", "error")
             pre = bk.create(root, state_dir, log_dir, reports_dir(), g.user["name"], known_hosts=_kh(),
                             with_reports=bool(man.get("with_reports")), label="antes-da-restauracao",
-                            version=__version__)
+                            version=__version__, encrypt_password=pre_pw)
             audit("backup-gerado", pre.name, motivo="automático antes da restauração")
             res = bk.restore(src, root, state_dir, reports_dir(), known_hosts=_kh())
         except (OSError, bk.BackupError, ValueError) as exc:
-            audit("backup-restauracao-falhou", src.name, erro=str(exc)[:300], origem=origin or "servidor")
+            audit("backup-restauracao-falhou", orig.name, erro=str(exc)[:300], origem=origin or "servidor")
             flash(f"Restauração não feita: {exc}", "error")
             return redirect(_bk_back())
+        finally:
+            if src != orig and not keep_plain:  # cópia decifrada temporária: não fica em claro no disco
+                src.unlink(missing_ok=True)
+        src = orig
         audit("backup-restaurado", src.name, arquivos=len(res["restored"]),
               gerado_em=res["manifest"].get("created"), gerado_por=res["manifest"].get("user"),
               versao=res["manifest"].get("version"), copia_anterior=pre.name,
@@ -4365,11 +4463,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(f"Não consegui baixar {name} de {brem.describe(rcfg)}: {exc}", "error")
             return redirect(url_for("backup_page", aba="restaurar"))
         audit("backup-externo-baixado", name, origem=brem.describe(rcfg), tamanho=local.stat().st_size)
+        # backup.encrypt_local ligado: fica o .enc baixado (cifrado) e a cópia decifrada sai; desligado: fica o
+        # .tar.gz decifrado na lista e o .enc baixado sai
+        enc_local = bool((s.get("backup") or {}).get("encrypt_local"))
         try:
-            return _restore_file(local, origin=brem.describe(rcfg))
+            return _restore_file(local, origin=brem.describe(rcfg), keep_plain=not enc_local)
         finally:
-            if local.name.endswith(".enc"):
-                local.unlink(missing_ok=True)          # o .tar.gz decifrado fica na lista; o .enc baixado sai
+            if local.name.endswith(".enc") and not enc_local:
+                local.unlink(missing_ok=True)
 
     @app.post("/backup/verificacao")
     @admin_required
@@ -4494,6 +4595,29 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                                           "ela: guarde as duas." if had else ""), "ok")
         return redirect(url_for("backup_page") + "#externo")
 
+    @app.post("/backup/cifrar-local")
+    @admin_required
+    def backup_encrypt_local():
+        """Liga/desliga backup.encrypt_local (os backups novos em state/backups saem cifrados com a senha do .env)."""
+        from ..core.backup_crypt import PASSWORD_ENV as ENC_ENV
+        on = request.form.get("on") == "1"
+        if on and len(_dotenv().get(ENC_ENV) or "") < 12:
+            flash("Grave antes a senha de criptografia (Servidor externo → Senha de criptografia dos backups): é a "
+                  "mesma para os backups locais.", "error")
+            return redirect(url_for("backup_page") + "#cifra-local")
+
+        def mutate(data):
+            from ruamel.yaml.comments import CommentedMap
+            if data.get("backup") is None:
+                data["backup"] = CommentedMap()
+            data["backup"]["encrypt_local"] = on
+        settings_edit(mutate, origin="Backup → Cifrar os backups locais")
+        audit("backup-cifra-local", "ligada" if on else "desligada")
+        flash("Backups locais " + ("passam a ser gerados cifrados (.tar.gz.enc). Os antigos continuam como estão: "
+                                   "apague os em claro que não precisar mais." if on else
+                                   "voltam a ser gerados em claro (.tar.gz)."), "ok")
+        return redirect(url_for("backup_page") + "#cifra-local")
+
     def _bk_back() -> str:
         aba = request.form.get("aba") or request.args.get("aba") or ""
         return url_for("backup_page", aba=aba) if aba in ("restaurar",) else url_for("backup_page")
@@ -4523,6 +4647,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "cron_err": cron_err, "trust": session.get("bk_trust"),
                 "rport": (((s.get("backup") or {}).get("remote") or {}).get("port") or ""),
                 "has_enc": len(env.get(ENC_ENV) or "") >= 12,
+                "enc_local": bool((s.get("backup") or {}).get("encrypt_local")),
                 "rwarnings": brem.warnings(rcfg, env) if rcfg["enabled"] else [], "newpw": _take_onetime(session.pop("bk_newpw_tok", None)),
                 "health": bauto.health(s, state_dir), **_remote_listing(rcfg, env, s), **_verify_ctx(s)}
 
@@ -4800,7 +4925,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from ..core import backup_remote as brem
         name = request.form.get("name", "")
         f = bk.backup_dir(state_dir) / name
-        if not bk.NAME_RE.match(name) or not f.is_file():
+        if not bk.LOCAL_NAME_RE.match(name) or not f.is_file():
             abort(404)
         s = settings()
         rcfg = brem.config(s)
@@ -4827,13 +4952,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from ..core import backup as bk
         name = request.form.get("name", "")
         f = bk.backup_dir(state_dir) / name
-        if not bk.NAME_RE.match(name) or not f.is_file():
+        if not bk.LOCAL_NAME_RE.match(name) or not f.is_file():
             abort(404)
         if not _confirm_password():
             audit("backup-senha-incorreta", name, acao="baixar")
             flash("Senha incorreta — confirme com a sua senha do painel.", "error")
             return redirect(url_for("backup_page"))
         audit("backup-baixado", name)
-        return send_file(f, mimetype="application/gzip", as_attachment=True, download_name=name, max_age=0)
+        return send_file(f, mimetype="application/octet-stream" if name.endswith(".enc") else "application/gzip",
+                         as_attachment=True, download_name=name, max_age=0)
 
     return app

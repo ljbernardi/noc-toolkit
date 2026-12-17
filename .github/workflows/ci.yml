@@ -94,14 +94,29 @@ jobs:
           path: layout-falhas/
           if-no-files-found: ignore
 
+  # Segurança: análise estática do código (bandit, severidade e confiança média ou mais) e dependências com
+  # vulnerabilidade conhecida (pip-audit nas versões exatas da release). Exceções justificadas em
+  # scripts/security_check.sh (as mesmas que rodam localmente).
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: bandit e pip-audit
+        run: |
+          pip install -q bandit pip-audit
+          bash scripts/security_check.sh
+
   # Verificação única exigida pela proteção do main (o nome não muda quando a matriz de versões mudar)
   ci-ok:
     name: CI ok
     if: always()
-    needs: [test, panel-debian, layout]
+    needs: [test, panel-debian, layout, security]
     runs-on: ubuntu-latest
     steps:
-      - name: Todas as versões do Python e do Debian passaram, e o layout também
+      - name: Todas as versões do Python e do Debian passaram, e o layout e a segurança também
         run: |
           test "${{ needs.test.result }}" = success && test "${{ needs.panel-debian.result }}" = success \
-            && test "${{ needs.layout.result }}" = success
+            && test "${{ needs.layout.result }}" = success && test "${{ needs.security.result }}" = success

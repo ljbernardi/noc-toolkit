@@ -208,7 +208,7 @@ def run(state_dir: Path, settings: dict[str, Any], env: dict[str, str], who: str
                     raise VerifyError("nenhum backup em state/backups")
                 name = rows[0]["name"]
                 res["file"] = name
-            if not bk.NAME_RE.match(name) or not (bk.backup_dir(state_dir) / name).is_file():
+            if not bk.LOCAL_NAME_RE.match(name) or not (bk.backup_dir(state_dir) / name).is_file():
                 raise VerifyError(f"backup {name} não encontrado em state/backups")
             path = bk.backup_dir(state_dir) / name
         if is_encrypted(path):

@@ -72,7 +72,7 @@ def _fetch(url: str, timeout: float) -> str:
     from urllib.request import Request, urlopen
     if not url.startswith("https://"):
         raise GeoError(f"{url}: só https")
-    with urlopen(Request(url, headers={"User-Agent": "noc-toolkit"}), timeout=timeout) as r:   # noqa: S310
+    with urlopen(Request(url, headers={"User-Agent": "noc-toolkit"}), timeout=timeout) as r:   # noqa: S310  # URL conferida: só https://  # nosec B310
         data = r.read(20 * 1024 * 1024)
     return data.decode("utf-8", "replace")
 
@@ -196,7 +196,7 @@ def _fetch_bytes(url: str, timeout: float) -> bytes:
     from urllib.request import Request, urlopen
     if not url.startswith("https://"):
         raise GeoError(f"{url}: só https")
-    with urlopen(Request(url, headers={"User-Agent": "noc-toolkit"}), timeout=timeout) as r:   # noqa: S310
+    with urlopen(Request(url, headers={"User-Agent": "noc-toolkit"}), timeout=timeout) as r:   # noqa: S310  # URL conferida: só https://  # nosec B310
         return r.read(80 * 1024 * 1024)
 
 

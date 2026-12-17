@@ -209,7 +209,7 @@ def _connect(spec: JumpSpec, settings: dict[str, Any], env: dict[str, Any] | Non
                     log.warning("known_hosts %s: %s", f, exc)
         c.set_missing_host_key_policy(paramiko.RejectPolicy())
     else:
-        c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        c.set_missing_host_key_policy(paramiko.AutoAddPolicy())  # só com ssh.strict_host_key_checking: false (escolha explícita do admin)  # nosec B507
     kw: dict[str, Any] = {"username": cred.username, "timeout": ssh_cfg.get("conn_timeout", 15),
                           "auth_timeout": ssh_cfg.get("auth_timeout", 20),
                           "banner_timeout": ssh_cfg.get("banner_timeout", 20), "allow_agent": False,
@@ -273,7 +273,7 @@ def _jump_known(name: str, settings: dict[str, Any], host: str, port: int) -> li
            "true")
     c = client(name, settings)
     try:
-        _in, out, _err = c.exec_command(cmd, timeout=15)
+        _in, out, _err = c.exec_command(cmd, timeout=15)  # host validado (HOST_RE) e passado por shlex.quote  # nosec B601
         text = out.read(256 * 1024).decode("utf-8", "replace")
     except Exception as exc:  # noqa: BLE001 — bastião sem shell/exec: só não aprende
         log.info("jump host %s: não consegui consultar o known_hosts dele (%s)", name, exc)

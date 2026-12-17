@@ -79,6 +79,7 @@ DEFAULTS: dict[str, Any] = {
                  "with_reports": False},
         "remote": {"enabled": False, "protocol": "sftp", "keep": 0},
         "verify": {"enabled": False, "frequency": "weekly", "weekday": 1, "time": "04:00"},
+        "encrypt_local": False,
     },
 }
 

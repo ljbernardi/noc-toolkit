@@ -96,7 +96,7 @@ def yaml_load(text_or_stream: Any) -> Any:
     """yaml.safe_load com o carregador em C (libyaml) quando existe — até 10× mais rápido em inventários grandes."""
     import yaml
     loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-    return yaml.load(text_or_stream, Loader=loader)  # noqa: S506 — SafeLoader/CSafeLoader
+    return yaml.load(text_or_stream, Loader=loader)  # noqa: S506  # SafeLoader/CSafeLoader  # nosec B506
 
 
 _NUM = re.compile(r"^[-+]?\d+(?:[.,]\d+)?$")

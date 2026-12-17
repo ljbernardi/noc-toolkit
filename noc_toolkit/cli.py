@@ -663,25 +663,39 @@ def cmd_backup(args) -> int:
     if args.command == "backup":
         try:
             dest = bk.create(root, state_dir, log_dir, reports, who, with_reports=args.with_reports, known_hosts=kh,
-                             label=args.label, version=__version__)
+                             label=args.label, version=__version__,
+                             encrypt_password=bk.local_password(settings, benv))
         except (OSError, bk.BackupError) as exc:
             audit.write(log_dir, who, "cli", "backup-falhou", "", erro=str(exc)[:200])
             print(f"ERRO: {exc}", file=sys.stderr)
             return EXIT_ERROR
         audit.write(log_dir, who, "cli", "backup-gerado", dest.name, tamanho=dest.stat().st_size,
-                    relatorios=args.with_reports)
+                    relatorios=args.with_reports, cifrado=dest.name.endswith(".enc"))
         print(f"Backup: {dest.resolve()} ({dest.stat().st_size / 1048576:.1f} MB) — contém senhas, guarde com cuidado")
         return EXIT_OK
-    src = Path(args.file)
+    src = orig = Path(args.file)
+    pw_used: str | None = None
     try:
         from .core.backup_crypt import is_encrypted
         if is_encrypted(src):
-            src = bk.decrypt_for_restore(src, state_dir, enc_password())
-            print(f"Backup cifrado decifrado em {src}")
+            pw_used = enc_password()
+            src = bk.decrypt_for_restore(src, state_dir, pw_used)
         man = bk.inspect(src)
     except bk.BackupError as exc:
+        if src != orig:
+            src.unlink(missing_ok=True)
         print(f"ERRO: {exc}", file=sys.stderr)
         return EXIT_ERROR
+    try:
+        return _cli_restore(args, bk, src, man, root, state_dir, log_dir, reports, who, kh, settings, benv, pw_used)
+    finally:
+        if src != orig:                    # cópia decifrada temporária: não fica em claro no disco
+            src.unlink(missing_ok=True)
+
+
+def _cli_restore(args, bk, src, man, root, state_dir, log_dir, reports, who, kh, settings, benv, pw_used) -> int:
+    from . import __version__
+    from .core import audit
     print(f"Backup de {man.get('created')} por {man.get('user')} (v{man.get('version')}): {len(man['files'])} arquivo(s)")
     if args.check:
         print("OK: arquivo conferido (manifesto e caminhos).")
@@ -691,9 +705,16 @@ def cmd_backup(args) -> int:
             print("Cancelado.")
             return EXIT_ERROR
     try:
+        try:
+            pre_pw = bk.local_password(settings, benv)
+        except bk.BackupError:
+            pre_pw = pw_used
+            if not pre_pw:
+                print("AVISO: backup.encrypt_local ligado e sem a senha de criptografia: a cópia do estado anterior "
+                      "fica em claro.", file=sys.stderr)
         pre = bk.create(root, state_dir, log_dir, reports, who, with_reports=bool(man.get("with_reports")),
-                        known_hosts=kh,
-                        label="antes-da-restauracao", version=__version__)
+                        known_hosts=kh, label="antes-da-restauracao", version=__version__,
+                        encrypt_password=pre_pw)
         audit.write(log_dir, who, "cli", "backup-gerado", pre.name, motivo="automático antes da restauração")
         res = bk.restore(src, root, state_dir, reports, known_hosts=kh)
     except (OSError, bk.BackupError) as exc:

@@ -91,7 +91,7 @@ class MarkStore:
         if self.group:
             with contextlib.suppress(KeyError, OSError):
                 os.chown(tmp, -1, grp.getgrnam(self.group).gr_gid)
-        os.chmod(tmp, 0o660)
+        os.chmod(tmp, 0o660)  # 660 de propósito: painel e coletas com usuários diferentes (general.state_group)  # nosec B103
         os.replace(tmp, self.path)
 
     # ------------------------------------------------------------------ painel
