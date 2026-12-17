@@ -365,6 +365,9 @@ Detalhes: [docs/COMANDOS.md](docs/COMANDOS.md#14-inventory-import--gerar-o-inven
 ### Credenciais (do mais ao menos recomendado)
 
 1. **Chave SSH** dedicada. No perfil: `key_file: ~/.ssh/id_ed25519_noc`.
+
+   > **Atenção:** vincule chave a um perfil só quando o usuário desse perfil entra **por chave em todos os equipamentos** que usam o perfil. Com chave e senha no mesmo perfil, o toolkit oferece a chave primeiro e só tenta a senha se o equipamento mantiver a conexão aberta depois de recusar a chave. Equipamentos que desconectam nesse momento (alguns Huawei S, por exemplo) nunca recebem a senha e o login falha com "chave ... recusada e conexão encerrada pelo equipamento; senha não tentada". Para quem entra por senha, use um perfil separado, sem chave.
+
 2. **Keyring do sistema**, que guarda a senha cifrada no cofre do sistema operacional:
    ```bash
    noc-toolkit keyring-set default
