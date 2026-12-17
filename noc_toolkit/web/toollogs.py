@@ -52,10 +52,10 @@ def _tail(path: Path, budget: int) -> tuple[list[str], int]:
     return lines, take
 
 
-def read(log_dir: Path, source: str = "toolkit") -> list[Entry]:
-    """Registros do mais novo para o mais antigo."""
+def read(log_dir: Path, source: str = "toolkit", max_bytes: int | None = MAX_BYTES) -> list[Entry]:
+    """Registros do mais novo para o mais antigo (max_bytes=None lê os arquivos inteiros)."""
     out: list[Entry] = []
-    budget = MAX_BYTES
+    budget = max_bytes if max_bytes is not None else 1 << 62
     for path in _files(log_dir, source):
         if budget <= 0:
             break
@@ -92,6 +92,54 @@ def read(log_dir: Path, source: str = "toolkit") -> list[Entry]:
                 entries.append(Entry(cur_ts, lvl, "cron", ln, path.name))
         out.extend(reversed(entries))
     return out
+
+
+def to_text(entries: Iterable[Entry]) -> str:
+    """Registros no formato original do log (mais antigo primeiro), traceback incluído."""
+    lines = []
+    for e in reversed(list(entries)):
+        if e.logger == "cron":
+            lines.append(e.text)
+        else:
+            ts = e.ts.strftime("%Y-%m-%d %H:%M:%S") if e.ts else "-"
+            lines.append(f"{ts} {e.level:<7} {e.logger}: {e.text}")
+        lines.extend(e.extra)
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
+def to_csv(entries: Iterable[Entry]) -> str:
+    """CSV (; e BOM, abre direto no Excel): quando, nível, origem, mensagem, arquivo. Mais antigo primeiro."""
+    import csv
+    import io
+    buf = io.StringIO()
+    buf.write("\ufeff")
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(["quando", "nivel", "origem", "mensagem", "arquivo"])
+    for e in reversed(list(entries)):
+        w.writerow([e.ts.strftime("%d/%m/%Y %H:%M:%S") if e.ts else "", e.level, e.logger,
+                    _csv_safe(e.full), e.file])
+    return buf.getvalue()
+
+
+def _csv_safe(v: str) -> str:
+    """Evita fórmula no Excel/LibreOffice (célula começando com = + - @)."""
+    return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
+def zip_files(log_dir: Path, source: str) -> tuple[bytes, list[str]]:
+    """Todos os arquivos da fonte (atual e rotações) num .zip, como estão no disco."""
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    names = []
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in _files(log_dir, source):
+            try:
+                z.write(p, p.name)
+                names.append(p.name)
+            except OSError:
+                continue
+    return buf.getvalue(), names
 
 
 def highlight(text: str, words: Iterable[str]):
