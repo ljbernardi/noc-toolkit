@@ -222,11 +222,16 @@ o dono do toolkit (systemd) em `127.0.0.1:8088`, atrás do nginx.
 primeiro administrador:
 
 ```bash
-sudo scripts/install_web.sh -n <IP-ou-nome-do-painel>          # --dry-run mostra o que faria
+sudo scripts/install_web.sh -n <IP-ou-nome-do-painel> \
+     --tls-cert /etc/ssl/certs/noc-toolkit.crt --tls-key /etc/ssl/private/noc-toolkit.key   # recomendado: HTTPS
+sudo scripts/install_web.sh -n <IP-ou-nome-do-painel>          # só HTTP (senha e cookie em texto claro na rede)
 ```
 
 Opções: `--dir PASTA`, `--user USUARIO` (dono do serviço; padrão: dono da pasta, nunca root), `--port 8088`,
-`--admin NOME`, `-y`, `--force` (recria serviço e site).
+`--admin NOME`, `-y`, `--force` (recria serviço e site), `--dry-run`, `--tls-cert ARQ --tls-key ARQ` (site com HTTPS:
+a porta 80 só redireciona para a 443; modelo em `web/nginx-web-https.conf.example`, com o comando para gerar um
+certificado autoassinado de teste). Com HTTPS o painel marca o cookie como `Secure` e envia o HSTS sozinho
+(`web.cookie_secure: auto`); sem HTTPS, administradores veem um aviso no topo do painel.
 
 **Depois de instalar:**
 

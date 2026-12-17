@@ -123,7 +123,8 @@ def to_csv(entries: Iterable[Entry]) -> str:
 
 def _csv_safe(v: str) -> str:
     """Evita fórmula no Excel/LibreOffice (célula começando com = + - @)."""
-    return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+    from ..core.utils import csv_cell
+    return csv_cell(v)
 
 
 def zip_files(log_dir: Path, source: str) -> tuple[bytes, list[str]]:

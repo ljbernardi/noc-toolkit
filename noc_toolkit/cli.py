@@ -1353,8 +1353,9 @@ def cmd_list_devices(args) -> int:
     if args.format == "csv":
         import csv
         w = csv.writer(sys.stdout, delimiter=";", lineterminator="\n")
+        from .core.utils import csv_row
         w.writerow(head)
-        w.writerows(rows)
+        w.writerows(csv_row(r) for r in rows)
         return EXIT_OK
     if rows:
         width = [max(len(str(r[i])) for r in [head, *rows]) for i in range(len(head))]

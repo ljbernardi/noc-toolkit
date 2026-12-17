@@ -97,3 +97,21 @@ def yaml_load(text_or_stream: Any) -> Any:
     import yaml
     loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
     return yaml.load(text_or_stream, Loader=loader)  # noqa: S506 — SafeLoader/CSafeLoader
+
+
+_NUM = re.compile(r"^[-+]?\d+(?:[.,]\d+)?$")
+
+
+def csv_cell(v: Any) -> Any:
+    """Célula de CSV que o Excel/LibreOffice nunca interpreta como fórmula: texto começando com = + - @ tab ou CR
+    ganha um apóstrofo na frente (números como -12,5 ficam como estão). Texto de equipamento (descrição de peer,
+    de interface) chega às exportações e não pode virar =HYPERLINK(...) na planilha de quem abrir."""
+    if not isinstance(v, str) or v in ("-", "+"):
+        return v
+    if v[:1] in ("=", "+", "-", "@", "\t", "\r") and not _NUM.match(v):
+        return "'" + v
+    return v
+
+
+def csv_row(values: Any) -> list[Any]:
+    return [csv_cell(v) for v in values]

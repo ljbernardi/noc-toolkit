@@ -18,6 +18,25 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.4.0] - 2026-12-17
+
+### Segurança
+- **HTTPS**: `scripts/install_web.sh --tls-cert ARQ --tls-key ARQ` gera o site do nginx com HTTPS (porta 80 só
+  redireciona para a 443); novo modelo `web/nginx-web-https.conf.example`. `web.cookie_secure: auto` (novo padrão)
+  marca o cookie de sessão como `Secure` quando o acesso chega por HTTPS, e o painel envia
+  `Strict-Transport-Security` (`web.hsts`). Sem HTTPS, administradores veem um aviso no topo (`web.http_notice`);
+  o instalador avisa quando gera o site só com HTTP.
+- **Sessão revogável**: cada login registra a sessão no servidor (`state/web_sessions.json`); "Sair" a invalida na
+  hora (um cookie copiado deixa de valer). Minha conta → **Sessões abertas** com **Encerrar as outras sessões**.
+  Ao atualizar, todos entram de novo uma vez.
+- **Telas de configuração só para acesso total**: Credenciais, Jump hosts, Host keys, Sistema, Desempenho e
+  Identificação (antes o perfil leitura via usuários SSH, servidores e a configuração). Os itens saem do menu do
+  perfil leitura.
+- **CSV sem fórmula**: nas exportações (problemas, totais, logs, auditoria, `list-devices --format csv`), texto que
+  começaria com `=`, `+`, `-`, `@`, tab ou CR ganha um apóstrofo; números como `-12,5` ficam como estão.
+- **Criptografia automática no envio externo**: `backup.remote.encrypt: auto` (novo padrão) cifra sempre que existir
+  a senha de criptografia; a aba Backup avisa quando os backups saem sem criptografia, FTP sem TLS e S3 por `http://`.
+
 ## [1.3.2] - 2026-12-17
 
 ### Segurança

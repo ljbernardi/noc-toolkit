@@ -53,6 +53,7 @@
 <p class="small muted">Cada backup automático também é enviado para este destino. Senhas e chaves de acesso ficam só no <span class="mono">.env</span> (os campos abaixo nunca mostram o valor gravado; em branco mantém). SFTP e SCP conferem a host key do servidor no known_hosts do toolkit. Arquivo: <span class="mono">config/settings.yaml</span>, seção <span class="mono">backup.remote</span>.</p>
 {% if trust %}<div class="flash error">Host key do servidor {{ trust.host }}:{{ trust.port }} ainda não conhecida: <span class="mono">{{ trust.type }} {{ trust.fp }}</span>. Confira a fingerprint com o administrador do servidor antes de confiar.
 <form method="post" action="{{ url_for('backup_remote_trust') }}" style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="fp" value="{{ trust.fp }}"><button class="sec">Confiar nesta chave</button></form></div>{% endif %}
+{% for w in rwarnings %}<div class="flash warning"><b>⚠</b> {{ w }}.</div>{% endfor %}
 {% if rcfg.enabled and rproblems %}<div class="flash error">Ligado, mas falta: {{ rproblems|join('; ') }}.</div>{% elif rcfg.enabled %}<p class="small"><span class="pill ok">ligado</span> {{ rdesc }}</p>{% endif %}
 <form method="post" action="{{ url_for('backup_remote_save') }}" autocomplete="off">{{ csrf_field() }}
 <div class="bkgrid">
