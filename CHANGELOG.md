@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.96.0] - 2026-12-17
+
+### Adicionado
+- **2FA exigido por grupo:** Configurações → Grupos → **Exigir 2FA dos membros**. Vale para todos os membros, de
+  qualquer perfil: quem ainda não tem o aplicativo cadastra no próximo acesso, ninguém do grupo desliga o próprio 2FA
+  e o administrador não desliga individualmente enquanto a pessoa estiver no grupo. O grupo mostra "2FA obrigatório"
+  e os membros pendentes; Usuários mostra "obrigatório (grupo X)". Auditoria `grupo-salvar` com `exige_2fa`.
+
 ## [0.95.0] - 2026-12-16
 
 ### Adicionado

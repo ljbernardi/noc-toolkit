@@ -61,14 +61,14 @@ class GroupMixin:
     def groups(self) -> dict[str, dict[str, Any]]:
         return dict(sorted((self._load().get("groups") or {}).items()))
 
-    def set_group(self, name: str, desc: str, perms: dict[str, str], modules: list[str]) -> None:
+    def set_group(self, name: str, desc: str, perms: dict[str, str], modules: list[str], mfa: bool = False) -> None:
         name = name.strip().lower()
         if not GROUP_RE.match(name):
             raise UserError("nome do grupo: 2 a 32 caracteres, minúsculas, números, ponto, - ou _")
         clean = {m: lv for m, lv in perms.items() if m in modules and lv in ("ver", "executar")}
         with self._lock:
             data = self._load()
-            data.setdefault("groups", {})[name] = {"desc": desc.strip()[:120], "perms": clean}
+            data.setdefault("groups", {})[name] = {"desc": desc.strip()[:120], "perms": clean, "mfa": bool(mfa)}
             self._save(data)
 
     def delete_group(self, name: str) -> None:
@@ -94,6 +94,11 @@ class GroupMixin:
                 raise UserError(f"grupo(s) inexistente(s): {', '.join(bad)}")
             u["groups"] = sorted(set(groups))
             self._save(data)
+
+    def mfa_groups(self, user: dict[str, Any]) -> list[str]:
+        """Grupos do usuário que exigem 2FA dos membros (vale para qualquer perfil, inclusive acesso total)."""
+        groups = self._load().get("groups") or {}
+        return [gname for gname in (user.get("groups") or []) if (groups.get(gname) or {}).get("mfa")]
 
     def permissions(self, user: dict[str, Any], modules: list[str]) -> dict[str, str]:
         """{módulo: nenhum|ver|executar} para o usuário."""
@@ -270,6 +275,11 @@ class UserStore(GroupMixin):
             u = data["users"].get(name)
             if u is None:
                 raise UserError(f"usuário '{name}' não existe")
+            if not on:
+                req = [x for x in (u.get("groups") or []) if ((data.get("groups") or {}).get(x) or {}).get("mfa")]
+                if req:
+                    raise UserError(f"o grupo {', '.join(req)} exige 2FA dos membros — tire o usuário do grupo "
+                                    "ou desmarque a exigência no grupo")
             u["mfa_required"] = bool(on)
             if not on:
                 for k in ("totp_secret", "totp_pending", "totp_last_step", "recovery", "totp_since"):

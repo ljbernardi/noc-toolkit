@@ -1855,3 +1855,40 @@ def test_2fa_toggle_per_user_and_notice(inst):
     assert r.status_code == 302 and not r.headers["Location"].endswith(("/2fa", "/2fa/ativar"))
     log = (root / "logs/web-audit.log").read_text()
     assert "usuario-2fa-ativar" in log and "usuario-2fa-desativar" in log
+
+
+def test_group_requires_2fa(inst):
+    root, app = inst
+    users = app.extensions["noc"]["users"]
+    admin = login(app)
+    # grupo com 2FA obrigatório; o leitor entra nele
+    post(admin, "/grupos", action="salvar", name="suporte-avancado", desc="Suporte Avançado", mfa="1",
+         perm_bgp="ver")
+    assert users.groups()["suporte-avancado"]["mfa"] is True
+    page = admin.get("/grupos").get_data(as_text=True)
+    assert "2FA obrigatório" in page and 'name="mfa" value="1" checked' in page
+    leitor = login(app, "leitor", READ_PW)
+    assert leitor.get("/equipamentos").status_code == 200          # ainda fora do grupo
+    users.set_user_groups("leitor", ["suporte-avancado"])
+    r = leitor.get("/equipamentos")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/2fa/ativar")
+    page = admin.get("/usuarios").get_data(as_text=True)
+    assert "pendente" in page and "grupo suporte-avancado" in page
+    assert "pendente: leitor" in admin.get("/grupos").get_data(as_text=True)
+    # nem o administrador desliga individualmente enquanto o grupo exigir
+    r = post(admin, "/usuarios/2fa-desativar", name="leitor")
+    assert "exige 2FA dos membros" in admin.get(r.headers["Location"]).get_data(as_text=True)
+    # cadastrou: entra; não consegue desligar o próprio
+    enroll(users, "leitor")
+    leitor = login(app, "leitor", READ_PW)
+    assert leitor.get("/equipamentos").status_code == 200
+    r = leitor.post("/2fa/desativar", data={"csrf": leitor.csrf, "password": READ_PW,
+                                             "code": next_code(users, "leitor")})
+    assert r.status_code == 403
+    # desmarcar a exigência no grupo libera
+    post(admin, "/grupos", action="salvar", name="suporte-avancado", desc="Suporte Avançado", perm_bgp="ver")
+    assert not users.groups()["suporte-avancado"]["mfa"]
+    post(admin, "/usuarios/2fa-desativar", name="leitor")
+    assert not users.get("leitor")["totp_enabled"]
+    log = (root / "logs/web-audit.log").read_text()
+    assert '"exige_2fa": true' in log

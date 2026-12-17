@@ -328,7 +328,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         web.require_2fa_admin, todo acesso total."""
         if u.get("totp_enabled"):
             return False
-        return bool(u.get("mfa_required")) or (require_2fa_admin and u.get("role") == "admin")
+        return bool(u.get("mfa_required")) or (require_2fa_admin and u.get("role") == "admin") or \
+            bool(u.get("groups") and users.mfa_groups(u))
     throttle = Throttle()
     from .firewall import (MANUAL_CHOICES, Firewall, FirewallError, human, parse_policy, policy_text,
                            server_status, stage_label)
@@ -822,7 +823,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.post("/2fa/desativar")
     def mfa_disable():
         if need_enroll({**g.user, "totp_enabled": False}):
-            abort(403, "o 2FA da sua conta é obrigatório (definido por um administrador ou web.require_2fa_admin)")
+            abort(403, "o 2FA da sua conta é obrigatório (definido por um administrador, por um grupo seu ou "
+                       "web.require_2fa_admin)")
         if not users.verify(g.user["name"], request.form.get("password", "")) or \
                 not users.totp_check(g.user["name"], request.form.get("code", "")):
             flash("Senha ou código incorreto.", "error")
@@ -3675,7 +3677,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.get("/usuarios")
     @admin_required
     def users_page():
-        return render_template("users.html", rows=users.list(), groups=users.groups())
+        rows = users.list()
+        for u in rows:
+            u["mfa_groups"] = users.mfa_groups(u)
+        return render_template("users.html", rows=rows, groups=users.groups())
 
     @app.post("/usuarios/<action>")
     @admin_required
@@ -3745,20 +3750,30 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     msg = f"Grupo {name} apagado."
                 else:
                     perms_ = {m: request.form.get(f"perm_{m}", "nenhum") for m in PERM_MODULES}
-                    users.set_group(name, request.form.get("desc", ""), perms_, PERM_MODULES)
+                    mfa_on = request.form.get("mfa") == "1"
+                    users.set_group(name, request.form.get("desc", ""), perms_, PERM_MODULES, mfa=mfa_on)
                     msg = f"Grupo {name} gravado."
+                    if mfa_on:
+                        pend = [u["name"] for u in users.list()
+                                if name in (u.get("groups") or []) and not u.get("totp_enabled")]
+                        msg += (f" 2FA exigido dos membros: {', '.join(pend)} cadastra(m) o aplicativo no próximo "
+                                "acesso." if pend else " 2FA exigido dos membros (todos já têm).")
             except UserError as exc:
                 flash(f"Não alterado: {exc}.", "error")
                 return redirect(url_for("groups_page"))
             audit("grupo-" + action, name, perms={m: request.form.get(f"perm_{m}") for m in PERM_MODULES
-                                                  if request.form.get(f"perm_{m}") not in (None, "nenhum")})
+                                                  if request.form.get(f"perm_{m}") not in (None, "nenhum")},
+                  exige_2fa=request.form.get("mfa") == "1" if action != "apagar" else None)
             flash(msg, "ok")
             return redirect(url_for("groups_page"))
         members: dict[str, list[str]] = {}
+        no_mfa: dict[str, list[str]] = {}
         for u in users.list():
             for gname in u.get("groups") or []:
                 members.setdefault(gname, []).append(u["name"])
-        return render_template("groups.html", groups=users.groups(), members=members,
+                if not u.get("totp_enabled"):
+                    no_mfa.setdefault(gname, []).append(u["name"])
+        return render_template("groups.html", groups=users.groups(), members=members, no_mfa=no_mfa,
                                labels={**REPORT_MODULES, "executivo": "Relatório executivo"})
 
     @app.get("/auditoria")

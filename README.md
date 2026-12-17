@@ -232,7 +232,8 @@ Opções: `--dir PASTA`, `--user USUARIO` (dono do serviço; padrão: dono da pa
 2. **Verificação em duas etapas (2FA):** vem **desativada por padrão**. Enquanto a conta estiver sem 2FA, o topo do
    painel mostra um aviso recomendando ativar. Cada usuário ativa em **Minha conta**; o administrador ativa ou
    desativa o de cada um em **Configurações → Usuários** (botão **Ativar 2FA / Desativar 2FA**) ou com
-   `noc-toolkit web-user 2fa-on|2fa-off NOME`. Para exigir de todo acesso total: `web.require_2fa_admin: true`.
+   `noc-toolkit web-user 2fa-on|2fa-off NOME`. Para exigir de uma equipe inteira, marque **Exigir 2FA dos
+   membros** no grupo (Configurações → Grupos); de todo acesso total, `web.require_2fa_admin: true`.
 3. Crie os usuários (Configurações → Usuários; perfil leitura ou acesso total, grupos por módulo).
 4. Cadastre credenciais, equipamentos e agendas pelo painel; as opções gerais ficam em **Configurações → Sistema**.
 
