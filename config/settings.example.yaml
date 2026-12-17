@@ -12,6 +12,8 @@ general:
   # brand_color: "#e4007c"          # cor avulsa (legado; o tema prevalece) — identity --color
   # favicon: config/favicon.png      # ícone da aba (PNG/ICO/SVG até 64 KB); vazio = usa o logotipo (identity --favicon)
   keep_days: 90                      # noc-toolkit cleanup: mantém os relatórios dos últimos N dias
+  schedule_max_parallel: 0           # agendas (cron) rodando ao mesmo tempo (0 = sem limite); as outras esperam
+  schedule_queue_minutes: 30         # tempo máximo na fila esperando vaga; depois a execução é pulada (log)
   archive_after_days: 90             # mais antigos → reports/arquivo/AAAA-MM (.tar.gz + resumo p/ os Totais); 0 = não arquiva
   # keep_demo_days: 7                # prazo menor para relatórios de demonstração
   report_theme: auto                 # tema padrão dos relatórios: auto (sistema) | light | dark — o botão no navegador prevalece

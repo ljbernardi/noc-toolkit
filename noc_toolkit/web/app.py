@@ -3565,8 +3565,44 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                in_sync=(installed or "") == expected, expected=expected, path=schedule_path,
                                runs=runs_page, P=runs_P,
                                last_runs=last, sel_job=sel_job, sel_res=sel_res,
-                               dur=dur_chart, alerts=schedule_alerts(force=True),
+                               dur=dur_chart, alerts=schedule_alerts(force=True), slots=_slots_view(),
                                run_jobs=sorted({r.get("job", "") for r in runs} | {j.name for j in (jl or [])}))
+
+    def _slots_view() -> dict[str, Any]:
+        from ..core import jobslots
+        lim = jobslots.limits(settings())
+        try:
+            busy = jobslots.busy(state_dir, lim.max_parallel)
+        except OSError:
+            busy = []
+        return {"max": lim.max_parallel, "queue": lim.queue_minutes, "busy": busy}
+
+    @app.post("/agendas/limite")
+    @admin_required
+    def schedule_limits():
+        """Execuções simultâneas das agendas (general.schedule_max_parallel / schedule_queue_minutes)."""
+        mx, qm = request.form.get("max_parallel", "").strip(), request.form.get("queue_minutes", "").strip()
+        if not mx.isdigit() or int(mx) > 64 or not qm.isdigit() or int(qm) > 1440:
+            flash("Use de 0 a 64 execuções simultâneas (0 = sem limite) e de 0 a 1440 minutos de fila.", "error")
+            return redirect(url_for("schedules") + "#limite")
+
+        def mutate(data):
+            from ruamel.yaml.comments import CommentedMap
+            if not isinstance(data.get("general"), dict):
+                data["general"] = CommentedMap()
+            data["general"]["schedule_max_parallel"] = int(mx)
+            data["general"]["schedule_queue_minutes"] = int(qm)
+        try:
+            settings_edit(mutate, origin="Agendamentos → execuções simultâneas")
+        except Exception as exc:  # noqa: BLE001
+            flash(f"Não gravado: {exc}.", "error")
+            return redirect(url_for("schedules") + "#limite")
+        audit("agendas-limite", f"{mx} simultânea(s)", fila_minutos=qm)
+        flash(("Sem limite de agendas simultâneas." if int(mx) == 0 else
+               f"Até {mx} agenda(s) ao mesmo tempo; as outras esperam até {qm} min na fila e, depois disso, são "
+               "puladas (aparecem como PULADA no log).") + " Vale a partir da próxima execução — não precisa "
+              "reinstalar o cron.", "ok")
+        return redirect(url_for("schedules") + "#limite")
 
     DUR_COLORS = ("#2f6fdf", "#e3832a", "#1f9a6b", "#c23b5a", "#7d5bd6", "#1597a8", "#b2861d", "#6b7280")
 

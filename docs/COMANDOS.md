@@ -2629,6 +2629,16 @@ noc-toolkit schedule crontab                               # linhas para o cron
 noc-toolkit schedule crontab | crontab -                   # instala (SUBSTITUI o crontab do usuário)
 ```
 
+**Execuções simultâneas (fila):** `general.schedule_max_parallel` (padrão `0` = sem limite) define quantas agendas
+podem rodar ao mesmo tempo; `general.schedule_queue_minutes` (padrão 30) quanto tempo uma agenda espera na fila por uma
+vaga. Cada `schedule run` ocupa uma vaga **por tarefa** (todos os módulos dela) — também o "rodar agora" do painel. Sem
+vaga, a saída mostra quem está rodando e a tarefa espera; passado o prazo, ela é **pulada**: código de saída de erro,
+linha `PULADA` no log do cron e registro **pulada** (com o motivo) no histórico das agendas do painel. As vagas são
+travas `flock` em `state/locks/agenda-vaga-N.lock`: se o processo morrer, a vaga libera sozinha. Pelo painel:
+**Configurações → Agendamentos → Execuções simultâneas** (mostra também o que está rodando agora); vale na próxima
+execução, sem reinstalar o cron. Auditoria `agendas-limite`. Não confundir com `general.workers` (equipamentos ao
+mesmo tempo dentro de cada coleta).
+
 No `executaTudo.sh`, cada bloco de região pode virar `noc-toolkit schedule run <tarefa>` (ou `--all`). Os horários
 seguem o fuso do servidor; rode o `crontab` de dentro da pasta do toolkit e com o usuário que tem acesso ao `.env`.
 
