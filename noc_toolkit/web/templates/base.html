@@ -214,6 +214,7 @@ pre,code{overflow-wrap:anywhere}
         <a href="{{ url_for('audit_page') }}" class="{{ 'on' if ep == 'audit_page' }}">Auditoria</a>{% endif %}
       </div>
     </div>
+    <a href="{{ url_for('manual_page') }}" class="{{ 'on' if ep == 'manual_page' }}" title="Manual de operação">Manual</a>
   </nav>
   <div class="user">
     <a href="{{ url_for('account') }}">{{ me.name }}</a> <span class="pill {{ 'critical' if me.role == 'admin' else 'info' }}">{{ ROLES[me.role] }}</span>

@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.100.0] - 2026-12-17
+
+### Adicionado
+- Manual de operação (`noc_toolkit/web/MANUAL.md`) com sumário: acesso, rotina do turno, cada tela do painel,
+  agendas, administração, comandos de linha, problemas comuns e onde fica cada arquivo.
+- Menu **Manual** ao lado de Configurações (`/manual`), visível para qualquer usuário logado, com botão para voltar ao
+  sumário. Conversor de Markdown próprio, sem dependência nova; todo texto é escapado.
+
 ## [0.99.0] - 2026-12-17
 
 ### Adicionado

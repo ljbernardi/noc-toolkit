@@ -2182,7 +2182,7 @@ noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd 
 
 **Menus do painel:** **Início**; **Equipamentos** (Coletas, Gestão de equipamentos, Relatório, Relatório
 executivo, Tags, Host Keys); **Configurações** (Agendamentos, Credenciais, Jump hosts, Identificação da Empresa e, com acesso
-total, Usuários, Grupos, Backup, Firewall da aplicação e Auditoria). Os menus abrem ao passar o mouse ou com Tab/toque.
+total, Usuários, Grupos, Backup, Firewall da aplicação e Auditoria). Os menus abrem ao passar o mouse ou com Tab/toque. Ao lado de Configurações fica o **Manual** (`/manual`), o manual de operação para qualquer usuário logado; o texto fica em `noc_toolkit/web/MANUAL.md`.
 
 **Telas:** o painel e os relatórios se ajustam do celular ao 4K. Até 900 px de largura (celular, tablet em pé), os
 menus viram o botão **☰**, que abre a lista completa (com usuário, tema, modo TV e Sair); tabelas largas rolam de lado
