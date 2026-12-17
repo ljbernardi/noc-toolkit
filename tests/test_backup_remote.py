@@ -60,9 +60,22 @@ class _S3(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        if "?" not in self.path:                                  # GetObject
+            data = _S3.store.get(self._key())
+            if data is None:
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         q = dict(x.split("=", 1) for x in self.path.split("?", 1)[1].split("&"))
         pfx = q.get("prefix", "").replace("%2F", "/")
-        keys = "".join(f"<Contents><Key>{k}</Key></Contents>" for k in sorted(_S3.store) if k.startswith(pfx))
+        keys = "".join(f"<Contents><Key>{k}</Key><Size>{len(v)}</Size></Contents>" for k, v in sorted(_S3.store.items())
+                       if k.startswith(pfx))
         body = ('<?xml version="1.0"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
                 f"{keys}<IsTruncated>false</IsTruncated></ListBucketResult>").encode()
         self.send_response(200)
@@ -332,6 +345,12 @@ class _FakeFTP:
     def rename(self, a, b):
         _FakeFTP.files[self.cwdp + "/" + b] = _FakeFTP.files.pop(self.cwdp + "/" + a)
 
+    def size(self, n):
+        return len(_FakeFTP.files[self.cwdp + "/" + n])
+
+    def retrbinary(self, cmd, cb):
+        cb(_FakeFTP.files[self.cwdp + "/" + cmd.split(" ", 1)[1]])
+
     def nlst(self):
         return [k.rsplit("/", 1)[1] for k in _FakeFTP.files if k.startswith(self.cwdp + "/")]
 
@@ -428,3 +447,120 @@ def test_cli_backup_auto_and_send(tmp_path, s3, monkeypatch, capsys):
     assert main(["backup", "--send", "nao-existe.tar.gz"]) != 0
     audit_txt = (root / "logs" / "web-audit.log").read_text()
     assert "backup-automatico" in audit_txt and "backup-enviado-externo" in audit_txt and "segredo" not in audit_txt
+
+
+
+# ------------------------------------------------------------------------------------------------- criptografia
+def test_crypt_roundtrip_wrong_password_and_tamper(tmp_path):
+    from noc_toolkit.core import backup_crypt as bc
+    src = tmp_path / "a.tar.gz"
+    src.write_bytes(os.urandom(3 * 1024 * 1024 + 77))
+    enc = bc.encrypt_file(src, tmp_path / "a.tar.gz.enc", "senha-bem-longa-123")
+    assert bc.is_encrypted(enc) and not bc.is_encrypted(src) and oct(enc.stat().st_mode & 0o777) == "0o600"
+    out = bc.decrypt_file(enc, tmp_path / "b.tar.gz", "senha-bem-longa-123")
+    assert out.read_bytes() == src.read_bytes()
+    with pytest.raises(bc.CryptError, match="senha de criptografia errada"):
+        bc.decrypt_file(enc, tmp_path / "c.tar.gz", "outra-senha-longa")
+    assert not (tmp_path / "c.tar.gz").exists() and not list(tmp_path.glob("*.tmp"))
+    data = bytearray(enc.read_bytes())
+    data[5000] ^= 1
+    (tmp_path / "x.enc").write_bytes(bytes(data))
+    with pytest.raises(bc.CryptError):
+        bc.decrypt_file(tmp_path / "x.enc", tmp_path / "d.tar.gz", "senha-bem-longa-123")
+    with pytest.raises(bc.CryptError, match="curta"):
+        bc.encrypt_file(src, tmp_path / "e.enc", "curta")
+    assert len(bc.new_password()) >= 30
+
+
+def test_encrypted_send_list_fetch_s3(tmp_path, s3):
+    from noc_toolkit.core import backup_crypt as bc
+    env = dict(S3ENV, **{bc.PASSWORD_ENV: "senha-de-cifra-123"})
+    f = tmp_path / _auto_name(9)
+    f.write_bytes(b"conteudo-secreto" * 100)
+    cfg = brem.config({"backup": {"remote": dict(s3, encrypt=True, keep=1)}})
+    res = brem.send(f, cfg, env)
+    assert res.encrypted and res.location.endswith(".tar.gz.enc")
+    stored = _S3.store[f"noc/{f.name}.enc"]
+    assert stored.startswith(bc.MAGIC) and b"conteudo-secreto" not in stored
+    assert not [p for p in tmp_path.iterdir() if p.name.startswith(".enviar-")]       # temporário apagado
+    assert "cifrado" in brem.test(cfg, env, tmp_dir=tmp_path)
+    with pytest.raises(brem.RemoteError, match="criptografia ligada sem senha"):
+        brem.send(f, cfg, S3ENV)
+    items = brem.list_remote(cfg, env)
+    assert items == [{"name": f.name + ".enc", "size": len(stored), "encrypted": True}]
+    (tmp_path / "dl").mkdir()
+    got = brem.fetch(cfg, env, f.name + ".enc", tmp_path / "dl")
+    assert got.read_bytes() == stored
+    from noc_toolkit.core import backup as bk
+    plain = bk.decrypt_for_restore(got, tmp_path / "state", "senha-de-cifra-123")
+    assert plain.name == f.name and plain.read_bytes() == f.read_bytes()
+    with pytest.raises(brem.RemoteError, match="inválido"):
+        brem.fetch(cfg, env, "../etc/passwd", tmp_path)
+
+
+def test_list_fetch_sftp_and_ftp(tmp_path, sshsrv, monkeypatch):
+    ssh_cfg = {"known_hosts_file": str(sshsrv["kh"])}
+    sshsrv["kh"].write_text(f"[127.0.0.1]:{sshsrv['port']} ssh-rsa {sshsrv['key'].get_base64()}\n")
+    d = sshsrv["root"] / "backups" / "noc"
+    d.mkdir(parents=True)
+    (d / _auto_name(1)).write_bytes(b"um")
+    (d / _auto_name(2)).write_bytes(b"dois")
+    (d / "outro.txt").write_bytes(b"x")
+    cfg = _sshcfg(sshsrv, "sftp")
+    env = {brem.PASSWORD_ENV: "pw"}
+    items = brem.list_remote(cfg, env, ssh_cfg)
+    assert [i["name"] for i in items] == [_auto_name(2), _auto_name(1)]
+    (tmp_path / "dl").mkdir()
+    assert brem.fetch(cfg, env, _auto_name(2), tmp_path / "dl", ssh_cfg).read_bytes() == b"dois"
+    with pytest.raises(brem.RemoteError, match="SCP não lista"):
+        brem.list_remote(_sshcfg(sshsrv, "scp"), env, ssh_cfg)
+    import ftplib
+    monkeypatch.setattr(ftplib, "FTP_TLS", _FakeFTP)
+    _FakeFTP.files, _FakeFTP.calls = {"__dirs__": {"": 1, "bk": 1}}, []
+    _FakeFTP.files["bk/" + _auto_name(3)] = b"tres"
+    fcfg = brem.config({"backup": {"remote": {"protocol": "ftp", "host": "h", "username": "bk", "path": "bk"}}})
+    assert brem.list_remote(fcfg, env) == [{"name": _auto_name(3), "size": 4, "encrypted": False}]
+    assert brem.fetch(fcfg, env, _auto_name(3), tmp_path / "dl").read_bytes() == b"tres"
+
+
+def test_health(tmp_path):
+    from datetime import datetime, timedelta
+    st = tmp_path / "state"
+    st.mkdir()
+    s = {"backup": {"auto": {"enabled": True, "frequency": "daily", "time": "02:30"}}}
+    assert bauto.health(s, st) is None                                   # nunca rodou: sem aviso
+    now = datetime(2026, 12, 17, 10, 0)
+    bauto.save_status(st, {"started": "2026-12-17T02:30:00", "ok": True})
+    assert bauto.health(s, st, now) is None
+    assert bauto.health(s, st, now + timedelta(hours=24))["level"] == "warning"       # 31,5 h sem rodar
+    bauto.save_status(st, {"started": "2026-12-17T02:30:00", "ok": False,
+                           "remote": {"ok": False, "target": "S3 x", "error": "S3 respondeu 403"}})
+    h = bauto.health(s, st, now)
+    assert h["level"] == "error" and "S3 respondeu 403" in h["text"]
+    assert bauto.health({"backup": {"auto": {"enabled": False}}}, st, now) is None
+    ws = {"backup": {"auto": {"enabled": True, "frequency": "weekly"}}}
+    bauto.save_status(st, {"started": "2026-12-12T02:30:00", "ok": True})
+    assert bauto.health(ws, st, now) is None
+
+
+def test_cli_decrypt_and_restore_encrypted(tmp_path, monkeypatch, capsys):
+    from noc_toolkit.cli import main
+    from noc_toolkit.core import backup_crypt as bc
+    root = tmp_path / "inst"
+    (root / "config").mkdir(parents=True)
+    (root / "inventory").mkdir()
+    (root / "inventory" / "devices.yaml").write_text("devices: []\n")
+    (root / "config" / "settings.yaml").write_text("general: {}\n")
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    assert main(["backup", "--label", "x"]) == 0
+    plain = next((root / "state" / "backups").glob("*.tar.gz"))
+    enc = bc.encrypt_file(plain, tmp_path / (plain.name + ".enc"), "senha-cli-123456")
+    monkeypatch.setenv(bc.PASSWORD_ENV, "senha-cli-123456")
+    assert main(["backup", "--decrypt", str(enc)]) == 0
+    assert "Decifrado:" in capsys.readouterr().out
+    (root / "config" / "settings.yaml").write_text("general: {}\n# mudou\n")
+    assert main(["restore", str(enc), "-y", "--no-hostkeys"]) == 0
+    assert "# mudou" not in (root / "config" / "settings.yaml").read_text()
+    monkeypatch.setenv(bc.PASSWORD_ENV, "errada-errada-123")
+    assert main(["restore", str(enc), "-y", "--no-hostkeys"]) != 0

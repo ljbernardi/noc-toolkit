@@ -126,6 +126,7 @@ backup:
     # path: backups/noc-toolkit          # pasta (relativa à pasta inicial do usuário) ou prefixo no S3
     # tls: true               # FTP: FTPS explícito (recomendado)
     # passive: true           # FTP passivo
+    encrypt: false            # cifra antes de enviar (.tar.gz.enc); segredo NOC_BACKUP_ENCRYPTION_PASSWORD no .env
     # keep: 14                # retenção no destino (só os automáticos; 0 = não apaga; SCP não apaga)
     # bucket: meu-bucket      # S3
     # region: sa-east-1       # S3

@@ -261,3 +261,23 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
                 progress(n)
     return {"manifest": {k: v for k, v in man.items() if k != "files"}, "restored": restored, "skipped": skipped,
             "known_hosts_added": kh_added}
+
+
+def decrypt_for_restore(src: Path, state_dir: Path, password: str | None) -> Path:
+    """Backup cifrado (.enc, do servidor externo): decifra em state/backups e devolve o .tar.gz. Não cifrado:
+    devolve o próprio arquivo."""
+    from .backup_crypt import CryptError, decrypt_file, is_encrypted, plain_name
+    if not is_encrypted(src):
+        return src
+    if not password:
+        raise BackupError("backup cifrado: informe a senha de criptografia (ou grave NOC_BACKUP_ENCRYPTION_PASSWORD "
+                          "no .env)")
+    name = plain_name(src.name)
+    if not NAME_RE.match(name) or name == src.name:
+        name = "noc-toolkit-backup_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_decifrado.tar.gz"
+    dest = backup_dir(state_dir) / name
+    try:
+        decrypt_file(src, dest, password)
+    except CryptError as exc:
+        raise BackupError(str(exc)) from exc
+    return dest

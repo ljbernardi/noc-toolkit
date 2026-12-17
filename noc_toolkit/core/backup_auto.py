@@ -139,6 +139,33 @@ def run(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None, se
                 pass
 
 
+def health(settings: dict[str, Any], state_dir: Path, now: datetime | None = None) -> dict[str, str] | None:
+    """Aviso para o Início: último backup automático com erro, ou atrasado (mais de um período + 3 h sem rodar).
+    None = tudo certo (ou backup automático desligado)."""
+    cfg = config(settings)
+    if not cfg["enabled"]:
+        return None
+    st = load_status(state_dir)
+    if not st or not st.get("started"):
+        return None
+    try:
+        started = datetime.fromisoformat(str(st["started"]))
+    except ValueError:
+        return None
+    now = now or datetime.now()
+    when = started.strftime("%d/%m/%Y %H:%M")
+    if not st.get("ok"):
+        r = st.get("remote") or {}
+        why = st.get("error") or (f"envio para {r.get('target')}: {r.get('error')}" if r and not r.get("ok") else "")
+        return {"level": "error", "text": f"O último backup automático ({when}) falhou" + (f": {why}" if why else "")}
+    period_h = 24 * (7 if cfg["frequency"] == "weekly" else 1)
+    late = (now - started).total_seconds() / 3600 - period_h
+    if late > 3:
+        return {"level": "warning", "text": f"Backup automático atrasado: o último rodou em {when} e o esperado é "
+                                            f"{when_text(cfg)} (confira o crontab do serviço)"}
+    return None
+
+
 def _audit(fn: Any, action: str, target: str, **kw: Any) -> None:
     if fn is not None:
         try:

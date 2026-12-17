@@ -356,6 +356,9 @@ def build_parser() -> argparse.ArgumentParser:
     bk.add_argument("--auto", action="store_true",
                     help="backup automático (o que o cron roda): usa backup.auto do settings.yaml (relatórios, "
                          "retenção local) e envia para o servidor externo de backup.remote, se ligado")
+    bk.add_argument("--decrypt", metavar="ARQUIVO", default="",
+                    help="decifra um backup .tar.gz.enc (do servidor externo) para .tar.gz ao lado dele, com a senha "
+                         "de NOC_BACKUP_ENCRYPTION_PASSWORD (ou pergunta, no terminal)")
     bk.add_argument("--send", metavar="ARQUIVO", default="",
                     help="só envia um backup já existente (nome em state/backups ou caminho) para o servidor "
                          "externo configurado em backup.remote")
@@ -554,6 +557,34 @@ def cmd_backup(args) -> int:
     who = getpass.getuser()
     from .core.hostkeys import target_file
     kh = target_file(settings["ssh"])
+    from .core.backup_crypt import PASSWORD_ENV as ENC_ENV
+
+    def enc_password() -> str | None:
+        pw = os.environ.get(ENC_ENV)
+        if not pw and sys.stdin.isatty():
+            pw = getpass.getpass("Senha de criptografia do backup: ")
+        return pw or None
+
+    if args.command == "backup" and getattr(args, "decrypt", ""):
+        from .core.backup_crypt import CryptError, decrypt_file, is_encrypted, plain_name
+        src = Path(args.decrypt)
+        if not src.is_file() or not is_encrypted(src):
+            print(f"ERRO: {src} não existe ou não é um backup cifrado pelo noc-toolkit", file=sys.stderr)
+            return EXIT_ERROR
+        dest = src.with_name(plain_name(src.name))
+        if dest == src or dest.exists():
+            dest = src.with_name(plain_name(src.name).removesuffix(".tar.gz") + "_decifrado.tar.gz")
+        pw = enc_password()
+        if not pw:
+            print(f"ERRO: informe a senha (variável {ENC_ENV} ou terminal)", file=sys.stderr)
+            return EXIT_ERROR
+        try:
+            decrypt_file(src, dest, pw)
+        except CryptError as exc:
+            print(f"ERRO: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        print(f"Decifrado: {dest} — restaure com: noc-toolkit restore {dest}")
+        return EXIT_OK
     if args.command == "backup" and getattr(args, "send", ""):
         from .core import backup_remote
         src = Path(args.send)
@@ -605,6 +636,10 @@ def cmd_backup(args) -> int:
         return EXIT_OK
     src = Path(args.file)
     try:
+        from .core.backup_crypt import is_encrypted
+        if is_encrypted(src):
+            src = bk.decrypt_for_restore(src, state_dir, enc_password())
+            print(f"Backup cifrado decifrado em {src}")
         man = bk.inspect(src)
     except bk.BackupError as exc:
         print(f"ERRO: {exc}", file=sys.stderr)

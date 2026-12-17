@@ -1317,7 +1317,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             items = [p for p in totals["problems"] if not tp["dev"] or p["device"] == tp["dev"]]
             tpage, TP = paginate(items, "problema(s)")
         sched_alerts = schedule_alerts() if is_admin() else None
-        return render_template("index.html", sched_alerts=sched_alerts, rows=rows, real=real, last=last, desc=desc,
+        from ..core import backup_auto as _bauto
+        bk_health = _bauto.health(settings(), state_dir) if is_admin() else None
+        return render_template("index.html", sched_alerts=sched_alerts, bk_health=bk_health, rows=rows, real=real, last=last, desc=desc,
                                chart=chart,
                                view=view, totals=totals, sel_tags=tp["tags"], op=tp["op"], tp=tp, meta=inv_meta(),
                                PERIODS=TOTAL_PERIODS, tpage=tpage, TP=TP, MODULE_LABELS=MODULE_LABELS,
@@ -4223,30 +4225,99 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     src = bk.backup_dir(state_dir) / name
                     if not bk.NAME_RE.match(name) or not src.is_file():
                         abort(404)
-                try:
-                    man = bk.inspect(src)
-                    pre = bk.create(root, state_dir, log_dir, reports_dir(), g.user["name"], known_hosts=_kh(),
-                                    with_reports=bool(man.get("with_reports")), label="antes-da-restauracao",
-                                    version=__version__)
-                    audit("backup-gerado", pre.name, motivo="automático antes da restauração")
-                    res = bk.restore(src, root, state_dir, reports_dir(), known_hosts=_kh())
-                except (OSError, bk.BackupError, ValueError) as exc:
-                    audit("backup-restauracao-falhou", src.name, erro=str(exc)[:300])
-                    flash(f"Restauração não feita: {exc}", "error")
-                    return redirect(_bk_back())
-                audit("backup-restaurado", src.name, arquivos=len(res["restored"]),
-                      gerado_em=res["manifest"].get("created"), gerado_por=res["manifest"].get("user"),
-                      versao=res["manifest"].get("version"), copia_anterior=pre.name,
-                      known_hosts_acrescentadas=res.get("known_hosts_added", 0))
-                flash(f"Backup {src.name} restaurado: {len(res['restored'])} arquivo(s). Cópia do estado anterior: "
-                      f"{pre.name}. O log de auditoria não foi alterado. Reinicie o serviço "
-                      "(sudo systemctl restart noc-toolkit-web) para recarregar usuários e chave de sessão.", "ok")
-                if start_hostkeys(None, "restauração de backup"):
-                    flash("Conferindo as host keys SSH de todos os equipamentos restaurados (grava as que faltam e "
-                          "alerta as trocadas) — veja em Host keys.", "ok")
-                return redirect(_bk_back())
+                return _restore_file(src)
             abort(400)
         return render_template("backup.html", rows=bk.list_backups(state_dir), **_backup_ctx())
+
+    def _restore_file(src: Path, origin: str = "") -> Any:
+        """Restaura `src` (decifra antes, se for .enc): backup do estado atual, restauração, auditoria e avisos."""
+        from .. import __version__
+        from ..core import backup as bk
+        from ..core.backup_crypt import PASSWORD_ENV as ENC_ENV
+        try:
+            src = bk.decrypt_for_restore(src, state_dir, request.form.get("enc_password") or _dotenv().get(ENC_ENV))
+            man = bk.inspect(src)
+            pre = bk.create(root, state_dir, log_dir, reports_dir(), g.user["name"], known_hosts=_kh(),
+                            with_reports=bool(man.get("with_reports")), label="antes-da-restauracao",
+                            version=__version__)
+            audit("backup-gerado", pre.name, motivo="automático antes da restauração")
+            res = bk.restore(src, root, state_dir, reports_dir(), known_hosts=_kh())
+        except (OSError, bk.BackupError, ValueError) as exc:
+            audit("backup-restauracao-falhou", src.name, erro=str(exc)[:300], origem=origin or "servidor")
+            flash(f"Restauração não feita: {exc}", "error")
+            return redirect(_bk_back())
+        audit("backup-restaurado", src.name, arquivos=len(res["restored"]),
+              gerado_em=res["manifest"].get("created"), gerado_por=res["manifest"].get("user"),
+              versao=res["manifest"].get("version"), copia_anterior=pre.name,
+              known_hosts_acrescentadas=res.get("known_hosts_added", 0), origem=origin or "servidor")
+        flash(f"Backup {src.name} restaurado: {len(res['restored'])} arquivo(s). Cópia do estado anterior: "
+              f"{pre.name}. O log de auditoria não foi alterado. Reinicie o serviço "
+              "(sudo systemctl restart noc-toolkit-web) para recarregar usuários e chave de sessão.", "ok")
+        if start_hostkeys(None, "restauração de backup"):
+            flash("Conferindo as host keys SSH de todos os equipamentos restaurados (grava as que faltam e "
+                  "alerta as trocadas) — veja em Host keys.", "ok")
+        return redirect(_bk_back())
+
+    @app.post("/backup/externo/restaurar")
+    @admin_required
+    def backup_remote_restore():
+        """Baixa um backup do servidor externo (decifra se for .enc) e restaura."""
+        from ..core import backup as bk
+        from ..core import backup_remote as brem
+        name = request.form.get("name", "")
+        if not brem.REMOTE_NAME_RE.match(name):
+            abort(400)
+        if not _confirm_password():
+            audit("backup-senha-incorreta", name, acao="restaurar-externo")
+            flash("Senha incorreta — confirme com a sua senha do painel.", "error")
+            return redirect(url_for("backup_page", aba="restaurar"))
+        if request.form.get("confirm", "").strip().upper() != "RESTAURAR":
+            flash("Digite RESTAURAR para confirmar.", "error")
+            return redirect(url_for("backup_page", aba="restaurar"))
+        s = settings()
+        rcfg = brem.config(s)
+        local = bk.backup_dir(state_dir) / name
+        try:
+            if not local.is_file():
+                local = brem.fetch(rcfg, _dotenv(), name, bk.backup_dir(state_dir), s.get("ssh") or {})
+        except brem.RemoteError as exc:
+            audit("backup-externo-baixar-falhou", name, origem=brem.describe(rcfg), erro=str(exc)[:300])
+            flash(f"Não consegui baixar {name} de {brem.describe(rcfg)}: {exc}", "error")
+            return redirect(url_for("backup_page", aba="restaurar"))
+        audit("backup-externo-baixado", name, origem=brem.describe(rcfg), tamanho=local.stat().st_size)
+        try:
+            return _restore_file(local, origin=brem.describe(rcfg))
+        finally:
+            if local.name.endswith(".enc"):
+                local.unlink(missing_ok=True)          # o .tar.gz decifrado fica na lista; o .enc baixado sai
+
+    @app.post("/backup/externo/senha-cifra")
+    @admin_required
+    def backup_encryption_password():
+        from ..core.backup_crypt import PASSWORD_ENV as ENC_ENV, new_password
+        if not _confirm_password():
+            flash("Senha incorreta — confirme com a sua senha do painel.", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        if request.form.get("action") == "gerar":
+            pw = new_password()
+        else:
+            pw = request.form.get("enc_password", "")
+            if len(pw) < 12 or pw != request.form.get("enc_confirm", ""):
+                flash("A senha de criptografia precisa ter 12 caracteres ou mais e ser confirmada igual.", "error")
+                return redirect(url_for("backup_page") + "#externo")
+        had = bool(_dotenv().get(ENC_ENV))
+        try:
+            envfile.set_var(env_path, ENC_ENV, pw)
+        except ValueError as exc:
+            flash(f"Senha não gravada: {exc}", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        audit("backup-cifra-senha", ENC_ENV, acao="gerada" if request.form.get("action") == "gerar" else "definida",
+              substituiu=had)
+        if request.form.get("action") == "gerar":
+            session["bk_newpw"] = pw               # mostrada uma vez na próxima página
+        flash("Senha de criptografia gravada no .env." + (" Backups já cifrados com a senha anterior só abrem com "
+                                                          "ela: guarde as duas." if had else ""), "ok")
+        return redirect(url_for("backup_page") + "#externo")
 
     def _bk_back() -> str:
         aba = request.form.get("aba") or request.args.get("aba") or ""
@@ -4255,6 +4326,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def _backup_ctx() -> dict[str, Any]:
         from ..core import backup_auto as bauto
         from ..core import backup_remote as brem
+        from ..core.backup_crypt import PASSWORD_ENV as ENC_ENV
         s = settings()
         acfg, rcfg = bauto.config(s), brem.config(s)
         env = _dotenv()
@@ -4274,7 +4346,24 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "has_kp": bool(env.get("NOC_BACKUP_KEY_PASSPHRASE")),
                 "cron_ok": (installed or None) == (expected or None), "cron_installed": installed,
                 "cron_err": cron_err, "trust": session.get("bk_trust"),
-                "rport": (((s.get("backup") or {}).get("remote") or {}).get("port") or "")}
+                "rport": (((s.get("backup") or {}).get("remote") or {}).get("port") or ""),
+                "has_enc": len(env.get(ENC_ENV) or "") >= 12, "newpw": session.pop("bk_newpw", None),
+                "health": bauto.health(s, state_dir), **_remote_listing(rcfg, env, s)}
+
+    def _remote_listing(rcfg: dict[str, Any], env: dict[str, str], s: dict[str, Any]) -> dict[str, Any]:
+        """Lista do servidor externo na aba Restauração (só quando pedida: conecta no destino)."""
+        from ..core import backup_remote as brem
+        if request.args.get("aba") != "restaurar" or request.args.get("remoto") != "1":
+            return {"remote_list": None, "remote_err": ""}
+        try:
+            items = brem.list_remote(rcfg, env, s.get("ssh") or {})
+        except brem.UnknownHostKey as exc:
+            session["bk_trust"] = {"host": exc.host, "port": exc.port, "type": exc.key.get_name(),
+                                   "fp": exc.fingerprint}
+            return {"remote_list": None, "remote_err": f"{exc} (na aba Backup, servidor externo)"}
+        except brem.RemoteError as exc:
+            return {"remote_list": None, "remote_err": str(exc)}
+        return {"remote_list": items, "remote_err": ""}
 
     def _backup_cron_text(s: dict[str, Any]) -> str | None:
         import shutil
@@ -4382,7 +4471,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return redirect(url_for("backup_page") + "#externo")
         vals = {"enabled": f.get("enabled") == "1", "protocol": proto, "host": host, "port": port or None,
                 "username": user, "path": path_, "key_file": keyf, "tls": f.get("tls") == "1",
-                "passive": "1" in f.getlist("passive") or not f.getlist("passive"), "keep": keep, "bucket": bucket, "region": region,
+                "passive": "1" in f.getlist("passive") or not f.getlist("passive"), "keep": keep,
+                "encrypt": f.get("encrypt") == "1", "bucket": bucket, "region": region,
                 "endpoint": endpoint}
 
         def mutate(data):
@@ -4393,7 +4483,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 data["backup"]["remote"] = CommentedMap()
             node = data["backup"]["remote"]
             for k, v in vals.items():
-                if v in ("", None) and k not in ("enabled",):
+                if v in ("", None) and k not in ("enabled", "encrypt"):
                     if k in node:
                         del node[k]
                 else:

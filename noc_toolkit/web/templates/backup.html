@@ -8,6 +8,7 @@
 </style>{% endblock %}
 {% block body %}
 <h1>Backup e restauração</h1>
+{% if health %}<div class="flash {{ 'error' if health.level == 'error' else 'warning' }}"><b>⚠</b> {{ health.text }}.</div>{% endif %}
 <nav class="tabs"><a href="{{ url_for('backup_page') }}" class="{{ 'on' if aba != 'restaurar' }}">Backup</a><a href="{{ url_for('backup_page', aba='restaurar') }}" class="{{ 'on' if aba == 'restaurar' }}">Restauração</a></nav>
 <p class="small muted">O backup completo (<span class="mono">.tar.gz</span>) leva a configuração (<span class="mono">config/</span>), o inventário, o <span class="mono">.env</span> com as senhas dos equipamentos, o histórico, os usuários do painel (com o 2FA), as host keys SSH (known_hosts) e uma cópia do log de auditoria; os relatórios são opcionais. <b>Contém segredos</b>: fica em <span class="mono">state/backups</span> (permissão 600) e baixar, restaurar ou apagar pede a sua senha. Tudo fica na Auditoria.</p>
 
@@ -71,10 +72,24 @@
   <div class="bkp" data-proto="s3"><label>Endpoint (S3 compatível; vazio = AWS)</label><input name="endpoint" value="{{ rcfg.endpoint or '' }}" placeholder="https://s3.exemplo.net"></div>
   <div class="bkp" data-proto="s3"><label>Access key {% if has_s3 %}<span class="pill ok">gravadas</span>{% endif %}</label><input type="password" name="s3_access" autocomplete="new-password"></div>
   <div class="bkp" data-proto="s3"><label>Secret key</label><input type="password" name="s3_secret" autocomplete="new-password">{% if has_s3 %}<label class="small"><input type="checkbox" name="s3_clear" value="1"> remover as chaves</label>{% endif %}</div>
+  <div><label><input type="checkbox" name="encrypt" value="1"{{ ' checked' if rcfg.encrypt }}> Cifrar antes de enviar (AES-256-GCM)</label>
+    <span class="small muted">{% if has_enc %}<span class="pill ok">senha de criptografia gravada</span>{% else %}grave a senha de criptografia abaixo{% endif %}</span></div>
   <div><label>Manter no destino (automáticos; 0 = não apaga)</label><input type="number" name="keep" min="0" max="365" value="{{ rcfg.keep }}"><span class="small muted bkp" data-proto="scp">SCP não apaga arquivos antigos.</span></div>
 </div>
 <p class="bkst"><button>Gravar</button></p>
 </form>
+<details class="card" style="margin:10px 0"{{ ' open' if newpw or (rcfg.encrypt and not has_enc) }}><summary><b>Senha de criptografia dos backups enviados</b> <span class="small muted">{{ '(gravada no .env)' if has_enc else '(não definida)' }}</span></summary>
+{% if newpw %}<div class="flash info" style="margin-top:8px"><b>Senha gerada (aparece só agora):</b> <span class="mono" style="user-select:all">{{ newpw }}</span><br><span class="small">Guarde fora deste servidor (cofre de senhas da equipe). Sem ela os backups cifrados não podem ser restaurados, inclusive num servidor novo.</span></div>{% endif %}
+<p class="small muted">O backup sai do servidor cifrado (<span class="mono">.tar.gz.enc</span>, AES-256-GCM com chave derivada por scrypt). A senha fica no <span class="mono">.env</span> (<span class="mono">NOC_BACKUP_ENCRYPTION_PASSWORD</span>) e nunca aparece de novo no painel. Trocar a senha não recifra os backups antigos: eles continuam abrindo só com a senha anterior.</p>
+<form method="post" action="{{ url_for('backup_encryption_password') }}" class="row" data-confirm="Gerar uma senha nova de criptografia? Ela será mostrada uma vez.">{{ csrf_field() }}<input type="hidden" name="action" value="gerar">
+  <div><label>Sua senha do painel</label><input type="password" name="password" autocomplete="current-password" required></div>
+  <div style="flex:0 0 auto"><button class="sec">Gerar senha forte</button></div></form>
+<form method="post" action="{{ url_for('backup_encryption_password') }}" class="row">{{ csrf_field() }}<input type="hidden" name="action" value="definir">
+  <div><label>Ou defina a sua (mín. 12)</label><input type="password" name="enc_password" autocomplete="new-password" minlength="12"></div>
+  <div><label>Confirme</label><input type="password" name="enc_confirm" autocomplete="new-password"></div>
+  <div><label>Sua senha do painel</label><input type="password" name="password" autocomplete="current-password" required></div>
+  <div style="flex:0 0 auto"><button class="sec">Gravar</button></div></form>
+</details>
 <form method="post" action="{{ url_for('backup_remote_test') }}" class="bkst">{{ csrf_field() }}<button class="sec">Testar envio</button><span class="small muted">envia e apaga um arquivo pequeno de teste, com o que está gravado</span></form>
 </div>
 
@@ -110,11 +125,29 @@
   <div style="flex:0 0 auto"><button class="danger">Restaurar</button></div></form>
 </details></td></tr>{% endfor %}
 </table></div>{% endif %}
+<h2>Restaurar do servidor externo</h2>
+{% if not rcfg.get('host') and not rcfg.get('bucket') %}<p class="muted">Nenhum servidor externo configurado (aba Backup).</p>
+{% else %}<p class="small muted">{{ rdesc }}{% if rcfg.protocol == 'scp' %} — SCP não lista nem baixa arquivos; para restaurar de lá, configure o mesmo servidor por SFTP.{% endif %}</p>
+{% if remote_list is none %}{% if remote_err %}<div class="flash error">Não consegui listar: {{ remote_err }}</div>{% endif %}
+<p><a class="btn sec" href="{{ url_for('backup_page', aba='restaurar', remoto=1) }}#externo-lista">Listar backups do servidor externo</a></p>
+{% elif not remote_list %}<p class="muted" id="externo-lista">Nenhum backup do toolkit no destino.</p>
+{% else %}<div class="tbl" id="externo-lista"><table><tr><th>Arquivo</th><th>Tamanho</th><th>Restaurar (baixa, {{ 'decifra, ' if remote_list|selectattr('encrypted')|list }}confere e restaura)</th></tr>
+{% for b in remote_list %}<tr><td class="mono small">{{ b.name }}{% if b.encrypted %} <span class="pill info">cifrado</span>{% endif %}</td><td class="nw">{{ '%.1f'|format(b.size / 1048576) }} MB</td>
+<td><details><summary>restaurar</summary>
+<form method="post" action="{{ url_for('backup_remote_restore') }}" class="row" data-confirm="Baixar {{ b.name }} e restaurar? O estado atual será substituído (uma cópia dele é feita antes).">{{ csrf_field() }}
+  <input type="hidden" name="name" value="{{ b.name }}"><input type="hidden" name="aba" value="restaurar">
+  {% if b.encrypted and not has_enc %}<div><label>Senha de criptografia</label><input type="password" name="enc_password" autocomplete="off" required></div>{% endif %}
+  <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
+  <div><label>Digite RESTAURAR</label><input name="confirm" required pattern="[Rr][Ee][Ss][Tt][Aa][Uu][Rr][Aa][Rr]"></div>
+  <div style="flex:0 0 auto"><button class="danger">Baixar e restaurar</button></div></form>
+</details></td></tr>{% endfor %}
+</table></div>{% endif %}{% endif %}
 <h2>Restaurar de um arquivo</h2>
 <form class="card" method="post" enctype="multipart/form-data" data-confirm="Restaurar o backup enviado? O estado atual será substituído (uma cópia dele é feita antes).">{{ csrf_field() }}
   <input type="hidden" name="action" value="restaurar"><input type="hidden" name="aba" value="restaurar">
   <div class="row">
-    <div><label>Arquivo .tar.gz gerado pelo noc-toolkit</label><input type="file" name="file" accept=".gz,.tgz,application/gzip" required></div>
+    <div><label>Arquivo .tar.gz (ou .tar.gz.enc cifrado) gerado pelo noc-toolkit</label><input type="file" name="file" accept=".gz,.tgz,.enc,application/gzip" required></div>
+    <div><label>Senha de criptografia (só .enc; vazio = a do .env)</label><input type="password" name="enc_password" autocomplete="off"></div>
     <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
     <div><label>Digite RESTAURAR</label><input name="confirm" required></div>
     <div style="flex:0 0 auto"><button class="danger">Restaurar</button></div>
