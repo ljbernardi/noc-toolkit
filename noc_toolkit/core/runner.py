@@ -173,4 +173,9 @@ def run_module(module, devices: list[Device], credentials: dict[str, Credential]
                                   if r.reachable or r.error], module=module.name)
         except Exception as exc:  # noqa: BLE001 — a lista é auxiliar: nunca derruba a coleta
             log.warning("não consegui atualizar a lista de falhas de autenticação: %s", exc)
+        try:                              # algoritmos SSH negociados (painel → Equipamentos → SSH com SHA-1)
+            from .sshlegacy import store as _algos
+            _algos(settings).record(run.results, module=module.name)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("não consegui registrar os algoritmos SSH: %s", exc)
     return run

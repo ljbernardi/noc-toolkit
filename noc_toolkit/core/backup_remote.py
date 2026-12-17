@@ -16,7 +16,6 @@ import re
 import socket
 import urllib.parse
 import urllib.request
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -211,7 +210,7 @@ def _to_prune(names: list[str], keep: int) -> list[str]:
 
 # ------------------------------------------------------------------------------------------------- FTP
 def _ftp_connect(cfg: dict[str, Any], env: dict[str, str]):
-    import ftplib
+    import ftplib  # opção do admin; FTPS (TLS) é o padrão e FTP sem TLS gera aviso  # nosec B402
     cls = ftplib.FTP_TLS if cfg.get("tls") else ftplib.FTP
     ftp = cls(timeout=cfg["timeout"])
     ftp.connect(str(cfg["host"]), int(cfg["port"]))
@@ -233,7 +232,7 @@ def _ftp_connect(cfg: dict[str, Any], env: dict[str, str]):
 
 
 def _ftp(path: Path, cfg: dict[str, Any], env: dict[str, str]) -> Result:
-    import ftplib
+    import ftplib  # opção do admin; FTPS (TLS) é o padrão e FTP sem TLS gera aviso  # nosec B402
     try:
         ftp = _ftp_connect(cfg, env)
     except ftplib.error_perm as exc:
@@ -380,7 +379,7 @@ def _scp_put(t: Any, path: Path, d: str, timeout: int) -> None:
                 msg += c
         raise RemoteError(f"SCP recusou {stage}: {msg.decode(errors='replace').strip() or 'conexão encerrada'}")
     try:
-        ch.exec_command(f"scp -t {shlex.quote(d or '.')}")
+        ch.exec_command(f"scp -t {shlex.quote(d or '.')}")  # pasta passada por shlex.quote  # nosec B601
         ack("o início (scp existe no servidor?)")
         size = path.stat().st_size
         ch.sendall(f"C0600 {size} {path.name}\n".encode())
@@ -408,6 +407,8 @@ def _s3_base(cfg: dict[str, Any]) -> tuple[str, str, str]:
         if "://" not in ep:
             ep = "https://" + ep
         u = urllib.parse.urlsplit(ep)
+        if u.scheme not in ("https", "http") or not u.netloc:
+            raise RemoteError(f"endpoint S3 inválido: {ep} (use https://servidor[:porta])")
         return f"{u.scheme}://{u.netloc}", u.netloc, "/" + bucket
     host = f"{bucket}.s3.{cfg.get('region') or 'us-east-1'}.amazonaws.com"
     return f"https://{host}", host, ""
@@ -463,7 +464,7 @@ def _s3_request(cfg: dict[str, Any], env: dict[str, str], method: str, key: str 
     if size is not None:
         req.add_header("Content-Length", str(size))
     try:
-        with urllib.request.urlopen(req, timeout=cfg["timeout"]) as r:  # noqa: S310 — URL montada do settings
+        with urllib.request.urlopen(req, timeout=cfg["timeout"]) as r:  # noqa: S310  # só http(s): _s3_base  # nosec B310
             if sink is not None:
                 for chunk in iter(lambda: r.read(1 << 20), b""):
                     sink.write(chunk)
@@ -499,7 +500,8 @@ def _s3_list_sizes(cfg: dict[str, Any], env: dict[str, str]) -> dict[str, int]:
         q = {"list-type": "2", "prefix": pfx}
         if token:
             q["continuation-token"] = token
-        root = ET.fromstring(_s3_request(cfg, env, "GET", query=q))
+        from defusedxml import ElementTree as DET      # resposta do servidor S3: sem entidades/DTD (XXE, "billion laughs")
+        root = DET.fromstring(_s3_request(cfg, env, "GET", query=q))
         ns = root.tag.split("}")[0] + "}" if root.tag.startswith("{") else ""
         out += [((c.findtext(f"{ns}Key") or ""), int(c.findtext(f"{ns}Size") or 0))
                 for c in root.findall(f"{ns}Contents")]

@@ -35,6 +35,8 @@ MANIFEST = "MANIFEST.json"
 AUDIT_ARC = "logs/web-audit.log"
 KH_ARC = "ssh/known_hosts"
 NAME_RE = re.compile(r"^noc-toolkit-backup_\d{8}_\d{6}(?:_[a-z0-9-]{1,40})?\.tar\.gz$")
+# arquivos em state/backups: .tar.gz, ou .tar.gz.enc com backup.encrypt_local (cifrado com a senha do .env)
+LOCAL_NAME_RE = re.compile(r"^noc-toolkit-backup_\d{8}_\d{6}(?:_[a-z0-9-]{1,40})?\.tar\.gz(?:\.enc)?$")
 # chave que assina os cookies de sessão do painel: quem tem a chave forja a sessão de qualquer usuário (sem senha
 # nem 2FA). Nunca vai no backup; na restauração, a de um backup antigo é ignorada e a atual é trocada.
 SESSION_KEY = "web_secret.key"
@@ -92,7 +94,10 @@ def collect(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None
 
 
 def create(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None, user: str,
-           with_reports: bool = False, label: str = "", version: str = "", known_hosts: Path | None = None) -> Path:
+           with_reports: bool = False, label: str = "", version: str = "", known_hosts: Path | None = None,
+           encrypt_password: str | None = None) -> Path:
+    """Gera o backup em state/backups. Com encrypt_password, o arquivo final é o .tar.gz.enc (o .tar.gz em claro é
+    apagado assim que a cifragem termina)."""
     files = collect(root, state_dir, log_dir, reports_dir, with_reports, known_hosts)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     lab = re.sub(r"[^a-z0-9-]+", "-", label.lower()).strip("-")[:40]
@@ -118,7 +123,32 @@ def create(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None,
         Path(dest.with_suffix(".tmp")).unlink(missing_ok=True)
         raise
     os.chmod(dest, 0o600)
+    if encrypt_password:
+        from .backup_crypt import SUFFIX, encrypt_file
+        enc = dest.with_name(dest.name + SUFFIX)
+        try:
+            encrypt_file(dest, enc, encrypt_password)
+            os.chmod(enc, 0o600)
+        except BaseException:
+            enc.unlink(missing_ok=True)
+            raise
+        finally:
+            dest.unlink(missing_ok=True)
+        return enc
     return dest
+
+
+def local_password(settings: dict[str, Any], env: dict[str, str]) -> str | None:
+    """Senha para cifrar o backup local: None se backup.encrypt_local estiver desligado. Ligado e sem a senha no
+    .env, recusa (melhor não gerar do que gerar em claro achando que está cifrado)."""
+    from .backup_crypt import PASSWORD_ENV
+    if not ((settings.get("backup") or {}).get("encrypt_local")):
+        return None
+    pw = (env or {}).get(PASSWORD_ENV) or os.environ.get(PASSWORD_ENV)
+    if not pw:
+        raise BackupError(f"backup.encrypt_local está ligado, mas falta a senha de criptografia ({PASSWORD_ENV} no "
+                          ".env; gere em Backup → Servidor externo → Criptografia)")
+    return pw
 
 
 def list_backups(state_dir: Path) -> list[dict[str, Any]]:
@@ -126,10 +156,13 @@ def list_backups(state_dir: Path) -> list[dict[str, Any]]:
     if not d.is_dir():
         return []
     out = []
-    for p in sorted(d.glob("noc-toolkit-backup_*.tar.gz"), reverse=True):
+    files = [p for p in d.glob("noc-toolkit-backup_*") if LOCAL_NAME_RE.match(p.name) and p.is_file()]
+    for p in sorted(files, key=lambda x: x.name, reverse=True):
         st = p.stat()
+        enc = p.name.endswith(".enc")
+        base = p.name[:-4] if enc else p.name
         out.append({"name": p.name, "size": st.st_size, "mtime": datetime.fromtimestamp(st.st_mtime),
-                    "label": p.name[len("noc-toolkit-backup_YYYYmmdd_HHMMSS"):-7].lstrip("_")})
+                    "encrypted": enc, "label": base[len("noc-toolkit-backup_YYYYmmdd_HHMMSS"):-7].lstrip("_")})
     return out
 
 
@@ -279,8 +312,8 @@ def rotate_session_key(state_dir: Path) -> bool:
 
 
 def decrypt_for_restore(src: Path, state_dir: Path, password: str | None) -> Path:
-    """Backup cifrado (.enc, do servidor externo): decifra em state/backups e devolve o .tar.gz. Não cifrado:
-    devolve o próprio arquivo."""
+    """Backup cifrado (.enc, local ou do servidor externo): decifra em state/backups e devolve o .tar.gz (cópia
+    temporária: quem chama apaga depois da restauração). Não cifrado: devolve o próprio arquivo."""
     from .backup_crypt import CryptError, decrypt_file, is_encrypted, plain_name
     if not is_encrypted(src):
         return src
@@ -288,7 +321,7 @@ def decrypt_for_restore(src: Path, state_dir: Path, password: str | None) -> Pat
         raise BackupError("backup cifrado: informe a senha de criptografia (ou grave NOC_BACKUP_ENCRYPTION_PASSWORD "
                           "no .env)")
     name = plain_name(src.name)
-    if not NAME_RE.match(name) or name == src.name:
+    if not NAME_RE.match(name) or name == src.name or (backup_dir(state_dir) / name).exists():
         name = "noc-toolkit-backup_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_decifrado.tar.gz"
     dest = backup_dir(state_dir) / name
     try:

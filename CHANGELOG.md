@@ -18,6 +18,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.6.0] - 2026-12-17
+
+### Adicionado
+- **Checagem de segurança no CI**: job `security` (exigido pelo "CI ok") com `bandit` no código e `pip-audit` nas
+  dependências do `requirements.lock`; local com `bash scripts/security_check.sh`. Achados do bandit corrigidos
+  (XML do S3 lido com `defusedxml`, endpoint S3 só `http`/`https`) ou anotados com o motivo. Exceção documentada:
+  `PYSEC-2026-2858` (paramiko 4.x aceita RSA/SHA-1; travado em 4.x pelos equipamentos antigos).
+- **Equipamentos → SSH com SHA-1** (admin): equipamentos que negociaram SSH com SHA-1 na última coleta, ou recusaram a
+  conexão sem ele, com o que foi negociado e a exceção atual. Ações em lote: liberar SHA-1 nos marcados
+  (`legacy_ssh: true`), tirar a exceção, e desligar o SHA-1 nos demais (`ssh.legacy_algorithms: false`, com trava se
+  ainda faltar exceção). Cada coleta grava os algoritmos em `state/ssh_algos.json`.
+- **Backups locais cifrados** (`backup.encrypt_local`, botão na aba Backup): backups em `state/backups` saem como
+  `.tar.gz.enc` (mesma senha do envio externo); restauração e teste decifram numa cópia temporária apagada ao final.
+  Lista mostra "cifrado"; baixar, enviar, apagar, testar e restaurar aceitam o `.enc`.
+
 ## [1.5.0] - 2026-12-17
 
 ### Segurança (fase 3)

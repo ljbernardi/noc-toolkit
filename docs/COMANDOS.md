@@ -2298,6 +2298,10 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
     `ssh-rsa`/`ssh-dss`, MAC `hmac-sha1`): `ssh.legacy_algorithms: true` (padrão, compatível) deixa o paramiko usá-los
     quando o equipamento não oferece nada melhor; `false` desliga em todos, e `legacy_ssh: true` no equipamento ou
     grupo do inventário libera só onde precisa. A busca de host keys usa a mesma regra.
+    **Equipamentos → SSH com SHA-1** (admin, desde a 1.6.0) mostra quem ainda negociou SHA-1 na última coleta (cada
+    coleta grava os algoritmos em `state/ssh_algos.json`, inclusive quem recusou a conexão por falta deles), com
+    **Liberar SHA-1 nos marcados** (`legacy_ssh: true` no inventário) e **Desligar o SHA-1 nos demais**
+    (`ssh.legacy_algorithms: false`, só depois que todos da lista têm a exceção, ou confirmando).
   - **Unit do systemd** (`web/noc-toolkit-web.service.example`): `PrivateTmp`, `ProtectKernel*`,
     `ProtectControlGroups`, `ProtectClock`, `ProtectHostname`, `RestrictRealtime`, `RestrictSUIDSGID`,
     `LockPersonality`, `SystemCallArchitectures=native`, sem capabilities e só sockets UNIX/IP/netlink.
@@ -2547,7 +2551,14 @@ externo e a lista com baixar, enviar e apagar) e **Restauração** (restaurar um
   errada ou arquivo alterado não geram saída). Senha em `NOC_BACKUP_ENCRYPTION_PASSWORD` no `.env`: no painel,
   **Gerar senha forte** (mostrada uma vez, só para quem gerou e por até 2 minutos; nunca vai no cookie nem na URL) ou defina a sua (mínimo 12), as duas pedem a sua senha do painel. **Guarde a
   senha fora do servidor**: sem ela os backups cifrados não podem ser restaurados. Trocar a senha não recifra os
-  antigos. Os backups locais em `state/backups` continuam sem cifra (o servidor já tem o `.env`).
+  antigos.
+- **Backups locais cifrados** (`backup.encrypt_local: true`, ou **Cifrar os backups locais** na aba Backup): todo
+  backup gerado em `state/backups` (manual, automático, CLI e a cópia feita antes de uma restauração) sai como
+  `.tar.gz.enc` com a mesma senha `NOC_BACKUP_ENCRYPTION_PASSWORD`; o `.tar.gz` em claro é apagado ao terminar a
+  cifragem. Sem a senha no `.env` o backup não é gerado (erro), exceto a cópia antes da restauração, que usa a senha
+  digitada para decifrar ou sai em claro com aviso. Restaurar e testar decifram numa cópia temporária, apagada ao
+  final. O envio externo manda o `.enc` como está (não cifra duas vezes). Desligado (padrão), os backups locais ficam
+  em claro como antes.
 - **Criptografia automática** (padrão `backup.remote.encrypt: auto`): o envio é cifrado sempre que existir a senha
   `NOC_BACKUP_ENCRYPTION_PASSWORD`; sem ela, a aba Backup mostra o aviso "os backups saem do servidor SEM
   criptografia". `true` exige a senha (sem ela não envia); `false` nunca cifra. A aba também avisa FTP sem TLS e
@@ -2778,6 +2789,20 @@ seguem o fuso do servidor; rode o `crontab` de dentro da pasta do toolkit e com 
 ---
 
 ## 24. Manutenção desta documentação
+
+### Checagem de segurança (`scripts/security_check.sh`)
+
+O CI roda, no job `security` (exigido pelo "CI ok"), a análise estática do código com `bandit` (severidade e
+confiança média ou mais) e o `pip-audit` nas versões travadas do `requirements.lock`. Localmente:
+
+```bash
+pip install bandit pip-audit && bash scripts/security_check.sh
+```
+
+Exceção no código só com comentário `# motivo  # nosec BXXX` na linha. Exceção de dependência fica no script, com a
+justificativa: hoje só `PYSEC-2026-2858`/`CVE-2026-44405` (o paramiko 4.x aceita assinatura RSA com SHA-1, CVSS 3.4).
+O toolkit trava o paramiko em 4.x de propósito, porque o 5.0 tirou o SHA-1 que equipamentos antigos exigem; a
+mitigação é desligar o SHA-1 (`ssh.legacy_algorithms: false`) e liberar só onde precisa (Equipamentos → SSH com SHA-1).
 
 O script `scripts/check_docs.py` lê a CLI real e confere se este arquivo menciona:
 

@@ -66,7 +66,8 @@ def cron_block(cfg: dict[str, Any], root: Path, exe: str, log: str, global_args:
 
 def prune_local(state_dir: Path, keep: int) -> list[str]:
     d = bk.backup_dir(state_dir)
-    autos = sorted(p.name for p in d.glob("noc-toolkit-backup_*_automatico.tar.gz") if remote.AUTO_RE.match(p.name))
+    autos = sorted((p.name for p in d.glob("noc-toolkit-backup_*_automatico.tar.gz*") if remote.AUTO_RE.match(p.name)),
+                   key=lambda n: n[:-4] if n.endswith(".enc") else n)
     gone = autos[:-keep] if keep and len(autos) > keep else []
     for n in gone:
         (d / n).unlink(missing_ok=True)
@@ -108,7 +109,8 @@ def run(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None, se
             return st
         try:
             dest = bk.create(root, state_dir, log_dir, reports_dir, who, with_reports=cfg["with_reports"],
-                             label=LABEL, version=version, known_hosts=known_hosts)
+                             label=LABEL, version=version, known_hosts=known_hosts,
+                             encrypt_password=bk.local_password(settings, env))
         except (OSError, bk.BackupError) as exc:
             st["error"] = f"backup não gerado: {exc}"
             _audit(audit, "backup-automatico-falhou", "", erro=st["error"][:200])
