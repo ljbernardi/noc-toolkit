@@ -54,3 +54,9 @@
 </nav>
 {%- elif P -%}<p class="small muted pager">Nenhum item{{ ' ' ~ P.name if P.name }}.</p>{%- endif -%}
 {%- endmacro %}
+{# Filtros e buscas: minimizados como "Problemas da última leitura"; abertos quando há filtro ativo. #}
+{% macro fbox(title='Filtros e busca', active=False, note='', id='') -%}
+<details class="card probs fbox"{% if id %} id="{{ id }}"{% endif %}{{ ' open' if active }}><summary><h2 style="display:inline;margin:0;font-size:1.1em">{{ title }}</h2> <span class="muted small">— {{ note or ('filtro ativo' if active else 'clique para filtrar') }}</span></summary>
+<div style="margin-top:10px">{{ caller() }}</div>
+</details>
+{%- endmacro %}

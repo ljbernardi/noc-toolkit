@@ -1,15 +1,17 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, tag_picker, pager with context %}{% block title %}Gestão de equipamentos{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, tag_picker, pager, fbox with context %}{% block title %}Gestão de equipamentos{% endblock %}
 {% block body %}
 <h1>Gestão de equipamentos</h1>
 {% if inv_err %}<div class="flash error">Inventário com erro: {{ inv_err }}</div>{% endif %}
-<form class="row card" method="get">
-  <div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="nome, IP, plataforma, site, função, credencial, jump host, tag" style="width:100%"></div>
-  <div><label>Tag (várias: qualquer uma)</label>{{ tag_picker('tag', tag, meta, 'ex.: regiao-sul, olt') }}</div>
-  <div style="flex:0"><button>Filtrar</button></div>
+<div class="row" style="margin-bottom:10px;align-items:center">
   {% if is_admin %}<div style="flex:0"><a class="btn" href="{{ url_for('host_form') }}">+ Novo</a></div>
   <div style="flex:0"><a class="btn sec" href="{{ url_for('hosts_import') }}">Importar TXT/CSV</a></div>{% endif %}
   <div style="flex:0;white-space:nowrap" class="small">Modelos: <a href="{{ url_for('hosts_template', kind='txt') }}">TXT</a> · <a href="{{ url_for('hosts_template', kind='csv') }}">CSV</a></div>
-</form>
+</div>
+{% call fbox('Filtros e busca', q or tag, ('filtro ativo: ' ~ ([q, tag]|select|join(' · '))) if (q or tag) else 'nome, IP, plataforma, site, credencial, jump host, tag', 'filtros') %}<form class="row" method="get">
+  <div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="nome, IP, plataforma, site, função, credencial, jump host, tag" style="width:100%"></div>
+  <div><label>Tag (várias: qualquer uma)</label>{{ tag_picker('tag', tag, meta, 'ex.: regiao-sul, olt') }}</div>
+  <div style="flex:0"><button>Filtrar</button></div>
+</form>{% endcall %}
 {{ readonly_note() }}
 <p class="muted small">{{ rows|length }} de {{ total }} equipamento(s) · arquivo <span class="mono">{{ inv_path }}</span> · tags e credencial já somam o que vem do grupo e dos padrões.</p>
 <form method="post" action="{{ url_for('hosts_bulk') }}" data-confirm="Aplicar a ação aos equipamentos selecionados?">{{ csrf_field() }}

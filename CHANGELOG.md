@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [0.99.0] - 2026-12-17
+
+### Adicionado
+- **Auditoria → Logs de execução**: segunda aba da Auditoria com `logs/noc-toolkit.log` (e rotações) e `logs/schedule.log`,
+  mais recentes primeiro, paginado, com filtros de tag, equipamento, IP (exato), palavras-chave (incluindo traceback) e
+  nível mínimo, e destaque do termo buscado. Só acesso total.
+
+### Alterado
+- Todos os filtros e buscas do painel (Relatórios, Totais, Gestão de equipamentos, execuções das agendas, Auditoria) ficam
+  num quadro recolhido "Filtros e busca", como "Problemas da última leitura"; abre sozinho quando há filtro ativo e o
+  título resume o filtro. Botões de ação de equipamentos ficam fora do quadro.
+
 ## [0.98.0] - 2026-12-17
 
 ### Adicionado

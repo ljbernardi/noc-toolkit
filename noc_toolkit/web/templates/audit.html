@@ -1,10 +1,44 @@
-{% extends "base.html" %}{% from "_m.html" import pager with context %}{% block title %}Auditoria{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import pager, fbox, msel with context %}{% block title %}Auditoria{% endblock %}
+{% block head %}<style>
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px}
+.tabs a{padding:8px 14px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;text-decoration:none}
+.tabs a.on{border-color:var(--line);background:var(--card);font-weight:600;margin-bottom:-1px}
+.logl{font-family:var(--mono,monospace);font-size:12.5px;white-space:pre-wrap;word-break:break-word}
+.logl mark{background:rgba(255,200,0,.45);color:inherit;border-radius:2px}
+tr.lv-ERROR td,tr.lv-CRITICAL td{background:rgba(207,34,46,.07)}tr.lv-WARNING td{background:rgba(212,140,0,.07)}
+</style>{% endblock %}
 {% block body %}
 <h1>Auditoria</h1>
+<nav class="tabs"><a href="{{ url_for('audit_page') }}" class="{{ 'on' if aba != 'logs' }}">Alterações no painel</a><a href="{{ url_for('audit_page', aba='logs') }}" class="{{ 'on' if aba == 'logs' }}">Logs de execução</a></nav>
+{% if aba == 'logs' %}
+<p class="muted small">Logs da ferramenta em <span class="mono">{{ log_dir }}</span>: coletas, conexões, erros e avisos de cada execução (CLI, agendas e coletas do painel) — {{ files|join(', ') or 'nenhum arquivo ainda' }}. Mais recentes primeiro; senhas já saem mascaradas.</p>
+<nav class="tabs" style="margin-bottom:8px;border:0">{% for k, v in sources.items() %}<a href="{{ url_for('audit_page', aba='logs', fonte=k) }}" class="{{ 'on' if src == k }}" style="border-bottom:1px solid var(--line)">{{ v[1] }}</a>{% endfor %}</nav>
+{% call fbox('Filtros e busca', filtered, ('filtro ativo — ' ~ matched ~ ' de ' ~ total ~ ' registro(s)') if filtered else 'tag, equipamento, IP, palavras-chave e nível', 'filtros') %}
+<form method="get" class="row" style="align-items:flex-end">
+  <input type="hidden" name="aba" value="logs"><input type="hidden" name="fonte" value="{{ src }}">
+  <div style="flex:2;min-width:220px"><label>Palavras-chave (todas)</label><input name="q" value="{{ q }}" placeholder="ex.: timeout bgp" style="width:100%"></div>
+  <div class="msel-wrap"><label>Tags</label>{{ msel('t', 'Tags', tags, tags_sel, counts=tag_counts, placeholder='procurar tag') }}</div>
+  <div class="msel-wrap"><label>Equipamentos</label>{{ msel('h', 'Hosts', hosts, hosts_sel, placeholder='procurar equipamento') }}</div>
+  <div style="flex:1;min-width:160px"><label>IP</label><input name="ip" value="{{ ip }}" placeholder="ex.: 10.255.0.1" style="width:100%"></div>
+  <div style="flex:0;min-width:140px"><label>Nível mínimo</label><select name="nivel"><option value="">todos</option>{% for l in levels[1:] %}<option{{ ' selected' if l == lvl }}>{{ l }}</option>{% endfor %}</select></div>
+  <div style="flex:0" class="nw"><button>Filtrar</button>{% if filtered %} <a class="btn sec" href="{{ url_for('audit_page', aba='logs', fonte=src) }}">Limpar</a>{% endif %}</div>
+</form>
+{% if tags_sel %}<p class="small muted" style="margin:6px 0 0">Tag(s) {{ tags_sel|join(', ') }}: registros que citam algum dos {{ ntargets }} nome(s)/IP(s) dos equipamentos com a tag.</p>{% endif %}
+{% endcall %}
+<p class="small muted">{{ matched }} de {{ total }} registro(s){% if filtered %} com o filtro{% endif %}.</p>
+{{ pager(P) }}
+<div class="tbl"><table><tr><th>Quando</th><th>Nível</th><th>Origem</th><th>Mensagem</th></tr>
+{% for e in logs %}<tr class="lv-{{ e.level }}"><td class="nw small">{{ e.ts.strftime('%d/%m/%Y %H:%M:%S') if e.ts else '—' }}</td>
+<td><span class="pill {{ {'ERROR': 'critical', 'CRITICAL': 'critical', 'WARNING': 'warning'}.get(e.level, 'info') }}">{{ e.level }}</span></td>
+<td class="small muted">{{ e.logger.replace('noc_toolkit.', '') }}</td><td class="logl">{{ hl_text(e.text) }}{% if e.extra %}<details{{ ' open' if q }}><summary class="small">+{{ e.extra|length }} linha(s)</summary>{{ hl_text(e.extra|join('\n')) }}</details>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Nenhum registro{{ ' com esse filtro' if filtered }}.</td></tr>{% endfor %}
+</table></div>
+{{ pager(P) }}
+{% else %}
 {% if check.ok %}<div class="flash ok">Log íntegro: {{ check.lines }} registro(s) encadeados por SHA-256{% if check.legacy %} ({{ check.legacy }} de antes do encadeamento){% endif %}. Nenhum registro foi apagado ou alterado.</div>
 {% else %}<div class="flash error">ATENÇÃO: o encadeamento do log quebra na linha {{ check.broken_at }} — um registro anterior a ela foi apagado ou alterado fora do painel.</div>{% endif %}
 <p class="muted small">Arquivo <span class="mono">{{ path }}</span> — só recebe registros novos: o painel e o toolkit não apagam nem alteram este log (nem a restauração de backup). Senhas nunca são registradas.</p>
-<form class="row card" method="get"><div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="usuário, ação, alvo, IP" style="width:100%"></div><div style="flex:0"><button>Filtrar</button></div></form>
+{% call fbox('Busca', q, ('busca: ' ~ q) if q else 'usuário, ação, alvo, IP', 'filtros') %}<form class="row" method="get"><div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="usuário, ação, alvo, IP" style="width:100%"></div><div style="flex:0" class="nw"><button>Filtrar</button>{% if q %} <a class="btn sec" href="{{ url_for('audit_page') }}">Limpar</a>{% endif %}</div></form>{% endcall %}
 <p class="small muted">{{ total }} registro(s){% if total > rows|length %}; mostrando os {{ rows|length }} mais recentes{% endif %}.</p>
 {{ pager(P) }}
 <div class="tbl"><table><tr><th>Quando</th><th>Usuário</th><th>IP</th><th>Ação</th><th>Alvo</th><th>Detalhes</th></tr>
@@ -12,4 +46,5 @@
 <td class="small muted">{% for k, v in r.items() if k not in ('ts', 'user', 'ip', 'action', 'target', 'prev') %}{{ k }}={{ v }} {% endfor %}</td></tr>{% endfor %}
 </table></div>
 {{ pager(P) }}
+{% endif %}
 {% endblock %}
