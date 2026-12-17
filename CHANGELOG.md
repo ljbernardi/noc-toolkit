@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.0.2] - 2026-12-17
+
+### Corrigido
+- Configurações → Credenciais: alterar usuário, senha, chave ou senha da chave do perfil **default** dava erro 500
+  (`KeyError: 'default'`) quando o `config/settings.yaml` não tinha esse perfil (ele vale pelo padrão interno). O
+  painel agora cria o perfil no arquivo com os valores que estavam valendo e aplica a alteração.
+- Ao trocar o usuário do perfil default para um usuário fixo, o `username_env: NOC_SSH_USER` do padrão interno
+  voltava a valer na mesclagem (e ganhava do usuário digitado se a variável existisse no `.env`). Agora o painel
+  grava `username_env: null` nesse caso; o mesmo vale para as outras chaves do padrão interno tiradas pelo painel.
+- Apagar o perfil default (padrão interno) mostra uma mensagem explicando que ele não pode ser apagado, em vez de erro.
+
 ## [1.0.1] - 2026-12-17
 
 ### Corrigido

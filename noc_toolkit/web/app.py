@@ -26,7 +26,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
                    url_for)
 
 from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inventory, normalize_tag
-from ..core.settings import (COLOR_THEMES, color_theme, theme_css, with_user_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
+from ..core.settings import (DEFAULTS, COLOR_THEMES, color_theme, theme_css, with_user_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
                              identity_mutator, load_settings, logo_check, logo_path)
 from ..core.yamledit import edit_inventory
 from ..core.utils import yaml_load
@@ -2711,10 +2711,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             old = str(cfg.get("key_file") or "")
 
             def mutate_rm(data):
-                prof = data["credentials"][name]
+                prof = _cred_node(data, name)
                 for k in ("key_file", "key_passphrase_env"):
-                    if k in prof:
-                        del prof[k]
+                    _cred_drop(prof, name, k)
             settings_edit(mutate_rm)
             if cfg.get("key_passphrase_env"):
                 envfile.set_var(env_path, str(cfg["key_passphrase_env"]), None)
@@ -2732,12 +2731,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         var = "NOC_" + re.sub(r"[^A-Z0-9]", "_", name.upper()) + "_KEY_PASSPHRASE"
 
         def mutate(data):
-            prof = data["credentials"][name]
+            prof = _cred_node(data, name)
             prof["key_file"] = key_path
             if kp:
                 prof["key_passphrase_env"] = var
-            elif "key_passphrase_env" in prof:
-                del prof["key_passphrase_env"]
+            else:
+                _cred_drop(prof, name, "key_passphrase_env")
         try:
             settings_edit(mutate)
         except Exception as exc:  # noqa: BLE001
@@ -2751,6 +2750,26 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             ". Copie a chave pública abaixo para o ~/.ssh/authorized_keys do usuário no jump host/equipamento."
             if action == "gerar" else "."), "ok")
         return redirect(url_for("credentials") + f"#perfil-{name}")
+
+    def _cred_node(data: Any, name: str) -> Any:
+        """Perfil `name` no settings.yaml para editar. Um perfil que só existe pelo padrão interno (ex.: "default"
+        sem a seção credentials no arquivo) é criado no arquivo com os valores que estão valendo."""
+        from ruamel.yaml.comments import CommentedMap
+        if data.get("credentials") is None:
+            data["credentials"] = CommentedMap()
+        creds = data["credentials"]
+        if creds.get(name) is None:
+            base = (DEFAULTS.get("credentials") or {}).get(name) or {}
+            creds[name] = CommentedMap((k, v) for k, v in base.items())
+        return creds[name]
+
+    def _cred_drop(prof: Any, name: str, key: str) -> None:
+        """Tira `key` do perfil. Se o padrão interno tem essa chave (ex.: username_env do "default"), grava null:
+        só apagar a linha faria o padrão voltar a valer na mesclagem."""
+        if key in ((DEFAULTS.get("credentials") or {}).get(name) or {}):
+            prof[key] = None
+        elif key in prof:
+            del prof[key]
 
     def _profile(name: str) -> dict[str, Any]:
         cfg = (settings().get("credentials") or {}).get(name)
@@ -2811,9 +2830,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 return redirect(url_for("credentials") + f"#perfil-{name}")
 
             def mutate_key(data):
-                prof = data["credentials"][name]
+                prof = _cred_node(data, name)
                 prof["key_file"] = str(key)
-                del prof["password_env"]
+                _cred_drop(prof, name, "password_env")
             settings_edit(mutate_key)
         audit("credencial-nova", name, senha=bool(pw), chave=bool(key))
         issue = _profile_issue(name)
@@ -2835,7 +2854,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         pw = request.form.get("password", "")
         if not var:
             def mutate(data):
-                data["credentials"][name]["password_env"] = v
+                _cred_node(data, name)["password_env"] = v
             v = "NOC_" + re.sub(r"[^A-Z0-9]", "_", name.upper()) + "_PASSWORD"
             settings_edit(mutate)
             var = v
@@ -2866,10 +2885,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return redirect(url_for("credentials"))
 
         def mutate(data):
-            p = data["credentials"][name]
+            p = _cred_node(data, name)
             p["username"] = user
-            if "username_env" in p:
-                del p["username_env"]
+            _cred_drop(p, name, "username_env")
         settings_edit(mutate)
         audit("credencial-usuario", name)
         flash(f"Usuário do perfil {name} alterado.", "ok")
@@ -2885,8 +2903,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(f"O perfil {name} é usado por {len(used)} equipamento(s); troque a credencial deles antes.", "error")
             return redirect(url_for("credentials"))
 
+        if name in (DEFAULTS.get("credentials") or {}):
+            flash(f"O perfil {name} é o padrão interno do toolkit e não pode ser apagado (ele volta a valer sozinho). "
+                  f"Para não usar, troque a credencial dos equipamentos; para mudar, edite usuário, senha ou chave.",
+                  "error")
+            return redirect(url_for("credentials"))
+
         def mutate(data):
-            del data["credentials"][name]
+            creds = data.get("credentials") or {}
+            if name in creds:
+                del creds[name]
         settings_edit(mutate)
         if cfg.get("password_env"):
             envfile.set_var(env_path, cfg["password_env"], None)
