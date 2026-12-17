@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import sched_missed, pager with context %}
+{% extends "base.html" %}{% from "_m.html" import sched_missed, pager, fbox with context %}
 {% macro runpill(st) %}<span class="pill {{ {'ok': 'ok', 'alerta': 'warning', 'crítico': 'critical', 'erro': 'critical', 'interrompida': 'critical', 'rodando': 'rodando', 'pulada': 'warning'}.get(st, 'info') }}">{{ st|upper }}</span>{% endmacro %}
 {% macro origin_label(o) %}{% if o == 'cron' %}agendamento (cron){% elif (o or '').startswith('painel:') %}painel — {{ o[7:] }}{% else %}{{ o or '—' }}{% endif %}{% endmacro %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Agendamentos{% endblock %}
 {% block body %}
@@ -51,11 +51,11 @@
   <p class="small muted" style="margin:4px 0 0">Cada ponto é uma execução concluída (passe o mouse para ver data, duração e resultado). Use o filtro "Agenda" abaixo para ver uma só.</p>
 </div>{% endif %}
 <p class="small muted">Cada execução de agenda (pelo cron, pelo botão "rodar agora" ou no terminal) fica registrada em <span class="mono">state/schedule_runs.jsonl</span>, com o resultado de cada módulo e o relatório gerado. <b>Interrompida</b> = começou e não terminou em 6 h (processo morto ou servidor reiniciado). <b>Pulada</b> = não achou vaga de execução simultânea no prazo da fila.{% if is_admin %} <a href="{{ url_for('schedule_log') }}">Ver a saída do cron (logs/schedule.log)</a>{% endif %}</p>
-<form method="get" class="row" style="align-items:flex-end;margin-bottom:8px">
+{% call fbox('Filtrar execuções', sel_job or sel_res, ('agenda ' ~ sel_job if sel_job else '') ~ (' · ' if sel_job and sel_res else '') ~ ('resultado ' ~ sel_res if sel_res else '') if (sel_job or sel_res) else 'por agenda e resultado') %}<form method="get" class="row" style="align-items:flex-end;margin-bottom:8px">
   <div style="flex:0;min-width:180px"><label for="rj">Agenda</label><select name="agenda" id="rj"><option value="">todas</option>{% for n in run_jobs %}<option{{ ' selected' if n == sel_job }}>{{ n }}</option>{% endfor %}</select></div>
   <div style="flex:0;min-width:160px"><label for="rs">Resultado</label><select name="resultado" id="rs"><option value="">todos</option>{% for v in ('ok', 'alerta', 'crítico', 'erro', 'interrompida', 'rodando', 'pulada') %}<option{{ ' selected' if v == sel_res }}>{{ v }}</option>{% endfor %}</select></div>
   <div style="flex:0"><button class="sec">Filtrar</button></div>
-</form>
+</form>{% endcall %}
 {{ pager(P, '#execucoes') }}
 <div class="tbl"><table><tr><th>Início</th><th>Agenda</th><th>Origem</th><th>Resultado</th><th>Duração</th><th>Módulos</th></tr>
 {% for r in runs %}<tr class="{{ 'sev-critical' if r.status in ('erro', 'interrompida') else '' }}"><td class="nw">{{ r.start_dt.strftime('%d/%m/%Y %H:%M:%S') }}</td><td><b>{{ r.job }}</b><div class="small muted">{{ r.filters }}</div></td>

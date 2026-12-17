@@ -3901,6 +3901,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @admin_required
     def audit_page():
         from ..core import audit as _audit
+        if request.args.get("aba") == "logs":
+            return _tool_logs_view()
         rows, check = _audit.read(log_dir)
         q = request.args.get("q", "").strip().lower()
         if q:
@@ -3908,6 +3910,43 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         page, P = paginate(list(reversed(rows)), "registro(s)")
         return render_template("audit.html", rows=page, P=P, check=check, q=q,
                                total=len(rows), path=log_dir / _audit.FILE)
+
+    def _tool_logs_view():
+        """Auditoria → Logs de execução: noc-toolkit.log / schedule.log com filtros de tag, host, IP e palavras."""
+        from . import toollogs
+        a = request.args
+        src = a.get("fonte", "toolkit")
+        if src not in toollogs.SOURCES:
+            src = "toolkit"
+        q = a.get("q", "").strip()[:200]
+        hosts_sel = [h for h in a.getlist("h") if h][:50]
+        tags_sel = [t for t in a.getlist("t") if t][:20]
+        ip = a.get("ip", "").strip()[:200]
+        lvl = a.get("nivel", "")
+        devs, _ = devices_safe()
+        tag_targets = None
+        if tags_sel:
+            want = {t.lower() for t in tags_sel}
+            hit = [d for d in devs if want & {t.lower() for t in d.tags}]
+            tag_targets = sorted({d.name for d in hit} | {d.host for d in hit}) or ["\x00nada"]
+        entries = toollogs.read(log_dir, src)
+        shown = toollogs.filter_entries(entries, q, hosts_sel, [x for x in re.split(r"[\s,;]+", ip) if x],
+                                        tag_targets, lvl)
+        page, P = paginate(shown, "registro(s)")
+        filtered = bool(q or hosts_sel or tags_sel or ip or lvl)
+        tag_counts: dict[str, int] = {}
+        for d in devs:
+            for t in d.tags:
+                tag_counts[t] = tag_counts.get(t, 0) + 1
+        files = [p.name for p in toollogs._files(log_dir, src)]
+        return render_template("audit.html", aba="logs", logs=page, P=P, total=len(entries), matched=len(shown),
+                               src=src, sources=toollogs.SOURCES, q=q, ip=ip, lvl=lvl, levels=toollogs.LEVELS,
+                               hosts=sorted(d.name for d in devs), hosts_sel=hosts_sel,
+                               tags=sorted(tag_counts, key=str.lower), tags_sel=tags_sel, tag_counts=tag_counts,
+                               filtered=filtered, files=files, log_dir=log_dir, ntargets=len(tag_targets or []),
+                               hl_text=lambda t, _w=[*q.split(), *hosts_sel,
+                                                     *[x for x in re.split(r"[\s,;]+", ip) if x]][:12]:
+                               toollogs.highlight(t, _w))
 
     # ------------------------------------------------------------------ backup e restauração
     def _confirm_password() -> bool:

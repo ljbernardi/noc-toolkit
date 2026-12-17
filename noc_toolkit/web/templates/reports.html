@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, pdf_form, chips, status_pill, msel, pager with context %}{% block title %}Relatórios{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pdf_form, chips, status_pill, msel, pager, fbox with context %}{% block title %}Relatórios{% endblock %}
 {% block body %}
 <h1>Relatórios</h1>
 {% if saved or filtered %}<div class="savedf">
@@ -6,7 +6,7 @@
   {% for label, sq in saved %}<span class="sf{{ ' on' if sq == qs }}"><a href="{{ url_for('reports') }}{{ '?' ~ sq if sq }}">{{ label }}</a><form method="post" action="{{ url_for('report_filter_save') }}" class="inline" data-confirm="Apagar o filtro salvo &quot;{{ label }}&quot;?">{{ csrf_field() }}<input type="hidden" name="label" value="{{ label }}"><input type="hidden" name="delete" value="1"><button class="link" title="Apagar">✕</button></form></span>{% endfor %}{% endif %}
   {% if filtered %}<form method="post" action="{{ url_for('report_filter_save') }}" class="inline sfsave">{{ csrf_field() }}<input type="hidden" name="qs" value="{{ qs }}"><input name="label" maxlength="40" placeholder="Nome (ex.: Core Sul)" required aria-label="Nome do filtro"><button class="sec">Salvar este filtro</button></form>{% endif %}
 </div>{% endif %}
-<form class="card" method="get" id="repfilter">
+{% call fbox('Filtros e busca', filtered, ('filtro ativo — ' ~ (q or '') if filtered else 'busca, tags, equipamentos, módulos e período'), 'filtros') %}<form method="get" id="repfilter">
   <div class="row" style="align-items:flex-end">
     <div style="flex:2;min-width:220px"><label>Buscar (texto livre também procura nas tags; #tag = tag exata)</label><input name="q" value="{{ q }}" placeholder="nome, título, resumo ou #regiao-sul" style="width:100%"></div>
     <div class="msel-wrap"><label>Tags</label>{{ msel('t', 'Tags', tags, tags_sel, counts=tag_counts, placeholder='procurar tag') }}</div>
@@ -26,7 +26,7 @@
     {% if hosts_sel %}{% if tags_sel %} · {% endif %}hosts {% for h in hosts_sel %}<span class="tag">{{ h }}</span>{% if not loop.last %} <b>OU</b> {% endif %}{% endfor %}{% endif %}
     {% if mods_sel %}{% if tags_sel or hosts_sel %} · {% endif %}módulos {% for m in mods_sel %}<span class="tag">{{ mod_labels.get(m, m) }}</span>{% if not loop.last %} <b>OU</b> {% endif %}{% endfor %}{% endif %}
   </p>{% endif %}
-</form>
+</form>{% endcall %}
 
 {% set P = probs %}
 <details class="card probs" id="problemas"{{ ' open' if filtered }}>
