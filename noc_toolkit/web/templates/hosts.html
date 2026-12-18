@@ -7,8 +7,8 @@
   <div style="flex:0"><a class="btn sec" href="{{ url_for('hosts_import') }}">Importar TXT/CSV</a></div>{% endif %}
   <div style="flex:0;white-space:nowrap" class="small">Modelos: <a href="{{ url_for('hosts_template', kind='txt') }}">TXT</a> · <a href="{{ url_for('hosts_template', kind='csv') }}">CSV</a></div>
 </div>
-{% call fbox('Filtros e busca', q or tag, ('filtro ativo: ' ~ ([q, tag]|select|join(' · '))) if (q or tag) else 'nome, IP, plataforma, site, credencial, jump host, tag', 'filtros') %}<form class="row" method="get">
-  <div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="nome, IP, plataforma, site, função, credencial, jump host, tag" style="width:100%"></div>
+{% call fbox('Filtros e busca', q or tag, ('filtro ativo: ' ~ ([q, tag]|select|join(' · '))) if (q or tag) else ('nome, IP, plataforma, site, credencial, jump host, tag' if is_admin else 'nome, IP, plataforma, site, tag'), 'filtros') %}<form class="row" method="get">
+  <div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="nome, IP, plataforma, site, função{{ ', credencial, jump host' if is_admin }}, tag" style="width:100%"></div>
   <div><label>Tag (várias: qualquer uma)</label>{{ tag_picker('tag', tag, meta, 'ex.: regiao-sul, olt') }}</div>
   <div style="flex:0"><button>Filtrar</button></div>
 </form>{% endcall %}
@@ -28,12 +28,12 @@
 {% endif %}
 {{ pager(P) }}
 <div class="tbl"><table>
-<tr>{% if is_admin %}<th><input type="checkbox" id="sel-all" title="todos"></th>{% endif %}<th>Nome</th><th>Host</th><th>Plataforma</th><th>Grupo</th><th>Site</th><th>Função</th><th>Credencial</th><th>Jump host</th><th>Tags</th>{% if is_admin %}<th></th>{% endif %}</tr>
+<tr>{% if is_admin %}<th><input type="checkbox" id="sel-all" title="todos"></th>{% endif %}<th>Nome</th><th>Host</th><th>Plataforma</th><th>Grupo</th><th>Site</th><th>Função</th>{% if is_admin %}<th>Credencial</th><th>Jump host</th>{% endif %}<th>Tags</th>{% if is_admin %}<th></th>{% endif %}</tr>
 {% for d in rows %}{% set r = raw.get(d.name, {}) %}
 <tr>{% if is_admin %}<td><input type="checkbox" name="sel" value="{{ d.name }}"></td>{% endif %}
 <td><b>{{ d.name }}</b></td><td class="mono">{{ d.host }}{% if d.port != 22 %}:{{ d.port }}{% endif %}</td>
 <td>{{ d.platform }}{% if d.series %} <span class="muted">{{ d.series }}</span>{% endif %}</td><td>{{ r.get('group', '') }}</td>
-<td>{{ d.site }}</td><td>{{ d.role }}</td><td>{{ d.credential }}</td><td>{% if d.jump_host %}<span class="tag">{{ d.jump_host }}</span>{% else %}<span class="muted small">direto</span>{% endif %}</td>
+<td>{{ d.site }}</td><td>{{ d.role }}</td>{% if is_admin %}<td>{{ d.credential }}</td><td>{% if d.jump_host %}<span class="tag">{{ d.jump_host }}</span>{% else %}<span class="muted small">direto</span>{% endif %}</td>{% endif %}
 <td>{% for t in d.tags %}<span class="tag">{{ t }}</span>{% endfor %}{% if d.vars.get('severity_overrides') %} <span class="pill warning" title="criticidade ajustada: {% for k, v in d.vars.severity_overrides.items() %}{{ k }}={{ v }} {% endfor %}">{{ d.vars.severity_overrides|length }} ajuste(s)</span>{% endif %}</td>
 {% if is_admin %}<td><a href="{{ url_for('host_form', name=d.name) }}">editar</a></td>{% endif %}</tr>
 {% endfor %}

@@ -17,12 +17,12 @@
 <div class="row">
   <div><label>Site/POP</label><input name="site" value="{{ d.get('site', '') }}" style="width:100%"></div>
   <div><label>Função (role)</label><input name="role" value="{{ d.get('role', '') }}" placeholder="borda, core, pe, agregador, acesso, olt, bng" style="width:100%"></div>
-  <div><label>Credencial</label><select name="credential" style="width:100%"><option value="">(padrão do inventário)</option>{% for c in meta.credentials %}<option value="{{ c }}" {{ 'selected' if c == d.get('credential') }}>{{ c }}</option>{% endfor %}</select></div>
+  {% if is_admin %}<div><label>Credencial</label><select name="credential" style="width:100%"><option value="">(padrão do inventário)</option>{% for c in meta.credentials %}<option value="{{ c }}" {{ 'selected' if c == d.get('credential') }}>{{ c }}</option>{% endfor %}</select></div>{% endif %}
 </div>
-<div class="row">
+{% if is_admin %}<div class="row">
   <div><label>Jump host (gateway SSH)</label><select name="jump_host" style="width:100%"><option value="">(do grupo/padrão; nenhum = direto)</option><option value="direto" {{ 'selected' if d.get('jump_host') == 'direto' }}>direto — sem jump host</option>{% for j in meta.jump_hosts %}<option value="{{ j }}" {{ 'selected' if j == d.get('jump_host') }}>{{ j }}</option>{% endfor %}</select>
   <div class="small muted">Os jump hosts são cadastrados em <a href="{{ url_for('jump_hosts') }}">Configurações → Jump hosts</a>.</div></div>
-</div>
+</div>{% endif %}
 <label>Tags (separadas por vírgula; as do grupo já valem)</label>{{ tag_picker('tags', d.get('tags', ''), meta, 'ex.: regiao-sul, olt') }}
 <h2>Criticidade por item neste equipamento</h2>
 <p class="small muted">Aumente ou reduza a criticidade de um item só neste equipamento. Item: um código do catálogo (ex.: <span class="mono">mgmt.https</span>) ou o <b>assunto exato</b> de uma ocorrência do relatório (interface, peer, "CPU"...). "OK (ignorar)" tira o item da contagem; a mensagem no relatório mostra o ajuste.</p>
