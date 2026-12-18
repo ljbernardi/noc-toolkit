@@ -18,6 +18,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.10.1] - 2026-12-18
+
+### Corrigido
+- **`scripts/install_deps.sh -e .` sem o aviso genérico do setuptools** ("BuildBackendWarning: Editable installation...
+  Please be careful with folders in your working directory"), que aparecia em toda instalação editável e parecia
+  erro. Só esse aviso é omitido: qualquer outra mensagem continua aparecendo, e se a instalação falhar a saída sai
+  inteira.
+
+### Testes
+- **CI com Python 3.14** (a versão dos servidores Ubuntu mais novos). Nele, a instalação é a mesma dos servidores:
+  dependências do `requirements.hashes.lock` conferidas por hash (`install_deps.sh`), depois os testes, as demos e a
+  sintaxe do painel e dos scripts.
+
 ## [1.10.0] - 2026-12-18
 
 ### Segurança

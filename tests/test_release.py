@@ -124,3 +124,39 @@ def test_install_deps_refuses_wrong_hash(tmp_path):
     r = subprocess.run(["bash", str(ROOT / "scripts" / "install_deps.sh"), "--pip", "/bin/false",
                         "--lock-dir", str(tmp_path), "-e", str(ROOT)], capture_output=True, text=True)
     assert r.returncode != 0 and "sem hashes" in r.stderr
+
+
+def test_install_deps_hides_only_the_editable_warning(tmp_path):
+    """1.10.1: o aviso genérico do setuptools no -e . some; outro aviso e erro de instalação continuam aparecendo."""
+    import subprocess
+    for n in ("requirements.hashes.lock", "requirements-keyring.hashes.lock"):
+        (tmp_path / n).write_text("pyyaml==6.0.4 \\\n    --hash=sha256:" + "a" * 64 + "\n")
+    banner = r"""  /tmp/x/setuptools/command/editable_wheel.py:354: BuildBackendWarning: Editable installation.
+  !!
+
+          ********************************************************************************
+          Please be careful with folders in your working directory with the same
+          name as your package as they may take precedence during imports.
+          ********************************************************************************
+
+  !!
+    with strategy, WheelFile(wheel_path, "w") as wheel_obj:"""
+    fake = tmp_path / "bin" / "pip"
+    fake.parent.mkdir()
+
+    def run(extra: str, fail: bool):
+        fake.write_text("#!/bin/bash\n"
+                        'case " $* " in *" -r "*) exit 0 ;; *" check "*) echo "No broken requirements found."; '
+                        "exit 0 ;; esac\n"
+                        f"cat <<'TXT' >&2\n{banner}\n{extra}\nTXT\n"
+                        f"exit {1 if fail else 0}\n")
+        fake.chmod(0o755)
+        return subprocess.run(["bash", str(ROOT / "scripts" / "install_deps.sh"), "--pip", str(fake),
+                               "--lock-dir", str(tmp_path), "--keyring", "-e", "."], capture_output=True, text=True)
+    r = run("", False)
+    assert r.returncode == 0 and "BuildBackendWarning" not in r.stderr and "Please be careful" not in r.stderr
+    assert "No broken requirements found." in r.stdout
+    r = run("WARNING: outro aviso importante", False)
+    assert r.returncode == 0 and "outro aviso importante" in r.stderr and "BuildBackendWarning" not in r.stderr
+    r = run("ERROR: falhou de verdade", True)
+    assert r.returncode != 0 and "falhou de verdade" in r.stderr and "não consegui instalar" in r.stderr
