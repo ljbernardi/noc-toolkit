@@ -52,20 +52,24 @@ def install_section(version: str) -> str:
     return f"""### Instalar ou atualizar
 
 Anexos: `{whl}` (o pacote), `{tgz}` (exemplos de configuração e inventário, painel web, documentação e
-`scripts/update.sh`), `requirements.lock` (versões exatas das dependências, testadas nesta release — o
-`update.sh` instala com elas) e `SHA256SUMS`.
+`scripts/update.sh`), `requirements.lock` (versões exatas das dependências, testadas nesta release),
+`requirements.hashes.lock` e `requirements-keyring.hashes.lock` (as mesmas versões com o SHA-256 de cada arquivo:
+o `update.sh` instala conferindo) e `SHA256SUMS`. Todos os anexos têm **atestação de origem** (Sigstore): foram
+gerados pelo workflow `release.yml` deste repositório, neste commit. Conferir à mão:
+`gh attestation verify {whl} -R {REPO}`.
 
 **Quem já tem o `scripts/update.sh`** (instalação feita pelas releases):
 
 ```bash
-/opt/noc-toolkit/scripts/update.sh            # baixa a mais recente, confere o SHA256SUMS e atualiza
+/opt/noc-toolkit/scripts/update.sh            # baixa a mais recente, confere SHA256SUMS e atestação e atualiza
 /opt/noc-toolkit/scripts/update.sh v{version}   # esta versão específica (também para voltar de versão)
 ```
 
 **Primeira instalação pelas releases** (repositório privado: `gh` autenticado ou `GH_TOKEN`):
 
 ```bash
-cd /tmp && gh release download v{version} -R {REPO} --clobber && sha256sum -c SHA256SUMS
+cd /tmp && gh release download v{version} -R {REPO} --clobber && sha256sum -c SHA256SUMS \\
+  && gh attestation verify {whl} -R {REPO} && gh attestation verify {tgz} -R {REPO}
 sudo mkdir -p /opt/noc-toolkit && sudo chown "$USER" /opt/noc-toolkit
 tar xzf /tmp/{tgz} -C /opt/noc-toolkit --strip-components=1
 /opt/noc-toolkit/scripts/update.sh -y v{version}
@@ -74,7 +78,7 @@ tar xzf /tmp/{tgz} -C /opt/noc-toolkit --strip-components=1
 O `update.sh` nunca altera `config/settings.yaml`, `inventory/devices.yaml`, `.env`, `web/config.php`, `state/` nem
 `reports/`. Arquivo do projeto que você tenha alterado ganha cópia `.bak-<versão anterior>` antes de ser trocado.
 
-Quem usa o repositório clonado: `cd /opt/noc-toolkit && git pull && pip install -c requirements.lock -e .`
+Quem usa o repositório clonado: `cd /opt/noc-toolkit && git pull && bash scripts/install_deps.sh -e .`
 """
 
 

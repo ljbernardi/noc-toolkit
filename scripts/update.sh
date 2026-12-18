@@ -11,12 +11,16 @@
 #   --repo O/R     repositório (padrão: ljbernardi/noc-toolkit)
 #   --force        reinstala mesmo se a versão já estiver instalada
 #   -y, --yes      não pede confirmação
+#   --require-attestation   para se não der para verificar a atestação (sem o gh instalado, por exemplo)
+#   --skip-attestation      não verifica a atestação (ex.: servidor sem acesso ao Sigstore); só o SHA256SUMS
 #
 # O que faz:
 #   1. descobre a versão (release mais recente ou a pedida) e compara com a instalada;
 #   2. baixa o .whl, o arquivos.tar.gz e o SHA256SUMS (gh autenticado, ou GH_TOKEN/GITHUB_TOKEN com curl);
-#   3. confere o SHA256SUMS — se não bater, para sem mudar nada;
-#   4. instala o .whl no ambiente Python e atualiza painel web, exemplos e documentação
+#   3. confere o SHA256SUMS e, desde a 1.10.0, a atestação da release (gh attestation verify: o .whl e o
+#      arquivos.tar.gz foram gerados pelo workflow release.yml deste repositório) — se falhar, para sem mudar nada;
+#   4. instala as dependências conferidas por hash (requirements.hashes.lock, scripts/install_deps.sh), o .whl, e
+#      atualiza painel web, exemplos e documentação
 #      (arquivo diferente do novo ganha cópia .bak-<versão anterior>);
 #   5. confere a versão instalada e roda `noc-toolkit check-config` (se houver config/settings.yaml);
 #   6. com nginx/PHP-FPM no servidor, roda scripts/check_panel.sh (PHP, Chromium, permissões, nginx).
@@ -31,6 +35,7 @@ VENV=""
 WANT=""
 FORCE=false
 YES=false
+ATTEST=auto
 CHECK=false
 KEEP=3
 
@@ -45,6 +50,8 @@ while [ $# -gt 0 ]; do
     --force) FORCE=true; shift ;;
     -y|--yes) YES=true; shift ;;
     --check) CHECK=true; shift ;;
+    --require-attestation) ATTEST=require; shift ;;
+    --skip-attestation) ATTEST=skip; shift ;;
     -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     v[0-9]*|[0-9]*) WANT="v${1#v}"; shift ;;
     *) die "opção desconhecida: $1 (veja --help)" ;;
@@ -58,7 +65,7 @@ fi
 VENV=${VENV:-$DIR/.venv}
 
 if [ -d "$DIR/.git" ]; then
-  die "$DIR é um clone do repositório (git). Nele, atualize com: cd $DIR && git pull && pip install -e .
+  die "$DIR é um clone do repositório (git). Nele, atualize com: cd $DIR && git pull && bash scripts/install_deps.sh -e .
 Para passar a usar as releases, instale em outra pasta: scripts/update.sh --dir /opt/noc-toolkit-rel"
 fi
 
@@ -143,6 +150,34 @@ fi
 msg "Conferindo SHA256SUMS..."
 (cd "$CACHE" && sha256sum -c --quiet SHA256SUMS) || { rm -rf "$CACHE"; die "SHA256SUMS não confere — arquivos apagados, nada foi alterado"; }
 
+# ------------------------------------------------------------------ atestação (origem: workflow de release do repositório)
+# O SHA256SUMS vem da mesma release: confere integridade, não origem. A atestação (Sigstore, gerada pelo
+# actions/attest no release.yml) prova que os arquivos saíram do workflow de release deste repositório.
+ATTEST_SINCE=1.10.0
+newer_or_equal() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]; }
+if [ "$ATTEST" = skip ]; then
+  msg "AVISO: atestação não verificada (--skip-attestation); só o SHA256SUMS foi conferido."
+elif ! newer_or_equal "$VERSION" "$ATTEST_SINCE"; then
+  msg "Atestação: releases anteriores à $ATTEST_SINCE não têm; só o SHA256SUMS foi conferido."
+elif ! command -v gh >/dev/null; then
+  [ "$ATTEST" = require ] && { rm -rf "$CACHE"; die "--require-attestation: instale o GitHub CLI (gh) para verificar"; }
+  msg "AVISO: atestação não verificada (sem o gh). Instale o GitHub CLI ou confira à mão:"
+  msg "       gh attestation verify $CACHE/$WHL -R $REPO"
+else
+  msg "Conferindo a atestação da release (gh attestation verify)..."
+  for f in "$WHL" "$TGZ"; do
+    if ! GH_TOKEN=${TOKEN:-${GH_TOKEN:-}} gh attestation verify "$CACHE/$f" -R "$REPO" \
+        --signer-workflow "$REPO/.github/workflows/release.yml" >/dev/null 2>"$CACHE/.attest.err"; then
+      err=$(tail -3 "$CACHE/.attest.err")
+      rm -rf "$CACHE"
+      die "a atestação de $f não confere ($err) — arquivos apagados, nada foi alterado. Sem acesso ao Sigstore
+(tuf-repo-cdn.sigstore.dev), use --skip-attestation por sua conta."
+    fi
+  done
+  rm -f "$CACHE/.attest.err"
+  msg "Atestação OK: gerados pelo workflow release.yml de $REPO."
+fi
+
 # ------------------------------------------------------------------ instalação
 PREV=${CURRENT:-nenhuma}
 [ -d "$VENV" ] || { msg "Criando o ambiente Python em $VENV"; python3 -m venv "$VENV"; }
@@ -151,7 +186,11 @@ trap 'rm -rf "$STAGE"' EXIT
 tar xzf "$CACHE/$TGZ" -C "$STAGE" --strip-components=1
 msg "Instalando o pacote..."
 "$VENV/bin/pip" install -q --upgrade --force-reinstall --no-deps "$CACHE/$WHL"
-if [ -f "$STAGE/requirements.lock" ]; then
+if [ -f "$STAGE/scripts/install_deps.sh" ] && [ -f "$STAGE/requirements.hashes.lock" ]; then
+  # desde a 1.10.0: versões exatas testadas na release, cada arquivo conferido pelo SHA-256 do lock
+  msg "Dependências conferidas por hash (requirements.hashes.lock da release)"
+  bash "$STAGE/scripts/install_deps.sh" --pip "$VENV/bin/pip" --lock-dir "$STAGE" "$CACHE/$WHL"
+elif [ -f "$STAGE/requirements.lock" ]; then
   # versões exatas testadas na release: uma biblioteca nova (ex.: paramiko 5) não entra de surpresa
   msg "Dependências nas versões travadas da release (requirements.lock)"
   "$VENV/bin/pip" install -q -c "$STAGE/requirements.lock" "$CACHE/$WHL"

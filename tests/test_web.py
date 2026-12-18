@@ -2420,3 +2420,49 @@ def test_auth_failures_reader_sees_no_profile_and_get_does_not_write(inst):
     # o Testar (acesso total) limpa quem saiu do inventário
     post(c, "/equipamentos/falhas-autenticacao/testar", name="fantasma")
     assert "fantasma" not in st.read_text()
+
+
+def test_throttle_persists_across_instances_and_processes(tmp_path):
+    """1.10.0: erros de login/confirmação em state/web_throttle.json: valem após reiniciar e entre processos."""
+    import json
+    import multiprocessing as mp
+    from noc_toolkit.web.auth import MAX_FAILS, Throttle
+    p = tmp_path / "web_throttle.json"
+    t1 = Throttle(p)
+    for _ in range(MAX_FAILS - 1):
+        t1.fail("u:admin|1.2.3.4", "ug:admin")
+    assert not t1.locked("u:admin|1.2.3.4")
+    t2 = Throttle(p)                                   # "reiniciou o serviço"
+    t2.fail("u:admin|1.2.3.4", "ug:admin")
+    assert t2.locked("u:admin|1.2.3.4") > 0 and Throttle(p).locked("u:admin|1.2.3.4") > 0
+    assert oct(p.stat().st_mode & 0o777) == "0o600"
+    ctx = mp.get_context("fork")
+    procs = [ctx.Process(target=lambda: [Throttle(p).fail("u:x|9.9.9.9") for _ in range(10)]) for _ in range(4)]
+    [x.start() for x in procs]
+    [x.join() for x in procs]
+    assert len(json.loads(p.read_text())["fails"]["u:x|9.9.9.9"]) == 40      # nenhum erro perdido (flock)
+    t2.ok("u:admin|1.2.3.4")
+    assert not Throttle(p).locked("u:admin|1.2.3.4")
+    p.write_text("lixo")                               # arquivo estragado não derruba o painel
+    assert Throttle(p).locked("u:admin|1.2.3.4") == 0
+    Throttle(p).fail("k")
+    assert "k" in json.loads(p.read_text())["fails"]
+
+
+def test_login_lock_survives_panel_restart(inst):
+    from noc_toolkit.web.app import create_app
+    root, app = inst
+    for _ in range(5):
+        c = app.test_client()
+        c.get("/login")
+        with c.session_transaction() as s:
+            tok = s["csrf"]
+        c.post("/login", data={"user": "admin", "password": "errada-123", "csrf": tok})
+    assert (root / "state" / "web_throttle.json").is_file()
+    app2 = create_app(root, Path("config/settings.yaml"), Path("inventory/devices.yaml"))   # serviço reiniciado
+    c = app2.test_client()
+    c.get("/login")
+    with c.session_transaction() as s:
+        tok = s["csrf"]
+    r = c.post("/login", data={"user": "admin", "password": ADMIN_PW, "csrf": tok})
+    assert r.status_code == 429

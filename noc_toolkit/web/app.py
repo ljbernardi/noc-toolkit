@@ -430,7 +430,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return False
         return bool(u.get("mfa_required")) or (require_2fa_admin and u.get("role") == "admin") or \
             bool(u.get("groups") and users.mfa_groups(u))
-    throttle = Throttle()
+    throttle = Throttle(state_dir / "web_throttle.json")   # erros de login/confirmação: valem após reiniciar
     from .sessions import SessionRegistry
     sessions_reg = SessionRegistry(state_dir, float(web_cfg.get("session_hours", 8)) * 3600)
 

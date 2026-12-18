@@ -3,7 +3,9 @@ name: Release
 # Quando uma versão nova chega ao main e o CI passa:
 #   1. gera o pacote (.whl), o arquivo de apoio (.tar.gz) e SHA256SUMS — scripts/build_release.sh,
 #      que também instala o .whl num ambiente limpo e roda as demos;
-#   2. cria a tag vX.Y.Z no commit testado e a release com os anexos.
+#   2. assina a origem dos anexos (atestação Sigstore, actions/attest: "gerado por este workflow, neste commit");
+#      o update.sh confere com gh attestation verify --signer-workflow <repo>/.github/workflows/release.yml;
+#   3. cria a tag vX.Y.Z no commit testado e a release com os anexos.
 # Versão do pyproject.toml; notas de .github/release-notes/vX.Y.Z.md ou da seção [X.Y.Z] do CHANGELOG.md.
 # Se a tag já existe mas a release não tem o .whl, gera a partir da tag e anexa. Se já tem tudo, não faz nada.
 
@@ -16,6 +18,9 @@ on:
 
 permissions:
   contents: write
+  id-token: write          # atestação: token OIDC para o certificado Sigstore
+  attestations: write
+  artifact-metadata: write
 
 concurrency:
   group: release
@@ -63,6 +68,15 @@ jobs:
       - name: Gerar e testar o pacote
         if: steps.v.outputs.todo == 'true'
         run: NOC_ROOT="$PWD" bash "$RUNNER_TEMP/scripts/build_release.sh"
+      - name: Atestação de origem dos anexos
+        if: steps.v.outputs.todo == 'true'
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/*.lock
+            dist/SHA256SUMS
       - name: Notas
         if: steps.v.outputs.todo == 'true'
         run: NOC_ROOT="$PWD" python "$RUNNER_TEMP/scripts/release_notes.py" > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"

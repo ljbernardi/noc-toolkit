@@ -217,7 +217,7 @@ Os comandos rodam no servidor, com o ambiente ativado (`cd /opt/sistemas/noc-too
 Atualizar a ferramenta:
 
 ```
-cd /opt/sistemas/noc-toolkit && git pull && pip install -c requirements.lock -e .
+cd /opt/sistemas/noc-toolkit && git pull && bash scripts/install_deps.sh -e .
 sudo systemctl restart noc-toolkit-web
 ```
 

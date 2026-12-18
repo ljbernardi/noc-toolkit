@@ -83,7 +83,8 @@ cd noc-toolkit
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-pip install -c requirements.lock -e ".[keyring,dev]"   # versões exatas testadas; keyring e dev são opcionais
+bash scripts/install_deps.sh -e .        # versões exatas testadas, cada pacote conferido pelo SHA-256 (--keyring: com keyring)
+pip install -c requirements.lock -e ".[dev]"            # opcional: pytest para rodar os testes
 noc-toolkit --version
 ```
 
@@ -93,13 +94,21 @@ noc-toolkit --version
 cd noc-toolkit
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -c requirements.lock -e ".[keyring,dev]"
+pip install -c requirements.lock -e ".[keyring,dev]"     # no Windows, sem o install_deps.sh (bash)
 ```
 
-O `requirements.lock` trava as versões exatas de todas as dependências (as mesmas testadas na release; o
-`scripts/update.sh` também instala com ele). Assim uma biblioteca nova — como o paramiko 5, que removeu os algoritmos
-SSH com SHA-1 — só entra quando o lock for regerado (`scripts/lock_deps.sh`), testado e publicado. Sem o `-c
-requirements.lock` o pip pega as versões mais novas que o `pyproject.toml` permite.
+O `requirements.lock` trava as versões exatas de todas as dependências (as mesmas testadas na release). Assim uma
+biblioteca nova — como o paramiko 5, que removeu os algoritmos SSH com SHA-1 — só entra quando o lock for regerado
+(`scripts/lock_deps.sh`), testado e publicado. Sem o `-c requirements.lock` o pip pega as versões mais novas que o
+`pyproject.toml` permite.
+
+Desde a 1.10.0, `requirements.hashes.lock` e `requirements-keyring.hashes.lock` têm as mesmas versões com o SHA-256 de
+cada arquivo publicado no PyPI. O `scripts/install_deps.sh` (usado pelo `update.sh`, pelo `install_web.sh`, pelo build
+da release e pelo CI) instala com `--require-hashes`: um pacote trocado no índice ou no caminho é recusado antes de
+instalar. Ele detecta o keyring já instalado (ou use `--keyring`). As releases também têm **atestação de origem**
+(Sigstore, gerada pelo workflow `release.yml`): o `update.sh` confere com `gh attestation verify` quando o GitHub CLI
+está instalado (`--require-attestation` exige; `--skip-attestation` pula, por sua conta, em servidor sem acesso ao
+`tuf-repo-cdn.sigstore.dev`).
 
 #### Validar a instalação sem acessar a rede
 
@@ -247,7 +256,7 @@ certificado autoassinado de teste). Com HTTPS o painel marca o cookie como `Secu
 **Atualizar:**
 
 ```bash
-cd /opt/noc-toolkit && git pull && pip install -c requirements.lock -e .
+cd /opt/noc-toolkit && git pull && bash scripts/install_deps.sh -e .
 sudo systemctl restart noc-toolkit-web
 ```
 
@@ -1181,7 +1190,7 @@ AVISO  noc-toolkit não encontrado em /opt/noc-toolkit/.venv/bin/noc-toolkit —
 é pulado, e site do nginx existente não é sobrescrito sem `--force`.
 
 ```bash
-cd /opt/sistemas/noc-toolkit && git pull && pip install -c requirements.lock -e .
+cd /opt/sistemas/noc-toolkit && git pull && bash scripts/install_deps.sh -e .
 sudo scripts/install_panel.sh --dry-run -n noc.exemplo.local    # só mostra o que faria
 sudo scripts/install_panel.sh -n noc.exemplo.local              # aplica e roda o check_panel.sh no fim
 ```

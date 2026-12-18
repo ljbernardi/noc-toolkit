@@ -103,10 +103,10 @@ if [ ! -x "$TK" ]; then
   exit 1
 elif as_owner "$PY" -c "import flask, waitress, segno" 2>/dev/null; then
   info "OK: Flask, waitress e segno instalados"
-elif ask "Instalar as dependências do painel no .venv (pip install -c requirements.lock -e .) como $SVC_USER?"; then
-  run as_owner "$DIR/.venv/bin/pip" install -q -c requirements.lock -e .
+elif ask "Instalar as dependências do painel no .venv (conferidas por hash: scripts/install_deps.sh) como $SVC_USER?"; then
+  run as_owner bash "$DIR/scripts/install_deps.sh" --pip "$DIR/.venv/bin/pip" --lock-dir "$DIR" -e "$DIR"
 else
-  info "pulado — depois: cd $DIR && .venv/bin/pip install -c requirements.lock -e ."
+  info "pulado — depois: cd $DIR && bash scripts/install_deps.sh -e ."
 fi
 
 # ------------------------------------------------------------------ 2. serviço systemd

@@ -1,6 +1,6 @@
 # Versões exatas das dependências do noc-toolkit (todas as plataformas, Python >= 3.10).
-# Gerado por scripts/lock_deps.sh em 2026-12-13 — não editar à mão.
-# Uso: pip install -c requirements.lock -e .     (ou o .whl da release no lugar de -e .)
+# Gerado por scripts/lock_deps.sh em 2026-12-18 — não editar à mão. Com hashes: requirements*.hashes.lock.
+# Uso: pip install -c requirements.lock -e .     (conferindo os hashes: bash scripts/install_deps.sh -e .)
 backports-tarfile==1.2.0 ; python_full_version < '3.12'
 bcrypt==5.1.0
 blinker==1.9.0

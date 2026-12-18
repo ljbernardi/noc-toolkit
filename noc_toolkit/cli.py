@@ -1062,7 +1062,7 @@ def cmd_web(args) -> int:
 
         from .web.app import create_app
     except ImportError as exc:
-        print(f"ERRO: dependência do painel ausente ({exc.name}) — pip install -c requirements.lock -e .",
+        print(f"ERRO: dependência do painel ausente ({exc.name}) — bash scripts/install_deps.sh -e .",
               file=sys.stderr)
         return EXIT_ERROR
     settings_path, inventory_path = _paths(args)

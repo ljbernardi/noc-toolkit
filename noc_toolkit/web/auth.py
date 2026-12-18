@@ -359,32 +359,104 @@ class UserStore(GroupMixin):
 
 
 class Throttle:
-    """Bloqueio de login: MAX_FAILS erros seguidos (por usuário e por IP) travam por LOCK_SECONDS."""
+    """Bloqueio por tentativas: MAX_FAILS erros (por chave: usuário + IP, usuário...) em LOCK_SECONDS travam.
 
-    def __init__(self):
+    Com ``path`` (o painel usa ``state/web_throttle.json``, 600), os erros ficam em arquivo com trava (``flock``):
+    sobrevivem a reiniciar o serviço e valem para todos os processos do painel. Sem ``path``, só na memória."""
+
+    MAX_KEYS = 5000                  # proteção contra arquivo gigante (muitos IPs/usuários inventados)
+
+    def __init__(self, path: Path | None = None):
         self._fails: dict[str, list[float]] = {}
         self._lock = threading.Lock()
+        self.path = Path(path) if path else None
+
+    @staticmethod
+    def _recent_of(times: Any, now: float) -> list[float]:
+        if not isinstance(times, list):
+            return []
+        return [float(t) for t in times if isinstance(t, (int, float)) and 0 <= now - float(t) < LOCK_SECONDS]
 
     def _recent(self, key: str, now: float) -> list[float]:
-        return [t for t in self._fails.get(key, []) if now - t < LOCK_SECONDS]
+        return self._recent_of(self._fails.get(key, []), now)
 
+    # ---------------------------------------------------------------- arquivo
+    def _read(self) -> dict[str, list[float]]:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))   # type: ignore[union-attr]
+        except (OSError, ValueError):
+            return {}
+        fails = data.get("fails") if isinstance(data, dict) else None
+        return fails if isinstance(fails, dict) else {}
+
+    def _edit(self, fn) -> None:
+        import fcntl
+        assert self.path is not None
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.path.with_name("." + self.path.name + ".lock"), os.O_WRONLY | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            now = time.time()
+            data = {k: r for k, v in self._read().items() if (r := self._recent_of(v, now))}
+            fn(data, now)
+            if len(data) > self.MAX_KEYS:                       # fica com as chaves de erro mais recente
+                for k in sorted(data, key=lambda k: data[k][-1])[:len(data) - self.MAX_KEYS]:
+                    data.pop(k, None)
+            tmp = self.path.with_name(self.path.name + ".tmp")
+            f2 = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(f2, "w", encoding="utf-8") as fh:
+                json.dump({"fails": data}, fh)
+            os.replace(tmp, self.path)
+        finally:
+            os.close(fd)
+
+    def _snapshot(self) -> dict[str, list[float]]:
+        if self.path is None:
+            return self._fails
+        snap = self._read()
+        for k, v in self._fails.items():          # erros que não couberam no arquivo (state sem gravação)
+            snap[k] = (snap.get(k) or []) + v if isinstance(snap.get(k), list) else list(v)
+        return snap
+
+    # ---------------------------------------------------------------- operações
     def locked(self, *keys: str, limit: int = MAX_FAILS) -> int:
         now = time.time()
         with self._lock:
+            snap = self._snapshot()
             worst = 0
             for k in keys:
-                r = self._recent(k, now)
+                r = self._recent_of(snap.get(k, []), now)
                 if len(r) >= limit:
                     worst = max(worst, int(LOCK_SECONDS - (now - r[-limit])))
             return worst
 
     def fail(self, *keys: str) -> None:
-        now = time.time()
         with self._lock:
-            for k in keys:
-                self._fails[k] = self._recent(k, now) + [now]
+            if self.path is None:
+                now = time.time()
+                for k in keys:
+                    self._fails[k] = self._recent(k, now) + [now]
+                return
+
+            def fn(data: dict[str, list[float]], now: float) -> None:
+                for k in keys:
+                    data[k] = (data.get(k) or [])[-(USER_MAX_FAILS * 2):] + [now]
+            try:
+                self._edit(fn)
+            except OSError:                       # sem gravar no state: ao menos conta na memória deste processo
+                now = time.time()
+                for k in keys:
+                    self._fails[k] = self._recent(k, now) + [now]
 
     def ok(self, *keys: str) -> None:
         with self._lock:
             for k in keys:
                 self._fails.pop(k, None)
+            if self.path is not None:
+                def fn(data: dict[str, list[float]], now: float) -> None:
+                    for k in keys:
+                        data.pop(k, None)
+                try:
+                    self._edit(fn)
+                except OSError:
+                    pass

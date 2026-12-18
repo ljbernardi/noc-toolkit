@@ -67,3 +67,60 @@ def test_lock_pins_exact_versions_and_release_uses_it():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "-c requirements.lock" in ci
     assert "requirements.lock" in rn.notes(next(iter(rn.versions().values())))
+
+
+def _pins(path):
+    return sorted(ln.split("\\")[0].strip() for ln in path.read_text(encoding="utf-8").splitlines()
+                  if ln[:1].isalnum())
+
+
+def test_hash_locks_match_plain_lock_and_cover_every_package():
+    """1.10.0: requirements*.hashes.lock com SHA-256 em todo pacote e as mesmas versões do requirements.lock."""
+    import re
+    plain = _pins(ROOT / "requirements.lock")
+    keyring = _pins(ROOT / "requirements-keyring.hashes.lock")
+    base = _pins(ROOT / "requirements.hashes.lock")
+    assert keyring == plain                                   # mesmo conjunto/versões (o lock sem hash é derivado)
+    assert set(base) <= set(plain) and not any(p.startswith("keyring==") for p in base)
+    for name in ("requirements.hashes.lock", "requirements-keyring.hashes.lock"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        blocks = re.split(r"\n(?=[A-Za-z0-9])", text.split("\n", 3)[3])
+        assert blocks and all(re.search(r"--hash=sha256:[0-9a-f]{64}", b) for b in blocks), name
+    # o requirements.lock continua sem hash: o update.sh das versões antigas usa -c com o .whl (com hash, falharia)
+    assert "--hash" not in (ROOT / "requirements.lock").read_text(encoding="utf-8")
+
+
+def test_install_paths_use_hashes():
+    inst = (ROOT / "scripts" / "install_deps.sh").read_text(encoding="utf-8")
+    assert "--require-hashes" in inst and "--no-deps" in inst and "\"$PIP\" check" in inst
+    update = (ROOT / "scripts" / "update.sh").read_text(encoding="utf-8")
+    assert "install_deps.sh" in update and "requirements.hashes.lock" in update
+    build = (ROOT / "scripts" / "build_release.sh").read_text(encoding="utf-8")
+    assert "install_deps.sh" in build and "requirements.hashes.lock" in build
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "install_deps.sh" in ci
+    web = (ROOT / "scripts" / "install_web.sh").read_text(encoding="utf-8")
+    assert "install_deps.sh" in web
+
+
+def test_release_attests_and_update_verifies():
+    rel = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "actions/attest@" in rel and "id-token: write" in rel and "attestations: write" in rel
+    assert rel.index("actions/attest@") < rel.index("gh release create")      # atesta antes de publicar
+    update = (ROOT / "scripts" / "update.sh").read_text(encoding="utf-8")
+    assert "gh attestation verify" in update and "--signer-workflow" in update and "release.yml" in update
+    assert "--skip-attestation" in update and "--require-attestation" in update
+
+
+def test_install_deps_refuses_wrong_hash(tmp_path):
+    """Pacote com hash diferente do lock: o pip recusa antes de instalar (sem rede: só confere a recusa do lock)."""
+    import subprocess
+    lock = tmp_path / "requirements.hashes.lock"
+    lock.write_text("pyyaml==6.0.4 \\\n    --hash=sha256:" + "0" * 64 + "\n")
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "install_deps.sh"), "--pip", "/bin/false",
+                        "--lock-dir", str(tmp_path), "-e", str(ROOT)], capture_output=True, text=True)
+    assert r.returncode != 0
+    lock.write_text("pyyaml==6.0.4\n")                         # lock sem hash: recusado pelo próprio script
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "install_deps.sh"), "--pip", "/bin/false",
+                        "--lock-dir", str(tmp_path), "-e", str(ROOT)], capture_output=True, text=True)
+    assert r.returncode != 0 and "sem hashes" in r.stderr
