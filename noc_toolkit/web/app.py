@@ -531,6 +531,33 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                   servidor=fw.policy["server"]["method"] if blk["server"] else "não")
         return bool(blk)
 
+    def reauth(password: str, code: str | None = None) -> bool:
+        """Confirmação de senha (e código 2FA) de quem já está logado: trocar senha, backup, host key, desligar 2FA.
+
+        Mesmo limite do login (5 erros por usuário + IP em 15 min; 50 do usuário somando todos os IPs): sem isso, quem
+        tivesse um cookie de sessão copiado poderia testar senhas à vontade. No 5º erro a sessão é encerrada (o
+        cookie deixa de valer) e o registro vai para a auditoria; enquanto durar o bloqueio, a confirmação é recusada
+        com 429, sem testar a senha."""
+        from .auth import USER_MAX_FAILS
+        name = g.user["name"]
+        key, gkey = f"re:{name}|{request.remote_addr or '?'}", f"reg:{name}"
+        wait = throttle.locked(key) or throttle.locked(gkey, limit=USER_MAX_FAILS)
+        if wait:
+            abort(429, f"muitas confirmações de senha erradas: tente de novo em {wait // 60 + 1} min")
+        if users.verify(name, password or "") and (code is None or users.totp_check(name, code or "")):
+            throttle.ok(key)
+            return True
+        throttle.fail(key, gkey)
+        audit("reautenticacao-falhou", name, endpoint=request.endpoint or "")
+        if throttle.locked(key) or throttle.locked(gkey, limit=USER_MAX_FAILS):
+            audit("reautenticacao-bloqueada", name, endpoint=request.endpoint or "")
+            sessions_reg.drop(session.get("sid"))
+            session.clear()
+            flash("Muitas confirmações de senha erradas: a sessão foi encerrada por segurança. Entre de novo "
+                  "daqui a 15 minutos.", "error")
+            abort(redirect(url_for("login")))
+        return False
+
     def audit(action: str, target: str = "", who: str | None = None, **extra: Any) -> None:
         """who: nome tentado no login/2FA que falhou — sem logar ninguém (g.user fica vazio)."""
         from ..core import audit as _audit
@@ -825,6 +852,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.errorhandler(404)
     @app.errorhandler(411)
     @app.errorhandler(413)
+    @app.errorhandler(429)
     def _err(exc):
         code = getattr(exc, "code", 500)
         msg = getattr(exc, "description", "") or "erro"
@@ -966,8 +994,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if need_enroll({**g.user, "totp_enabled": False}):
             abort(403, "o 2FA da sua conta é obrigatório (definido por um administrador, por um grupo seu ou "
                        "web.require_2fa_admin)")
-        if not users.verify(g.user["name"], request.form.get("password", "")) or \
-                not users.totp_check(g.user["name"], request.form.get("code", "")):
+        if not reauth(request.form.get("password", ""), request.form.get("code", "")):
             flash("Senha ou código incorreto.", "error")
             return redirect(url_for("account"))
         users.totp_reset(g.user["name"])
@@ -1028,7 +1055,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(f"{n} outra(s) sessão(ões) encerrada(s)." if n else "Nenhuma outra sessão aberta.", "ok")
             return redirect(url_for("account") + "#sessoes")
         if request.method == "POST":
-            if not users.verify(g.user["name"], request.form.get("current", "")):
+            if not reauth(request.form.get("current", "")):
                 flash("Senha atual incorreta.", "error")
             elif request.form.get("new") != request.form.get("confirm"):
                 flash("A confirmação não confere com a senha nova.", "error")
@@ -1931,8 +1958,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         q = request.args.get("q", "").strip().lower()
         tag = request.args.get("tag", "").strip().lower()
         want = {t.strip() for t in re.split(r"[,;]+", tag) if t.strip()}       # várias tags: qualquer uma (OU)
+        adm = is_admin()            # perfil de credencial e jump host: só quem tem acesso total (busca e colunas)
         rows = [d for d in devs if (not q or q in " ".join([d.name, d.host, d.platform, d.site, d.role,
-                                                              d.credential, d.jump_host, *d.tags]).lower())
+                                                              *((d.credential, d.jump_host) if adm else ()),
+                                                              *d.tags]).lower())
                 and (not want or want & {t.lower() for t in d.tags})]
         raw = {str(x.get("name")): x for x in (raw_inventory().get("devices") or []) if isinstance(x, dict)}
         rows, P = paginate(rows, "equipamento(s)")
@@ -2847,22 +2876,26 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     @app.get("/equipamentos/falhas-autenticacao")
     def auth_failures_page():
-        """Equipamentos em que o login SSH falhou (um por equipamento; sai da lista quando o login passa)."""
+        """Equipamentos em que o login SSH falhou (um por equipamento; sai da lista quando o login passa).
+
+        Só leitura (GET não grava): quem saiu do inventário só some da tela; o arquivo é limpo pelo "Testar"
+        (acesso total). Perfil de credencial e jump host aparecem só para quem tem acesso total."""
         st = _authfails()
         items = st.load()
         devs, _ = devices_safe()
         by = {d.name: d for d in devs}
-        gone = [n for n in items if n not in by]
-        if gone and devs:                       # saiu do inventário: sai da lista
-            with st.edit() as cur:
-                for n in gone:
-                    cur.pop(n, None)
-            items = {k: v for k, v in items.items() if k not in gone}
+        if devs:                                # saiu do inventário: fora da tela
+            items = {k: v for k, v in items.items() if k in by}
+        adm = is_admin()
         rows = []
         for name, e in sorted(items.items(), key=lambda kv: kv[1].get("last", ""), reverse=True):
             d = by.get(name)
-            rows.append({"name": name, **e, "credential_now": d.credential if d else e.get("credential", ""),
-                         "jump_now": d.jump_host if d else e.get("jump_host", "")})
+            row = {"name": name, **e, "credential_now": d.credential if d else e.get("credential", ""),
+                   "jump_now": d.jump_host if d else e.get("jump_host", "")}
+            if not adm:
+                for k in ("credential", "credential_now", "jump_host", "jump_now"):
+                    row[k] = ""
+            rows.append(row)
         page, P = paginate(rows, "equipamento(s)")
         return render_template("auth_failures.html", rows=page, P=P, total=len(rows), last=g.pop("_af_last", None))
 
@@ -2890,6 +2923,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def auth_failures_test():
         s = settings()
         st = _authfails()
+        devs, _ = devices_safe()
+        if devs:                                # limpa quem saiu do inventário (a tela só esconde)
+            gone = [n for n in st.load() if n not in {d.name for d in devs}]
+            if gone:
+                with st.edit() as cur:
+                    for n in gone:
+                        cur.pop(n, None)
         names = list(st.load()) if request.form.get("all") == "1" else [request.form.get("name", "")]
         names = [n for n in names if n in st.load()][:50]
         if not names:
@@ -3672,7 +3712,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 dev = next((d for d in devs if d.name == name), None)
                 if dev is None:
                     abort(404)
-                if not users.verify(g.user["name"], request.form.get("password", "")):
+                if not reauth(request.form.get("password", "")):
                     audit("hostkey-senha-incorreta", name)
                     flash("Senha incorreta: nada foi trocado.", "error")
                     return redirect(url_for("ssh_keys"))
@@ -4435,7 +4475,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     # ------------------------------------------------------------------ backup e restauração
     def _confirm_password() -> bool:
-        return bool(users.verify(g.user["name"], request.form.get("password", "")))
+        return reauth(request.form.get("password", ""))
 
     @app.route("/backup", methods=["GET", "POST"])
     @admin_required

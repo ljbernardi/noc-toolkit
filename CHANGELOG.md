@@ -18,6 +18,26 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.9.3] - 2026-12-18
+
+### Segurança
+- **Confirmações de senha sem limite de tentativas** (baixa): trocar a própria senha, desligar o 2FA, baixar, apagar
+  e restaurar backup, gerar a senha de criptografia e aceitar host key trocada conferiam a senha sem contar erros.
+  Quem tivesse um cookie de sessão copiado podia testar senhas à vontade. Agora valem os limites do login (5 erros
+  por usuário + IP em 15 minutos, 50 somando todos os IPs); no 5º erro a sessão é encerrada e, até o fim do
+  bloqueio, a confirmação é recusada (429) sem testar a senha. Auditoria: `reautenticacao-falhou` e
+  `reautenticacao-bloqueada`.
+- **Perfil leitura via perfil de credencial e jump host** (baixa): em Falhas de autenticação, na lista e no
+  formulário de equipamentos (coluna, busca e campos) esses dados agora aparecem só para acesso total, como as telas
+  de Credenciais e Jump hosts desde a 1.4.0.
+- **Falhas de autenticação: abrir a tela não grava mais nada**: equipamento que saiu do inventário só some da tela e
+  sai do arquivo no próximo **Testar** (acesso total).
+
+### Documentação
+- **Jump hosts: recomendado desligar `learn_host_keys`** (escolha do administrador; o padrão continua ligado). Ligado,
+  um jump host comprometido consegue fazer o toolkit gravar uma chave falsa do equipamento no known_hosts, o que anula
+  a verificação ponta a ponta. Explicado no `settings.example.yaml`, em `docs/COMANDOS.md` e no cadastro de jump hosts.
+
 ## [1.9.2] - 2026-12-18
 
 ### Segurança

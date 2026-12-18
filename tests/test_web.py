@@ -2359,3 +2359,64 @@ def test_login_next_and_back_never_leave_the_panel(inst):
         r = post(c, "/preferencias/tema", back=evil)
         assert r.status_code == 302 and r.headers["Location"] == "/", evil
     assert post(c, "/preferencias/tema", back="/equipamentos").headers["Location"] == "/equipamentos"
+
+
+def test_reauth_throttle_ends_session_and_blocks(inst):
+    """v1.9.3: confirmações de senha de quem já está logado com o mesmo limite do login."""
+    root, app = inst
+    c = login(app)
+    for _ in range(4):
+        r = post(c, "/conta", current="errada-123456", new="Outra-Senha-123", confirm="Outra-Senha-123")
+        assert r.status_code == 200
+    r = post(c, "/conta", current="errada-123456", new="Outra-Senha-123", confirm="Outra-Senha-123")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]           # 5º erro: sessão encerrada
+    assert c.get("/").status_code == 302                                        # o cookie deixou de valer
+    txt = (root / "logs" / "web-audit.log").read_text()
+    assert txt.count("reautenticacao-falhou") == 5 and "reautenticacao-bloqueada" in txt
+    # entra de novo: a confirmação continua bloqueada (429) e nem a senha certa é testada
+    c = login(app)
+    r = post(c, "/conta", current=ADMIN_PW, new="Outra-Senha-123", confirm="Outra-Senha-123")
+    assert r.status_code == 429 and "muitas confirmações" in r.get_data(as_text=True)
+    r = post(c, "/backup/baixar", name="noc-toolkit-backup_20261218_100000.tar.gz", password=ADMIN_PW)
+    assert r.status_code in (404, 429)
+
+
+def test_reauth_success_resets_counter(inst):
+    root, app = inst
+    c = login(app)
+    for _ in range(4):
+        post(c, "/conta", current="errada-123456", new="Outra-Senha-123", confirm="Outra-Senha-123")
+    r = post(c, "/conta", current=ADMIN_PW, new="Outra-Senha-123", confirm="Outra-Senha-123")
+    assert r.status_code == 302
+    for _ in range(4):                                                           # zerou: mais 4 sem encerrar
+        assert post(c, "/conta", current="errada-123456", new="x", confirm="x").status_code == 200
+
+
+def test_auth_failures_reader_sees_no_profile_and_get_does_not_write(inst):
+    import json
+    root, app = inst
+    st = root / "state" / "auth_failures.json"
+    c = login(app)
+    devs = c.get("/equipamentos").get_data(as_text=True)
+    first = re.search(r"<td><b>([^<]+)</b></td>", devs).group(1)
+    st.write_text(json.dumps({"devices": {first: {"count": 2, "first": "2026-12-18T09:00:00", "last": "2026-12-18T10:00:00",
+                                      "credential": "perfil-secreto", "jump_host": "bastiao-x", "message": "auth"},
+                              "fantasma": {"count": 1, "first": "2026-12-18T09:00:00", "last": "2026-12-18T09:00:00",
+                                           "credential": "perfil-secreto", "message": "auth"}}}))
+    before = st.read_text()
+    leitor = login(app, "leitor", READ_PW)
+    page = leitor.get("/equipamentos/falhas-autenticacao").get_data(as_text=True)
+    assert first in page and "fantasma" not in page
+    assert "perfil-secreto" not in page and "bastiao-x" not in page and "Perfil / acesso" not in page
+    assert st.read_text() == before                                             # GET não grava
+    adm = c.get("/equipamentos/falhas-autenticacao").get_data(as_text=True)
+    assert "Perfil / acesso" in adm
+    # lista e formulário de equipamentos: leitura sem credencial e jump host
+    lst = leitor.get("/equipamentos").get_data(as_text=True)
+    assert "<th>Credencial</th>" not in lst and "<th>Jump host</th>" not in lst
+    assert "<th>Credencial</th>" in c.get("/equipamentos").get_data(as_text=True)
+    form = leitor.get(f"/equipamentos/{first}/editar").get_data(as_text=True)
+    assert 'name="credential"' not in form and 'name="jump_host"' not in form
+    # o Testar (acesso total) limpa quem saiu do inventário
+    post(c, "/equipamentos/falhas-autenticacao/testar", name="fantasma")
+    assert "fantasma" not in st.read_text()

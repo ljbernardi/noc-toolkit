@@ -63,9 +63,11 @@ def test_panel_list_and_test_button(inst, monkeypatch):
         assert st.load() == {}
         assert "Nenhuma falha de autenticação" in c.get("/equipamentos/falhas-autenticacao").get_data(as_text=True)
         assert "falha-autenticacao-teste" in (root / "logs/web-audit.log").read_text()
-        # equipamento que saiu do inventário sai da lista
+        # equipamento que saiu do inventário: some da tela (GET não grava) e sai do arquivo no próximo Testar
         st.record([(Device("SUMIU", "192.0.2.9", "huawei"), "default", AUTH)])
-        c.get("/equipamentos/falhas-autenticacao")
+        assert "SUMIU" not in c.get("/equipamentos/falhas-autenticacao").get_data(as_text=True)
+        assert "SUMIU" in st.load()
+        post(c, "/equipamentos/falhas-autenticacao/testar", all="1")
         assert "SUMIU" not in st.load()
     finally:
         dev.close()

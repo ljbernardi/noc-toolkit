@@ -62,6 +62,7 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
   <div><label>Credencial *</label><select name="credential">{% for c in creds %}<option>{{ c }}</option>{% else %}<option value="">(cadastre em Credenciais)</option>{% endfor %}</select></div>
   <div><label>Alcançado por</label><select name="via"><option value="">direto (deste servidor)</option>{% for o in rows %}<option value="{{ o.name }}">{{ o.name }}</option>{% endfor %}</select></div></div>
   <label><input type="checkbox" name="learn_host_keys" value="1" checked> Aceitar automaticamente a chave do equipamento que o jump host já conhece</label>
+  <p class="small muted">Recomendado desmarcar: ligado, um jump host comprometido consegue fazer o toolkit gravar uma chave falsa do equipamento. Desmarcado, grave as chaves dos equipamentos em Host keys e confira as fingerprints.</p>
   <label>Descrição</label><input name="description" maxlength="120" style="width:100%" placeholder="ex.: Bastião da regional Sul">
   <p><button>Cadastrar</button></p>
 </form>

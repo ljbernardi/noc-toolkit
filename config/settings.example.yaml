@@ -103,12 +103,16 @@ credentials:
 # O jump host precisa de "AllowTcpForwarding yes" e a chave dele precisa estar no known_hosts (painel → Testar → Confiar).
 # learn_host_keys: equipamento sem chave no known_hosts deste servidor → pergunta ao jump host (ssh-keygen -F);
 #   se ele já conhece o equipamento com a MESMA chave que o equipamento apresentou, grava aqui e segue.
+#   Recomendado: learn_host_keys: false. Com ele ligado, a verificação deixa de ser ponta a ponta: um jump host
+#   comprometido apresenta uma chave falsa do equipamento e confirma a mesma chave no ssh-keygen -F, e ela fica
+#   gravada aqui para sempre. Desligado, grave as chaves dos equipamentos com "noc-toolkit hostkeys scan" (ou o
+#   painel → Host keys) e confira as fingerprints. Escolha do administrador: o padrão continua true.
 # jump_hosts:
 #   bastiao-sul:
 #     host: 10.20.0.5
 #     port: 22
 #     credential: bastiao        # perfil em credentials
-#     learn_host_keys: true
+#     learn_host_keys: false     # recomendado (veja acima); o padrão, se omitido, é true
 #     description: Bastião da regional Sul
 #   pop-norte:                 # só alcançável a partir do bastiao-sul (encadeado, até 5 jump hosts)
 #     host: 172.16.9.10
