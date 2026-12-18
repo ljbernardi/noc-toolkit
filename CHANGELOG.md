@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.9.0] - 2026-12-18
+
+### Adicionado
+- **Testar caminho** nos jump hosts encadeados: testa todos os saltos de uma vez (alcance, host key e login em cada
+  um), para no primeiro que falhar e mostra o salto, a etapa e o motivo; os seguintes ficam como "não testado".
+- **Importação TXT/CSV/XLSX** avisa quando o jump host informado tem caminho inválido (via inexistente, laço ou mais
+  de 5 saltos), com as linhas afetadas, na prévia do painel e na CLI.
+
 ## [1.8.0] - 2026-12-18
 
 ### Adicionado

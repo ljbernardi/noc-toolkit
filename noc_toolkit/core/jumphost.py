@@ -104,6 +104,18 @@ def chain(name: str, settings: dict[str, Any], sp: dict[str, JumpSpec] | None = 
     return list(reversed(path))
 
 
+def chain_errors(settings: dict[str, Any]) -> dict[str, str]:
+    """Jump hosts cujo caminho não funciona (via inexistente, laço ou mais de MAX_HOPS): nome → motivo."""
+    sp = specs(settings)
+    out: dict[str, str] = {}
+    for n in sp:
+        try:
+            chain(n, settings, sp)
+        except JumpHostError as exc:
+            out[n] = str(exc)
+    return out
+
+
 def chain_text(name: str, settings: dict[str, Any]) -> str:
     try:
         return " → ".join(chain(name, settings))
@@ -323,6 +335,77 @@ def hop_key(name: str, settings: dict[str, Any], timeout: float = 15) -> Any:
     ssh_cfg = settings.get("ssh") or {}
     sock = open_channel(sp.via, settings, sp.host, sp.port, timeout=timeout) if sp.via else None
     return server_key(sp.host, sp.port, timeout=timeout, sock=sock, ssh_cfg=ssh_cfg)
+
+
+def test_chain(name: str, settings: dict[str, Any], env: dict[str, Any] | None = None,
+               timeout: float = 15) -> dict[str, Any]:
+    """Testa o caminho inteiro até o jump host, salto por salto, e para no primeiro que falhar.
+
+    Em cada salto: alcança (direto ou por canal no salto anterior), confere a host key no known_hosts e faz o login
+    com o perfil dele. Só leitura: não grava chave nem roda comando. Devolve {"path", "hops": [{n, name, host, port,
+    via, etapa, ok, msg}], "ok", "stopped": nome do salto que parou ou ""}. Fecha as sessões no fim."""
+    try:
+        path = chain(name, settings)
+    except JumpHostError as exc:
+        return {"path": [], "hops": [], "ok": False, "stopped": name, "error": str(exc)}
+    sp = specs(settings)
+    ssh_cfg = settings.get("ssh") or {}
+    strict = ssh_cfg.get("strict_host_key_checking", True)
+    if env is not None:
+        settings = dict(settings, _env=env)
+    hops: list[dict[str, Any]] = []
+    out = {"path": path, "hops": hops, "ok": False, "stopped": ""}
+    close_all()
+    try:
+        for i, hn in enumerate(path, 1):
+            h = sp[hn]
+            row = {"n": i, "name": hn, "host": h.host, "port": h.port, "via": h.via, "ok": False}
+            hops.append(row)
+            where = f"pelo {h.via}" if h.via else "direto deste servidor"
+            # 1) alcançar e ler a chave
+            row["etapa"] = "rede"
+            try:
+                sock = open_channel(h.via, settings, h.host, h.port, timeout=timeout) if h.via else None
+            except Exception as exc:  # noqa: BLE001
+                row["msg"] = f"o {h.via} não abriu o canal até {h.host}:{h.port}: {exc}"
+                out["stopped"] = hn
+                return out
+            try:
+                key = server_key(h.host, h.port, timeout=timeout, sock=sock, ssh_cfg=ssh_cfg)
+            except Exception as exc:  # noqa: BLE001
+                row["msg"] = f"sem resposta SSH em {h.host}:{h.port} ({where}): {exc}"
+                out["stopped"] = hn
+                return out
+            fp = fingerprint(key)
+            row["fp"] = f"{key.get_name()} {fp}"
+            # 2) host key
+            row["etapa"] = "host key"
+            known = _host_keys(ssh_cfg).lookup(hostspec(h.host, h.port))
+            if known and not any(k.asbytes() == key.asbytes() for k in known.values()):
+                row["msg"] = (f"chave {key.get_name()} {fp} DIFERENTE da gravada no known_hosts (troca de servidor "
+                              "ou ataque): confira antes de qualquer coisa")
+                out["stopped"] = hn
+                return out
+            if not known and strict:
+                row["msg"] = (f"chave {key.get_name()} {fp} ainda não está no known_hosts: use Testar e Confiar "
+                              f"no {hn}")
+                out["stopped"] = hn
+                return out
+            # 3) login
+            row["etapa"] = "login"
+            try:
+                client(hn, settings, env)
+            except Exception as exc:  # noqa: BLE001
+                row["msg"] = f"login com o perfil {h.credential} recusado ou falhou: {exc}"
+                out["stopped"] = hn
+                return out
+            row["ok"] = True
+            row["msg"] = (f"alcançado {where}, chave conferida{'' if known else ' (verificação desligada)'}, "
+                          f"login com o perfil {h.credential} aceito")
+        out["ok"] = True
+        return out
+    finally:
+        close_all()
 
 
 def users_of(name: str, settings: dict[str, Any]) -> list[str]:

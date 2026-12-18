@@ -10,6 +10,17 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
 {{ readonly_note() }}
 {% if test %}
 <div class="card" id="teste"><h2 style="margin-top:0">Teste — {{ test.name }}</h2>
+{% if test.chain and test.chain.hops %}
+<div class="tbl"><table>
+<tr><th>Salto</th><th>Jump host</th><th>Alcançado</th><th>Etapa</th><th>Resultado</th></tr>
+{% for h in test.chain.hops %}<tr class="{{ '' if h.ok else 'sev-critical' }}">
+<td class="nw">{{ h.n }} de {{ test.chain.path|length }}</td><td><b>{{ h.name }}</b><br><span class="mono small muted">{{ h.host }}{% if h.port != 22 %}:{{ h.port }}{% endif %}</span></td>
+<td class="small">{{ 'pelo ' ~ h.via if h.via else 'direto' }}</td>
+<td>{% if h.ok %}<span class="pill ok">ok</span>{% else %}<span class="pill critical">{{ h.etapa }}</span>{% endif %}</td>
+<td class="small">{{ h.msg }}{% if h.fp %}<br><span class="mono muted">{{ h.fp }}</span>{% endif %}</td></tr>{% endfor %}
+{% for n in test.chain.path[test.chain.hops|length:] %}<tr><td class="nw">{{ test.chain.hops|length + loop.index }} de {{ test.chain.path|length }}</td><td><b>{{ n }}</b></td><td></td><td class="nw"><span class="pill">não testado</span></td><td class="small muted">depende do salto anterior</td></tr>{% endfor %}
+</table></div>
+{% endif %}
 <ul class="steps">{% for st, msg in test.steps %}<li class="{{ st }}"><span class="pill {{ {'ok': 'ok', 'alerta': 'warning', 'erro': 'critical'}[st] }}">{{ st|upper }}</span> {{ msg }}</li>{% endfor %}</ul>
 {% if test.fp and not test.known and not test.mismatch and is_admin and strict %}
 <form method="post" action="{{ url_for('jump_trust', name=test.name) }}" data-confirm="Gravar a chave {{ test.ktype }} {{ test.fp }} do jump host {{ test.name }} no known_hosts? Confira a fingerprint antes.">{{ csrf_field() }}<input type="hidden" name="fp" value="{{ test.fp }}">
@@ -27,6 +38,7 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
 <td><a href="{{ url_for('hosts', q=r.name) }}">{{ r.used }}</a></td><td class="small">{{ r.description }}</td>
 {% if is_admin %}<td class="nw">
   <form class="inline" method="post" action="{{ url_for('jump_test', name=r.name) }}#teste">{{ csrf_field() }}<button class="sec">Testar</button></form>
+  {% if r.via %}<form class="inline" method="post" action="{{ url_for('jump_test_chain', name=r.name) }}#teste">{{ csrf_field() }}<button class="sec" title="Testa todos os saltos, do primeiro até {{ r.name }}, e mostra onde parou">Testar caminho</button></form>{% endif %}
   <details class="inline-edit"><summary class="btn sec">Editar</summary>
   <form method="post" action="{{ url_for('jump_save') }}" class="card">{{ csrf_field() }}<input type="hidden" name="old" value="{{ r.name }}">
     <div class="row"><div><label>Nome</label><input name="name" value="{{ r.name }}" required maxlength="32"></div>
@@ -60,6 +72,6 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
 <li><b>Chave do equipamento:</b> aceita se já estiver no known_hosts deste servidor (os equipamentos já conhecidos continuam funcionando pelo jump host).</li>
 <li>Se não estiver e "Aceitar a chave..." estiver marcado: o painel pergunta ao jump host (<span class="mono">ssh-keygen -F</span>) — se ele já conhece o equipamento <b>com a mesma chave</b> que o equipamento apresentou, a chave é gravada aqui e a coleta segue. Chave diferente ou desconhecida nos dois lados: a conexão é recusada.</li>
 <li>O jump host precisa permitir encaminhamento (<span class="mono">AllowTcpForwarding yes</span> no sshd).</li>
-<li><b>Encadeados (até {{ max_hops }}):</b> em "Alcançado por", escolha o jump host anterior. O equipamento aponta só para o último; o caminho sai da cadeia (como <span class="mono">ssh -J a,b,c</span>). Cada salto tem login e chave conferidos daqui; teste e confie na chave de cada um, do primeiro ao último.</li>
+<li><b>Encadeados (até {{ max_hops }}):</b> em "Alcançado por", escolha o jump host anterior. O equipamento aponta só para o último; o caminho sai da cadeia (como <span class="mono">ssh -J a,b,c</span>). Cada salto tem login e chave conferidos daqui; teste e confie na chave de cada um, do primeiro ao último. <b>Testar caminho</b> confere a cadeia inteira de uma vez (rede, chave e login em cada salto) e mostra em qual parou e por quê.</li>
 </ul>
 {% endblock %}
