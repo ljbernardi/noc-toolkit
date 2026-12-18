@@ -33,6 +33,7 @@ from ..core.utils import csv_row, yaml_load
 from . import cronblock, envfile
 from .auth import ROLES, Throttle, UserError, UserStore
 from .jobs import JobManager
+from .safeurl import local_path, same_origin
 
 REPORT_NAME = re.compile(r"^[A-Za-z0-9_.\-]{1,200}\.(html|json|pdf|txt)$")
 PROFILE_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,31}$")
@@ -882,8 +883,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 flash("Usuário ou senha inválidos.", "error")
                 return render_template("login.html", first=first), 401
             throttle.ok(f"u:{name}|{ip}")
-            nxt = request.args.get("next", "")
-            nxt = nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index")
+            nxt = local_path(request.args.get("next", ""), url_for("index"))
             session.clear()
             session.permanent = True
             if u["totp_enabled"]:                    # senha certa: falta o código do aplicativo
@@ -924,7 +924,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 return render_template("mfa.html"), 401
             throttle.ok(f"2fa:{name}")
             fw.ok(ip)
-            nxt = session.get("nxt") or url_for("index")
+            nxt = local_path(session.get("nxt"), url_for("index"))
             session.clear()
             session.permanent = True
             session.update(user=name, rev=u["rev"], mfa=True, csrf=secrets.token_urlsafe(32), sid=_start_session(name))
@@ -1414,8 +1414,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             users.set_pref(g.user["name"], "theme", nxt)
         except UserError:
             abort(400)
-        back = request.form.get("back", "")
-        return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("index"))
+        return redirect(local_path(request.form.get("back", ""), url_for("index")))
 
     @app.post("/preferencias/cores")
     def color_pref():
@@ -1722,14 +1721,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                               only_problems=request.form.get("only_problems") == "1", title=title or None)
         except PdfError as exc:
             flash(f"PDF não gerado: {exc}", "error")
-            return redirect(request.referrer if (request.referrer or "").startswith(request.host_url)
-                            else url_for("reports"))
+            return redirect(same_origin(request.referrer, request.host_url, url_for("reports")))
         audit("pdf", name, titulo=title, so_problemas=request.form.get("only_problems") == "1")
         if request.form.get("open", "1") == "1":       # o formulário abre em nova aba: vai direto ao PDF
             return redirect(url_for("report_file", name=pdf.name))
         flash(f"PDF gerado: {pdf.name}.", "ok")
-        back = request.form.get("back", "")
-        return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("reports"))
+        return redirect(local_path(request.form.get("back", ""), url_for("reports")))
 
     # ------------------------------------------------------------------ tratativas (resolvido / ignorar / criticidade)
     from ..core.marks import ACTIONS as MARK_ACTIONS, STATUS_LABEL as MARK_STATUS, MarkStore, issue_key
@@ -4674,8 +4671,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                   falhas=a.get("fails", 1))
             flash("Alarme reconhecido. Ele continua registrado até um teste de restauração passar (manual ou o "
                   "periódico).", "ok")
-        back = request.form.get("next", "")
-        return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("index"))
+        return redirect(local_path(request.form.get("next", ""), url_for("index")))
 
     @app.post("/backup/externo/senha-cifra")
     @admin_required
