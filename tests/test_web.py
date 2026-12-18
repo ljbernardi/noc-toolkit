@@ -2328,3 +2328,34 @@ def test_backup_ftps_trust_certificate(inst, monkeypatch):
     # leitura não fixa certificado
     leitor = login(app, "leitor", READ_PW)
     assert post(leitor, "/backup/externo/confiar-certificado", fp=fp).status_code == 403
+
+
+def test_login_next_and_back_never_leave_the_panel(inst):
+    """v1.9.2: open redirect — /\\evil.com e /<tab>/evil.com viravam //evil.com no navegador."""
+    from urllib.parse import quote
+
+    from noc_toolkit.web.safeurl import local_path
+    root, app = inst
+    for evil in ("/\\evil.com", "/\t/evil.com", "//evil.com", "https://evil.com", "/%5Cevil.com"):
+        c = app.test_client()
+        c.get("/login")
+        with c.session_transaction() as s:
+            tok = s["csrf"]
+        r = c.post("/login?next=" + quote(evil, safe=""), data={"user": "admin", "password": ADMIN_PW, "csrf": tok})
+        loc = r.headers.get("Location", "")
+        assert r.status_code == 302 and local_path(loc, "") == loc, (evil, loc)   # sempre caminho do painel
+        assert loc in ("/", "/%5Cevil.com", "/2fa/ativar", "/2fa"), (evil, loc)   # %5C fica no caminho, não vira host
+    # legítimo continua funcionando
+    c = app.test_client()
+    c.get("/login")
+    with c.session_transaction() as s:
+        tok = s["csrf"]
+    r = c.post("/login?next=" + quote("/relatorios?modulo=bgp", safe=""),
+               data={"user": "admin", "password": ADMIN_PW, "csrf": tok})
+    assert r.headers["Location"] in ("/relatorios?modulo=bgp", "/2fa/ativar", "/2fa")
+    # back= dos formulários (tema)
+    c = login(app)
+    for evil in ("/\\evil.com", "/\t/evil.com"):
+        r = post(c, "/preferencias/tema", back=evil)
+        assert r.status_code == 302 and r.headers["Location"] == "/", evil
+    assert post(c, "/preferencias/tema", back="/equipamentos").headers["Location"] == "/equipamentos"

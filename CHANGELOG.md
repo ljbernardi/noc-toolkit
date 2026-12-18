@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.9.2] - 2026-12-18
+
+### Segurança
+- **Open redirect depois do login** (média): o destino `next=` só conferia "começa com `/` e não com `//`", e os
+  navegadores tratam `\` como `/` e ignoram tab e quebra de linha na URL. Um link como
+  `/login?next=/%5Cevil.com` (ou `/%09/evil.com`) levava o usuário, logo depois de digitar senha e 2FA, para outro
+  site. Agora todo destino vindo do usuário (`next` do login e do 2FA, `back`/`next` dos formulários de tema, PDF e
+  alarme de backup, e o Referer do PDF) passa por uma única checagem (`noc_toolkit/web/safeurl.py`): só caminho deste
+  painel, sem barra invertida, caracteres de controle ou espaço, e sem esquema nem host. Fora disso, volta para a
+  tela padrão.
+
 ## [1.9.1] - 2026-12-18
 
 ### Segurança
