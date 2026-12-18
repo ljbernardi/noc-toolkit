@@ -2061,6 +2061,31 @@ Verifica:
 | `.env` | Aviso se estiver legível por outros usuários |
 | Identificação | Provedor · setor do topo dos relatórios (sem `general.organization`, sugere o `identity -i`) e o logotipo (`general.logo`: existe, tipo e tamanho) |
 
+### `ssh-sha1` — quem ainda precisa de SSH com SHA-1
+
+Conecta em cada equipamento só até a troca de chaves SSH (sem login e sem comandos, como o `hostkeys scan`). Primeiro
+tenta **sem nenhum algoritmo SHA-1** (kex `*-sha1`, host key `ssh-rsa`/`ssh-dss`, MAC `hmac-sha1`); se o equipamento
+recusar, tenta de novo com eles e registra o que ele negocia. O resultado vai para `state/ssh_algos.json`, a mesma lista
+do painel (Equipamentos → SSH com SHA-1, botão **Verificar todos os equipamentos agora**). Equipamento sem resposta
+mantém o que a última coleta registrou.
+
+```bash
+noc-toolkit ssh-sha1                      # todos os equipamentos do inventário
+noc-toolkit ssh-sha1 -p huawei_s          # aceita os filtros (-d, -t, -s, -r, -c, -p)
+noc-toolkit ssh-sha1 --workers 20 --timeout 5
+```
+
+| Opção | O que faz | Padrão |
+|---|---|---|
+| `--workers N` | Equipamentos em paralelo | 10 |
+| `--timeout S` | Segundos por equipamento | 8 |
+
+Código de saída 2 quando algum equipamento que precisa de SHA-1 está sem a exceção `legacy_ssh` (ou seja, deixaria de
+conectar com `ssh.legacy_algorithms: false`); 0 caso contrário. Registrado na auditoria (`ssh-sha1-verificacao`).
+
+Roteiro para desligar o SHA-1: `noc-toolkit ssh-sha1`; no painel, marcar os listados e **Liberar SHA-1 nos marcados**;
+`noc-toolkit ssh-sha1` de novo (saída 0); **Desligar o SHA-1 nos demais**.
+
 ### `identity` — provedor, setor, logotipo e favicon
 
 Mostra ou grava `general.organization` (provedor), `general.department` (setor), `general.logo` e
@@ -2798,6 +2823,11 @@ confiança média ou mais) e o `pip-audit` nas versões travadas do `requirement
 ```bash
 pip install bandit pip-audit && bash scripts/security_check.sh
 ```
+
+Além do CI de cada mudança, o workflow **Segurança semanal** (`.github/workflows/security.yml`) roda a mesma checagem
+toda segunda às 09:17 UTC, para pegar vulnerabilidade publicada depois da release. Falha gera o e-mail padrão do
+GitHub Actions; para rodar na hora: Actions → Segurança semanal → Run workflow. O GitHub desliga agendamentos de
+repositórios sem commits por 60 dias (reative na mesma tela).
 
 Exceção no código só com comentário `# motivo  # nosec BXXX` na linha. Exceção de dependência fica no script, com a
 justificativa: hoje só `PYSEC-2026-2858`/`CVE-2026-44405` (o paramiko 4.x aceita assinatura RSA com SHA-1, CVSS 3.4).

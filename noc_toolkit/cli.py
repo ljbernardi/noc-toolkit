@@ -349,6 +349,15 @@ def build_parser() -> argparse.ArgumentParser:
     hk.add_argument("--fingerprint", metavar="SHA256:...",
                     help="accept: fingerprint nova esperada (sem ela, mostra e pede confirmação)")
 
+    sh = sub.add_parser("ssh-sha1", parents=common, help="verifica quais equipamentos ainda precisam de SSH com SHA-1",
+                        description="Só a troca de chaves SSH (sem login e sem comandos): tenta cada equipamento sem "
+                                    "nenhum algoritmo SHA-1 e, se ele recusar, de novo com eles. Grava o resultado "
+                                    "em state/ssh_algos.json (painel: Equipamentos → SSH com SHA-1). Saída 2 se "
+                                    "algum equipamento que precisa de SHA-1 está sem a exceção legacy_ssh.")
+    _add_filters(sh)
+    sh.add_argument("--workers", type=int, default=10, help="equipamentos em paralelo (padrão 10)")
+    sh.add_argument("--timeout", type=float, default=8, help="segundos por equipamento (padrão 8)")
+
     bk = sub.add_parser("backup", parents=common, help="backup completo dos dados da aplicação (tar.gz)",
                         description="Gera em state/backups um tar.gz com config/, inventory/, .env, state/ (histórico, "
                                     "usuários do painel), web/config.php e uma cópia do log de auditoria. Contém "
@@ -732,6 +741,44 @@ def _cli_restore(args, bk, src, man, root, state_dir, log_dir, reports, who, kh,
           "restaurada). Reinicie o painel: sudo systemctl restart noc-toolkit-web")
     if not args.no_hostkeys:
         _auto_hostkeys(args, None, "restauração")
+    return EXIT_OK
+
+
+def cmd_ssh_sha1(args) -> int:
+    """ssh-sha1 — verificação sem login de quem ainda precisa de SSH com SHA-1."""
+    import getpass
+
+    from .core import audit
+    from .core import sshlegacy
+    settings_path, inventory_path = _paths(args)
+    settings = load_settings(settings_path)
+    log_dir = Path(str(settings["general"].get("log_dir", "logs"))).expanduser()
+    devices = filter_devices(load_inventory(inventory_path), args.device, args.site, args.role, args.tag,
+                             args.platform, args.credential)
+    if not devices:
+        print("Nenhum equipamento selecionado.")
+        return EXIT_OK
+    print(f"Verificando {len(devices)} equipamento(s) (só a troca de chaves SSH, sem login)...")
+    res = sshlegacy.scan(devices, settings, workers=args.workers, timeout=args.timeout)
+    glob = bool((settings.get("ssh") or {}).get("legacy_algorithms", True))
+    by = {d.name: d for d in devices}
+    missing = []
+    for name in res["sha1"]:
+        dev = by[name].vars.get("legacy_ssh")
+        exc = "legacy_ssh: true" if dev else ("SEM EXCEÇÃO" if not glob or dev is False else "sem exceção (vale o global)")
+        if not dev:
+            missing.append(name)
+        print(f"  SHA-1  {name} ({by[name].host}): {'; '.join(res['results'][name]['legacy'])} [{exc}]")
+    for name in res["erro"]:
+        print(f"  ERRO   {name} ({by[name].host}): {res['results'][name]['error']}")
+    print(f"Resumo: {len(res['sha1'])} precisam de SHA-1, {len(res['atual'])} com algoritmos atuais, "
+          f"{len(res['erro'])} sem resposta.")
+    audit.write(log_dir, getpass.getuser(), "cli", "ssh-sha1-verificacao", f"{len(devices)} equipamento(s)",
+                sha1=len(res["sha1"]), sem_excecao=len(missing), erro=len(res["erro"]))
+    if missing:
+        print(f"Sem a exceção legacy_ssh: {', '.join(missing)}. Antes de ssh.legacy_algorithms: false, libere neles "
+              "(painel: Equipamentos → SSH com SHA-1).")
+        return EXIT_CRITICAL
     return EXIT_OK
 
 
@@ -2170,6 +2217,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_backup(args)
         if args.command == "hostkeys":
             return cmd_hostkeys(args)
+        if args.command == "ssh-sha1":
+            return cmd_ssh_sha1(args)
         if args.command == "web-user":
             return cmd_web_user(args)
         if args.command == "web-firewall":

@@ -148,7 +148,7 @@ Menu **Configurações → Jump hosts**: cadastre o gateway SSH (nome, host, por
 
 **SSH com SHA-1** (Equipamentos → SSH com SHA-1, só administradores) lista os equipamentos que, na última coleta, ainda negociaram o SSH com algoritmos SHA-1 (ou recusaram a conexão sem eles), com o que foi negociado e se já têm a exceção `legacy_ssh: true`. Para desligar o SHA-1 sem perder acesso:
 
-1. Rode uma coleta de qualquer módulo em todos os equipamentos, para a lista ficar completa.
+1. Clique em **Verificar todos os equipamentos agora** (ou `noc-toolkit ssh-sha1`): conecta só até a troca de chaves, sem login, e mostra quem precisa de SHA-1 de fato.
 2. Marque os equipamentos da lista e clique em **Liberar SHA-1 nos marcados** (grava `legacy_ssh: true` no inventário).
 3. Clique em **Desligar o SHA-1 nos demais** (grava `ssh.legacy_algorithms: false` no `config/settings.yaml`). Se ainda houver equipamento com SHA-1 sem a exceção, o painel avisa e só desliga marcando "desligar mesmo assim".
 

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, pager with context %}{% block title %}SSH com SHA-1{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pager with context %}{% block title %}SSH com SHA-1{% endblock %}{% block head %}{% if scan.running %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block body %}
 <h1>SSH com SHA-1</h1>
 <p class="muted">Equipamentos que, na última coleta, ainda negociaram o SSH com algoritmos SHA-1 (troca de chaves <span class="mono">*-sha1</span>, host key <span class="mono">ssh-rsa</span>/<span class="mono">ssh-dss</span>, MAC <span class="mono">hmac-sha1</span>) ou recusaram a conexão sem eles. O caminho recomendado: liberar o SHA-1 só nesses equipamentos (<span class="mono">legacy_ssh: true</span> no inventário) e desligar no resto (<span class="mono">ssh.legacy_algorithms: false</span> no <span class="mono">config/settings.yaml</span>).</p>
@@ -7,6 +7,18 @@
   <div class="card kpi"><div class="v">{{ modern }}</div><div class="l">com algoritmos atuais</div></div>
   <div class="card kpi"><div class="v">{{ total - seen }}</div><div class="l">sem coleta registrada ainda</div></div>
   <div class="card kpi"><div class="v">{{ 'ligado' if glob else 'desligado' }}</div><div class="l">SHA-1 para todos<br><span class="mono small">ssh.legacy_algorithms</span></div></div>
+</div>
+<div class="card" id="verificar">
+<h2 style="margin-top:0">Verificar agora</h2>
+<p class="small muted">Conecta em todos os equipamentos do inventário só até a troca de chaves SSH (sem login e sem comandos, como a busca de host keys): primeiro sem nenhum algoritmo SHA-1 e, se o equipamento recusar, de novo com eles. Assim a lista mostra quem <b>precisa</b> de SHA-1, sem esperar as coletas. Mesma coisa pela linha de comando: <span class="mono">noc-toolkit ssh-sha1</span>.</p>
+{% if scan.running %}<p><span class="pill">em andamento</span> {{ scan.done }} de {{ scan.total }} equipamento(s)…</p>
+{% else %}
+{% if scan.last %}{% if scan.last.falha %}<p><span class="pill critical">falhou</span> {{ scan.last.falha }}</p>{% else %}
+<p class="small">Última verificação ({{ scan.last.when.replace('T', ' ') }}): <b>{{ scan.last.sha1 }}</b> precisam de SHA-1, {{ scan.last.atual }} com algoritmos atuais{% if scan.last.erro %}, <b>{{ scan.last.erro|length }}</b> sem resposta{% endif %}.</p>
+{% if scan.last.erro %}<details><summary class="small">Sem resposta ({{ scan.last.erro|length }})</summary><ul class="small">{% for n, e in scan.last.erro.items() %}<li><b>{{ n }}</b>: {{ e }}</li>{% endfor %}</ul></details>{% endif %}
+{% endif %}{% endif %}
+<form method="post">{{ csrf_field() }}<input type="hidden" name="action" value="verificar"><button class="sec">Verificar todos os equipamentos agora</button></form>
+{% endif %}
 </div>
 <div class="card">
 {% if glob %}

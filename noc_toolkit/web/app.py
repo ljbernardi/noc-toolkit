@@ -2667,6 +2667,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def _authfails() -> AuthFailures:
         return AuthFailures(state_dir, (settings().get("general") or {}).get("state_group"))
 
+    _sha1_lock = threading.Lock()
+    _sha1_scan: dict[str, Any] = {"running": False, "done": 0, "total": 0, "last": None}
+
     def _ssh_rows() -> dict[str, Any]:
         from ..core.sshlegacy import SshAlgos
         data = SshAlgos(state_dir).load()
@@ -2718,6 +2721,45 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 flash(("SHA-1 liberado (legacy_ssh: true) em " if action == "liberar" else
                        "Exceção legacy_ssh removida de ") + f"{len(names)} equipamento(s).", "ok")
                 return redirect(url_for("ssh_sha1_page"))
+            if action == "verificar":
+                devs, _ = devices_safe()
+                if not devs:
+                    flash("Nenhum equipamento no inventário.", "error")
+                    return redirect(url_for("ssh_sha1_page"))
+                if not _sha1_lock.acquire(blocking=False):
+                    flash("Já há uma verificação rodando.", "error")
+                    return redirect(url_for("ssh_sha1_page"))
+                s, who, ip = settings(), g.user["name"], request.remote_addr or ""
+                workers = int((s.get("general") or {}).get("workers") or 10)
+                _sha1_scan.update(running=True, done=0, total=len(devs),
+                                  started=datetime.now().isoformat(timespec="seconds"))
+
+                def prog(n: int, total: int) -> None:
+                    _sha1_scan["done"] = n
+
+                def job() -> None:
+                    from ..core import audit as _audit
+                    from ..core import sshlegacy
+                    try:
+                        res = sshlegacy.scan(devs, s, workers=workers, progress=prog, state_dir=state_dir)
+                        _sha1_scan["last"] = {"when": datetime.now().isoformat(timespec="seconds"),
+                                              "sha1": len(res["sha1"]), "atual": len(res["atual"]),
+                                              "erro": {n: res["results"][n]["error"] for n in res["erro"]}}
+                        _audit.write(log_dir, who, ip, "ssh-sha1-verificacao", f"{len(devs)} equipamento(s)",
+                                     sha1=len(res["sha1"]), atual=len(res["atual"]), erro=len(res["erro"]))
+                    except Exception as exc:  # noqa: BLE001 — aparece na página
+                        _sha1_scan["last"] = {"when": datetime.now().isoformat(timespec="seconds"),
+                                              "falha": str(exc)[:300]}
+                    finally:
+                        _sha1_scan["running"] = False
+                        _sha1_lock.release()
+                th = threading.Thread(target=job, name="noc-ssh-sha1", daemon=True)
+                th.start()
+                th.join(timeout=8.0)
+                if th.is_alive():
+                    flash(f"Verificação iniciada em {len(devs)} equipamento(s) (só a troca de chaves SSH, sem "
+                          "login). A página atualiza sozinha até terminar.", "ok")
+                return redirect(url_for("ssh_sha1_page"))
             if action in ("desligar-global", "ligar-global"):
                 st = _ssh_rows()
                 if action == "desligar-global" and st["missing"] and request.form.get("forcar") != "1":
@@ -2741,7 +2783,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         st = _ssh_rows()
         page, P = paginate(st["rows"], "equipamento(s)")
         return render_template("ssh_sha1.html", rows=page, P=P, **{k: v for k, v in st.items() if k != "rows"},
-                               nlegacy=len(st["rows"]))
+                               nlegacy=len(st["rows"]), scan=dict(_sha1_scan))
 
     @app.get("/equipamentos/falhas-autenticacao")
     def auth_failures_page():
