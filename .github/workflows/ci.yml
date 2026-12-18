@@ -61,7 +61,9 @@ jobs:
       - name: Instalar
         run: |
           python3 -m venv /tmp/venv
-          # versões exatas da release (requirements.lock): é o que o update.sh instala nos servidores
+          # dependências conferidas por hash (requirements.hashes.lock): é o que o update.sh instala nos servidores
+          /tmp/venv/bin/pip install -q --upgrade pip
+          bash scripts/install_deps.sh --pip /tmp/venv/bin/pip -e .
           /tmp/venv/bin/pip install -q -c requirements.lock -e ".[dev]"
           /tmp/venv/bin/pip check
       - name: Testes (com as versões do lock)
@@ -82,7 +84,8 @@ jobs:
           python-version: "3.12"
       - name: Instalar (com o lock) e o navegador
         run: |
-          pip install -q -c requirements.lock -e . "playwright==1.63.0"
+          bash scripts/install_deps.sh --pip "$(command -v pip)" -e .
+          pip install -q "playwright==1.63.0"
           python -m playwright install --with-deps chromium
       - name: Conferir o layout (360 px e 4K)
         run: python scripts/check_layout.py --sizes 360x740,3840x2160 --shots layout-falhas

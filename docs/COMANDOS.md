@@ -2931,14 +2931,21 @@ Com o `gh` autenticado (ou `GH_TOKEN` com leitura no repositório), um comando a
 | `--repo DONO/REPO` | repositório (padrão: `ljbernardi/noc-toolkit`) |
 | `--force` | reinstala mesmo se já estiver na versão |
 | `-y`, `--yes` | não pede confirmação (para `cron`) |
+| `--require-attestation` | para se não der para verificar a atestação da release (ex.: sem o `gh`) |
+| `--skip-attestation` | não verifica a atestação (servidor sem acesso ao `tuf-repo-cdn.sigstore.dev`); só o SHA256SUMS |
 
 O que ele faz: baixa o `.whl`, o `arquivos.tar.gz` e o `SHA256SUMS`; **confere o SHA256SUMS** (se não bater, apaga o
-download e para sem mudar nada); instala o pacote; atualiza painel web, exemplos, documentação e o próprio script
+download e para sem mudar nada); desde a 1.10.0, **confere a atestação de origem** com `gh attestation verify ...
+--signer-workflow <repo>/.github/workflows/release.yml` (o `.whl` e o `arquivos.tar.gz` foram gerados pelo workflow de
+release do repositório; o SHA256SUMS vem da mesma release e sozinho só prova integridade). Sem o `gh` instalado,
+avisa e segue; falha na verificação apaga o download e para. Releases anteriores à 1.10.0 não têm atestação. Depois
+instala as dependências **conferidas por hash** (`requirements.hashes.lock` da release, via `scripts/install_deps.sh`,
+com `--require-hashes`) e o pacote; atualiza painel web, exemplos, documentação e o próprio script
 (arquivo seu que estiver diferente ganha cópia `.bak-<versão anterior>`); confere a versão instalada e roda o
 `check-config` e, se houver nginx/PHP-FPM no servidor, o `scripts/check_panel.sh` (PHP, Chromium, permissões dos
 relatórios e nginx — só aponta pendências). **Nunca altera** `config/settings.yaml`, `inventory/devices.yaml`, `.env`, `web/config.php`, `state/`
 nem `reports/`. Os downloads ficam em `.releases/` (últimas 3 versões), então voltar de versão não depende de internet.
-Numa pasta que é clone do repositório, o script se recusa a rodar: nela, use `git pull && pip install -e .`.
+Numa pasta que é clone do repositório, o script se recusa a rodar: nela, use `git pull && bash scripts/install_deps.sh -e .`.
 
 Primeira instalação pelas releases:
 

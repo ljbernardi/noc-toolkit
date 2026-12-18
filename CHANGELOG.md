@@ -18,6 +18,31 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.10.0] - 2026-12-18
+
+### Segurança
+- **Dependências conferidas por hash**: novos `requirements.hashes.lock` e `requirements-keyring.hashes.lock`, com as
+  mesmas versões do `requirements.lock` e o SHA-256 de cada arquivo publicado no PyPI. O novo
+  `scripts/install_deps.sh` instala com `--require-hashes` (dependências exatamente como no lock, depois o toolkit com
+  `--no-deps` e `pip check`): um pacote trocado no índice ou no caminho é recusado antes de instalar. Usado pelo
+  `update.sh`, pelo `install_web.sh`, pelo build da release e pelo CI; detecta o keyring já instalado (ou
+  `--keyring`). `scripts/lock_deps.sh` gera os três arquivos (`--keep` refaz só os hashes, sem mudar versões). O
+  `requirements.lock` continua sem hash e com o mesmo formato (o `update.sh` das versões antigas instala a release
+  nova com ele).
+- **Atestação de origem nas releases**: o workflow `release.yml` assina os anexos (`.whl`, `arquivos.tar.gz`, locks e
+  `SHA256SUMS`) com `actions/attest` (Sigstore: "gerado por este workflow, neste commit"). O `update.sh` confere com
+  `gh attestation verify --signer-workflow <repo>/.github/workflows/release.yml` antes de instalar; falhou, apaga o
+  download e para. Sem o `gh`, avisa e segue (`--require-attestation` exige; `--skip-attestation` pula). Releases
+  anteriores à 1.10.0 não têm atestação. Conferir à mão: `gh attestation verify ARQUIVO -R ljbernardi/noc-toolkit`.
+- **Bloqueio de login e de confirmação de senha persistente**: os erros agora ficam em `state/web_throttle.json` (600,
+  com trava de arquivo), em vez da memória do painel. Valem depois de reiniciar o serviço e para todos os processos do
+  painel. Arquivo fora dos backups; estragado ou sem gravação não derruba o login (conta na memória como antes).
+
+### Recomendado depois de atualizar
+- Instale o GitHub CLI (`gh`) no servidor para o `update.sh` conferir a atestação das próximas versões. A primeira
+  atualização para a 1.10.0 ainda roda o `update.sh` antigo (só SHA256SUMS); a partir dela, a conferência é automática.
+- Em clone do repositório: `git pull && bash scripts/install_deps.sh -e .`.
+
 ## [1.9.3] - 2026-12-18
 
 ### Segurança

@@ -40,7 +40,7 @@ LOCAL_NAME_RE = re.compile(r"^noc-toolkit-backup_\d{8}_\d{6}(?:_[a-z0-9-]{1,40})
 # chave que assina os cookies de sessão do painel: quem tem a chave forja a sessão de qualquer usuário (sem senha
 # nem 2FA). Nunca vai no backup; na restauração, a de um backup antigo é ignorada e a atual é trocada.
 SESSION_KEY = "web_secret.key"
-STATE_SKIP = {"backups", "web_jobs", "web_import", SESSION_KEY}
+STATE_SKIP = {"backups", "web_jobs", "web_import", SESSION_KEY, "web_throttle.json", "web_throttle.json.tmp", ".web_throttle.json.lock"}
 SECRET_PREFIXES = (".env", "state/")             # restaurados com permissão 600
 RESTORABLE = ("config/", "inventory/", "state/", "reports/", "web/config.php", ".env")
 PHP_CONFIG = "web/config.php"      # código PHP (o painel PHP faz require): só restaurado com pedido explícito
