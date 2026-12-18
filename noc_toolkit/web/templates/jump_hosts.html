@@ -18,9 +18,10 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
 </div>
 {% endif %}
 <div class="tbl"><table>
-<tr><th>Nome</th><th>Host</th><th>Credencial</th><th>Aprende chaves</th><th>Equipamentos</th><th>Descrição</th>{% if is_admin %}<th></th>{% endif %}</tr>
+<tr><th>Nome</th><th>Host</th><th>Caminho</th><th>Credencial</th><th>Aprende chaves</th><th>Equipamentos</th><th>Descrição</th>{% if is_admin %}<th></th>{% endif %}</tr>
 {% for r in rows %}<tr>
 <td><b>{{ r.name }}</b></td><td class="mono">{{ r.host }}{% if r.port != 22 %}:{{ r.port }}{% endif %}</td>
+<td class="small">{% if r.path_ok %}{% if r.via %}<span class="mono">{{ r.path }}</span> <span class="muted">({{ r.hops }} saltos)</span>{% else %}<span class="muted">direto</span>{% endif %}{% else %}<span class="pill critical">{{ r.path }}</span>{% endif %}{% if r.feeds %}<br><span class="muted">usado por {{ r.feeds|join(', ') }}</span>{% endif %}</td>
 <td>{{ r.credential }} <span class="muted small">({{ r.auth }})</span>{% if not r.cred_ok %} <span class="pill critical">não existe</span>{% elif r.cred_issue %} <a class="pill warning" href="{{ url_for('credentials') }}#perfil-{{ r.credential }}" title="{{ r.cred_issue }}">incompleto</a>{% endif %}</td>
 <td>{{ 'sim' if r.learn else 'não' }}</td>
 <td><a href="{{ url_for('hosts', q=r.name) }}">{{ r.used }}</a></td><td class="small">{{ r.description }}</td>
@@ -31,13 +32,14 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
     <div class="row"><div><label>Nome</label><input name="name" value="{{ r.name }}" required maxlength="32"></div>
     <div><label>Host</label><input name="host" value="{{ r.host }}" required></div>
     <div style="max-width:100px"><label>Porta</label><input name="port" value="{{ r.port }}"></div>
-    <div><label>Credencial</label><select name="credential">{% for c in creds %}<option {{ 'selected' if c == r.credential }}>{{ c }}</option>{% endfor %}</select></div></div>
+    <div><label>Credencial</label><select name="credential">{% for c in creds %}<option {{ 'selected' if c == r.credential }}>{{ c }}</option>{% endfor %}</select></div>
+    <div><label>Alcançado por</label><select name="via"><option value="">direto (deste servidor)</option>{% for o in rows if o.name != r.name %}<option value="{{ o.name }}" {{ 'selected' if o.name == r.via }}>{{ o.name }}</option>{% endfor %}</select></div></div>
     <label><input type="checkbox" name="learn_host_keys" value="1" {{ 'checked' if r.learn }}> Aceitar a chave do equipamento que o jump host já conhece</label>
     <label>Descrição</label><input name="description" value="{{ r.description }}" maxlength="120" style="width:100%">
     <p><button>Gravar</button></p></form></details>
   <form class="inline" method="post" action="{{ url_for('jump_delete', name=r.name) }}" data-confirm="Apagar o jump host {{ r.name }}?">{{ csrf_field() }}<button class="danger">Apagar</button></form>
 </td>{% endif %}</tr>
-{% else %}<tr><td colspan="7" class="muted">Nenhum jump host cadastrado.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="8" class="muted">Nenhum jump host cadastrado.</td></tr>{% endfor %}
 </table></div>
 {% if is_admin %}
 <h2>Novo jump host</h2>
@@ -45,7 +47,8 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
   <div class="row"><div><label>Nome *</label><input name="name" required maxlength="32" placeholder="ex.: bastiao-sul"></div>
   <div><label>Host (IP ou DNS) *</label><input name="host" required placeholder="ex.: 10.20.0.5"></div>
   <div style="max-width:100px"><label>Porta</label><input name="port" value="22"></div>
-  <div><label>Credencial *</label><select name="credential">{% for c in creds %}<option>{{ c }}</option>{% else %}<option value="">(cadastre em Credenciais)</option>{% endfor %}</select></div></div>
+  <div><label>Credencial *</label><select name="credential">{% for c in creds %}<option>{{ c }}</option>{% else %}<option value="">(cadastre em Credenciais)</option>{% endfor %}</select></div>
+  <div><label>Alcançado por</label><select name="via"><option value="">direto (deste servidor)</option>{% for o in rows %}<option value="{{ o.name }}">{{ o.name }}</option>{% endfor %}</select></div></div>
   <label><input type="checkbox" name="learn_host_keys" value="1" checked> Aceitar automaticamente a chave do equipamento que o jump host já conhece</label>
   <label>Descrição</label><input name="description" maxlength="120" style="width:100%" placeholder="ex.: Bastião da regional Sul">
   <p><button>Cadastrar</button></p>
@@ -57,5 +60,6 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
 <li><b>Chave do equipamento:</b> aceita se já estiver no known_hosts deste servidor (os equipamentos já conhecidos continuam funcionando pelo jump host).</li>
 <li>Se não estiver e "Aceitar a chave..." estiver marcado: o painel pergunta ao jump host (<span class="mono">ssh-keygen -F</span>) — se ele já conhece o equipamento <b>com a mesma chave</b> que o equipamento apresentou, a chave é gravada aqui e a coleta segue. Chave diferente ou desconhecida nos dois lados: a conexão é recusada.</li>
 <li>O jump host precisa permitir encaminhamento (<span class="mono">AllowTcpForwarding yes</span> no sshd).</li>
+<li><b>Encadeados (até {{ max_hops }}):</b> em "Alcançado por", escolha o jump host anterior. O equipamento aponta só para o último; o caminho sai da cadeia (como <span class="mono">ssh -J a,b,c</span>). Cada salto tem login e chave conferidos daqui; teste e confie na chave de cada um, do primeiro ao último.</li>
 </ul>
 {% endblock %}

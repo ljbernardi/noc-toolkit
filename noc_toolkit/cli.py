@@ -1565,6 +1565,7 @@ def cmd_check_config(args) -> int:
     for jn, js in sorted(_jh.specs(settings).items()):
         n = sum(1 for d in devices if d.jump_host == jn)
         print(f"[OK]  jump host '{jn}': {js.host}:{js.port}, perfil {js.credential}, {n} equipamento(s)"
+              + (f", caminho {_jh.chain_text(jn, settings)}" if js.via else "")
               + ("" if js.learn_host_keys else ", sem aprender chaves pelo jump host"))
     sel = filter_devices(devices, args.device, args.site, args.role, args.tag, args.platform, args.credential)
     flt = _filter_text(args)

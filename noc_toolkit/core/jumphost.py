@@ -9,8 +9,17 @@ Definição em ``settings.yaml``::
         credential: jump          # perfil de credencial (senha no .env/keyring, como os outros)
         learn_host_keys: true     # aceita a chave do equipamento que o jump host já conhece (ver abaixo)
         description: Bastião da regional Sul
+      pop-norte:
+        host: 172.16.9.10
+        credential: jump
+        via: bastiao-sul          # só é alcançável a partir do bastiao-sul (encadeado, como ssh -J a,b)
 
 e no inventário, por equipamento (ou em ``defaults``/``groups``): ``jump_host: bastiao-sul``.
+
+Encadeamento: ``via`` indica o jump host pelo qual este é alcançado. O equipamento continua apontando só para o
+último (``jump_host: pop-norte``); o caminho completo sai da cadeia de ``via`` (``bastiao-sul → pop-norte``), com no
+máximo ``MAX_HOPS`` (5) jump hosts. Cada salto é um canal ``direct-tcpip`` aberto no anterior, com login e host key
+conferidos ponta a ponta daqui, como no ``ssh -J a,b,c``.
 
 A conexão com o equipamento é um canal ``direct-tcpip`` aberto no jump host (como o ``ssh -J``): a autenticação
 e a verificação da host key do equipamento continuam ponta a ponta, feitas por aqui. Uma conexão por jump host é
@@ -40,9 +49,10 @@ log = logging.getLogger(__name__)
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_\-]{0,31}$")
 HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-:]{0,252}$")
+MAX_HOPS = 5                 # jump hosts encadeados até o equipamento (o mesmo limite no painel e no check-config)
 
 _pool: dict[str, Any] = {}
-_lock = threading.Lock()
+_lock = threading.RLock()    # reentrante: conectar num salto abre o canal no salto anterior (client() dentro de client())
 
 
 class JumpHostError(RuntimeError):
@@ -57,6 +67,7 @@ class JumpSpec:
     credential: str = "default"
     learn_host_keys: bool = True
     description: str = ""
+    via: str = ""
 
 
 def specs(settings: dict[str, Any]) -> dict[str, JumpSpec]:
@@ -69,9 +80,35 @@ def specs(settings: dict[str, Any]) -> dict[str, JumpSpec]:
             port = 22
         out[str(name)] = JumpSpec(str(name), str(raw.get("host", "")).strip(), port,
                                   str(raw.get("credential", "default") or "default"),
-                                  raw.get("learn_host_keys", True) is not False, str(raw.get("description", "")))
+                                  raw.get("learn_host_keys", True) is not False, str(raw.get("description", "")),
+                                  str(raw.get("via", "") or "").strip())
     return out
 
+
+def chain(name: str, settings: dict[str, Any], sp: dict[str, JumpSpec] | None = None) -> list[str]:
+    """Caminho até o jump host, do primeiro salto (alcançado direto daqui) até ele: [primeiro, ..., name]."""
+    sp = specs(settings) if sp is None else sp
+    path: list[str] = []
+    cur = name
+    while cur:
+        if cur not in sp:
+            raise JumpHostError(f"jump host '{cur}' não existe em jump_hosts (settings.yaml)"
+                                + (f" (via de '{path[0]}')" if path else ""))
+        if cur in path:
+            raise JumpHostError(f"jump host '{name}': caminho em laço ({' → '.join(reversed(path + [cur]))})")
+        path.append(cur)
+        if len(path) > MAX_HOPS:
+            raise JumpHostError(f"jump host '{name}': mais de {MAX_HOPS} jump hosts encadeados "
+                                f"({' → '.join(reversed(path))} …)")
+        cur = sp[cur].via
+    return list(reversed(path))
+
+
+def chain_text(name: str, settings: dict[str, Any]) -> str:
+    try:
+        return " → ".join(chain(name, settings))
+    except JumpHostError as exc:
+        return f"(caminho inválido: {exc})"
 
 def problems(settings: dict[str, Any], devices: list[Any] | None = None) -> list[str]:
     """Erros de configuração (check-config): jump host sem host/credencial, equipamento com jump inexistente."""
@@ -87,6 +124,13 @@ def problems(settings: dict[str, Any], devices: list[Any] | None = None) -> list
             out.append(f"jump_hosts.{s.name}: porta inválida")
         if s.credential not in creds:
             out.append(f"jump_hosts.{s.name}: perfil de credencial '{s.credential}' não existe em credentials")
+        if s.via == s.name:
+            out.append(f"jump_hosts.{s.name}: via aponta para ele mesmo")
+        elif s.via:
+            try:
+                chain(s.name, settings, sp)
+            except JumpHostError as exc:
+                out.append(f"jump_hosts.{s.name}: {exc}")
     for d in devices or []:
         j = getattr(d, "jump_host", "")
         if j and j not in sp:
@@ -222,6 +266,9 @@ def _connect(spec: JumpSpec, settings: dict[str, Any], env: dict[str, Any] | Non
             kw["passphrase"] = cred.key_passphrase
     if ssh_cfg.get("disabled_algorithms"):
         kw["disabled_algorithms"] = ssh_cfg["disabled_algorithms"]
+    if spec.via:                               # salto encadeado: canal aberto no jump host anterior
+        kw["sock"] = open_channel(spec.via, settings, spec.host, spec.port,
+                                  timeout=float(ssh_cfg.get("conn_timeout", 15)), env=env)
     try:
         c.connect(spec.host, port=spec.port, **kw)
     except paramiko.BadHostKeyException:
@@ -242,9 +289,11 @@ def _connect(spec: JumpSpec, settings: dict[str, Any], env: dict[str, Any] | Non
 
 def client(name: str, settings: dict[str, Any], env: dict[str, Any] | None = None) -> Any:
     """Sessão SSH com o jump host (uma por nome, reaproveitada entre equipamentos e threads)."""
-    sp = specs(settings).get(name)
+    all_sp = specs(settings)
+    sp = all_sp.get(name)
     if sp is None:
         raise JumpHostError(f"jump host '{name}' não existe em jump_hosts (settings.yaml)")
+    chain(name, settings, all_sp)              # laço, salto inexistente ou mais de MAX_HOPS: erro antes de conectar
     with _lock:
         c = _pool.get(name)
         tr = c.get_transport() if c is not None else None
@@ -255,13 +304,30 @@ def client(name: str, settings: dict[str, Any], env: dict[str, Any] | None = Non
         return c
 
 
-def open_channel(name: str, settings: dict[str, Any], host: str, port: int, timeout: float = 15) -> Any:
-    tr = client(name, settings).get_transport()
+def open_channel(name: str, settings: dict[str, Any], host: str, port: int, timeout: float = 15,
+                 env: dict[str, Any] | None = None) -> Any:
+    tr = client(name, settings, env).get_transport()
     try:
         return tr.open_channel("direct-tcpip", (host, int(port)), ("127.0.0.1", 0), timeout=timeout)
     except Exception as exc:  # noqa: BLE001 — paramiko.ChannelException, SSHException, EOFError
         raise JumpHostError(f"jump host {name}: não abriu o caminho até {host}:{port} ({exc or type(exc).__name__}) "
                             "— o jump host alcança o equipamento? O AllowTcpForwarding está liberado?") from None
+
+
+def hop_key(name: str, settings: dict[str, Any], timeout: float = 15) -> Any:
+    """Chave que o jump host apresenta, alcançando-o pelo salto anterior (via) quando encadeado. Sem login nele."""
+    sp = specs(settings).get(name)
+    if sp is None:
+        raise JumpHostError(f"jump host '{name}' não existe em jump_hosts (settings.yaml)")
+    chain(name, settings)
+    ssh_cfg = settings.get("ssh") or {}
+    sock = open_channel(sp.via, settings, sp.host, sp.port, timeout=timeout) if sp.via else None
+    return server_key(sp.host, sp.port, timeout=timeout, sock=sock, ssh_cfg=ssh_cfg)
+
+
+def users_of(name: str, settings: dict[str, Any]) -> list[str]:
+    """Jump hosts que passam por este (via = name)."""
+    return sorted(n for n, s in specs(settings).items() if s.via == name)
 
 
 def _jump_known(name: str, settings: dict[str, Any], host: str, port: int) -> list[tuple[str, str]]:
@@ -332,7 +398,7 @@ def ensure_device_key(name: str, settings: dict[str, Any], host: str, port: int)
 
 def close_all() -> None:
     with _lock:
-        for c in _pool.values():
+        for c in reversed(list(_pool.values())):   # o último salto antes: fecha os canais antes das sessões de baixo
             try:
                 c.close()
             except Exception:  # noqa: BLE001
