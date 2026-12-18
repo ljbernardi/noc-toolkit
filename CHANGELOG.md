@@ -18,6 +18,31 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.9.1] - 2026-12-18
+
+### Segurança
+- **FTPS não conferia o certificado do servidor** (alta): o `ftplib` sem contexto aceita qualquer certificado, então
+  quem estivesse no caminho pegava a senha do FTP, lia os backups enviados sem criptografia (com o `.env`) e podia
+  entregar um backup trocado. Agora o certificado é conferido (TLS 1.2+, CAs do sistema ou `backup.remote.ca_file`, e
+  o nome do host). Certificado autoassinado: o teste mostra a fingerprint SHA-256 e **Confiar neste certificado**
+  grava `backup.remote.tls_fingerprint`; com ela vale só aquele certificado, no canal de controle e nos de dados.
+  `tls_verify: false` (sem fingerprint) aceita qualquer um, com aviso na aba Backup.
+- **Restauração aceitava backup sem criptografia vindo do servidor externo** (alta): o SHA-256 do manifesto só
+  confere o arquivo com ele mesmo, então um backup montado por quem controla o destino (usuários do painel, `.env`,
+  settings e `web/config.php`, que o painel PHP executa) era restaurado. Agora, do servidor externo: arquivo `.enc`
+  sem criptografia é sempre recusado; sem criptografia é recusado quando a senha de criptografia está configurada
+  (na lista, "sem criptografia: recusado"); sem senha configurada, só com **Restaurar mesmo sem criptografia**. Recusas
+  na auditoria (`backup-externo-recusado`); o teste de restauração do externo falha nos mesmos casos.
+- **`web/config.php` (código PHP) só volta com pedido explícito**: do servidor externo, nunca; do servidor ou por
+  arquivo, com **Restaurar também web/config.php**; na CLI, `noc-toolkit restore --with-php-config`. Sem isso o atual
+  fica.
+
+### Recomendado depois de atualizar
+- Com FTPS e certificado autoassinado, rode **Testar envio** na aba Backup e use **Confiar neste certificado** depois
+  de conferir a fingerprint com quem administra o servidor; até lá o envio falha (antes ele aceitava qualquer
+  certificado).
+- Se ainda não tem, gere a senha de criptografia dos backups: só backups cifrados provam a origem.
+
 ## [1.9.0] - 2026-12-18
 
 ### Adicionado

@@ -2,6 +2,8 @@
 
 Configuração em ``backup.remote`` do settings.yaml; senhas e chaves de acesso só no .env (nomes em ``*_env``).
 SFTP/SCP conferem a host key do servidor no known_hosts do toolkit (nunca aceitam chave desconhecida sozinhos).
+FTPS confere o certificado do servidor: pela cadeia de CAs (do sistema ou ``ca_file``) e pelo nome, ou pela
+fingerprint SHA-256 fixada em ``tls_fingerprint`` (certificado autoassinado), no canal de controle e no de dados.
 O arquivo é enviado com nome temporário e renomeado no fim (FTP/SFTP), para um envio interrompido não parecer
 um backup completo. Retenção remota (``keep``) só apaga backups automáticos (``*_automatico.tar.gz``).
 """
@@ -31,7 +33,8 @@ S3_SECRET_ENV = "NOC_BACKUP_S3_SECRET_KEY"
 
 REMOTE_DEFAULTS: dict[str, Any] = {
     "enabled": False, "protocol": "sftp", "host": "", "port": 0, "username": "", "password_env": PASSWORD_ENV,
-    "key_file": "", "path": "noc-toolkit", "tls": True, "passive": True, "keep": 0, "timeout": 60,
+    "key_file": "", "path": "noc-toolkit", "tls": True, "tls_verify": True, "tls_fingerprint": "", "ca_file": "",
+    "passive": True, "keep": 0, "timeout": 60,
     "bucket": "", "region": "us-east-1", "endpoint": "", "access_key_env": S3_ACCESS_ENV,
     "secret_key_env": S3_SECRET_ENV, "encrypt": "auto",
 }
@@ -48,6 +51,37 @@ class UnknownHostKey(RemoteError):
         self.host, self.port, self.key, self.fingerprint = host, port, key, fingerprint
 
 
+class UnknownCert(RemoteError):
+    """FTPS: o certificado não passou na verificação pela cadeia de CAs (ex.: autoassinado)."""
+
+    def __init__(self, host: str, port: int, fingerprint: str, reason: str) -> None:
+        super().__init__(f"certificado TLS de {host}:{port} não confere ({reason}); fingerprint "
+                         f"{fingerprint} — confira com o administrador do servidor e use 'Confiar neste certificado'")
+        self.host, self.port, self.fingerprint, self.reason = host, port, fingerprint, reason
+
+
+TLS_FP_RE = re.compile(r"^(?:sha256:)?(?:[0-9a-f]{2}:?){32}$", re.I)
+
+
+def norm_fingerprint(value: Any) -> str:
+    """Fingerprint SHA-256 de certificado em hex minúsculo sem separador ('' se vazia; ValueError se inválida).
+    Aceita 'SHA256:AA:BB:...' (openssl x509 -fingerprint -sha256), com ou sem ':'."""
+    v = str(value or "").strip()
+    if not v:
+        return ""
+    if not TLS_FP_RE.match(v):
+        raise ValueError("fingerprint do certificado inválida (SHA-256: 64 dígitos hexadecimais)")
+    v = v.lower().removeprefix("sha256:").replace(":", "")
+    if len(v) != 64:
+        raise ValueError("fingerprint do certificado inválida (SHA-256: 64 dígitos hexadecimais)")
+    return v
+
+
+def show_fingerprint(hex64: str) -> str:
+    """Formato do openssl: SHA256:AA:BB:..."""
+    return "SHA256:" + ":".join(hex64[i:i + 2] for i in range(0, len(hex64), 2)).upper()
+
+
 def config(settings: dict[str, Any]) -> dict[str, Any]:
     cfg = dict(REMOTE_DEFAULTS)
     cfg.update({k: v for k, v in (((settings.get("backup") or {}).get("remote")) or {}).items() if v is not None})
@@ -61,6 +95,12 @@ def config(settings: dict[str, Any]) -> dict[str, Any]:
         e = True if txt in ("true", "1", "yes", "sim") else False if txt in ("false", "0", "no", "nao", "não") \
             else "auto"
     cfg["encrypt"] = e
+    cfg["tls_verify"] = cfg.get("tls_verify") is not False
+    cfg["ca_file"] = str(cfg.get("ca_file") or "")
+    try:
+        cfg["tls_fingerprint"] = norm_fingerprint(cfg.get("tls_fingerprint"))
+    except ValueError:
+        cfg["tls_fingerprint"] = "!"          # inválida: problems() aponta e nada conecta
     return cfg
 
 
@@ -80,6 +120,9 @@ def warnings(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
                    "chaves SSH): gere a senha de criptografia e deixe 'Cifrar antes de enviar' marcado")
     if cfg["protocol"] == "ftp" and not cfg.get("tls"):
         out.append("FTP sem TLS: usuário, senha e o arquivo passam em texto claro — marque 'FTP com TLS' ou use SFTP")
+    if cfg["protocol"] == "ftp" and cfg.get("tls") and not cfg.get("tls_verify") and not cfg.get("tls_fingerprint"):
+        out.append("FTPS sem conferir o certificado: quem estiver no caminho pode se passar pelo servidor (pega a "
+                   "senha e troca os backups) — ligue 'Conferir o certificado' ou fixe a fingerprint")
     if cfg["protocol"] == "s3" and str(cfg.get("endpoint") or "").lower().startswith("http://"):
         out.append("endpoint S3 por http://: o arquivo passa sem TLS — use https://")
     return out
@@ -108,6 +151,11 @@ def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
     has_pw = bool(env.get(str(cfg.get("password_env") or "")))
     if p == "ftp" and not has_pw:
         out.append(f"grave a senha (.env: {cfg.get('password_env')})")
+    if p == "ftp" and cfg.get("tls_fingerprint") == "!":
+        out.append("tls_fingerprint inválida (SHA-256 do certificado: 64 dígitos hexadecimais)")
+    if p == "ftp" and cfg.get("tls") and cfg.get("ca_file") and \
+            not Path(str(cfg["ca_file"])).expanduser().is_file():
+        out.append(f"ca_file {cfg['ca_file']} não encontrado")
     if p in ("sftp", "scp") and not has_pw and not cfg.get("key_file"):
         out.append("grave a senha ou informe a chave SSH")
     if cfg.get("key_file") and not Path(str(cfg["key_file"])).expanduser().is_file():
@@ -209,12 +257,104 @@ def _to_prune(names: list[str], keep: int) -> list[str]:
 
 
 # ------------------------------------------------------------------------------------------------- FTP
+def tls_context(cfg: dict[str, Any]) -> tuple[Any, str]:
+    """(contexto TLS do FTPS, fingerprint fixada). Com fingerprint, a cadeia não é conferida (certificado
+    autoassinado), mas o certificado tem de ser exatamente aquele; sem ela, CAs do sistema (ou ca_file) e nome."""
+    import ssl
+    pin = cfg.get("tls_fingerprint") or ""
+    if pin == "!":
+        raise RemoteError("tls_fingerprint inválida (SHA-256 do certificado: 64 dígitos hexadecimais)")
+    if pin or not cfg.get("tls_verify", True):
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE   # com pin: conferido pela fingerprint em _check; sem: escolha do admin  # nosec B501
+    else:
+        ca = str(cfg.get("ca_file") or "")
+        ctx = ssl.create_default_context(cafile=str(Path(ca).expanduser()) if ca else None)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    return ctx, pin
+
+
+def _ftps_class():
+    import ftplib  # nosec B402
+
+    class PinnedFTPS(ftplib.FTP_TLS):
+        """FTP_TLS que confere a fingerprint fixada no canal de controle e em cada canal de dados."""
+        pin = ""
+
+        def _check(self, sock: Any) -> None:
+            if not self.pin:
+                return
+            der = sock.getpeercert(binary_form=True) or b""
+            got = hashlib.sha256(der).hexdigest()
+            if not hmac.compare_digest(got, self.pin):
+                raise RemoteError(f"CERTIFICADO DIFERENTE em {self.host}: o servidor apresentou "
+                                  f"{show_fingerprint(got)}, e o fixado é {show_fingerprint(self.pin)}. Conexão "
+                                  "recusada — confirme com o administrador do servidor antes de trocar a fingerprint.")
+
+        def auth(self):  # noqa: ANN201
+            resp = super().auth()
+            self._check(self.sock)
+            return resp
+
+        def ntransfercmd(self, cmd, rest=None):  # noqa: ANN001, ANN201
+            conn, size = super().ntransfercmd(cmd, rest)
+            if self._prot_p:
+                try:
+                    self._check(conn)
+                except RemoteError:
+                    conn.close()
+                    raise
+            return conn, size
+
+    return PinnedFTPS
+
+
+def probe_cert(host: str, port: int, timeout: float = 15) -> str:
+    """Fingerprint SHA-256 (hex) do certificado que o servidor FTPS apresenta, sem conferir nada (só para mostrar)."""
+    import ssl
+    with socket.create_connection((host, port), timeout=timeout) as raw:
+        fh = raw.makefile("rb")
+        def line() -> str:
+            txt = fh.readline(8192).decode("latin-1")
+            while len(txt) > 3 and txt[3] == "-":           # resposta de várias linhas
+                txt = fh.readline(8192).decode("latin-1")
+            return txt
+        if not line().startswith("220"):
+            raise RemoteError("o servidor não respondeu como FTP")
+        raw.sendall(b"AUTH TLS\r\n")
+        if not line().startswith("234"):
+            raise RemoteError("o servidor não aceitou AUTH TLS (sem FTPS explícito)")
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE   # só lê o certificado para mostrar a fingerprint; nada é enviado  # nosec B501
+        with ctx.wrap_socket(raw, server_hostname=host) as tls:
+            return hashlib.sha256(tls.getpeercert(binary_form=True) or b"").hexdigest()
+
+
 def _ftp_connect(cfg: dict[str, Any], env: dict[str, str]):
     import ftplib  # opção do admin; FTPS (TLS) é o padrão e FTP sem TLS gera aviso  # nosec B402
-    cls = ftplib.FTP_TLS if cfg.get("tls") else ftplib.FTP
-    ftp = cls(timeout=cfg["timeout"])
-    ftp.connect(str(cfg["host"]), int(cfg["port"]))
-    ftp.login(str(cfg["username"]), env.get(str(cfg["password_env"]), ""))
+    import ssl
+    host, port = str(cfg["host"]), int(cfg["port"])
+    if cfg.get("tls"):
+        ctx, pin = tls_context(cfg)
+        ftp = _ftps_class()(timeout=cfg["timeout"], context=ctx)
+        ftp.pin = pin
+    else:
+        ftp = ftplib.FTP(timeout=cfg["timeout"])  # FTP sem TLS: escolha do admin, com aviso na aba Backup  # nosec B321
+    ftp.connect(host, port)
+    try:
+        ftp.login(str(cfg["username"]), env.get(str(cfg["password_env"]), ""))   # FTPS: TLS antes do USER/PASS
+    except ssl.SSLCertVerificationError as exc:
+        ftp.close()
+        try:
+            fp = show_fingerprint(probe_cert(host, port, cfg["timeout"]))
+        except Exception:  # noqa: BLE001
+            raise RemoteError(f"certificado TLS de {host}:{port} não confere ({exc.verify_message})") from None
+        raise UnknownCert(host, port, fp, str(exc.verify_message or exc)) from None
+    except RemoteError:
+        ftp.close()
+        raise
     if cfg.get("tls"):
         ftp.prot_p()                       # canal de dados também cifrado
     ftp.set_pasv(bool(cfg.get("passive", True)))

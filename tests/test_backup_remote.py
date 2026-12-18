@@ -303,8 +303,11 @@ class _FakeFTP:
     files: dict = {}
     calls: list = []
 
-    def __init__(self, timeout=None):
+    def __init__(self, timeout=None, context=None):
         self.cwdp = ""
+        self.context = context
+        if context is not None:
+            _FakeFTP.calls.append(("context", context))
 
     def connect(self, host, port):
         _FakeFTP.calls.append(("connect", host, port))

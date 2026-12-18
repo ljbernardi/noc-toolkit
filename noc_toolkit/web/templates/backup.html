@@ -60,6 +60,8 @@
 <p class="small muted">Cada backup automático também é enviado para este destino. Senhas e chaves de acesso ficam só no <span class="mono">.env</span> (os campos abaixo nunca mostram o valor gravado; em branco mantém). SFTP e SCP conferem a host key do servidor no known_hosts do toolkit. Arquivo: <span class="mono">config/settings.yaml</span>, seção <span class="mono">backup.remote</span>.</p>
 {% if trust %}<div class="flash error">Host key do servidor {{ trust.host }}:{{ trust.port }} ainda não conhecida: <span class="mono">{{ trust.type }} {{ trust.fp }}</span>. Confira a fingerprint com o administrador do servidor antes de confiar.
 <form method="post" action="{{ url_for('backup_remote_trust') }}" style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="fp" value="{{ trust.fp }}"><button class="sec">Confiar nesta chave</button></form></div>{% endif %}
+{% if cert %}<div class="flash error">O certificado TLS de {{ cert.host }}:{{ cert.port }} não passou na verificação ({{ cert.reason }}): <span class="mono">{{ cert.fp }}</span>. Se o servidor usa certificado autoassinado, confira a fingerprint com o administrador dele (<span class="mono">openssl x509 -noout -fingerprint -sha256 -in cert.pem</span>) antes de confiar.
+<form method="post" action="{{ url_for('backup_remote_trust_cert') }}" style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="fp" value="{{ cert.fp }}"><button class="sec">Confiar neste certificado</button></form></div>{% endif %}
 {% for w in rwarnings %}<div class="flash warning"><b>⚠</b> {{ w }}.</div>{% endfor %}
 {% if rcfg.enabled and rproblems %}<div class="flash error">Ligado, mas falta: {{ rproblems|join('; ') }}.</div>{% elif rcfg.enabled %}<p class="small"><span class="pill ok">ligado</span> {{ rdesc }}</p>{% endif %}
 <form method="post" action="{{ url_for('backup_remote_save') }}" autocomplete="off">{{ csrf_field() }}
@@ -74,7 +76,10 @@
   <div class="bkp" data-proto="sftp scp"><label>Senha da chave {% if has_kp %}<span class="pill ok">gravada</span>{% endif %}</label><input type="password" name="key_passphrase" autocomplete="new-password">{% if has_kp %}<label class="small"><input type="checkbox" name="key_passphrase_clear" value="1"> remover</label>{% endif %}</div>
   <div><label><span class="bkp" data-proto="ftp sftp scp">Pasta no servidor</span><span class="bkp" data-proto="s3">Prefixo no bucket</span></label><input name="path" value="{{ rcfg.path or '' }}" placeholder="backups/noc-toolkit"></div>
   <div class="bkp" data-proto="ftp"><label><input type="checkbox" name="tls" value="1"{{ ' checked' if rcfg.tls }}> FTP com TLS (FTPS explícito)</label>
-    <label><input type="hidden" name="passive" value="0"><input type="checkbox" name="passive" value="1"{{ ' checked' if rcfg.passive }}> modo passivo</label></div>
+    <label><input type="hidden" name="passive" value="0"><input type="checkbox" name="passive" value="1"{{ ' checked' if rcfg.passive }}> modo passivo</label>
+    <label><input type="checkbox" name="tls_verify" value="1"{{ ' checked' if rcfg.tls_verify }}> Conferir o certificado (CAs e nome do servidor)</label></div>
+  <div class="bkp" data-proto="ftp"><label>Fingerprint SHA-256 do certificado (autoassinado; opcional)</label><input name="tls_fingerprint" class="mono" value="{{ rtls_fp }}" placeholder="SHA256:AB:CD:…"><span class="small muted">Preenchida, vale só este certificado (a cadeia de CAs não é usada).</span></div>
+  <div class="bkp" data-proto="ftp"><label>Arquivo de CA (PEM, caminho absoluto; vazio = CAs do sistema)</label><input name="ca_file" class="mono" value="{{ rcfg.ca_file or '' }}" placeholder="/etc/ssl/certs/ca-interna.pem"></div>
   <div class="bkp" data-proto="s3"><label>Bucket</label><input name="bucket" value="{{ rcfg.bucket or '' }}"></div>
   <div class="bkp" data-proto="s3"><label>Região</label><input name="region" value="{{ rcfg.region or 'us-east-1' }}" placeholder="sa-east-1"></div>
   <div class="bkp" data-proto="s3"><label>Endpoint (S3 compatível; vazio = AWS)</label><input name="endpoint" value="{{ rcfg.endpoint or '' }}" placeholder="https://s3.exemplo.net"></div>
@@ -159,6 +164,7 @@
   <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
   {% if b.encrypted and not has_enc %}<div><label>Senha de criptografia</label><input type="password" name="enc_password" autocomplete="off" required></div>{% endif %}
   <div><label>Digite RESTAURAR</label><input name="confirm" required pattern="[Rr][Ee][Ss][Tt][Aa][Uu][Rr][Aa][Rr]"></div>
+  <div><label class="small"><input type="checkbox" name="php_config" value="1"> Restaurar também web/config.php (código PHP do painel PHP: só se você conferiu o arquivo)</label></div>
   <div style="flex:0 0 auto"><button class="danger">Restaurar</button></div></form>
 </details></td></tr>{% endfor %}
 </table></div>{% endif %}
@@ -169,13 +175,14 @@
 <p><a class="btn sec" href="{{ url_for('backup_page', aba='restaurar', remoto=1) }}#externo-lista">Listar backups do servidor externo</a></p>
 {% elif not remote_list %}<p class="muted" id="externo-lista">Nenhum backup do toolkit no destino.</p>
 {% else %}<div class="tbl" id="externo-lista"><table><tr><th>Arquivo</th><th>Tamanho</th><th>Restaurar (baixa, {{ 'decifra, ' if remote_list|selectattr('encrypted')|list }}confere e restaura)</th></tr>
-{% for b in remote_list %}<tr><td class="mono small">{{ b.name }}{% if b.encrypted %} <span class="pill info">cifrado</span>{% endif %}</td><td class="nw">{{ '%.1f'|format(b.size / 1048576) }} MB</td>
+{% for b in remote_list %}<tr><td class="mono small">{{ b.name }}{% if b.encrypted %} <span class="pill info">cifrado</span>{% elif has_enc %} <span class="pill warning">sem criptografia: recusado</span>{% endif %}</td><td class="nw">{{ '%.1f'|format(b.size / 1048576) }} MB</td>
 <td><form method="post" action="{{ url_for('backup_verify_now') }}" style="display:inline">{{ csrf_field() }}<input type="hidden" name="source" value="remoto"><input type="hidden" name="name" value="{{ b.name }}"><button class="sec">Testar</button></form>
 <details><summary>restaurar</summary>
 <form method="post" action="{{ url_for('backup_remote_restore') }}" class="row" data-confirm="Baixar {{ b.name }} e restaurar? O estado atual será substituído (uma cópia dele é feita antes).">{{ csrf_field() }}
   <input type="hidden" name="name" value="{{ b.name }}"><input type="hidden" name="aba" value="restaurar">
   {% if b.encrypted and not has_enc %}<div><label>Senha de criptografia</label><input type="password" name="enc_password" autocomplete="off" required></div>{% endif %}
   <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
+  {% if not b.encrypted and not has_enc %}<div><label class="small"><input type="checkbox" name="plain_ok" value="1" required> Restaurar mesmo sem criptografia (não dá para provar a origem do arquivo)</label></div>{% endif %}
   <div><label>Digite RESTAURAR</label><input name="confirm" required pattern="[Rr][Ee][Ss][Tt][Aa][Uu][Rr][Aa][Rr]"></div>
   <div style="flex:0 0 auto"><button class="danger">Baixar e restaurar</button></div></form>
 </details></td></tr>{% endfor %}
@@ -190,7 +197,9 @@
     <div><label>Digite RESTAURAR</label><input name="confirm" required></div>
     <div style="flex:0 0 auto"><button class="danger">Restaurar</button></div>
   </div>
-  <p class="small muted">O arquivo é conferido antes (manifesto e SHA-256 de cada arquivo; caminhos estranhos são recusados). Antes de gravar, o painel gera um backup do estado atual ("antes-da-restauracao"). <b>O log de auditoria nunca é substituído nem apagado</b>: a restauração só acrescenta o registro dela. Host keys: entram só as de equipamentos que este servidor ainda não conhece, e depois todos são conferidos (trocas viram alerta em Host keys). Depois, reinicie o serviço: <span class="mono">sudo systemctl restart noc-toolkit-web</span>.</p>
+  <div class="row"><div><label class="small"><input type="checkbox" name="php_config" value="1"> Restaurar também web/config.php (código PHP do painel PHP: só se você conferiu o arquivo)</label></div></div>
+
+  <p class="small muted">O arquivo é conferido antes (manifesto e SHA-256 de cada arquivo; caminhos estranhos são recusados). Antes de gravar, o painel gera um backup do estado atual ("antes-da-restauracao"). <b>O log de auditoria nunca é substituído nem apagado</b>: a restauração só acrescenta o registro dela. Host keys: entram só as de equipamentos que este servidor ainda não conhece, e depois todos são conferidos (trocas viram alerta em Host keys). O <span class="mono">web/config.php</span> do backup (código PHP) só volta se você marcar a opção; do servidor externo, nunca. Depois, reinicie o serviço: <span class="mono">sudo systemctl restart noc-toolkit-web</span>.</p>
 </form>
 {% endif %}
 {% endblock %}

@@ -386,6 +386,8 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("file", help="arquivo noc-toolkit-backup_*.tar.gz")
     rs.add_argument("-y", "--yes", action="store_true", help="não pergunta a confirmação")
     rs.add_argument("--check", action="store_true", help="só confere o arquivo, sem restaurar")
+    rs.add_argument("--with-php-config", action="store_true",
+                    help="restaura também web/config.php (código PHP do painel PHP; padrão: mantém o atual)")
     rs.add_argument("--no-hostkeys", action="store_true",
                     help="não confere as host keys SSH depois (padrão: grava as que faltam e alerta as trocadas)")
 
@@ -725,7 +727,7 @@ def _cli_restore(args, bk, src, man, root, state_dir, log_dir, reports, who, kh,
                         known_hosts=kh, label="antes-da-restauracao", version=__version__,
                         encrypt_password=pre_pw)
         audit.write(log_dir, who, "cli", "backup-gerado", pre.name, motivo="automático antes da restauração")
-        res = bk.restore(src, root, state_dir, reports, known_hosts=kh)
+        res = bk.restore(src, root, state_dir, reports, known_hosts=kh, php_config=args.with_php_config)
     except (OSError, bk.BackupError) as exc:
         audit.write(log_dir, who, "cli", "backup-restauracao-falhou", src.name, erro=str(exc)[:300])
         print(f"ERRO: {exc}", file=sys.stderr)
@@ -734,6 +736,9 @@ def _cli_restore(args, bk, src, man, root, state_dir, log_dir, reports, who, kh,
                 chave_sessao_trocada=res.get("session_key_rotated", False),
                 gerado_em=man.get("created"), gerado_por=man.get("user"), copia_anterior=pre.name)
     print(f"Restaurado: {len(res['restored'])} arquivo(s). Cópia do estado anterior: {pre}")
+    if bk.PHP_CONFIG in res.get("skipped", []):
+        print(f"{bk.PHP_CONFIG} do backup não foi restaurado (código PHP): o atual ficou. Para trazê-lo, confira o "
+              "arquivo e use --with-php-config.")
     if res.get("known_hosts_added"):
         print(f"known_hosts: {res['known_hosts_added']} host key(s) do backup acrescentada(s) em {kh} "
               "(as já conhecidas não foram trocadas)")

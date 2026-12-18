@@ -137,6 +137,9 @@ backup:
     # key_file: /opt/noc-toolkit/state/ssh_keys/backup_ed25519   # SFTP/SCP (opcional)
     # path: backups/noc-toolkit          # pasta (relativa à pasta inicial do usuário) ou prefixo no S3
     # tls: true               # FTP: FTPS explícito (recomendado)
+    # tls_verify: true        # FTPS: confere o certificado (CAs do sistema ou ca_file, e o nome do host)
+    # tls_fingerprint: ""     # FTPS com certificado autoassinado: SHA256:AA:BB:... (vale só este certificado)
+    # ca_file: ""             # FTPS: CA própria (PEM, caminho absoluto); vazio = CAs do sistema
     # passive: true           # FTP passivo
     encrypt: auto             # auto: cifra (.tar.gz.enc) sempre que houver NOC_BACKUP_ENCRYPTION_PASSWORD no .env;
                               # true: sem NOC_BACKUP_ENCRYPTION_PASSWORD não envia; false: nunca cifra (não recomendado)
