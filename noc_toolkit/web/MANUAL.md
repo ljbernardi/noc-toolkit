@@ -135,7 +135,7 @@ Atenção com chave: vincule chave a um perfil só quando o usuário entra por c
 
 Menu **Configurações → Jump hosts**: cadastre o gateway SSH (nome, host, porta e credencial), clique em **Testar** e confirme a host key em **Confiar nesta chave**. Depois escolha o jump host no cadastro de cada equipamento ou na importação.
 
-Quando um jump host só é alcançável a partir de outro, escolha o anterior em **Alcançado por** (até 5 jump hosts em sequência). O equipamento aponta só para o último; a coluna **Caminho** mostra a sequência completa. Teste e confie na chave de cada jump host do primeiro ao último.
+Quando um jump host só é alcançável a partir de outro, escolha o anterior em **Alcançado por** (até 5 jump hosts em sequência). O equipamento aponta só para o último; a coluna **Caminho** mostra a sequência completa. Teste e confie na chave de cada jump host do primeiro ao último. O botão **Testar caminho** confere a cadeia inteira de uma vez e mostra em qual salto parou (rede, host key ou login) e por quê.
 
 ## 10. Host keys e falhas de autenticação
 

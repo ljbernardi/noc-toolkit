@@ -112,3 +112,84 @@ def test_panel_chain_crud(inst):
     _post(c, "/jump-hosts/gravar", old="j2", name="j2b", host="192.0.2.2", port="22", credential="default", via="j1")
     jh = yaml.safe_load(st.read_text())["jump_hosts"]
     assert "j2" not in jh and jh["j3"]["via"] == "j2b"                                  # renomear leva o via junto
+
+
+# ------------------------------------------------------------------------------------------------- 1.9.0
+def _trust_all(jumps):
+    for j in jumps:
+        jumphost.save_known_host({}, "127.0.0.1", j.port, j.key)
+
+
+def test_test_chain_all_ok(chain_env):
+    home, dev, jumps = chain_env
+    names, s = _chain_settings(jumps)
+    _trust_all(jumps)
+    r = jumphost.test_chain("salto5", s)
+    assert r["ok"] and r["path"] == names and [h["ok"] for h in r["hops"]] == [True] * 5
+    assert r["hops"][0]["via"] == "" and r["hops"][4]["via"] == "salto4" and not jumphost._pool
+
+
+def test_test_chain_stops_at_unknown_key(chain_env):
+    home, dev, jumps = chain_env
+    names, s = _chain_settings(jumps)
+    _trust_all(jumps[:2])
+    r = jumphost.test_chain("salto5", s)
+    assert not r["ok"] and r["stopped"] == "salto3" and len(r["hops"]) == 3
+    assert r["hops"][2]["etapa"] == "host key" and "known_hosts" in r["hops"][2]["msg"]
+    assert jumphost.fingerprint(jumps[2].key) in r["hops"][2]["fp"]
+
+
+def test_test_chain_stops_at_login_and_network(chain_env, monkeypatch):
+    home, dev, jumps = chain_env
+    names, s = _chain_settings(jumps)
+    _trust_all(jumps)
+    s["credentials"]["outro"] = {"username": "bastiao", "password_env": "SENHA_ERRADA"}
+    monkeypatch.setenv("SENHA_ERRADA", "nao-e-essa")
+    s["jump_hosts"]["salto2"]["credential"] = "outro"
+    r = jumphost.test_chain("salto5", s)
+    assert r["stopped"] == "salto2" and r["hops"][1]["etapa"] == "login" and "outro" in r["hops"][1]["msg"]
+    s["jump_hosts"]["salto2"]["credential"] = "bastiao"
+    jumps[3].forwarding = False                       # o salto 4 não encaminha: o 5 não é alcançado
+    r = jumphost.test_chain("salto5", s)
+    assert r["stopped"] == "salto5" and r["hops"][4]["etapa"] == "rede" and "salto4" in r["hops"][4]["msg"]
+
+
+def test_test_chain_invalid_path():
+    s = {"credentials": {"c": {}}, "jump_hosts": {"a": {"host": "192.0.2.1", "credential": "c", "via": "b"},
+                                                  "b": {"host": "192.0.2.2", "credential": "c", "via": "a"}}}
+    r = jumphost.test_chain("a", s)
+    assert not r["ok"] and "laço" in r["error"]
+    assert set(jumphost.chain_errors(s)) == {"a", "b"}
+
+
+def test_panel_test_chain(inst, monkeypatch):
+    root, app = inst
+    from test_web import login
+    c = login(app)
+    _post(c, "/jump-hosts/gravar", name="j1", host="192.0.2.1", port="22", credential="default")
+    _post(c, "/jump-hosts/gravar", name="j2", host="192.0.2.2", port="22", credential="default", via="j1")
+    assert "Testar caminho" in c.get("/jump-hosts").get_data(as_text=True)
+    fake = {"path": ["j1", "j2"], "ok": False, "stopped": "j2",
+            "hops": [{"n": 1, "name": "j1", "host": "192.0.2.1", "port": 22, "via": "", "ok": True, "etapa": "login",
+                      "msg": "alcançado direto"},
+                     {"n": 2, "name": "j2", "host": "192.0.2.2", "port": 22, "via": "j1", "ok": False,
+                      "etapa": "rede", "msg": "o j1 não abriu o canal"}]}
+    monkeypatch.setattr(jumphost, "test_chain", lambda *a, **k: fake)
+    html = _post(c, "/jump-hosts/j2/testar-caminho").get_data(as_text=True)
+    assert "Parou no salto 2 de 2 (j2), etapa rede" in html and "pelo j1" in html
+    from noc_toolkit.core import audit
+    rows, _ = audit.read(root / "logs")
+    assert any(x["action"] == "jump-host-teste-caminho" for x in rows)
+
+
+def test_import_warns_invalid_chain():
+    from noc_toolkit.core.inventory_import import parse_txt
+    txt = ("R1 192.0.2.1 huawei g s 22 t default ruim\nR2 192.0.2.2 huawei g s 22 t default ruim\n"
+           "R3 192.0.2.3 huawei g s 22 t default bom\n")
+    res = parse_txt(txt, jump_hosts=["ruim", "bom"], jump_problems={"ruim": "caminho em laço (a → ruim → a)"})
+    assert not res.errors and len(res.entries) == 3
+    w = [x for x in res.warnings if "ruim" in x]
+    assert len(w) == 1 and "2 equipamento(s)" in w[0] and "linha(s) 1, 2" in w[0] and "laço" in w[0]
+    res = parse_txt("R4 192.0.2.4 huawei g s 22 t default\n", jump_hosts=["ruim"], default_jump="ruim",
+                    jump_problems={"ruim": "x"})
+    assert any("ruim" in x for x in res.warnings)

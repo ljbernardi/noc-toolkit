@@ -2061,9 +2061,11 @@ def cmd_inventory_import(args) -> int:
         text, encoding = read_source(src)
         if encoding != "UTF-8":
             print(f"{src}: lido como {encoding}" + (" (não é UTF-8)" if "xlsx" not in encoding else ""))
-        jumps = sorted((load_settings(_paths(args)[0]).get("jump_hosts") or {}).keys())
+        _st = load_settings(_paths(args)[0])
+        jumps = sorted((_st.get("jump_hosts") or {}).keys())
+        from .core.jumphost import chain_errors
         res = parse_txt(text, args.default_port, delim, normalize_tags=not args.no_normalize_tags, columns=cols,
-                        jump_hosts=jumps, default_jump=args.jump_host or "")
+                        jump_hosts=jumps, default_jump=args.jump_host or "", jump_problems=chain_errors(_st))
     except ImportFileError as exc:
         print(f"ERRO: {exc}", file=sys.stderr)
         return EXIT_ERROR

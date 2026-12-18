@@ -323,11 +323,12 @@ def read_source(path: Path) -> tuple[str, str]:
 def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
               normalize_tags: bool = True, columns: list[str] | None = None,
               skip_header: bool | None = None, jump_hosts: Iterable[str] | None = None,
-              default_jump: str = "") -> ParseResult:
+              default_jump: str = "", jump_problems: dict[str, str] | None = None) -> ParseResult:
     """columns: mapeamento explícito (uma chave de COLUMN_LABELS por coluna, "" = ignorar); skip_header: com
     mapeamento explícito, se a 1ª linha é cabeçalho (None = detecta). jump_hosts: nomes cadastrados (valida a coluna
     jump_host; None = não valida); default_jump: jump host dos equipamentos novos/linhas sem a coluna preenchida
-    ("direto" = grava sem jump host)."""
+    ("direto" = grava sem jump host); jump_problems: jump host → motivo de o caminho não funcionar (encadeamento
+    inválido): as linhas são importadas, com um aviso por jump host."""
     known_jumps = set(jump_hosts) if jump_hosts is not None else None
     default_jump = (default_jump or "").strip().lower()
     if default_jump in NO_JUMP:
@@ -336,6 +337,7 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
             not _JUMP.match(default_jump) or (known_jumps is not None and default_jump not in known_jumps)):
         raise ImportFileError(f"jump host '{default_jump}' não existe (Configurações → Jump hosts)")
     lines = text.splitlines()
+    bad_chain: dict[str, list[int]] = {}
     res = ParseResult(delimiter=delimiter or detect_delimiter(lines))
     if columns is not None:
         bad = [c for c in columns if c not in COLUMN_LABELS]
@@ -447,7 +449,14 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
             seen_addr.setdefault((host, port), no)
         res.entries.append(Entry(no, name, host, plat.strip().lower(), vals.get("group", ""), vals.get("site", ""),
                                  port, vals.get("role", ""), tags, cred, jump))
+        if jump and jump_problems and jump in jump_problems:
+            bad_chain.setdefault(jump, []).append(no)
     res.order = order
+    for jn, nos in bad_chain.items():
+        lst = ", ".join(map(str, nos[:10])) + (f" e mais {len(nos) - 10}" if len(nos) > 10 else "")
+        res.warnings.append(f"jump host '{jn}' com caminho inválido ({(jump_problems or {})[jn]}): {len(nos)} "
+                            f"equipamento(s) não vão conectar até corrigir em Configurações → Jump hosts — "
+                            f"linha(s) {lst}")
     if no_port:
         lst = ", ".join(map(str, no_port[:10])) + (f" e mais {len(no_port) - 10}" if len(no_port) > 10 else "")
         res.warnings.insert(0, f"{len(no_port)} linha(s) sem a coluna porta (nome ip plataforma grupo site tags "

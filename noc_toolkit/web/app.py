@@ -2195,6 +2195,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 return redirect(url_for("hosts_import"))
             sug = suggest_columns(text)
             jump_names = sorted((settings().get("jump_hosts") or {}).keys())
+            jump_bad = _jump.chain_errors(settings())
             def_jump = request.form.get("jump_default", "").strip().lower()
             if def_jump and def_jump != "direto" and def_jump not in jump_names:
                 flash(f"Jump host '{def_jump}' não existe — importação sem jump host padrão.", "error")
@@ -2204,11 +2205,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             has_header = request.form.get("has_header") == "1" if mapped else sug["header"]
             try:
                 res = parse_txt(text, columns=cols if mapped else None, skip_header=has_header if mapped else None,
-                                jump_hosts=jump_names, default_jump=def_jump)
+                                jump_hosts=jump_names, default_jump=def_jump, jump_problems=jump_bad)
             except ImportFileError as exc:
                 if mapped:
                     flash(f"{exc}.", "error")
-                    res = parse_txt(text, jump_hosts=jump_names, default_jump=def_jump)
+                    res = parse_txt(text, jump_hosts=jump_names, default_jump=def_jump, jump_problems=jump_bad)
                     mapped = False
                 else:
                     flash(f"Arquivo não aceito: {exc}.", "error")
@@ -2496,6 +2497,30 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         audit("jump-host-teste", name, resultado=res["steps"][-1][0])
         return render_template("jump_hosts.html", max_hops=_jump.MAX_HOPS, rows=_jump_rows(), creds=sorted((s.get("credentials") or {})),
                                test=res, strict=ssh_cfg.get("strict_host_key_checking", True))
+
+    @app.post("/jump-hosts/<name>/testar-caminho")
+    @admin_required
+    def jump_test_chain(name: str):
+        """Testa a cadeia inteira até o jump host (rede, host key e login em cada salto) e mostra onde parou."""
+        s = settings()
+        if name not in _jump.specs(s):
+            abort(404)
+        ssh_cfg = s.get("ssh") or {}
+        r = _jump.test_chain(name, s, env=_dotenv(), timeout=float(ssh_cfg.get("conn_timeout", 15)))
+        res: dict[str, Any] = {"name": name, "steps": [], "chain": r}
+        if r.get("error"):
+            res["steps"].append(("erro", f"Caminho inválido: {r['error']}"))
+        elif r["ok"]:
+            res["steps"].append(("ok", f"Caminho completo: {' → '.join(r['path'])} ({len(r['path'])} saltos)."))
+        else:
+            h = r["hops"][-1]
+            res["steps"].append(("erro", f"Parou no salto {h['n']} de {len(r['path'])} ({h['name']}), etapa "
+                                         f"{h['etapa']}: {h['msg']}."))
+        audit("jump-host-teste-caminho", name, caminho=" > ".join(r.get("path") or []),
+              resultado="ok" if r["ok"] else f"parou em {r.get('stopped') or name}")
+        return render_template("jump_hosts.html", max_hops=_jump.MAX_HOPS, rows=_jump_rows(),
+                               creds=sorted((s.get("credentials") or {})), test=res,
+                               strict=ssh_cfg.get("strict_host_key_checking", True))
 
     @app.post("/jump-hosts/<name>/confiar")
     @admin_required
