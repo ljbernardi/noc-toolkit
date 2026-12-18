@@ -51,6 +51,14 @@ ssh:
 # Painel web com login (noc-toolkit web) — opcional
 # web:
 #   session_hours: 8
+#   session_key_rotation_days: 30   # troca automática da chave dos cookies de sessão; a anterior vale por
+#                                   # session_hours (ninguém é deslogado). 0 = desligada
+#   rate_limit:                 # limite de pedidos por endpoint, por usuário (sem login, por IP); 429 + Retry-After
+#     enabled: true
+#     default: 120/min          # N/s, N/min, N/h (ou N/30s); vale para quem não está em endpoints
+#     endpoints:                # sobre os padrões (login:POST 10/min, runs:POST 6/min, report_pdf 6/min...)
+#       totals_csv: 20/min
+#       marks_state: off        # off = sem limite neste endpoint
 #   cookie_secure: auto         # auto (padrão): cookie Secure quando o acesso chega por HTTPS; true/false fixa
 #   http_notice: true           # aviso para administradores quando o painel é acessado sem HTTPS
 #   hsts: true                  # Strict-Transport-Security nas respostas por HTTPS (o navegador passa a exigir HTTPS)
@@ -151,6 +159,7 @@ backup:
     # bucket: meu-bucket      # S3
     # region: sa-east-1       # S3
     # endpoint: https://s3.exemplo.net   # S3 compatível (MinIO, Wasabi...); vazio = AWS
+    # allow_http: false       # S3: endpoint http:// é recusado (sem TLS). true só em laboratório, com aviso
   verify:                     # teste de restauração (baixa, decifra e confere, sem restaurar); falha = alarme no painel
     enabled: false
     frequency: weekly         # daily | weekly

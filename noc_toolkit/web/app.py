@@ -395,7 +395,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     from ..core import audit as _audit_mod
     _audit_mod.configure(_s0 if (_s0 := _try_settings(settings_path)) else None)
     app = Flask(__name__, template_folder=str(Path(__file__).with_name("templates")), static_folder=None)
-    app.secret_key = _secret_key(state_dir / "web_secret.key")
+    from .sessionkey import SessionKeys
+    skeys = SessionKeys(state_dir, float(web_cfg.get("session_key_rotation_days", 30) or 0),
+                        float(web_cfg.get("session_hours", 8)))
+    skeys.apply(app)                  # chave atual + a anterior (aceita até session_hours depois da troca)
     cs = str(web_cfg.get("cookie_secure", "auto")).strip().lower()
     cookie_mode = "always" if cs in ("true", "1", "yes", "sim") else "never" if cs in ("false", "0", "no", "nao", "não") \
         else "auto"
@@ -433,6 +436,41 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     throttle = Throttle(state_dir / "web_throttle.json")   # erros de login/confirmação: valem após reiniciar
     from .sessions import SessionRegistry
     sessions_reg = SessionRegistry(state_dir, float(web_cfg.get("session_hours", 8)) * 3600)
+    from .ratelimit import RateLimiter
+    limiter = RateLimiter(web_cfg.get("rate_limit") or {})
+    _rl_state: dict[str, Any] = {"cfg": repr(web_cfg.get("rate_limit") or {})}
+
+    def _rate_limit() -> Response | None:
+        """Limite de pedidos por endpoint (web.rate_limit; mudanças no settings.yaml valem sem reiniciar)."""
+        try:
+            cur = (settings().get("web") or {}).get("rate_limit") or {}
+            if repr(cur) != _rl_state["cfg"]:
+                _rl_state["cfg"] = repr(cur)
+                for p in limiter.configure(cur):
+                    logging.getLogger("noc_toolkit.web").warning("%s", p)
+        except Exception:  # noqa: BLE001 — settings quebrado: segue com os limites carregados
+            pass
+        ep = request.endpoint
+        who = f"u:{session['user']}" if session.get("user") and ep not in ("login", "mfa") \
+            else f"ip:{request.remote_addr or '?'}"
+        ok, wait, rule = limiter.hit(ep, request.method, who)
+        if ok:
+            return None
+        key = f"{rule}|{who}"
+        if _rl_state.get(key, 0) < time.time():                 # uma linha de auditoria por janela, não por pedido
+            _rl_state[key] = time.time() + wait
+            audit("limite-requisicoes", ep or "", who=session.get("user") or f"ip {request.remote_addr}",
+                  regra=rule, metodo=request.method)
+        msg = f"muitos pedidos para esta função ({rule}): tente de novo em {wait} s"
+        wants_json = "application/json" in request.headers.get("Accept", "") or \
+            (ep or "").startswith("marks_") or request.path.endswith((".json", ".csv"))
+        if wants_json:
+            resp = Response(json.dumps({"ok": False, "error": msg}, ensure_ascii=False), status=429,
+                            mimetype="application/json")
+        else:
+            resp = Response(render_template("error.html", code=429, msg=msg), status=429)
+        resp.headers["Retry-After"] = str(wait)
+        return resp
 
     def _start_session(name: str) -> str:
         return sessions_reg.new(name, request.remote_addr or "", request.headers.get("User-Agent", ""))
@@ -655,6 +693,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.before_request
     def _auth():
         g.user = None
+        try:
+            if skeys.tick(app):
+                audit("chave-sessao-rotacionada", "state/web_secret.key", who="sistema",
+                      dias=web_cfg.get("session_key_rotation_days", 30))
+        except OSError as exc:                     # state sem gravação: segue com a chave atual
+            logging.getLogger("noc_toolkit.web").warning("rotação da chave de sessão falhou: %s", exc)
         if (request.content_length or 0) > 2 * 1024 * 1024 and request.path != "/backup":
             abort(413)
         if request.method in ("POST", "PUT", "PATCH") and request.content_length is None \
@@ -670,6 +714,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if ccs and request.endpoint not in ("health", "favicon") and geo.allowed(request.remote_addr or "") is False \
                 and not fw.whitelisted(request.remote_addr or ""):
             return _blocked_page(request.remote_addr or "?", "", "", False, countries=ccs)
+        limited = _rate_limit()
+        if limited is not None:
+            return limited
         if request.endpoint in ("login", "app_js", "health", "mfa", "favicon"):
             if request.method == "POST" and not _csrf_ok():
                 # página de login aberta antes de reiniciar o serviço, ou o cookie não voltou: renova e explica
@@ -2509,13 +2556,23 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 try:
                     _i, out, _e = c.exec_command("command -v ssh-keygen || echo SEM", timeout=10)
                     has = "SEM" not in out.read(4096).decode("utf-8", "replace")
-                    res["steps"].append(("ok" if has else "alerta",
-                                         "ssh-keygen disponível: dá para aprender as chaves que o jump host já "
-                                         "conhece." if has else "Sem ssh-keygen/shell no jump host: as chaves dos "
-                                         "equipamentos precisam estar no known_hosts deste servidor."))
-                except Exception:  # noqa: BLE001
-                    res["steps"].append(("alerta", "O jump host não aceita comandos (só encaminhamento): as chaves "
-                                                   "dos equipamentos precisam estar no known_hosts deste servidor."))
+                except Exception:  # noqa: BLE001 — sem exec (só encaminhamento ou só SFTP)
+                    has = None
+                if has:
+                    res["steps"].append(("ok", "ssh-keygen disponível: dá para aprender as chaves que o jump host "
+                                               "já conhece."))
+                else:
+                    try:
+                        c.open_sftp().close()
+                        sftp_ok = True
+                    except Exception:  # noqa: BLE001
+                        sftp_ok = False
+                    why = "Sem ssh-keygen no jump host" if has is False else "O jump host não aceita comandos"
+                    res["steps"].append(("ok", f"{why}: o toolkit lê o known_hosts dele por SFTP (fallback) para "
+                                               "aprender as chaves.") if sftp_ok else
+                                        ("alerta", f"{why} e não tem SFTP: as chaves dos equipamentos precisam estar "
+                                                   "no known_hosts deste servidor (Host keys → Buscar). Instale o "
+                                                   "openssh-client no jump host para o aprendizado funcionar."))
             except Exception as exc:  # noqa: BLE001
                 res["steps"].append(("erro", str(exc)))
             finally:
@@ -4947,6 +5004,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             bad.append("região inválida (ex.: sa-east-1)")
         if endpoint and not re.match(r"^https?://[A-Za-z0-9.\-:\[\]]+/?$", endpoint):
             bad.append("endpoint inválido (ex.: https://s3.exemplo.net)")
+        if proto == "s3" and endpoint.lower().startswith("http://") and f.get("allow_http") != "1":
+            bad.append("endpoint por http:// bloqueado (sem TLS): use https://, ou marque 'Permitir endpoint "
+                       "http://' só em laboratório")
         if keyf and not Path(keyf).is_absolute():
             bad.append("a chave SSH precisa de caminho absoluto")
         ca_file = f.get("ca_file", "").strip()
@@ -4973,7 +5033,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "tls_fingerprint": brem.show_fingerprint(tls_fp) if tls_fp else "",
                 "passive": "1" in f.getlist("passive") or not f.getlist("passive"), "keep": keep,
                 "encrypt": f.get("encrypt") == "1", "bucket": bucket, "region": region,
-                "endpoint": endpoint}
+                "endpoint": endpoint, "allow_http": f.get("allow_http") == "1"}
 
         def mutate(data):
             from ruamel.yaml.comments import CommentedMap

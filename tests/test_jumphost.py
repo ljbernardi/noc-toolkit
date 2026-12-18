@@ -43,6 +43,8 @@ class _JumpSrv(paramiko.ServerInterface):
         return paramiko.OPEN_SUCCEEDED
 
     def check_channel_exec_request(self, channel, command):
+        if self.owner.no_exec:
+            return False
         self.owner.commands.append(command.decode())
         self.execs[channel.get_id()] = command.decode()
         return True
@@ -57,6 +59,9 @@ class FakeJump:
         self.forwarding = True
         self.auth_key = None
         self.forwards, self.commands = [], []
+        self.no_keygen = False          # bastião sem ssh-keygen: responde o marcador e serve o known_hosts por SFTP
+        self.no_exec = False            # bastião sem exec (só encaminhamento/SFTP)
+        self.sftp_files = {}            # caminho -> conteúdo (bytes) servidos por SFTP
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("127.0.0.1", 0))
@@ -75,6 +80,27 @@ class FakeJump:
     def _serve(self, c):
         t = paramiko.Transport(c)
         t.add_server_key(self.key)
+        owner = self
+
+        class _SFTP(paramiko.SFTPServerInterface):
+            def open(self, path, flags, attr):
+                data = owner.sftp_files.get(path)
+                if data is None:
+                    return paramiko.SFTP_NO_SUCH_FILE
+                import io
+                h = paramiko.SFTPHandle(flags)
+                h.readfile = io.BytesIO(data)
+                return h
+
+            def stat(self, path):
+                data = owner.sftp_files.get(path)
+                if data is None:
+                    return paramiko.SFTP_NO_SUCH_FILE
+                a = paramiko.SFTPAttributes()
+                a.st_size, a.st_mode = len(data), 0o100644
+                return a
+            lstat = stat
+        t.set_subsystem_handler("sftp", paramiko.SFTPServer, _SFTP)
         srv = _JumpSrv(self)
         try:
             t.start_server(server=srv)
@@ -120,8 +146,12 @@ class FakeJump:
                 break
             threading.Event().wait(0.05)
         cmd = srv.execs.get(cid, "")
-        if cmd.startswith("ssh-keygen -F"):
+        if cmd.startswith("ssh-keygen -F") and self.no_keygen:
+            ch.sendall(f"{jumphost.NO_KEYGEN}\n".encode())
+        elif cmd.startswith("ssh-keygen -F"):
             ch.sendall(self.known_lines.encode())
+        elif "command -v ssh-keygen" in cmd and self.no_keygen:
+            ch.sendall(b"SEM\n")
         elif "command -v ssh-keygen" in cmd:
             ch.sendall(b"/usr/bin/ssh-keygen\n")
         ch.send_exit_status(0)
@@ -515,6 +545,10 @@ def test_panel_credential_created_on_web_works_on_jump(inst, monkeypatch):
              port=str(jump.port), credential="por-chave", learn_host_keys="1")
         html = post(c, "/jump-hosts/borda-snx-teste/testar").get_data(as_text=True)
         assert "Login com o perfil por-chave aceito (chave SSH)" in html
+        assert "ssh-keygen disponível" in html
+        jump.no_keygen = True                                  # 1.11: sem ssh-keygen, mas com SFTP
+        html = post(c, "/jump-hosts/borda-snx-teste/testar").get_data(as_text=True)
+        assert "Sem ssh-keygen no jump host" in html and "por SFTP (fallback)" in html
     finally:
         jumphost.close_all()
         jump.close()
@@ -563,3 +597,60 @@ def test_panel_credential_login_test_on_device(inst, monkeypatch):
         jumphost.close_all()
         jump.close()
         dev.close()
+
+
+
+def _hashed_line(port, key):
+    """Linha de known_hosts com o nome em hash (HashKnownHosts yes), como o OpenSSH grava."""
+    import base64
+    import hashlib
+    import hmac
+    salt = os.urandom(20)
+    h = hmac.new(salt, f"[127.0.0.1]:{port}".encode(), hashlib.sha1).digest()
+    return f"|1|{base64.b64encode(salt).decode()}|{base64.b64encode(h).decode()} {key.get_name()} {key.get_base64()}\n"
+
+
+def test_learns_key_by_sftp_when_jump_has_no_ssh_keygen(env):
+    """1.11: sem ssh-keygen no jump host, o known_hosts dele é lido por SFTP e conferido pelo paramiko (com hash)."""
+    home, dev, jump = env
+    _trust_jump(home, jump)
+    jump.no_keygen = True
+    other = paramiko.RSAKey.generate(1024)
+    jump.sftp_files = {".ssh/known_hosts": ("# comentario\n@revoked * " + other.get_name() + " "
+                                            + other.get_base64() + "\n" + _hashed_line(dev.port, dev.key)).encode()}
+    with _session(dev, _settings(jump)) as sess:
+        assert "Versatile Routing Platform" in sess.run("display version")
+    assert sess.jump_key == "aprendida"
+    assert dev.key.get_base64() in (home / ".ssh/known_hosts").read_text()
+
+
+def test_learns_key_by_sftp_when_jump_refuses_exec(env):
+    home, dev, jump = env
+    _trust_jump(home, jump)
+    jump.no_exec = True
+    jump.sftp_files = {"/etc/ssh/ssh_known_hosts": _known_line(dev.port, dev.key).encode()}
+    with _session(dev, _settings(jump)) as sess:
+        sess.run("display version")
+    assert sess.jump_key == "aprendida" and not jump.commands
+
+
+def test_sftp_fallback_still_refuses_a_different_key(env):
+    home, dev, jump = env
+    _trust_jump(home, jump)
+    jump.no_keygen = True
+    jump.sftp_files = {".ssh/known_hosts": _known_line(dev.port, paramiko.RSAKey.generate(1024)).encode()}
+    with pytest.raises(Exception):
+        with _session(dev, _settings(jump)):
+            pass
+    assert dev.key.get_base64() not in (home / ".ssh/known_hosts").read_text()
+
+
+def test_lookup_known_lines_handles_hash_ports_and_markers():
+    k = paramiko.RSAKey.generate(1024)
+    lines = [_hashed_line(2222, k).strip(), f"10.0.0.1 {k.get_name()} {k.get_base64()}",
+             f"@cert-authority * {k.get_name()} {k.get_base64()}", "linha estragada",
+             "10.0.0.9 ssh-rsa NAO-E-BASE64!!"]
+    assert jumphost.lookup_known_lines(lines, "[127.0.0.1]:2222") == [(k.get_name(), k.get_base64())]
+    assert jumphost.lookup_known_lines(lines, "10.0.0.1") == [(k.get_name(), k.get_base64())]
+    assert jumphost.lookup_known_lines(lines, "10.0.0.2") == []
+    assert jumphost.lookup_known_lines([], "10.0.0.1") == []

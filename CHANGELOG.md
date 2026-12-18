@@ -18,6 +18,42 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.11.0] - 2026-12-18
+
+### Segurança
+- **Rotação automática da chave de sessão** (`web.session_key_rotation_days`, padrão 30; 0 desliga): a chave que
+  assina os cookies (`state/web_secret.key`) é trocada sozinha. A anterior vai para `state/web_secret.prev.key` e
+  continua aceita só para conferir cookies até `web.session_hours` depois da troca (`SECRET_KEY_FALLBACKS` do Flask
+  3.1): ninguém é deslogado, e um cookie assinado com uma chave vazada deixa de valer no máximo uma rotação +
+  `session_hours` depois. Funciona com vários processos (trava de arquivo; cada um relê a chave). Auditoria
+  `chave-sessao-rotacionada`. A restauração de backup apaga as duas chaves.
+- **Limite de pedidos por endpoint no painel** (`web.rate_limit`): janela deslizante por usuário logado (sem login,
+  por IP). Padrão `120/min`, com limites próprios para login e 2FA (10/min por IP), disparar coleta e PDFs (6/min),
+  CSVs (10/min), a API JSON das tratativas (60/min para gravar, 120/min para ler), testes e ações de backup.
+  Configurável por endpoint (e por método), `off` por endpoint, `enabled: false` geral; mudanças valem sem reiniciar.
+  Passou do limite: 429 com `Retry-After` (JSON nas chamadas JSON) e uma linha `limite-requisicoes` por janela na
+  auditoria.
+- **`noc-toolkit backup re-encrypt`**: os backups cifrados novos saem com scrypt N=2^17 (era 2^15; 128 MiB, mínimo
+  recomendado pela OWASP). O comando regrava os `.enc` antigos de `state/backups` (e, com `--remote`, os do servidor
+  externo) com os parâmetros atuais, decifrando e cifrando em fluxo, sem o backup em claro no disco; só troca o
+  arquivo depois de conferir a tag do original. Opções `--dry-run`, `--force` e arquivos específicos. Auditoria
+  `backup-recifrado`. Os antigos continuam abrindo sem regravar.
+- **Endpoint S3 por `http://` bloqueado**: sem TLS, quem estiver no caminho lê e troca os backups. A aba Backup não
+  grava e o envio, a lista e o download falham. Só em laboratório: `backup.remote.allow_http: true` (ou **Permitir
+  endpoint http://**), com aviso permanente. O S3 também não segue mais redirecionamentos (levariam a assinatura para
+  outro endereço).
+- **Jump host sem `ssh-keygen`: fallback pelo paramiko.** O aprendizado da host key do equipamento usa o
+  `ssh-keygen -F` no jump host (requisito agora documentado: `openssh-client` e permissão de exec). Sem ele, ou sem
+  exec, o toolkit lê por SFTP o `~/.ssh/known_hosts` e o `/etc/ssh/ssh_known_hosts` do jump host e procura o
+  equipamento com o paramiko (entende nomes com hash e `[host]:porta`; ignora `@revoked` e `@cert-authority`). O
+  **Testar** do jump host diz qual caminho vale.
+
+### Recomendado depois de atualizar
+- Quem usa S3 por `http://` (MinIO de laboratório): marque **Permitir endpoint http://** ou troque para `https://`;
+  até lá o envio para.
+- Com backups cifrados: `noc-toolkit backup re-encrypt --remote --dry-run` mostra o que seria regravado; sem
+  `--dry-run`, regrava.
+
 ## [1.10.2] - 2026-12-18
 
 ### Testes

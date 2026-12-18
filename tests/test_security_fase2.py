@@ -108,6 +108,8 @@ def test_remote_encrypt_auto():
     ftp = brem.config({"backup": {"remote": {"protocol": "ftp", "tls": False}}})
     assert any("FTP sem TLS" in x for x in brem.warnings(ftp, {PASSWORD_ENV: "x" * 12}))
     s3 = brem.config({"backup": {"remote": {"protocol": "s3", "endpoint": "http://minio:9000"}}})
+    assert brem.http_blocked(s3)                      # 1.11: bloqueado por padrão (vai para problems, não aviso)
+    s3 = brem.config({"backup": {"remote": {"protocol": "s3", "endpoint": "http://minio:9000", "allow_http": True}}})
     assert any("http://" in x for x in brem.warnings(s3, {PASSWORD_ENV: "x" * 12}))
     # explícito true sem senha: erro (não envia sem cifrar)
     forced = brem.config({"backup": {"remote": {"protocol": "s3", "bucket": "b", "encrypt": True}}})

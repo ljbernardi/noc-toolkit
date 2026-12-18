@@ -39,6 +39,8 @@ DEFAULTS: dict[str, Any] = {
     },
     "web": {                         # painel web com login (noc-toolkit web)
         "session_hours": 8,
+        "session_key_rotation_days": 30,   # troca automática da chave dos cookies de sessão (0 = desligada)
+        "rate_limit": {"enabled": True, "default": "120/min", "endpoints": {}},   # pedidos por endpoint
         "cookie_secure": "auto",     # auto: cookie Secure quando o acesso chega por HTTPS; true/false fixa
         "hsts": True,                # Strict-Transport-Security nas respostas por HTTPS
         "behind_proxy": True,        # confia no X-Forwarded-For/Proto do nginx (1 salto)

@@ -40,7 +40,10 @@ LOCAL_NAME_RE = re.compile(r"^noc-toolkit-backup_\d{8}_\d{6}(?:_[a-z0-9-]{1,40})
 # chave que assina os cookies de sessão do painel: quem tem a chave forja a sessão de qualquer usuário (sem senha
 # nem 2FA). Nunca vai no backup; na restauração, a de um backup antigo é ignorada e a atual é trocada.
 SESSION_KEY = "web_secret.key"
-STATE_SKIP = {"backups", "web_jobs", "web_import", SESSION_KEY, "web_throttle.json", "web_throttle.json.tmp", ".web_throttle.json.lock"}
+SESSION_KEY_PREV = "web_secret.prev.key"
+STATE_SKIP = {"backups", "web_jobs", "web_import", SESSION_KEY, SESSION_KEY_PREV, "web_secret.key.tmp",
+              "web_secret.prev.key.tmp", ".web_secret.lock", "web_throttle.json", "web_throttle.json.tmp",
+              ".web_throttle.json.lock"}
 SECRET_PREFIXES = (".env", "state/")             # restaurados com permissão 600
 RESTORABLE = ("config/", "inventory/", "state/", "reports/", "web/config.php", ".env")
 PHP_CONFIG = "web/config.php"      # código PHP (o painel PHP faz require): só restaurado com pedido explícito
@@ -258,7 +261,8 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
             n = _safe_name(m.name)
             if n == MANIFEST:
                 continue
-            if n in (AUDIT_ARC, f"state/{SESSION_KEY}") or (n == PHP_CONFIG and not php_config):
+            if n in (AUDIT_ARC, f"state/{SESSION_KEY}", f"state/{SESSION_KEY_PREV}") or \
+                    (n == PHP_CONFIG and not php_config):
                 skipped.append(n)
                 continue
             data = tar.extractfile(m).read()  # type: ignore[union-attr]
@@ -308,12 +312,14 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
 def rotate_session_key(state_dir: Path) -> bool:
     """Apaga a chave de sessão do painel: no próximo início o painel gera outra e todas as sessões abertas (e
     qualquer cookie forjado com a chave antiga) deixam de valer. True se havia chave."""
-    p = Path(state_dir) / SESSION_KEY
-    try:
-        p.unlink()
-        return True
-    except FileNotFoundError:
-        return False
+    had = False
+    for name in (SESSION_KEY, SESSION_KEY_PREV):        # a anterior também: cookie antigo não pode sobreviver
+        try:
+            (Path(state_dir) / name).unlink()
+            had = True
+        except FileNotFoundError:
+            pass
+    return had
 
 
 def remote_plain_problem(name: str, path: Path, password: str | None, plain_ok: bool = False) -> str:

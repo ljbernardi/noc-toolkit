@@ -7,6 +7,14 @@ Formato do arquivo ``.tar.gz.enc``::
 A senha fica só no .env (``NOC_BACKUP_ENCRYPTION_PASSWORD``). Sem ela o backup não pode ser restaurado: guarde-a
 fora do servidor. Decifrar: ``noc-toolkit backup --decrypt ARQUIVO.tar.gz.enc`` (ou a restauração, que decifra
 sozinha). A tag GCM confere o arquivo inteiro: senha errada ou arquivo alterado não geram saída.
+
+Os parâmetros do scrypt ficam no cabeçalho de cada arquivo, então arquivos antigos continuam abrindo quando o padrão
+sobe. ``noc-toolkit backup re-encrypt`` regrava os ``.enc`` com os parâmetros atuais (``CURRENT_PARAMS``) e, se
+pedido, com outra senha, sem gravar o backup em claro no disco (decifra e cifra em fluxo; só troca o arquivo depois
+de conferir a tag do original).
+
+Histórico dos parâmetros: até a 1.10 N=2^15, r=8, p=1 (32 MiB); desde a 1.11 N=2^17, r=8, p=1 (128 MiB, o mínimo
+recomendado pela OWASP para scrypt).
 """
 from __future__ import annotations
 
@@ -17,7 +25,8 @@ from pathlib import Path
 MAGIC = b"NOCTKENC1"
 PASSWORD_ENV = "NOC_BACKUP_ENCRYPTION_PASSWORD"
 SUFFIX = ".enc"
-_N_LOG2, _R, _P = 15, 8, 1
+CURRENT_PARAMS = (17, 8, 1)          # (log2 N, r, p) dos arquivos novos
+_N_LOG2, _R, _P = CURRENT_PARAMS
 _HEADER = len(MAGIC) + 3 + 16 + 12
 _TAG = 16
 _CHUNK = 1 << 20
@@ -53,17 +62,39 @@ def _open_out(dst: Path):
     return tmp, os.fdopen(fd, "wb")
 
 
-def encrypt_file(src: Path, dst: Path, password: str) -> Path:
+def params_of(path: Path) -> tuple[int, int, int]:
+    """(log2 N, r, p) do cabeçalho de um .enc."""
+    with Path(path).open("rb") as fh:
+        head = fh.read(len(MAGIC) + 3)
+    if head[:len(MAGIC)] != MAGIC or len(head) < len(MAGIC) + 3:
+        raise CryptError("o arquivo não é um backup cifrado pelo noc-toolkit")
+    return head[len(MAGIC)], head[len(MAGIC) + 1], head[len(MAGIC) + 2]
+
+
+def outdated(path: Path, params: tuple[int, int, int] = CURRENT_PARAMS) -> bool:
+    """True se o arquivo usa scrypt mais fraco que ``params`` (N, r ou p menores)."""
+    n, r, p = params_of(path)
+    return n < params[0] or r < params[1] or p < params[2]
+
+
+def _encryptor(password: str, params: tuple[int, int, int]):
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     if len(password or "") < 12:
         raise CryptError("senha de criptografia curta (mínimo 12 caracteres)")
+    n, r, p = params
     salt, nonce = os.urandom(16), os.urandom(12)
-    enc = Cipher(algorithms.AES(_key(password, salt, _N_LOG2, _R, _P)), modes.GCM(nonce)).encryptor()
+    enc = Cipher(algorithms.AES(_key(password, salt, n, r, p)), modes.GCM(nonce)).encryptor()
     enc.authenticate_additional_data(MAGIC)
+    return enc, MAGIC + bytes([n, r, p]) + salt + nonce
+
+
+def encrypt_file(src: Path, dst: Path, password: str,
+                 params: tuple[int, int, int] = CURRENT_PARAMS) -> Path:
+    enc, header = _encryptor(password, params)
     tmp, out = _open_out(dst)
     try:
         with out, Path(src).open("rb") as fh:
-            out.write(MAGIC + bytes([_N_LOG2, _R, _P]) + salt + nonce)
+            out.write(header)
             for chunk in iter(lambda: fh.read(_CHUNK), b""):
                 out.write(enc.update(chunk))
             out.write(enc.finalize() + enc.tag)
@@ -111,6 +142,56 @@ def decrypt_file(src: Path, dst: Path, password: str) -> Path:
         tmp.unlink(missing_ok=True)
         raise
     return dst
+
+
+def reencrypt_file(path: Path, password: str, new_password: str | None = None,
+                   params: tuple[int, int, int] = CURRENT_PARAMS) -> Path:
+    """Regrava ``path`` (.enc) com ``params`` (e ``new_password``, se dada), no mesmo lugar.
+
+    Decifra e cifra em fluxo, sem o conteúdo em claro no disco; o arquivo novo só substitui o original depois que a
+    tag GCM do original confere (senha errada ou arquivo alterado: CryptError, original intacto). Mantém a data de
+    modificação do original (a ordem dos backups não muda)."""
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    path = Path(path)
+    size = path.stat().st_size
+    if size < _HEADER + _TAG:
+        raise CryptError("arquivo cifrado incompleto")
+    st = path.stat()
+    enc, header = _encryptor(new_password or password, params)
+    tmp, out = _open_out(path)
+    try:
+        with out, path.open("rb") as fh:
+            head = fh.read(_HEADER)
+            if head[:len(MAGIC)] != MAGIC:
+                raise CryptError("o arquivo não é um backup cifrado pelo noc-toolkit")
+            n_log2, r, p = head[len(MAGIC)], head[len(MAGIC) + 1], head[len(MAGIC) + 2]
+            salt = head[len(MAGIC) + 3:len(MAGIC) + 19]
+            nonce = head[len(MAGIC) + 19:_HEADER]
+            fh.seek(size - _TAG)
+            tag = fh.read(_TAG)
+            fh.seek(_HEADER)
+            dec = Cipher(algorithms.AES(_key(password, salt, n_log2, r, p)), modes.GCM(nonce, tag)).decryptor()
+            dec.authenticate_additional_data(MAGIC)
+            out.write(header)
+            left = size - _HEADER - _TAG
+            while left:
+                chunk = fh.read(min(_CHUNK, left))
+                if not chunk:
+                    raise CryptError("arquivo cifrado incompleto")
+                left -= len(chunk)
+                out.write(enc.update(dec.update(chunk)))
+            try:
+                last = dec.finalize()
+            except InvalidTag as exc:
+                raise CryptError("senha de criptografia errada ou arquivo alterado/corrompido") from exc
+            out.write(enc.update(last) + enc.finalize() + enc.tag)
+        os.utime(tmp, (st.st_atime, st.st_mtime))
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return path
 
 
 def plain_name(name: str) -> str:

@@ -2297,7 +2297,9 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
   nunca bloqueados; as falhas continuam na Auditoria). A tela inicial do administrador avisa as falhas das últimas
   24 h e os bloqueios. Estado em `state/web_firewall.json` (600); tudo auditado (`firewall-*`). O IP vem do
   `X-Forwarded-For` do nginx (`web.behind_proxy: true`): mantenha o painel escutando só em 127.0.0.1. O IP vem do `X-Forwarded-For` (ou, na falta, do `X-Real-IP`) e só é aceito quando a conexão vem do próprio nginx (loopback) ou de `web.trusted_proxies` — um cliente direto não forja o IP. Se o nginx não repassar nenhum dos dois, quem tem acesso total vê um aviso no topo do painel com as linhas para pôr no `location` (`proxy_set_header X-Forwarded-For $remote_addr;` e `proxy_set_header X-Real-IP $remote_addr;`), e as falhas de login vindas de 127.0.0.1 não bloqueiam (travaria todos). Acesso direto na porta do painel (túnel SSH) não gera o aviso.
-- **Sessão:** cookie `HttpOnly`, `SameSite=Strict`, assinado com `state/web_secret.key` (600, gerado na primeira vez); expira em `web.session_hours` (8 h). Trocar a senha ou o perfil de um usuário encerra as sessões dele. **Cada sessão é registrada no servidor**
+- **Rotação da chave de sessão** (desde a 1.11): a chave que assina os cookies (`state/web_secret.key`) é trocada sozinha a cada `web.session_key_rotation_days` dias (padrão 30; 0 desliga). A anterior vai para `state/web_secret.prev.key` e continua aceita só para conferir cookies até `web.session_hours` depois da troca: ninguém é deslogado, e um cookie assinado com uma chave vazada deixa de valer no máximo uma rotação + `session_hours` depois. Vários processos do painel: a troca usa trava de arquivo e cada um relê a chave (conferência a cada 5 min). Auditoria `chave-sessao-rotacionada`. A restauração de backup apaga as duas (todos entram de novo).
+- **Limite de pedidos por endpoint** (desde a 1.11, `web.rate_limit`): cada função do painel tem um limite por usuário logado (sem login, por IP), em janela deslizante. Padrão `120/min`; os pesados e os de login têm limites próprios: `login` e `2fa` (POST) 10/min por IP, disparar coleta 6/min, PDF (relatório, problemas, manual) 6/min, Totais e problemas em CSV 10/min, tratativas (API JSON) 60/min para marcar/remover e 120/min para ler, testes de jump host/credencial/backup 10/min, ações de backup 6–10/min. Ajuste em `web.rate_limit.endpoints` pelo nome do endpoint (com `:POST`/`:GET` para um método só), `off` desliga um, `enabled: false` desliga tudo; formato `N/s`, `N/min`, `N/h` (ou `N/30s`). Mudanças valem sem reiniciar. Passou do limite: 429 com `Retry-After` (JSON para as chamadas JSON) e uma linha `limite-requisicoes` na auditoria por janela. A contagem fica na memória de cada processo.
+- **Sessão:** cookie `HttpOnly`, `SameSite=Strict`, assinado com `state/web_secret.key` (600, gerado na primeira vez e trocado conforme a rotação acima); expira em `web.session_hours` (8 h). Trocar a senha ou o perfil de um usuário encerra as sessões dele. **Cada sessão é registrada no servidor**
   (`state/web_sessions.json`, 600: início, último acesso, IP e navegador resumido; nunca senha ou token): o cookie só
   vale se o registro existir, então **Sair** invalida a sessão na hora (um cookie copiado deixa de funcionar) e
   **Minha conta → Sessões abertas** lista as sessões e tem **Encerrar as outras sessões** (auditoria
@@ -2348,7 +2350,15 @@ desligue o aprendizado** (desmarque a opção no cadastro, ou `learn_host_keys: 
 `settings.yaml`). Ligado, a confiança passa para o jump host: se ele for comprometido, apresenta uma chave falsa do
 equipamento e confirma essa mesma chave no `ssh-keygen -F`, e ela fica gravada no known_hosts daqui para sempre, o que
 anula a verificação ponta a ponta. Desligado, as chaves dos equipamentos entram pelo `hostkeys scan` (ou Host keys no
-painel), conferidas por você. O padrão continua ligado por compatibilidade; é escolha do administrador. Uma sessão SSH por jump host é reaproveitada por todos os equipamentos da coleta. O `check-config` valida os jump hosts (host, porta, perfil) e aponta equipamento com jump host inexistente; na lista de sem host key, indica os que serão aceitos pelo jump host. Auditoria: `jump-host-novo`, `jump-host-editado`, `jump-host-apagado`, `jump-host-teste`, `jump-host-confiar` e a ação em lote.
+painel), conferidas por você. O padrão continua ligado por compatibilidade; é escolha do administrador.
+**Requisitos do aprendizado no jump host:** o `ssh-keygen` (pacote `openssh-client`, que todo bastião Linux com OpenSSH
+já tem) e permissão de executar comando pelo usuário do perfil (sem `ForceCommand` que bloqueie). Sem o `ssh-keygen`,
+ou sem exec (bastião que só encaminha), o toolkit usa o **fallback pelo paramiko** (desde a 1.11): lê por SFTP o
+`~/.ssh/known_hosts` do usuário e o `/etc/ssh/ssh_known_hosts` (só leitura, até 4 MB cada) e procura o equipamento
+com o paramiko, que entende os nomes com hash (`HashKnownHosts yes`) e as entradas `[host]:porta`; linhas
+`@revoked` e `@cert-authority` são ignoradas (na dúvida, não aprende). Sem exec e sem SFTP, não aprende: grave as chaves
+pelo `hostkeys scan`. O **Testar** do jump host mostra qual caminho vale: "ssh-keygen disponível", "lê o known_hosts
+dele por SFTP (fallback)" ou o alerta de que não dá para aprender. Uma sessão SSH por jump host é reaproveitada por todos os equipamentos da coleta. O `check-config` valida os jump hosts (host, porta, perfil) e aponta equipamento com jump host inexistente; na lista de sem host key, indica os que serão aceitos pelo jump host. Auditoria: `jump-host-novo`, `jump-host-editado`, `jump-host-apagado`, `jump-host-teste`, `jump-host-confiar` e a ação em lote.
 - **Jump hosts encadeados (até 5, desde a 1.8.0):** no cadastro, **Alcançado por** escolhe o jump host anterior
   (`via: <nome>` no `jump_hosts` do `config/settings.yaml`). O equipamento continua apontando só para o último
   (`jump_host: pop-norte`) e o caminho sai da cadeia, como `ssh -J bastiao-sul,pop-norte`. Cada salto é um canal
@@ -2532,6 +2542,8 @@ noc-toolkit backup --send noc-toolkit-backup_20261211_101500.tar.gz   # só envi
 noc-toolkit backup --decrypt noc-toolkit-backup_20261211_101500_automatico.tar.gz.enc   # decifra um baixado do destino
 noc-toolkit backup --verify                          # teste de restauração do mais recente do destino (sem restaurar)
 noc-toolkit backup --verify --local                  # idem com o mais recente de state/backups
+noc-toolkit backup re-encrypt --dry-run              # lista os .enc com scrypt antigo (state/backups)
+noc-toolkit backup re-encrypt --remote               # regrava os de state/backups e os do servidor externo
 noc-toolkit restore ARQUIVO.tar.gz.enc               # restaura cifrado (senha de NOC_BACKUP_ENCRYPTION_PASSWORD ou pergunta)
 noc-toolkit restore state/backups/noc-toolkit-backup_20261211_101500.tar.gz --check   # só confere
 noc-toolkit restore state/backups/noc-toolkit-backup_20261211_101500.tar.gz           # pede "RESTAURAR"
@@ -2547,6 +2559,10 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
 | `--local` (`backup`) | Com `--verify`: usa `state/backups` em vez do servidor externo (padrão quando `backup.remote` está desligado) | — |
 | `--decrypt ARQUIVO` (`backup`) | Decifra um `.tar.gz.enc` para `.tar.gz` ao lado dele (senha de `NOC_BACKUP_ENCRYPTION_PASSWORD` ou pergunta no terminal). O `restore` decifra sozinho | — |
 | `--send ARQUIVO` (`backup`) | Só envia um backup existente (nome em `state/backups` ou caminho) para o servidor de `backup.remote` | — |
+| `re-encrypt [ARQUIVO...]` (`backup`; os arquivos são o argumento `files`) | Regrava os backups cifrados (`.tar.gz.enc`) com os parâmetros atuais do scrypt (desde a 1.11: N=2^17, r=8, p=1; até a 1.10: N=2^15). Sem ARQUIVO, todos os `.enc` de `state/backups` com parâmetros mais fracos; com ARQUIVO (nome em `state/backups` ou caminho), só eles. Decifra e cifra em fluxo, sem o backup em claro no disco, e só troca o arquivo depois de conferir a tag do original (senha errada ou arquivo alterado: erro, original intacto); mantém a data do arquivo. Senha de `NOC_BACKUP_ENCRYPTION_PASSWORD` (ou pergunta no terminal). Auditoria `backup-recifrado` | — |
+| `--remote` (`backup re-encrypt`) | Também os `.enc` do servidor externo: baixa cada um, regrava e envia de volta com o mesmo nome (o de lá só é trocado se tudo der certo) | só `state/backups` |
+| `--force` (`backup re-encrypt`) | Regrava mesmo os que já estão com os parâmetros atuais (sal e nonce novos) | só os antigos |
+| `--dry-run` (`backup re-encrypt`) | Só lista o que seria regravado (os do servidor externo só são conferidos depois de baixar) | — |
 | `--check` (`restore`) | Só confere o arquivo (manifesto, caminhos), sem restaurar | — |
 | `-y`, `--yes` (`restore`) | Não pergunta a confirmação | — |
 | `--with-php-config` (`restore`) | Restaura também `web/config.php` (código PHP que o painel PHP carrega com `require`). Sem a opção, o atual fica e o do backup é listado como não restaurado | não restaura |
@@ -2554,7 +2570,7 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
 
 | Vai no backup | Não vai |
 |---|---|
-| `config/`, `inventory/`, `.env` (senhas), `state/` (histórico, usuários do painel com 2FA, grupos, alertas de host key), `web/config.php`, cópia do `logs/web-audit.log`, o known_hosts (`ssh/known_hosts`, de `ssh.known_hosts_file`); relatórios só com `--with-reports` | `state/backups/` (outros backups), saídas de coletas do painel (`state/web_jobs/`), **a chave das sessões do painel (`state/web_secret.key`)**, o `.venv` e o código |
+| `config/`, `inventory/`, `.env` (senhas), `state/` (histórico, usuários do painel com 2FA, grupos, alertas de host key), `web/config.php`, cópia do `logs/web-audit.log`, o known_hosts (`ssh/known_hosts`, de `ssh.known_hosts_file`); relatórios só com `--with-reports` | `state/backups/` (outros backups), saídas de coletas do painel (`state/web_jobs/`), **as chaves das sessões do painel (`state/web_secret.key` e `state/web_secret.prev.key`)**, os contadores de bloqueio (`state/web_throttle.json`), o `.venv` e o código |
 
 - O arquivo tem um `MANIFEST.json` com o SHA-256 de cada arquivo. A restauração **confere tudo antes de gravar**
   (recusa caminhos absolutos, `..`, links e qualquer coisa fora das pastas acima) e **gera antes um backup do estado
@@ -2612,7 +2628,9 @@ externo e a lista com baixar, enviar e apagar) e **Restauração** (restaurar um
   errada ou arquivo alterado não geram saída). Senha em `NOC_BACKUP_ENCRYPTION_PASSWORD` no `.env`: no painel,
   **Gerar senha forte** (mostrada uma vez, só para quem gerou e por até 2 minutos; nunca vai no cookie nem na URL) ou defina a sua (mínimo 12), as duas pedem a sua senha do painel. **Guarde a
   senha fora do servidor**: sem ela os backups cifrados não podem ser restaurados. Trocar a senha não recifra os
-  antigos.
+  antigos. Os parâmetros do scrypt ficam no cabeçalho de cada arquivo: desde a 1.11 os novos saem com N=2^17 (128 MiB
+  para derivar a chave, o mínimo recomendado pela OWASP); os antigos (N=2^15) continuam abrindo e são regravados com
+  `noc-toolkit backup re-encrypt` (veja as opções acima).
 - **Backups locais cifrados** (`backup.encrypt_local: true`, ou **Cifrar os backups locais** na aba Backup): todo
   backup gerado em `state/backups` (manual, automático, CLI e a cópia feita antes de uma restauração) sai como
   `.tar.gz.enc` com a mesma senha `NOC_BACKUP_ENCRYPTION_PASSWORD`; o `.tar.gz` em claro é apagado ao terminar a
@@ -2622,8 +2640,12 @@ externo e a lista com baixar, enviar e apagar) e **Restauração** (restaurar um
   em claro como antes.
 - **Criptografia automática** (padrão `backup.remote.encrypt: auto`): o envio é cifrado sempre que existir a senha
   `NOC_BACKUP_ENCRYPTION_PASSWORD`; sem ela, a aba Backup mostra o aviso "os backups saem do servidor SEM
-  criptografia". `true` exige a senha (sem ela não envia); `false` nunca cifra. A aba também avisa FTP sem TLS e
-  endpoint S3 por `http://`.
+  criptografia". `true` exige a senha (sem ela não envia); `false` nunca cifra. A aba também avisa FTP sem TLS.
+- **S3 só por HTTPS** (desde a 1.11): endpoint `http://` é recusado (não grava pela aba Backup, e o envio, a lista e o
+  download falham com "endpoint S3 por http:// bloqueado"), porque sem TLS quem estiver no caminho lê e troca os
+  backups. Só em laboratório (MinIO local, por exemplo): `backup.remote.allow_http: true` (ou **Permitir endpoint
+  http://** na aba), com aviso permanente. O S3 também não segue redirecionamentos: a assinatura (`Authorization`)
+  iria junto para outro endereço.
 - **Restaurar do servidor externo** (aba Restauração): **Listar backups do servidor externo** conecta no destino
   (FTP, SFTP ou S3; SCP não lista) e mostra os backups do toolkit, cifrados ou não. **Baixar e restaurar** pede a sua
   senha e `RESTAURAR`, baixa para `state/backups` (arquivo parcial nunca fica com o nome final), decifra com a senha do

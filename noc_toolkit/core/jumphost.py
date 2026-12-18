@@ -32,7 +32,10 @@ Host keys pelo jump host (com ``ssh.strict_host_key_checking: true``):
 2. a chave do **equipamento** é aceita se já estiver no known_hosts deste servidor (pelo IP/nome do inventário);
 3. se não estiver e ``learn_host_keys`` estiver ligado, pergunta ao jump host (``ssh-keygen -F``, no
    ``~/.ssh/known_hosts`` do usuário e no ``/etc/ssh/ssh_known_hosts``) — se o jump host já conhece o
-   equipamento **com a mesma chave** que ele apresentou agora, a chave é gravada aqui e a conexão segue;
+   equipamento **com a mesma chave** que ele apresentou agora, a chave é gravada aqui e a conexão segue.
+   Requisito: ``ssh-keygen`` (pacote openssh-client) no jump host e permissão de executar comando. Sem ele (ou sem
+   exec, só SFTP), o toolkit lê esses dois arquivos por SFTP e procura o equipamento com o paramiko (entende os
+   nomes com hash, ``HashKnownHosts yes``); sem exec e sem SFTP, não aprende;
 4. fora isso, a conexão é recusada como antes (chave desconhecida).
 """
 from __future__ import annotations
@@ -413,20 +416,83 @@ def users_of(name: str, settings: dict[str, Any]) -> list[str]:
     return sorted(n for n, s in specs(settings).items() if s.via == name)
 
 
+NO_KEYGEN = "#NOCTK-SEM-SSH-KEYGEN"
+KNOWN_FILES = (".ssh/known_hosts", "/etc/ssh/ssh_known_hosts")    # relativo = na pasta do usuário (SFTP)
+MAX_KNOWN_BYTES = 4 * 1024 * 1024
+
+
+def lookup_known_lines(lines: list[str], spec: str) -> list[tuple[str, str]]:
+    """(tipo, base64) de ``spec`` (host ou [host]:porta) em linhas de known_hosts, pelo paramiko: entende nomes com
+    hash (|1|...) e curingas como o ssh-keygen -F. Linhas @revoked/@cert-authority são ignoradas."""
+    import os
+    import tempfile
+
+    import paramiko
+    from paramiko.hostkeys import HostKeyEntry
+    keep = []
+    for ln in (x.strip() for x in lines):
+        if not ln or ln.startswith(("#", "@")):
+            continue
+        try:                                   # linha estragada não derruba as outras
+            if HostKeyEntry.from_line(ln) is not None:
+                keep.append(ln)
+        except Exception:  # noqa: BLE001
+            continue
+    if not keep:
+        return []
+    fd, tmp = tempfile.mkstemp(prefix=".noctk-kh-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(keep) + "\n")
+        hk = paramiko.HostKeys()
+        try:
+            hk.load(tmp)
+        except Exception:  # noqa: BLE001 — linha que o paramiko não entende: as outras valem
+            return []
+        found = hk.lookup(spec)
+        return [(k, v.get_base64()) for k, v in (found or {}).items()]
+    finally:
+        os.unlink(tmp)
+
+
+def _sftp_known(c: Any, name: str, host: str, port: int) -> list[tuple[str, str]]:
+    """Fallback sem ssh-keygen (ou sem exec): lê o known_hosts do jump host por SFTP (só leitura)."""
+    try:
+        sftp = c.open_sftp()
+    except Exception as exc:  # noqa: BLE001 — sem SFTP também: não aprende
+        log.info("jump host %s: sem ssh-keygen e sem SFTP (%s); não dá para aprender chaves", name, exc)
+        return []
+    lines: list[str] = []
+    try:
+        for path in KNOWN_FILES:
+            try:
+                with sftp.open(path, "r") as fh:
+                    lines += fh.read(MAX_KNOWN_BYTES).decode("utf-8", "replace").splitlines()
+            except OSError:
+                continue
+    finally:
+        sftp.close()
+    return lookup_known_lines(lines, hostspec(host, port))
+
+
 def _jump_known(name: str, settings: dict[str, Any], host: str, port: int) -> list[tuple[str, str]]:
-    """(tipo, base64) que o jump host tem no known_hosts dele para o equipamento (ssh-keygen -F)."""
+    """(tipo, base64) que o jump host tem no known_hosts dele para o equipamento: ``ssh-keygen -F``; sem ele (ou sem
+    exec), leitura dos arquivos por SFTP e busca pelo paramiko."""
     if not HOST_RE.match(host):
         return []
     spec = shlex.quote(hostspec(host, port))
     cmd = (f"ssh-keygen -F {spec} 2>/dev/null; ssh-keygen -F {spec} -f /etc/ssh/ssh_known_hosts 2>/dev/null; "
-           "true")
+           f"command -v ssh-keygen >/dev/null 2>&1 || echo '{NO_KEYGEN}'")
     c = client(name, settings)
     try:
         _in, out, _err = c.exec_command(cmd, timeout=15)  # host validado (HOST_RE) e passado por shlex.quote  # nosec B601
         text = out.read(256 * 1024).decode("utf-8", "replace")
-    except Exception as exc:  # noqa: BLE001 — bastião sem shell/exec: só não aprende
-        log.info("jump host %s: não consegui consultar o known_hosts dele (%s)", name, exc)
-        return []
+    except Exception as exc:  # noqa: BLE001 — bastião sem shell/exec: tenta por SFTP
+        log.info("jump host %s: sem exec (%s); lendo o known_hosts dele por SFTP", name, exc)
+        return _sftp_known(c, name, host, port)
+    if NO_KEYGEN in text:
+        log.info("jump host %s: sem ssh-keygen; lendo o known_hosts dele por SFTP", name)
+        return _sftp_known(c, name, host, port)
     keys = []
     for ln in text.splitlines():
         ln = ln.strip()
