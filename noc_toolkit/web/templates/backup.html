@@ -82,7 +82,8 @@
   <div class="bkp" data-proto="ftp"><label>Arquivo de CA (PEM, caminho absoluto; vazio = CAs do sistema)</label><input name="ca_file" class="mono" value="{{ rcfg.ca_file or '' }}" placeholder="/etc/ssl/certs/ca-interna.pem"></div>
   <div class="bkp" data-proto="s3"><label>Bucket</label><input name="bucket" value="{{ rcfg.bucket or '' }}"></div>
   <div class="bkp" data-proto="s3"><label>Região</label><input name="region" value="{{ rcfg.region or 'us-east-1' }}" placeholder="sa-east-1"></div>
-  <div class="bkp" data-proto="s3"><label>Endpoint (S3 compatível; vazio = AWS)</label><input name="endpoint" value="{{ rcfg.endpoint or '' }}" placeholder="https://s3.exemplo.net"></div>
+  <div class="bkp" data-proto="s3"><label>Endpoint (S3 compatível; vazio = AWS)</label><input name="endpoint" value="{{ rcfg.endpoint or '' }}" placeholder="https://s3.exemplo.net">
+    <label class="small"><input type="checkbox" name="allow_http" value="1"{{ ' checked' if rcfg.allow_http }}> Permitir endpoint http:// (só laboratório: sem TLS, as chaves assinadas e o arquivo passam abertos)</label></div>
   <div class="bkp" data-proto="s3"><label>Access key {% if has_s3 %}<span class="pill ok">gravadas</span>{% endif %}</label><input type="password" name="s3_access" autocomplete="new-password"></div>
   <div class="bkp" data-proto="s3"><label>Secret key</label><input type="password" name="s3_secret" autocomplete="new-password">{% if has_s3 %}<label class="small"><input type="checkbox" name="s3_clear" value="1"> remover as chaves</label>{% endif %}</div>
   <div><label><input type="checkbox" name="encrypt" value="1"{{ ' checked' if rcfg.encrypt }}> Cifrar antes de enviar (AES-256-GCM)</label>

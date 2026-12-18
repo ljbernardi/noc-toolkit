@@ -35,7 +35,7 @@ REMOTE_DEFAULTS: dict[str, Any] = {
     "enabled": False, "protocol": "sftp", "host": "", "port": 0, "username": "", "password_env": PASSWORD_ENV,
     "key_file": "", "path": "noc-toolkit", "tls": True, "tls_verify": True, "tls_fingerprint": "", "ca_file": "",
     "passive": True, "keep": 0, "timeout": 60,
-    "bucket": "", "region": "us-east-1", "endpoint": "", "access_key_env": S3_ACCESS_ENV,
+    "bucket": "", "region": "us-east-1", "endpoint": "", "allow_http": False, "access_key_env": S3_ACCESS_ENV,
     "secret_key_env": S3_SECRET_ENV, "encrypt": "auto",
 }
 
@@ -96,6 +96,7 @@ def config(settings: dict[str, Any]) -> dict[str, Any]:
             else "auto"
     cfg["encrypt"] = e
     cfg["tls_verify"] = cfg.get("tls_verify") is not False
+    cfg["allow_http"] = cfg.get("allow_http") is True
     cfg["ca_file"] = str(cfg.get("ca_file") or "")
     try:
         cfg["tls_fingerprint"] = norm_fingerprint(cfg.get("tls_fingerprint"))
@@ -123,9 +124,20 @@ def warnings(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
     if cfg["protocol"] == "ftp" and cfg.get("tls") and not cfg.get("tls_verify") and not cfg.get("tls_fingerprint"):
         out.append("FTPS sem conferir o certificado: quem estiver no caminho pode se passar pelo servidor (pega a "
                    "senha e troca os backups) — ligue 'Conferir o certificado' ou fixe a fingerprint")
-    if cfg["protocol"] == "s3" and str(cfg.get("endpoint") or "").lower().startswith("http://"):
-        out.append("endpoint S3 por http://: o arquivo passa sem TLS — use https://")
+    if cfg["protocol"] == "s3" and str(cfg.get("endpoint") or "").lower().startswith("http://") and cfg["allow_http"]:
+        out.append("endpoint S3 por http:// liberado (backup.remote.allow_http: true): chaves assinadas e o arquivo "
+                   "passam sem TLS — só para laboratório; em produção use https://")
     return out
+
+
+def http_blocked(cfg: dict[str, Any]) -> bool:
+    """Endpoint S3 por http:// sem a liberação explícita (backup.remote.allow_http: true)."""
+    return cfg.get("protocol") == "s3" and str(cfg.get("endpoint") or "").strip().lower().startswith("http://") \
+        and not cfg.get("allow_http")
+
+
+HTTP_BLOCKED_MSG = ("endpoint S3 por http:// bloqueado: sem TLS, quem estiver no caminho lê e troca os backups. Use "
+                    "https://. Só em laboratório: backup.remote.allow_http: true")
 
 
 def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
@@ -143,6 +155,8 @@ def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
         if not env.get(str(cfg.get("access_key_env") or "")) or not env.get(str(cfg.get("secret_key_env") or "")):
             out.append(f"grave a access key e a secret key (.env: {cfg.get('access_key_env')}, "
                        f"{cfg.get('secret_key_env')})")
+        if http_blocked(cfg):
+            out.append(HTTP_BLOCKED_MSG)
         return out
     if not cfg.get("host"):
         out.append("informe o servidor")
@@ -549,6 +563,8 @@ def _s3_base(cfg: dict[str, Any]) -> tuple[str, str, str]:
         u = urllib.parse.urlsplit(ep)
         if u.scheme not in ("https", "http") or not u.netloc:
             raise RemoteError(f"endpoint S3 inválido: {ep} (use https://servidor[:porta])")
+        if u.scheme == "http" and not cfg.get("allow_http"):
+            raise RemoteError(HTTP_BLOCKED_MSG)
         return f"{u.scheme}://{u.netloc}", u.netloc, "/" + bucket
     host = f"{bucket}.s3.{cfg.get('region') or 'us-east-1'}.amazonaws.com"
     return f"https://{host}", host, ""
@@ -585,6 +601,14 @@ def sigv4(method: str, host: str, path: str, query: dict[str, str], headers: dic
     return f"AWS4-HMAC-SHA256 Credential={access}/{scope}, SignedHeaders={signed}, Signature={sig}"
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ANN201
+        raise urllib.error.HTTPError(req.full_url, code, f"redirecionamento para {newurl} recusado", headers, fp)
+
+
+_NO_REDIRECT = urllib.request.build_opener(_NoRedirectHandler)
+
+
 def _s3_request(cfg: dict[str, Any], env: dict[str, str], method: str, key: str = "",
                 query: dict[str, str] | None = None, body: Any = b"", size: int | None = None,
                 payload_hash: str | None = None, sink: Any = None) -> bytes:
@@ -604,7 +628,8 @@ def _s3_request(cfg: dict[str, Any], env: dict[str, str], method: str, key: str 
     if size is not None:
         req.add_header("Content-Length", str(size))
     try:
-        with urllib.request.urlopen(req, timeout=cfg["timeout"]) as r:  # noqa: S310  # só http(s): _s3_base  # nosec B310
+        # sem seguir redirecionamento: levaria a assinatura (Authorization) para outro endereço, até por http://
+        with _NO_REDIRECT.open(req, timeout=cfg["timeout"]) as r:  # só http(s): _s3_base  # nosec B310
             if sink is not None:
                 for chunk in iter(lambda: r.read(1 << 20), b""):
                     sink.write(chunk)

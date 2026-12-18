@@ -33,7 +33,7 @@ Há dois perfis:
 
 Grupos (Configurações → Grupos) liberam módulos específicos para usuários de leitura, inclusive a permissão de executar coletas.
 
-Em **Minha conta** (clique no seu nome, no topo) você troca a senha, ativa o 2FA, escolhe o tema de cores e vê as **sessões abertas** da sua conta, com **Encerrar as outras sessões** (use se esqueceu o painel aberto em outro computador). **Sair** encerra a sessão no servidor na hora. O botão Automático/Claro/Escuro troca o modo de cor e **modo TV** abre a visão para a tela de parede do NOC.
+Em **Minha conta** (clique no seu nome, no topo) você troca a senha, ativa o 2FA, escolhe o tema de cores e vê as **sessões abertas** da sua conta, com **Encerrar as outras sessões** (use se esqueceu o painel aberto em outro computador). **Sair** encerra a sessão no servidor na hora. Cada função do painel tem um limite de pedidos por minuto: a mensagem "muitos pedidos para esta função" diz quantos segundos esperar (ajuste em `web.rate_limit`). O botão Automático/Claro/Escuro troca o modo de cor e **modo TV** abre a visão para a tela de parede do NOC.
 
 Ajuda no painel: o botão **?** ao lado do título de cada tela abre a seção deste manual sobre ela. No menu **Manual**, o campo de busca mostra só as seções com todas as palavras digitadas (Enter vai para a primeira ocorrência, Esc limpa) e **Exportar PDF** baixa o manual inteiro para impressão ou treinamento.
 

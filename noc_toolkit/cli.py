@@ -362,6 +362,16 @@ def build_parser() -> argparse.ArgumentParser:
                         description="Gera em state/backups um tar.gz com config/, inventory/, .env, state/ (histórico, "
                                     "usuários do painel), web/config.php e uma cópia do log de auditoria. Contém "
                                     "senhas: permissão 600. Registrado na auditoria.")
+    bk.add_argument("action", nargs="?", choices=["re-encrypt"], default=None,
+                    help="re-encrypt: regrava os backups cifrados (.tar.gz.enc) com os parâmetros atuais do scrypt "
+                         "(os de state/backups; com --remote, também os do servidor externo)")
+    bk.add_argument("files", nargs="*", metavar="ARQUIVO",
+                    help="com re-encrypt: só estes arquivos (nome em state/backups ou caminho)")
+    bk.add_argument("--remote", action="store_true",
+                    help="com re-encrypt: também os .enc do servidor externo (baixa, regrava e envia de volta)")
+    bk.add_argument("--force", action="store_true",
+                    help="com re-encrypt: regrava mesmo os que já estão com os parâmetros atuais (sal e nonce novos)")
+    bk.add_argument("--dry-run", action="store_true", help="com re-encrypt: só lista o que seria regravado")
     bk.add_argument("--with-reports", action="store_true", help="inclui a pasta de relatórios")
     bk.add_argument("--label", default="", help="identificação no nome do arquivo (ex.: antes-da-migracao)")
     bk.add_argument("--auto", action="store_true",
@@ -556,6 +566,90 @@ def cmd_tag_fix(args) -> int:
     return EXIT_OK
 
 
+def _backup_reencrypt(args, settings: dict, state_dir: Path, benv: dict, enc_password, audit_fn) -> int:
+    """backup re-encrypt: .enc antigos (scrypt mais fraco) regravados com os parâmetros atuais."""
+    import tempfile
+
+    from .core import backup as bk
+    from .core import backup_remote as brem
+    from .core.backup_crypt import CURRENT_PARAMS, CryptError, outdated, params_of, reencrypt_file
+    cur = "N=2^%d r=%d p=%d" % CURRENT_PARAMS
+    bdir = bk.backup_dir(state_dir)
+    if args.files:
+        local = [Path(f) if ("/" in f or Path(f).is_file()) else bdir / f for f in args.files]
+    else:
+        local = sorted(bdir.glob("*.enc")) if bdir.is_dir() else []
+    todo, skipped, bad = [], [], []
+    for p in local:
+        try:
+            (todo if args.force or outdated(p) else skipped).append(p)
+        except (OSError, CryptError) as exc:
+            bad.append(f"{p.name}: {exc}")
+    rcfg = brem.config(settings)
+    remote_todo: list[str] = []
+    if args.remote:
+        if not rcfg.get("enabled"):
+            print("ERRO: --remote sem servidor externo ligado (backup.remote.enabled)", file=sys.stderr)
+            return EXIT_ERROR
+        try:
+            names = [b["name"] for b in brem.list_remote(rcfg, benv, settings.get("ssh") or {})
+                     if b["name"].endswith(".enc") and (not args.files or b["name"] in args.files)]
+        except brem.RemoteError as exc:
+            print(f"ERRO: não consegui listar o servidor externo: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        remote_todo = names           # parâmetros só aparecem depois de baixar: --dry-run lista todos
+    print(f"Parâmetros atuais do scrypt: {cur}")
+    for p in todo:
+        try:
+            print(f"  regravar {p.name} (hoje N=2^%d r=%d p=%d)" % params_of(p))
+        except (OSError, CryptError):
+            print(f"  regravar {p.name}")
+    for p in skipped:
+        print(f"  já atual {p.name}")
+    for n in remote_todo:
+        print(f"  servidor externo: {n} (baixa e confere)")
+    for b in bad:
+        print(f"  ERRO {b}", file=sys.stderr)
+    if args.dry_run or not (todo or remote_todo):
+        if not (todo or remote_todo):
+            print("Nada para regravar.")
+        return EXIT_ERROR if bad else EXIT_OK
+    pw = enc_password()
+    if not pw:
+        from .core.backup_crypt import PASSWORD_ENV
+        print(f"ERRO: informe a senha (variável {PASSWORD_ENV} ou terminal)", file=sys.stderr)
+        return EXIT_ERROR
+    done = 0
+    for p in todo:
+        try:
+            old = params_of(p)
+            reencrypt_file(p, pw)
+            done += 1
+            print(f"OK {p.name}")
+            audit_fn("backup-recifrado", p.name, de="N=2^%d r=%d p=%d" % old, para=cur)
+        except (OSError, CryptError) as exc:
+            bad.append(f"{p.name}: {exc}")
+            print(f"ERRO {p.name}: {exc} (original intacto)", file=sys.stderr)
+    for n in remote_todo:
+        with tempfile.TemporaryDirectory(dir=bdir if bdir.is_dir() else None, prefix=".recifrar-") as td:
+            try:
+                got = brem.fetch(rcfg, benv, n, Path(td), settings.get("ssh") or {})
+                if not args.force and not outdated(got):
+                    print(f"já atual (servidor externo) {n}")
+                    continue
+                old = params_of(got)
+                reencrypt_file(got, pw)
+                brem.send(got, dict(rcfg, keep=0, encrypt=False), benv, settings.get("ssh") or {})
+                done += 1
+                print(f"OK (servidor externo) {n}")
+                audit_fn("backup-recifrado", n, origem=brem.describe(rcfg), de="N=2^%d r=%d p=%d" % old, para=cur)
+            except (OSError, CryptError, brem.RemoteError) as exc:
+                bad.append(f"{n}: {exc}")
+                print(f"ERRO (servidor externo) {n}: {exc} (o arquivo de lá não foi trocado)", file=sys.stderr)
+    print(f"Regravados: {done}; com erro: {len(bad)}")
+    return EXIT_ERROR if bad else EXIT_OK
+
+
 def cmd_backup(args) -> int:
     """backup / restore: dados da aplicação, com registro na auditoria."""
     import getpass
@@ -614,6 +708,9 @@ def cmd_backup(args) -> int:
               f"{res.get('error')}" + ("; alarme aberto no painel" if res["alarm_change"] == "aberto" else ""),
               file=sys.stderr)
         return EXIT_ERROR
+    if args.command == "backup" and getattr(args, "action", None) == "re-encrypt":
+        return _backup_reencrypt(args, settings, state_dir, benv, enc_password,
+                                 lambda a, t, **kw: audit.write(log_dir, who, "cli", a, t, **kw))
     if args.command == "backup" and getattr(args, "decrypt", ""):
         from .core.backup_crypt import CryptError, decrypt_file, is_encrypted, plain_name
         src = Path(args.decrypt)
@@ -2195,6 +2292,9 @@ def main(argv: list[str] | None = None) -> int:
     # painel usam essa ordem) — junta aqui; qualquer outra sobra continua sendo erro, como no parse_args.
     if extra and args.command == "schedule" and not any(x.startswith("-") for x in extra):
         args.jobs = list(args.jobs or []) + extra
+    elif extra and args.command == "backup" and getattr(args, "action", None) == "re-encrypt" \
+            and not any(x.startswith("-") for x in extra):
+        args.files = list(args.files or []) + extra            # "backup re-encrypt --force ARQUIVO" no 3.10/3.11
     elif extra:
         parser.error("unrecognized arguments: " + " ".join(extra))
     if args.command not in ("web", "web-user", "web-firewall", "backup", "restore", "hostkeys"):   # não precisam das senhas

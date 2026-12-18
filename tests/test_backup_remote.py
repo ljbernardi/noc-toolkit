@@ -91,7 +91,7 @@ def s3(monkeypatch):
     _S3.store, _S3.auths = {}, []
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _S3)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    yield {"protocol": "s3", "bucket": "bkt", "endpoint": f"http://127.0.0.1:{srv.server_port}", "path": "noc",
+    yield {"protocol": "s3", "bucket": "bkt", "endpoint": f"http://127.0.0.1:{srv.server_port}", "allow_http": True, "path": "noc",
            "region": "sa-east-1"}
     srv.shutdown()
 

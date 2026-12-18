@@ -2071,7 +2071,7 @@ def test_backup_tabs_auto_and_remote(inst, monkeypatch):
     _th.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         r = post(c, "/backup/externo", enabled="1", protocol="s3", bucket="meu-bkt", region="sa-east-1",
-                 endpoint=f"http://127.0.0.1:{srv.server_port}", path="noc", keep="3",
+                 endpoint=f"http://127.0.0.1:{srv.server_port}", allow_http="1", path="noc", keep="3",
                  s3_access="AKIAPAINEL", s3_secret="SEGREDO-S3-xyz")
         assert r.status_code == 302
         yml = (root / "config" / "settings.yaml").read_text()
@@ -2144,7 +2144,7 @@ def test_backup_encryption_remote_restore_and_home_alert(inst, monkeypatch):
         assert pw not in c.get("/backup").get_data(as_text=True)                    # só uma vez
         assert pw not in (root / "logs" / "web-audit.log").read_text()
         post(c, "/backup/externo", enabled="1", protocol="s3", bucket="bkt", region="sa-east-1", encrypt="1",
-             endpoint=f"http://127.0.0.1:{srv.server_port}", s3_access="AKIA", s3_secret="SEGREDO")
+             endpoint=f"http://127.0.0.1:{srv.server_port}", allow_http="1", s3_access="AKIA", s3_secret="SEGREDO")
         post(c, "/backup", action="gerar", label="para-enviar")
         name = next((root / "state" / "backups").glob("*_para-enviar.tar.gz")).name
         post(c, "/backup/enviar", name=name)
@@ -2243,7 +2243,7 @@ def test_remote_restore_refuses_unencrypted_and_keeps_php(inst, monkeypatch):
     _th.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         post(c, "/backup/externo", enabled="1", protocol="s3", bucket="bkt", region="sa-east-1",
-             endpoint=f"http://127.0.0.1:{srv.server_port}", s3_access="AKIA", s3_secret="SEGREDO")
+             endpoint=f"http://127.0.0.1:{srv.server_port}", allow_http="1", s3_access="AKIA", s3_secret="SEGREDO")
         (root / "web").mkdir(exist_ok=True)
         php = root / "web" / "config.php"
         php.write_text("<?php return ['tv_refresh' => 60];\n")
