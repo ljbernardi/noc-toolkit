@@ -1,5 +1,8 @@
 # Checagem de segurança semanal, mesmo sem mudança no código: uma vulnerabilidade publicada depois da release só
 # aparece se alguém rodar o pip-audit de novo. Mesma checagem do job "security" do CI (scripts/security_check.sh).
+# O job "lock" instala os locks com hash num ambiente limpo em cada Python suportado (scripts/lock_deps.sh --check):
+# pacote removido do PyPI, arquivo com hash diferente do lock ou sem wheel para uma versão do Python aparecem aqui,
+# antes de quebrar o update.sh nos servidores.
 # Falha = e-mail do GitHub Actions para quem mantém o repositório. Rodar na hora: Actions → Segurança semanal →
 # Run workflow.
 name: Segurança semanal
@@ -24,3 +27,17 @@ jobs:
         run: |
           pip install -q bandit pip-audit
           bash scripts/security_check.sh
+
+  lock:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Locks com hash instalam do PyPI (requirements.hashes.lock e requirements-keyring.hashes.lock)
+        run: bash scripts/lock_deps.sh --check

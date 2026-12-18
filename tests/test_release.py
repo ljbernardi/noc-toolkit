@@ -160,3 +160,14 @@ def test_install_deps_hides_only_the_editable_warning(tmp_path):
     assert r.returncode == 0 and "outro aviso importante" in r.stderr and "BuildBackendWarning" not in r.stderr
     r = run("ERROR: falhou de verdade", True)
     assert r.returncode != 0 and "falhou de verdade" in r.stderr and "não consegui instalar" in r.stderr
+
+
+def test_weekly_lock_check_and_python_matrix():
+    """1.10.2: locks instalados do zero toda semana em cada Python suportado; CI de 3.10 a 3.14."""
+    import yaml
+    sec = yaml.safe_load((ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8"))
+    lock = sec["jobs"]["lock"]
+    assert lock["strategy"]["matrix"]["python-version"] == ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    assert any("lock_deps.sh --check" in (s.get("run") or "") for s in lock["steps"])
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    assert ci["jobs"]["test"]["strategy"]["matrix"]["python-version"] == ["3.10", "3.11", "3.12", "3.13", "3.14"]
