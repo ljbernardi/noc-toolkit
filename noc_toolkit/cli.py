@@ -2292,6 +2292,9 @@ def main(argv: list[str] | None = None) -> int:
     # painel usam essa ordem) — junta aqui; qualquer outra sobra continua sendo erro, como no parse_args.
     if extra and args.command == "schedule" and not any(x.startswith("-") for x in extra):
         args.jobs = list(args.jobs or []) + extra
+    elif extra and args.command == "backup" and getattr(args, "action", None) == "re-encrypt" \
+            and not any(x.startswith("-") for x in extra):
+        args.files = list(args.files or []) + extra            # "backup re-encrypt --force ARQUIVO" no 3.10/3.11
     elif extra:
         parser.error("unrecognized arguments: " + " ".join(extra))
     if args.command not in ("web", "web-user", "web-firewall", "backup", "restore", "hostkeys"):   # não precisam das senhas
