@@ -46,5 +46,17 @@ grep -q -- "--hash=sha256:" "$LOCK" || die "$LOCK sem hashes (gere com scripts/l
 echo "Dependências conferidas por hash: $(basename "$LOCK")"
 "$PIP" install -q --require-hashes --no-deps -r "$LOCK"
 echo "noc-toolkit: ${TARGET[*]}"
-"$PIP" install -q --no-deps --upgrade "${TARGET[@]}"
+# a instalação editável (-e .) faz o setuptools imprimir um aviso genérico ("Editable installation... folders in your
+# working directory") a cada vez: deu certo, a saída é omitida; deu errado, aparece inteira
+OUT=$(mktemp)
+trap 'rm -f "$OUT"' EXIT
+if ! "$PIP" install -q --no-deps --upgrade "${TARGET[@]}" >"$OUT" 2>&1; then
+  cat "$OUT" >&2
+  die "não consegui instalar ${TARGET[*]}"
+fi
+# só o aviso conhecido sai; qualquer outra mensagem (outro aviso, por exemplo) continua aparecendo
+NOISE='BuildBackendWarning|editable_wheel\.py|Editable installation|\*{10,}|Please be careful with folders'
+NOISE+='|name as your package as they may take precedence|^[[:space:]]*!![[:space:]]*$|with strategy, WheelFile'
+NOISE+='|^[[:space:]]*$'
+grep -Ev "$NOISE" "$OUT" >&2 || true
 "$PIP" check
