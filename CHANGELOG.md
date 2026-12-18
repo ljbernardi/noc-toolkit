@@ -18,6 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.10.2] - 2026-12-18
+
+### Testes
+- **Locks conferidos toda semana** (`.github/workflows/security.yml`, job `lock`): toda segunda (e sob demanda),
+  `scripts/lock_deps.sh --check` instala os dois locks com hash num ambiente limpo em cada Python de 3.10 a 3.14.
+  Pacote removido do PyPI, arquivo com hash diferente do lock ou versão sem wheel para algum Python aparecem antes de
+  quebrar o `update.sh` nos servidores (falha = e-mail do GitHub Actions).
+- **CI com Python 3.11** na matriz de testes (agora 3.10 a 3.14, com as versões mais novas permitidas das
+  dependências). O 3.11 com as versões do lock já era coberto pelo job `panel-debian (bookworm)`.
+
 ## [1.10.1] - 2026-12-18
 
 ### Corrigido

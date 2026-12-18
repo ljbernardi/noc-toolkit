@@ -62,7 +62,7 @@ Manual de operação do dia a dia (telas do painel, rotina do turno, problemas c
 
 ## 1. Requisitos
 
-- Python **3.10+** (o CI testa 3.10, 3.12, 3.13 e 3.14; no 3.14, com as dependências do lock conferidas por hash, como nos servidores)
+- Python **3.10+** (o CI testa de 3.10 a 3.14; no 3.14 e no Debian 12/13, com as dependências do lock conferidas por hash, como nos servidores; toda segunda, os locks são instalados do zero em cada versão)
 - Acesso SSH aos equipamentos a partir da máquina que executa o toolkit
 - Usuário somente leitura nos equipamentos (seção 12)
 
