@@ -110,6 +110,10 @@ credentials:
 #     credential: bastiao        # perfil em credentials
 #     learn_host_keys: true
 #     description: Bastião da regional Sul
+#   pop-norte:                 # só alcançável a partir do bastiao-sul (encadeado, até 5 jump hosts)
+#     host: 172.16.9.10
+#     credential: bastiao
+#     via: bastiao-sul
 
 # Backup automático (cron) e envio para servidor externo. Pelo painel: Configurações → Backup.
 # Segredos só no .env: NOC_BACKUP_REMOTE_PASSWORD (FTP/SFTP/SCP), NOC_BACKUP_KEY_PASSPHRASE (chave SSH

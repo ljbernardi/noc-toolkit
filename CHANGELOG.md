@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.8.0] - 2026-12-18
+
+### Adicionado
+- **Jump hosts encadeados (até 5)**: campo **Alcançado por** no cadastro (`via` em `jump_hosts`). O equipamento aponta
+  para o último jump host e o caminho sai da cadeia, como `ssh -J a,b,c`; cada salto tem login e host key conferidos
+  daqui. Coluna **Caminho** na lista; **Testar**/**Confiar** chegam ao jump host pelo caminho dele. Laço, `via`
+  inexistente e mais de 5 saltos são recusados ao gravar e apontados pelo `check-config`. Vale para coletas, teste de
+  login, busca de host keys e `ssh-sha1`.
+
 ## [1.7.0] - 2026-12-18
 
 ### Adicionado
