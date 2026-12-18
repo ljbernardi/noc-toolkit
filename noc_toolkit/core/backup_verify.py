@@ -211,6 +211,9 @@ def run(state_dir: Path, settings: dict[str, Any], env: dict[str, str], who: str
             if not bk.LOCAL_NAME_RE.match(name) or not (bk.backup_dir(state_dir) / name).is_file():
                 raise VerifyError(f"backup {name} não encontrado em state/backups")
             path = bk.backup_dir(state_dir) / name
+        if source != "local" and not is_encrypted(path) and \
+                (str(name).endswith(".enc") or len(env.get(ENC_ENV) or "") >= 12):
+            raise VerifyError(bk.remote_plain_problem(str(name), path, env.get(ENC_ENV)))
         if is_encrypted(path):
             pw = env.get(ENC_ENV)
             if not pw:

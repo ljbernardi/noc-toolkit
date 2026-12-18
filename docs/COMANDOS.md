@@ -2543,6 +2543,7 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
 | `--send ARQUIVO` (`backup`) | Só envia um backup existente (nome em `state/backups` ou caminho) para o servidor de `backup.remote` | — |
 | `--check` (`restore`) | Só confere o arquivo (manifesto, caminhos), sem restaurar | — |
 | `-y`, `--yes` (`restore`) | Não pergunta a confirmação | — |
+| `--with-php-config` (`restore`) | Restaura também `web/config.php` (código PHP que o painel PHP carrega com `require`). Sem a opção, o atual fica e o do backup é listado como não restaurado | não restaura |
 | `--no-hostkeys` (`restore`) | Não confere as host keys SSH de todos os equipamentos depois | confere, se `ssh.auto_hostkeys` |
 
 | Vai no backup | Não vai |
@@ -2553,6 +2554,9 @@ noc-toolkit restore ARQUIVO.tar.gz -y                # sem pergunta (scripts)
   (recusa caminhos absolutos, `..`, links e qualquer coisa fora das pastas acima) e **gera antes um backup do estado
   atual** (`..._antes-da-restauracao.tar.gz`).
 - Arquivos existentes são reescritos no lugar (mantêm dono e ACL); `.env` e `state/` novos ficam com 600.
+- **`web/config.php`** é código PHP (o painel PHP faz `require` dele): só é restaurado com `--with-php-config` (CLI) ou
+  com a opção **Restaurar também web/config.php** marcada (painel, backup do servidor ou por arquivo). Do servidor
+  externo, nunca.
 - Os backups **contêm as senhas**: `state/backups` tem permissão 700 e os arquivos 600. No painel, baixar, restaurar e
   apagar pedem a senha do usuário (restaurar pede também digitar `RESTAURAR`).
 - Depois de restaurar, reinicie o painel: `sudo systemctl restart noc-toolkit-web`.
@@ -2578,7 +2582,7 @@ externo e a lista com baixar, enviar e apagar) e **Restauração** (restaurar um
 
 | Protocolo | Campos | Observações |
 |---|---|---|
-| `ftp` | servidor, porta (21), usuário, senha, pasta, `tls` (FTPS explícito, recomendado), `passive` | cria a pasta se faltar; envia como `.part` e renomeia no fim |
+| `ftp` | servidor, porta (21), usuário, senha, pasta, `tls` (FTPS explícito, recomendado), `passive`, `tls_verify`, `tls_fingerprint`, `ca_file` | cria a pasta se faltar; envia como `.part` e renomeia no fim; FTPS confere o certificado (abaixo) |
 | `sftp` | servidor, porta (22), usuário, senha e/ou chave SSH (`key_file`), pasta | confere a host key no known_hosts; cria a pasta; envia como `.part` e renomeia |
 | `scp` | como SFTP | a pasta precisa existir; **não apaga** os antigos (retenção remota indisponível) |
 | `s3` | bucket, região, prefixo (`path`), `endpoint` (S3 compatível: MinIO, Wasabi...; vazio = AWS), access key e secret key | assinatura AWS SigV4 própria (sem dependência nova); AWS usa `bucket.s3.<região>.amazonaws.com`, endpoint próprio usa caminho `/<bucket>/` |
@@ -2589,6 +2593,13 @@ externo e a lista com baixar, enviar e apagar) e **Restauração** (restaurar um
   continua valendo e a falha aparece como observação. **Testar envio** manda e apaga um arquivo pequeno de teste.
   Host key desconhecida no SFTP/SCP: o teste mostra a fingerprint e o botão **Confiar nesta chave** (grava no
   known_hosts só se a chave ainda for a mesma); chave diferente da gravada é sempre recusada.
+  **Certificado no FTPS** (TLS 1.2 ou mais novo): por padrão (`tls_verify: true`) o certificado precisa ser assinado
+  por uma CA do sistema, ou pela de `ca_file` (PEM, caminho absoluto), e valer para o nome em `host`. Servidor com
+  certificado autoassinado: o teste mostra a fingerprint SHA-256 e o botão **Confiar neste certificado**, que grava
+  `tls_fingerprint` (só se o certificado ainda for o mesmo); com ela, vale só aquele certificado, conferido no canal de
+  controle e em cada canal de dados, e um certificado diferente é recusado. Também dá para colar a fingerprint
+  (`openssl x509 -noout -fingerprint -sha256 -in cert.pem`). `tls_verify: false` sem fingerprint aceita qualquer
+  certificado (aviso na aba Backup: quem estiver no caminho pega a senha e troca os backups).
 - Na lista de backups, **Enviar para o servidor externo** manda um backup existente na hora.
 - **Criptografia** (`backup.remote.encrypt: true`): o backup sai do servidor como `.tar.gz.enc`, cifrado com
   AES-256-GCM e chave derivada da senha por scrypt (N=2^15, r=8, p=1); a tag GCM confere o arquivo inteiro (senha
@@ -2611,7 +2622,13 @@ externo e a lista com baixar, enviar e apagar) e **Restauração** (restaurar um
   (FTP, SFTP ou S3; SCP não lista) e mostra os backups do toolkit, cifrados ou não. **Baixar e restaurar** pede a sua
   senha e `RESTAURAR`, baixa para `state/backups` (arquivo parcial nunca fica com o nome final), decifra com a senha do
   `.env` (ou a informada, num servidor novo) e restaura como os outros. A restauração por arquivo também aceita
-  `.tar.gz.enc`.
+  `.tar.gz.enc`. Só a criptografia prova que o backup foi gerado por quem tem a senha (o SHA-256 do manifesto só
+  confere o arquivo com ele mesmo), então, para quem controla o destino ou intercepta a conexão não conseguir trocar
+  o backup: arquivo `.enc` com conteúdo sem criptografia é sempre recusado; backup sem criptografia é recusado quando
+  a senha de criptografia está configurada (aparece na lista como "sem criptografia: recusado"); sem senha
+  configurada, ele só é restaurado marcando **Restaurar mesmo sem criptografia**. `web/config.php` nunca vem do
+  servidor externo. Recusas ficam na auditoria (`backup-externo-recusado`). O teste de restauração do servidor externo
+  falha (alarme) nos mesmos casos de arquivo trocado ou sem criptografia com a senha configurada.
 - **Teste de restauração** (aba Restauração, `backup.verify`): **Testar agora o backup mais recente** (do servidor
   externo, ou local se ele estiver desligado), **Testar** em cada backup das listas local e externa, e o **teste
   periódico** (diário ou semanal, no horário escolhido, linha `noc-toolkit backup --verify` no mesmo bloco do crontab do

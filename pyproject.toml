@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "noc-toolkit"
-version = "1.9.0"
+version = "1.9.1"
 description = "NOC Automation Toolkit - verificações de rede via SSH (BGP, IGP, MPLS, L2VPN) com relatórios HTML"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -33,7 +33,7 @@ Repository = "https://github.com/ljbernardi/noc-toolkit"
 
 [project.optional-dependencies]
 keyring = ["keyring>=24"]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pyftpdlib>=2.0", "pyopenssl>=24"]   # pyftpdlib/pyopenssl: servidor FTPS dos testes
 
 [project.scripts]
 noc-toolkit = "noc_toolkit.cli:main"

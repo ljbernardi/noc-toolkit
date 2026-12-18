@@ -4491,11 +4491,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     src = bk.backup_dir(state_dir) / name
                     if not bk.LOCAL_NAME_RE.match(name) or not src.is_file():
                         abort(404)
-                return _restore_file(src)
+                return _restore_file(src, php_config=request.form.get("php_config") == "1")
             abort(400)
         return render_template("backup.html", rows=bk.list_backups(state_dir), **_backup_ctx())
 
-    def _restore_file(src: Path, origin: str = "", keep_plain: bool = False) -> Any:
+    def _restore_file(src: Path, origin: str = "", keep_plain: bool = False, php_config: bool = False) -> Any:
         """Restaura `src` (decifra antes, se for .enc): backup do estado atual, restauração, auditoria e avisos."""
         from .. import __version__
         from ..core import backup as bk
@@ -4518,7 +4518,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                             with_reports=bool(man.get("with_reports")), label="antes-da-restauracao",
                             version=__version__, encrypt_password=pre_pw)
             audit("backup-gerado", pre.name, motivo="automático antes da restauração")
-            res = bk.restore(src, root, state_dir, reports_dir(), known_hosts=_kh())
+            res = bk.restore(src, root, state_dir, reports_dir(), known_hosts=_kh(), php_config=php_config)
         except (OSError, bk.BackupError, ValueError) as exc:
             audit("backup-restauracao-falhou", orig.name, erro=str(exc)[:300], origem=origin or "servidor")
             flash(f"Restauração não feita: {exc}", "error")
@@ -4536,6 +4536,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
               f"{pre.name}. O log de auditoria não foi alterado. Reinicie o serviço "
               "(sudo systemctl restart noc-toolkit-web) para recarregar os usuários; a chave das sessões foi trocada "
               "(a do backup nunca é restaurada), então todos entram de novo depois do reinício.", "ok")
+        if bk.PHP_CONFIG in res.get("skipped", []):
+            flash(f"{bk.PHP_CONFIG} do backup não foi restaurado (é código PHP, executado pelo painel PHP): o atual "
+                  "ficou. Para trazê-lo, restaure de novo pelo servidor ou por arquivo marcando 'Restaurar também "
+                  "web/config.php'.", "info")
         if start_hostkeys(None, "restauração de backup"):
             flash("Conferindo as host keys SSH de todos os equipamentos restaurados (grava as que faltam e "
                   "alerta as trocadas) — veja em Host keys.", "ok")
@@ -4568,6 +4572,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(f"Não consegui baixar {name} de {brem.describe(rcfg)}: {exc}", "error")
             return redirect(url_for("backup_page", aba="restaurar"))
         audit("backup-externo-baixado", name, origem=brem.describe(rcfg), tamanho=local.stat().st_size)
+        from ..core.backup_crypt import PASSWORD_ENV as ENC_ENV
+        why = bk.remote_plain_problem(name, local, _dotenv().get(ENC_ENV),
+                                      plain_ok=request.form.get("plain_ok") == "1")
+        if why:
+            audit("backup-externo-recusado", name, origem=brem.describe(rcfg), motivo=why[:300])
+            flash(f"Restauração não feita: {why}", "error")
+            if name.endswith(".enc"):
+                local.unlink(missing_ok=True)      # arquivo trocado: não fica com nome de backup cifrado
+            return redirect(url_for("backup_page", aba="restaurar"))
         # backup.encrypt_local ligado: fica o .enc baixado (cifrado) e a cópia decifrada sai; desligado: fica o
         # .tar.gz decifrado na lista e o .enc baixado sai
         enc_local = bool((s.get("backup") or {}).get("encrypt_local"))
@@ -4749,7 +4762,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 and bool(env.get(str(rcfg.get("secret_key_env") or ""))),
                 "has_kp": bool(env.get("NOC_BACKUP_KEY_PASSPHRASE")),
                 "cron_ok": (installed or None) == (expected or None), "cron_installed": installed,
-                "cron_err": cron_err, "trust": session.get("bk_trust"),
+                "cron_err": cron_err, "trust": session.get("bk_trust"), "cert": session.get("bk_cert"),
+                "rtls_fp": brem.show_fingerprint(rcfg["tls_fingerprint"]) if len(rcfg["tls_fingerprint"]) == 64
+                else str((((s.get("backup") or {}).get("remote") or {}).get("tls_fingerprint")) or ""),
                 "rport": (((s.get("backup") or {}).get("remote") or {}).get("port") or ""),
                 "has_enc": len(env.get(ENC_ENV) or "") >= 12,
                 "enc_local": bool((s.get("backup") or {}).get("encrypt_local")),
@@ -4778,6 +4793,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "vhist": (data.get("history") or [])[:10], "vlast_alarm": data.get("last_alarm"),
                 "vrunning": _verify_running.locked()}
 
+    def _remember_cert(exc: Exception) -> None:
+        """FTPS com certificado que não passou na cadeia de CAs: guarda para o botão 'Confiar neste certificado'."""
+        from ..core import backup_remote as brem
+        if isinstance(exc, brem.UnknownCert):
+            session["bk_cert"] = {"host": exc.host, "port": exc.port, "fp": exc.fingerprint, "reason": exc.reason}
+
     def _remote_listing(rcfg: dict[str, Any], env: dict[str, str], s: dict[str, Any]) -> dict[str, Any]:
         """Lista do servidor externo na aba Restauração (só quando pedida: conecta no destino)."""
         from ..core import backup_remote as brem
@@ -4790,6 +4811,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                    "fp": exc.fingerprint}
             return {"remote_list": None, "remote_err": f"{exc} (na aba Backup, servidor externo)"}
         except brem.RemoteError as exc:
+            _remember_cert(exc)
             return {"remote_list": None, "remote_err": str(exc)}
         return {"remote_list": items, "remote_err": ""}
 
@@ -4891,6 +4913,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             bad.append("endpoint inválido (ex.: https://s3.exemplo.net)")
         if keyf and not Path(keyf).is_absolute():
             bad.append("a chave SSH precisa de caminho absoluto")
+        ca_file = f.get("ca_file", "").strip()
+        if ca_file and (not Path(ca_file).is_absolute() or any(c in ca_file for c in "\r\n\x00")):
+            bad.append("o arquivo de CA precisa de caminho absoluto")
+        try:
+            tls_fp = brem.norm_fingerprint(f.get("tls_fingerprint", ""))
+        except ValueError as exc:
+            tls_fp = ""
+            bad.append(str(exc))
         try:
             port = int(f.get("port") or 0)
             keep = int(f.get("keep") or 0)
@@ -4903,6 +4933,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return redirect(url_for("backup_page") + "#externo")
         vals = {"enabled": f.get("enabled") == "1", "protocol": proto, "host": host, "port": port or None,
                 "username": user, "path": path_, "key_file": keyf, "tls": f.get("tls") == "1",
+                "tls_verify": f.get("tls_verify") == "1", "ca_file": ca_file,
+                "tls_fingerprint": brem.show_fingerprint(tls_fp) if tls_fp else "",
                 "passive": "1" in f.getlist("passive") or not f.getlist("passive"), "keep": keep,
                 "encrypt": f.get("encrypt") == "1", "bucket": bucket, "region": region,
                 "endpoint": endpoint}
@@ -4958,10 +4990,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(f"Teste: {exc}", "error")
             return redirect(url_for("backup_page") + "#externo")
         except brem.RemoteError as exc:
+            _remember_cert(exc)
             audit("backup-externo-teste", brem.describe(rcfg), resultado=f"erro: {str(exc)[:200]}")
             flash(f"Teste de envio para {brem.describe(rcfg)} falhou: {exc}", "error")
             return redirect(url_for("backup_page") + "#externo")
         session.pop("bk_trust", None)
+        session.pop("bk_cert", None)
         audit("backup-externo-teste", brem.describe(rcfg), resultado="ok")
         flash(f"Teste: {msg}.", "ok")
         return redirect(url_for("backup_page") + "#externo")
@@ -4995,6 +5029,44 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         audit("backup-externo-confiar", f"{pend['host']}:{pend['port']}", chave=f"{key.get_name()} {fp}",
               arquivo=str(path))
         flash(f"Chave {fp} do servidor de backup gravada em {path}. Teste o envio de novo.", "ok")
+        return redirect(url_for("backup_page") + "#externo")
+
+    @app.post("/backup/externo/confiar-certificado")
+    @admin_required
+    def backup_remote_trust_cert():
+        """Fixa a fingerprint do certificado FTPS mostrado no teste (servidor com certificado autoassinado)."""
+        from ..core import backup_remote as brem
+        pend = session.get("bk_cert") or {}
+        if not pend or request.form.get("fp") != pend.get("fp"):
+            flash("Nada para confirmar — teste de novo.", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        rcfg = brem.config(settings())
+        if rcfg["protocol"] != "ftp" or str(rcfg.get("host")) != pend["host"] or int(rcfg["port"]) != int(pend["port"]):
+            session.pop("bk_cert", None)
+            flash("O servidor externo mudou desde o teste — nada foi gravado. Teste de novo.", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        try:
+            fp = brem.show_fingerprint(brem.probe_cert(pend["host"], int(pend["port"]), float(rcfg["timeout"])))
+        except Exception as exc:  # noqa: BLE001
+            flash(f"Não consegui conectar em {pend['host']}:{pend['port']}: {exc}", "error")
+            return redirect(url_for("backup_page") + "#externo")
+        if fp != pend["fp"]:
+            session.pop("bk_cert", None)
+            flash("O certificado mudou entre o teste e a confirmação — nada foi gravado. Teste de novo.", "error")
+            return redirect(url_for("backup_page") + "#externo")
+
+        def mutate(data):
+            from ruamel.yaml.comments import CommentedMap
+            if data.get("backup") is None:
+                data["backup"] = CommentedMap()
+            if data["backup"].get("remote") is None:
+                data["backup"]["remote"] = CommentedMap()
+            data["backup"]["remote"]["tls_fingerprint"] = fp
+        settings_edit(mutate, origin="Backup → confiar no certificado FTPS")
+        session.pop("bk_cert", None)
+        audit("backup-externo-confiar-certificado", f"{pend['host']}:{pend['port']}", certificado=fp)
+        flash(f"Certificado {fp} fixado para {pend['host']}:{pend['port']} (backup.remote.tls_fingerprint). "
+              "Teste o envio de novo.", "ok")
         return redirect(url_for("backup_page") + "#externo")
 
     _bk_running = threading.Lock()
@@ -5042,6 +5114,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(f"Não enviado: {exc}", "error")
             return redirect(url_for("backup_page") + "#externo")
         except brem.RemoteError as exc:
+            _remember_cert(exc)
             audit("backup-envio-externo-falhou", name, destino=brem.describe(rcfg), erro=str(exc)[:300])
             flash(f"Não enviado para {brem.describe(rcfg)}: {exc}", "error")
             return redirect(url_for("backup_page"))

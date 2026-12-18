@@ -43,6 +43,7 @@ SESSION_KEY = "web_secret.key"
 STATE_SKIP = {"backups", "web_jobs", "web_import", SESSION_KEY}
 SECRET_PREFIXES = (".env", "state/")             # restaurados com permissão 600
 RESTORABLE = ("config/", "inventory/", "state/", "reports/", "web/config.php", ".env")
+PHP_CONFIG = "web/config.php"      # código PHP (o painel PHP faz require): só restaurado com pedido explícito
 
 
 class BackupError(Exception):
@@ -242,8 +243,12 @@ def merge_known_hosts(data: bytes, dest: Path) -> int:
 
 
 def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
-            progress: Callable[[str], None] | None = None, known_hosts: Path | None = None) -> dict[str, Any]:
-    """Restaura sobre a instalação. O log de auditoria do backup é ignorado (o atual continua intacto)."""
+            progress: Callable[[str], None] | None = None, known_hosts: Path | None = None,
+            php_config: bool = False) -> dict[str, Any]:
+    """Restaura sobre a instalação. O log de auditoria do backup é ignorado (o atual continua intacto).
+
+    ``web/config.php`` é código PHP executado pelo painel PHP (``require``): só volta com ``php_config=True``;
+    sem isso fica em ``skipped`` e o atual não muda."""
     man = inspect(path)
     restored, skipped = [], []
     kh_added = 0
@@ -253,7 +258,7 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
             n = _safe_name(m.name)
             if n == MANIFEST:
                 continue
-            if n in (AUDIT_ARC, f"state/{SESSION_KEY}"):
+            if n in (AUDIT_ARC, f"state/{SESSION_KEY}") or (n == PHP_CONFIG and not php_config):
                 skipped.append(n)
                 continue
             data = tar.extractfile(m).read()  # type: ignore[union-attr]
@@ -309,6 +314,34 @@ def rotate_session_key(state_dir: Path) -> bool:
         return True
     except FileNotFoundError:
         return False
+
+
+def remote_plain_problem(name: str, path: Path, password: str | None, plain_ok: bool = False) -> str:
+    """Backup baixado do servidor externo: motivo para recusar (ou '' se pode seguir).
+
+    Só a criptografia (AES-256-GCM) prova que o arquivo foi gerado por quem tem a senha; o SHA-256 do manifesto
+    confere apenas o arquivo com ele mesmo. Quem controla o destino (ou intercepta a conexão) poderia trocar o backup
+    por um montado à mão (usuários do painel, .env, settings). Por isso:
+
+    - nome ``.enc`` com conteúdo sem criptografia: sempre recusado (arquivo trocado);
+    - sem criptografia com a senha de criptografia configurada: recusado (os envios saem cifrados);
+    - sem criptografia e sem senha configurada: só com confirmação explícita (``plain_ok``).
+    """
+    from .backup_crypt import is_encrypted
+    if is_encrypted(path):
+        return ""
+    if name.endswith(".enc"):
+        return (f"{name} tem nome de backup cifrado, mas o conteúdo não está cifrado — o arquivo no servidor "
+                "externo foi trocado. Restauração recusada.")
+    if len(password or "") >= 12:
+        return (f"{name} não está cifrado, e a senha de criptografia está configurada (os backups enviados saem "
+                "cifrados). Um backup sem criptografia vindo do servidor externo não tem como provar a origem: "
+                "restauração recusada. Se tiver certeza de que o arquivo é legítimo, baixe-o, confira e use "
+                "'Restaurar de um arquivo'.")
+    if not plain_ok:
+        return (f"{name} não está cifrado: não dá para provar que foi gerado por este toolkit. Confirme marcando "
+                "'Restaurar mesmo sem criptografia' (e configure a senha de criptografia dos backups).")
+    return ""
 
 
 def decrypt_for_restore(src: Path, state_dir: Path, password: str | None) -> Path:

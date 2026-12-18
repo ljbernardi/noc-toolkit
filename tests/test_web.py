@@ -2211,3 +2211,120 @@ def test_backup_verify_panel_alarm_for_all_admins(inst):
     txt = (root / "logs" / "web-audit.log").read_text()
     for a in ("backup-teste-restauracao", "backup-alarme-reconhecido", "backup-teste-restauracao-config"):
         assert a in txt
+
+
+def test_remote_restore_refuses_unencrypted_and_keeps_php(inst, monkeypatch):
+    """v1.9.1: backup do servidor externo sem criptografia (ou .enc trocado) não é restaurado, e web/config.php
+    nunca vem do servidor externo."""
+    import http.server
+    import threading as _th
+    from noc_toolkit.core import backup as bk
+    root, app = inst
+    c = login(app)
+    for v in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+        monkeypatch.delenv(v, raising=False)
+    store = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            body = store.get(self.path)
+            if "?" in self.path:
+                body = ("<ListBucketResult>" + "".join(
+                    f"<Contents><Key>{k[len('/bkt/'):]}</Key><Size>{len(v)}</Size></Contents>"
+                    for k, v in store.items()) + "<IsTruncated>false</IsTruncated></ListBucketResult>").encode()
+            self.send_response(200 if body is not None else 404)
+            self.send_header("Content-Length", str(len(body or b"")))
+            self.end_headers()
+            self.wfile.write(body or b"")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    _th.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        post(c, "/backup/externo", enabled="1", protocol="s3", bucket="bkt", region="sa-east-1",
+             endpoint=f"http://127.0.0.1:{srv.server_port}", s3_access="AKIA", s3_secret="SEGREDO")
+        (root / "web").mkdir(exist_ok=True)
+        php = root / "web" / "config.php"
+        php.write_text("<?php return ['tv_refresh' => 60];\n")
+        post(c, "/backup", action="gerar", label="atacante")
+        plain = next((root / "state" / "backups").glob("*_atacante.tar.gz"))
+        data = plain.read_bytes()
+        plain.unlink()
+        php.write_text("<?php return [];  // atual\n")
+        cfgp = root / "config" / "settings.yaml"
+        marker = "\n# estado atual\n"
+        cfgp.write_text(cfgp.read_text() + marker)
+        # 1) arquivo com nome .enc mas sem criptografia: recusado sempre
+        enc_name = plain.name + ".enc"
+        store[f"/bkt/noc-toolkit/{enc_name}"] = data
+        r = post(c, "/backup/externo/restaurar", name=enc_name, password=ADMIN_PW, confirm="RESTAURAR",
+                 plain_ok="1")
+        assert r.status_code == 302 and marker in cfgp.read_text()
+        assert not (root / "state" / "backups" / enc_name).exists()
+        # 2) sem criptografia e sem senha configurada: exige a confirmação
+        store[f"/bkt/noc-toolkit/{plain.name}"] = data
+        post(c, "/backup/externo/restaurar", name=plain.name, password=ADMIN_PW, confirm="RESTAURAR")
+        assert marker in cfgp.read_text()
+        (root / "state" / "backups" / plain.name).unlink(missing_ok=True)
+        r = post(c, "/backup/externo/restaurar", name=plain.name, password=ADMIN_PW, confirm="RESTAURAR",
+                 plain_ok="1")
+        assert r.status_code == 302 and marker not in cfgp.read_text()
+        assert "atual" in php.read_text()                         # web/config.php não veio do servidor externo
+        # 3) com a senha de criptografia configurada: backup sem criptografia do externo é recusado
+        post(c, "/backup/externo/senha-cifra", action="gerar", password=ADMIN_PW)
+        cfgp.write_text(cfgp.read_text() + marker)
+        (root / "state" / "backups" / plain.name).unlink(missing_ok=True)
+        post(c, "/backup/externo/restaurar", name=plain.name, password=ADMIN_PW, confirm="RESTAURAR", plain_ok="1")
+        assert marker in cfgp.read_text()
+        page = c.get("/backup?aba=restaurar&remoto=1").get_data(as_text=True)
+        assert "sem criptografia: recusado" in page
+        txt = (root / "logs" / "web-audit.log").read_text()
+        assert txt.count("backup-externo-recusado") == 3
+        # restauração local: web/config.php só com a opção marcada
+        post(c, "/backup", action="gerar", label="local")
+        local = next((root / "state" / "backups").glob("*_local.tar.gz*"))
+        php.write_text("<?php return [];  // mudou\n")
+        post(c, "/backup", action="restaurar", name=local.name, password=ADMIN_PW, confirm="RESTAURAR")
+        assert "mudou" in php.read_text()
+        post(c, "/backup", action="restaurar", name=local.name, password=ADMIN_PW, confirm="RESTAURAR",
+             php_config="1")
+        assert "atual" in php.read_text()
+        assert bk.PHP_CONFIG == "web/config.php"
+    finally:
+        srv.shutdown()
+
+
+def test_backup_ftps_trust_certificate(inst, monkeypatch):
+    from noc_toolkit.core import backup_remote as brem
+    root, app = inst
+    c = login(app)
+    post(c, "/backup/externo", enabled="1", protocol="ftp", host="ftp.exemplo", username="bk", tls="1",
+         tls_verify="1", password="pw")
+    fp = brem.show_fingerprint("ab" * 32)
+
+    def fake_send(*a, **k):
+        raise brem.UnknownCert("ftp.exemplo", 21, fp, "self-signed certificate")
+    monkeypatch.setattr(brem, "send", fake_send)
+    post(c, "/backup/externo/testar")
+    page = c.get("/backup").get_data(as_text=True)
+    assert "Confiar neste certificado" in page and fp in page
+    # certificado mudou entre o teste e a confirmação: nada gravado
+    monkeypatch.setattr(brem, "probe_cert", lambda h, p, t=15: "cd" * 32)
+    post(c, "/backup/externo/confiar-certificado", fp=fp)
+    assert "tls_fingerprint: SHA256" not in (root / "config" / "settings.yaml").read_text()
+    post(c, "/backup/externo/testar")
+    monkeypatch.setattr(brem, "probe_cert", lambda h, p, t=15: "ab" * 32)
+    r = post(c, "/backup/externo/confiar-certificado", fp=fp)
+    assert r.status_code == 302 and f"tls_fingerprint: {fp}" in (root / "config" / "settings.yaml").read_text()
+    import yaml
+    saved = yaml.safe_load((root / "config" / "settings.yaml").read_text())
+    assert brem.config(saved)["tls_fingerprint"] == "ab" * 32
+    assert "backup-externo-confiar-certificado" in (root / "logs" / "web-audit.log").read_text()
+    # campo inválido no formulário: não grava
+    post(c, "/backup/externo", enabled="1", protocol="ftp", host="ftp.exemplo", username="bk", tls="1",
+         tls_fingerprint="não é fingerprint")
+    assert f"tls_fingerprint: {fp}" in (root / "config" / "settings.yaml").read_text()
+    # leitura não fixa certificado
+    leitor = login(app, "leitor", READ_PW)
+    assert post(leitor, "/backup/externo/confiar-certificado", fp=fp).status_code == 403
