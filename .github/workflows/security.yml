@@ -1,0 +1,26 @@
+# Checagem de segurança semanal, mesmo sem mudança no código: uma vulnerabilidade publicada depois da release só
+# aparece se alguém rodar o pip-audit de novo. Mesma checagem do job "security" do CI (scripts/security_check.sh).
+# Falha = e-mail do GitHub Actions para quem mantém o repositório. Rodar na hora: Actions → Segurança semanal →
+# Run workflow.
+name: Segurança semanal
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"          # segunda, 09:17 UTC (06:17 em Brasília)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: bandit e pip-audit
+        run: |
+          pip install -q bandit pip-audit
+          bash scripts/security_check.sh

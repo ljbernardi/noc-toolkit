@@ -18,6 +18,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.7.0] - 2026-12-18
+
+### Adicionado
+- **Verificação de SHA-1 sem login**: `noc-toolkit ssh-sha1` e o botão **Verificar todos os equipamentos agora**
+  (Equipamentos → SSH com SHA-1). Só a troca de chaves SSH: tenta sem SHA-1 e, se o equipamento recusar, com SHA-1;
+  grava em `state/ssh_algos.json`. Mostra quem precisa de SHA-1 de fato sem esperar as coletas. Saída 2 se algum
+  deles está sem a exceção `legacy_ssh`.
+- **Segurança semanal** (`.github/workflows/security.yml`): bandit e pip-audit toda segunda, mesmo sem mudança no
+  código; também sob demanda (Run workflow).
+
+### Corrigido
+- **Troca de chaves (kex) vazia nos relatórios e na lista de SHA-1**: o paramiko descarta o algoritmo de kex logo que
+  a troca termina, então o campo saía vazio e um kex `*-sha1` passava despercebido (host key e MAC eram detectados).
+  O nome agora é guardado no momento da negociação.
+
 ## [1.6.0] - 2026-12-17
 
 ### Adicionado

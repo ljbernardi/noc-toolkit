@@ -20,11 +20,39 @@ FIELDS = ("kex", "host_key", "cipher", "mac", "server")
 LEGACY_HOST_KEYS = {"ssh-rsa": "host key ssh-rsa (assinatura SHA-1)", "ssh-dss": "host key ssh-dss (DSA/SHA-1)"}
 
 
+_KEX_ATTR = "noc_kex_name"
+
+
+def install_kex_hook() -> None:
+    """O paramiko descarta o kex_engine assim que a troca de chaves termina (_parse_newkeys), então depois do login
+    não há como saber qual kex foi usado. Este gancho guarda o nome no próprio Transport logo que o kex é escolhido.
+    Idempotente; se a versão do paramiko não tiver o método, não faz nada (o campo kex fica vazio, como antes)."""
+    try:
+        import paramiko
+    except ImportError:  # pragma: no cover
+        return
+    T = paramiko.Transport
+    orig = getattr(T, "_parse_kex_init", None)
+    if orig is None or getattr(orig, "_noc_hook", False):
+        return
+
+    def _parse_kex_init(self: Any, m: Any) -> Any:
+        r = orig(self, m)
+        try:
+            setattr(self, _KEX_ATTR, _kex_name(self))
+        except Exception:  # noqa: BLE001 — informação auxiliar, nunca derruba a conexão  # nosec B110
+            pass
+        return r
+    _parse_kex_init._noc_hook = True  # type: ignore[attr-defined]
+    T._parse_kex_init = _parse_kex_init  # type: ignore[method-assign]
+
+
 def _kex_name(transport: Any) -> str:
-    """Nome do algoritmo de troca de chaves: o paramiko guarda só a instância, então volta pelo mapa nome → classe."""
+    """Nome do algoritmo de troca de chaves: o paramiko guarda só a instância, então volta pelo mapa nome → classe
+    (durante a troca) ou pelo nome guardado pelo install_kex_hook (depois dela)."""
     engine = getattr(transport, "kex_engine", None)
     if engine is None:
-        return ""
+        return str(getattr(transport, _KEX_ATTR, "") or "")
     names = [n for n, cls in getattr(type(transport), "_kex_info", {}).items() if type(engine) is cls]
     if not names:
         return type(engine).__name__

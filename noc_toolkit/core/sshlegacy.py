@@ -11,12 +11,16 @@ import contextlib
 import fcntl
 import grp
 import json
+import logging
 import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 FILE = "ssh_algos.json"
+_probe_log = logging.getLogger("noc_toolkit.sshprobe")
+_probe_log.propagate = False                   # o paramiko loga a recusa com traceback: aqui é resultado esperado
+_probe_log.addHandler(logging.NullHandler())
 INCOMPATIBLE = "Algoritmos SSH incompatíveis"
 
 
@@ -74,3 +78,86 @@ class SshAlgos:
 def store(settings: dict[str, Any]) -> SshAlgos:
     gen = settings.get("general") or {}
     return SshAlgos(Path(str(gen.get("state_dir", "state"))).expanduser(), gen.get("state_group"))
+
+
+# ------------------------------------------------------------------------------------------- verificação sem login
+PROBE_MODULE = "verificação"
+
+
+def _handshake(device: Any, settings: dict[str, Any], disabled: dict | None, timeout: float) -> dict[str, str]:
+    """Só a troca de chaves SSH (como o hostkeys scan): não autentica nem roda comandos."""
+    import socket
+
+    import paramiko
+
+    from .sshinfo import install_kex_hook, transport_info
+    install_kex_hook()
+    sock = None
+    if getattr(device, "jump_host", ""):
+        from . import jumphost
+        sock = jumphost.open_channel(device.jump_host, settings, device.host, device.port or 22, timeout=timeout)
+    else:
+        sock = socket.create_connection((device.host, int(device.port or 22)), timeout=timeout)
+    t = paramiko.Transport(sock, disabled_algorithms=disabled or None)
+    t.banner_timeout = timeout
+    t.set_log_channel("noc_toolkit.sshprobe")   # recusa por algoritmo é resultado esperado, não traceback na tela
+    try:
+        t.start_client(timeout=timeout)
+        return transport_info(t)
+    finally:
+        t.close()
+        sock.close()
+
+
+def _incompatible(exc: BaseException) -> bool:
+    return "incompatible" in str(exc).lower() or "no acceptable" in str(exc).lower()
+
+
+def probe(device: Any, settings: dict[str, Any], timeout: float = 8.0) -> dict[str, Any]:
+    """Descobre se o equipamento PRECISA de SHA-1: tenta primeiro sem nenhum algoritmo SHA-1; só se o equipamento
+    recusar, tenta de novo com eles para registrar o que ele negocia. Devolve {"status": "atual"|"sha1"|"erro", ...}."""
+    from .connection import LEGACY_SHA1
+    from .sshinfo import legacy_reasons
+    ssh_cfg = settings.get("ssh") or {}
+    base = {k: list(v) for k, v in (ssh_cfg.get("disabled_algorithms") or {}).items()}
+    strict = {k: sorted(set(base.get(k, [])) | set(v)) for k, v in LEGACY_SHA1.items()}
+    strict.update({k: v for k, v in base.items() if k not in strict})
+    try:
+        info = _handshake(device, settings, strict, timeout)
+        return {"status": "atual", "info": info, "legacy": legacy_reasons(info)}
+    except Exception as exc:  # noqa: BLE001 — timeout, recusa, jump host: vira status
+        if not _incompatible(exc):
+            return {"status": "erro", "error": str(exc)[:200] or type(exc).__name__}
+    try:
+        info = _handshake(device, settings, base or None, timeout)
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "erro", "error": str(exc)[:200] or type(exc).__name__}
+    reasons = legacy_reasons(info) or ["só negocia com algoritmos SHA-1"]
+    return {"status": "sha1", "info": info, "legacy": reasons}
+
+
+def scan(devices: list[Any], settings: dict[str, Any], workers: int = 10, timeout: float = 8.0,
+         progress: Any = None, state_dir: Path | None = None) -> dict[str, Any]:
+    """Verifica vários equipamentos em paralelo e grava em state/ssh_algos.json. progress(feitos, total)."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    results: dict[str, dict[str, Any]] = {}
+    total = len(devices)
+    with ThreadPoolExecutor(max_workers=max(1, min(int(workers or 10), 50))) as ex:
+        futs = {ex.submit(probe, d, settings, timeout): d for d in devices}
+        for n, f in enumerate(as_completed(futs), 1):
+            results[futs[f].name] = f.result()
+            if progress:
+                progress(n, total)
+    now = datetime.now().isoformat(timespec="seconds")
+    st = SshAlgos(state_dir, (settings.get("general") or {}).get("state_group")) if state_dir else store(settings)
+    by_name = {d.name: d for d in devices}
+    with st._edit() as data:
+        for name, r in results.items():
+            if r["status"] == "erro":
+                continue                    # sem resposta: mantém o que a última coleta registrou
+            data[name] = {"host": by_name[name].host, **r["info"], "legacy": r["legacy"], "when": now,
+                          "module": PROBE_MODULE, "refused": False}
+    return {"total": total, "results": results,
+            "sha1": sorted(n for n, r in results.items() if r["status"] == "sha1"),
+            "atual": sorted(n for n, r in results.items() if r["status"] == "atual"),
+            "erro": sorted(n for n, r in results.items() if r["status"] == "erro")}

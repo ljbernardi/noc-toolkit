@@ -146,6 +146,8 @@ class SSHSession:
 
     def __enter__(self) -> "SSHSession":
         log.debug("Conectando em %s (%s:%s)", self.device.name, self.device.host, self.device.port)
+        from .sshinfo import install_kex_hook
+        install_kex_hook()                 # para o relatório saber qual kex foi negociado
         params = self._params()
         if self.device.jump_host:
             from . import jumphost
