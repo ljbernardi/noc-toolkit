@@ -7,7 +7,7 @@
     python3 scripts/i18n_check.py --strict        # código 1 se faltar tradução ou houver placeholder diferente
 
 Fontes: chamadas _()/_s() nas telas e relatórios (noc_toolkit/web/templates, noc_toolkit/templates), _()/gettext() no código Python e _t('...') nos
-scripts do painel. O texto-fonte é o português; o catálogo mapeia o texto em português para a tradução.
+scripts do painel, o painel PHP e a ajuda das opções (comentários do config/settings.example.yaml). O texto-fonte é o português; o catálogo mapeia o texto em português para a tradução.
 """
 from __future__ import annotations
 
@@ -60,9 +60,46 @@ def from_js() -> dict[str, str]:
     return out
 
 
+def from_php() -> dict[str, str]:
+    """Painel PHP (modo A): t('...') e os textos das constantes entre // i18n:begin e // i18n:end."""
+    out: dict[str, str] = {}
+    f = ROOT / "web" / "index.php"
+    if not f.is_file():
+        return out
+    src = f.read_text(encoding="utf-8")
+    unq = lambda m: m.replace("\\'", "'").replace("\\\\", "\\")
+    for m in re.finditer(r"(?<![A-Za-z0-9_])t\('((?:[^'\\]|\\.)*)'", src):
+        out.setdefault(unq(m.group(1)), "web/index.php")
+    blk = re.search(r"// i18n:begin(.*?)// i18n:end", src, re.S)
+    if blk:
+        body = re.sub(r"//[^\n]*", "", blk.group(1))
+        for m in re.finditer(r"'((?:[^'\\]|\\.)*)'", body):
+            if re.match(r"\s*=>", body[m.end():]):
+                continue                          # chave do array
+            v = unq(m.group(1))
+            if re.search(r"[A-Za-zÀ-ÿ]{2,}", v) and not re.fullmatch(r"[a-z_\-]+|[A-Z]+|[0-9.]+", v):
+                out.setdefault(v, "web/index.php (constantes)")
+            elif v in ("dom", "seg", "ter", "qua", "qui", "sex", "sáb", "CRÍTICO", "ALERTA", "RELATÓRIO", "INFO"):
+                out.setdefault(v, "web/index.php (constantes)")
+    return out
+
+
+def from_settings_help() -> dict[str, str]:
+    """Ajuda das opções em Configurações → Sistema: os comentários do config/settings.example.yaml."""
+    out: dict[str, str] = {}
+    try:
+        from noc_toolkit.core import settings_schema
+        for f in settings_schema.build(ROOT / "config" / "settings.example.yaml"):
+            if f.help:
+                out.setdefault(f.help, "config/settings.example.yaml (" + ".".join(f.path) + ")")
+    except Exception:  # noqa: BLE001 — sem o pacote importável: só as outras fontes
+        pass
+    return out
+
+
 def all_msgids() -> dict[str, str]:
     out = from_templates()
-    for src in (from_python(), from_js()):
+    for src in (from_python(), from_js(), from_php(), from_settings_help()):
         for k, v in src.items():
             out.setdefault(k, v)
     return out

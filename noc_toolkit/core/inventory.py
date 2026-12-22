@@ -11,6 +11,7 @@ from .utils import yaml_load
 
 from .models import Device
 from .settings import ConfigError, _find_forbidden, deep_merge
+from .i18n import gettext as _
 
 # plataforma do toolkit -> device_type do Netmiko
 PLATFORMS: dict[str, str] = {
@@ -78,19 +79,19 @@ def resolve_platform(value: str) -> tuple[str, str]:
 
 
 def _normalize_platform(value: str, where: str) -> str:
-    p, _ = resolve_platform(value)
+    p, _unused = resolve_platform(value)
     if p not in PLATFORMS:
         valid = ", ".join(list(PLATFORMS) + list(SERIES_ALIASES))
-        raise InventoryError(f"{where}: plataforma '{value}' inválida. Use: {valid}")
+        raise InventoryError(_("{where}: plataforma '{value}' inválida. Use: {valid}", where=where, value=value, valid=valid))
     return p
 
 
 def _normalize_series(platform: str, platform_value: str, series_value: Any, where: str) -> str:
-    _, from_alias = resolve_platform(platform_value)
+    _unused, from_alias = resolve_platform(platform_value)
     series = str(series_value or from_alias or "").strip().lower()
     if series and series not in SERIES.get(platform, set()):
-        valid = ", ".join(sorted(SERIES.get(platform, set()))) or "(nenhuma)"
-        raise InventoryError(f"{where}: série '{series}' inválida para {platform}. Use: {valid}")
+        valid = ", ".join(sorted(SERIES.get(platform, set()))) or _("(nenhuma)")
+        raise InventoryError(_("{where}: série '{series}' inválida para {platform}. Use: {valid}", where=where, series=series, platform=platform, valid=valid))
     return series
 
 
@@ -98,9 +99,9 @@ def _port(value: Any, where: str) -> int:
     try:
         port = int(value)
     except (TypeError, ValueError):
-        raise InventoryError(f"{where}: porta '{value}' inválida") from None
+        raise InventoryError(_("{where}: porta '{value}' inválida", where=where, value=value)) from None
     if not 1 <= port <= 65535:
-        raise InventoryError(f"{where}: porta {port} fora da faixa 1-65535")
+        raise InventoryError(_("{where}: porta {port} fora da faixa 1-65535", where=where, port=port))
     return port
 
 
@@ -109,18 +110,18 @@ def _jump(value: Any, where: str) -> str:
     if v.lower() in ("", "none", "nenhum", "direto", "-"):
         return ""                      # "direto" no equipamento anula o jump host vindo de defaults/grupo
     if not re.fullmatch(r"[a-z0-9][a-z0-9_\-]{0,31}", v):
-        raise InventoryError(f"{where}: jump_host '{v}' inválido")
+        raise InventoryError(_("{where}: jump_host '{v}' inválido", where=where, v=v))
     return v
 
 
 def load_inventory(path: Path) -> list[Device]:
     if not path.exists():
-        raise InventoryError(f"Inventário não encontrado: {path}")
+        raise InventoryError(_("Inventário não encontrado: {path}", path=path))
     with path.open(encoding="utf-8") as fh:
         data = yaml_load(fh) or {}
     bad = _find_forbidden(data)
     if bad:
-        raise InventoryError(f"{path}: senhas não são aceitas no inventário ({', '.join(bad)}).")
+        raise InventoryError(_("{path}: senhas não são aceitas no inventário ({bad}).", path=path, bad=', '.join(bad)))
 
     defaults: dict[str, Any] = data.get("defaults") or {}
     groups: dict[str, Any] = data.get("groups") or {}
@@ -130,17 +131,17 @@ def load_inventory(path: Path) -> list[Device]:
     for idx, raw in enumerate(data.get("devices") or []):
         where = f"{path.name}: devices[{idx}]"
         if not isinstance(raw, dict):
-            raise InventoryError(f"{where}: entrada inválida")
+            raise InventoryError(_("{where}: entrada inválida", where=where))
         group = raw.get("group")
         if group and group not in groups:
-            raise InventoryError(f"{where}: grupo '{group}' não definido em 'groups'")
+            raise InventoryError(_("{where}: grupo '{group}' não definido em 'groups'", where=where, group=group))
         merged = deep_merge(deep_merge(defaults, groups.get(group, {}) if group else {}), raw)
         for req in ("name", "host", "platform"):
             if not merged.get(req):
-                raise InventoryError(f"{where}: campo obrigatório '{req}' ausente")
+                raise InventoryError(_("{where}: campo obrigatório '{req}' ausente", where=where, req=req))
         name = str(merged["name"])
         if name in seen:
-            raise InventoryError(f"{where}: nome duplicado '{name}'")
+            raise InventoryError(_("{where}: nome duplicado '{v}'", where=where, v=name))
         seen.add(name)
         # tags somam (defaults + grupo + equipamento): marcar um equipamento não tira as tags do grupo
         tags: list[str] = []

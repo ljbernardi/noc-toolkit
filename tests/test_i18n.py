@@ -190,3 +190,41 @@ def test_schedule_lang_option():
     assert jobs[0].argv("bgp")[-2:] == ["--lang", "en"]
     with pytest.raises(ScheduleError):
         parse_jobs({"jobs": [{"name": "a", "modules": ["bgp"], "at": "06:00", "lang": "xx"}]}, ["bgp"])
+
+
+def test_cli_help_in_english():
+    import subprocess
+    import sys
+    code = "import sys; sys.argv=['noc-toolkit','--lang','en','--help']; from noc_toolkit.cli import main; main()"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT).stdout
+    assert "--lang LANGUAGE" in out and "discovers BGP peers" in out
+    code = code.replace("'en'", "'pt_BR'")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT).stdout
+    assert "--lang IDIOMA" in out and "descobre peers BGP e grava" in out
+
+
+@pytest.mark.skipif(not __import__("shutil").which("php"), reason="sem php")
+def test_php_panel_follows_language(tmp_path):
+    import subprocess
+    from noc_toolkit.cli import main
+    main(["bgp", "--demo", "-q", "-o", str(tmp_path)])
+
+    def page(lang):
+        env = {"NOC_REPORTS_DIR": str(tmp_path), "PATH": "/usr/bin:/bin", "NOC_LANG": lang}
+        return subprocess.run(["php", "-r", 'include "web/index.php";'], cwd=ROOT, capture_output=True,
+                              text=True, env=env).stdout
+
+    en, pt = page("en"), page("pt_BR")
+    assert '<html lang="en">' in en and "BGP peers without description" in en
+    assert '<html lang="pt-BR">' in pt and "Peers BGP sem descrição" in pt
+
+
+def test_i18n_check_covers_php_and_settings_help():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("i18n_check", ROOT / "scripts" / "i18n_check.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    php, helps = mod.from_php(), mod.from_settings_help()
+    assert php and helps
+    cat = json.loads((ROOT / "noc_toolkit" / "i18n" / "en.json").read_text(encoding="utf-8"))
+    assert not [k for k in list(php) + list(helps) if not cat.get(k)]

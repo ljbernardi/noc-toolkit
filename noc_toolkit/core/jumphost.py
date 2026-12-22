@@ -47,6 +47,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from .i18n import gettext as _
 
 log = logging.getLogger(__name__)
 
@@ -95,14 +96,13 @@ def chain(name: str, settings: dict[str, Any], sp: dict[str, JumpSpec] | None = 
     cur = name
     while cur:
         if cur not in sp:
-            raise JumpHostError(f"jump host '{cur}' não existe em jump_hosts (settings.yaml)"
+            raise JumpHostError(_("jump host '{cur}' não existe em jump_hosts (settings.yaml)", cur=cur)
                                 + (f" (via de '{path[0]}')" if path else ""))
         if cur in path:
-            raise JumpHostError(f"jump host '{name}': caminho em laço ({' → '.join(reversed(path + [cur]))})")
+            raise JumpHostError(_("jump host '{v}': caminho em laço ({cur})", v=name, cur=' → '.join(reversed(path + [cur]))))
         path.append(cur)
         if len(path) > MAX_HOPS:
-            raise JumpHostError(f"jump host '{name}': mais de {MAX_HOPS} jump hosts encadeados "
-                                f"({' → '.join(reversed(path))} …)")
+            raise JumpHostError(_("jump host '{v}': mais de {max_hops} jump hosts encadeados ({path} …)", v=name, max_hops=MAX_HOPS, path=' → '.join(reversed(path))))
         cur = sp[cur].via
     return list(reversed(path))
 
@@ -123,7 +123,7 @@ def chain_text(name: str, settings: dict[str, Any]) -> str:
     try:
         return " → ".join(chain(name, settings))
     except JumpHostError as exc:
-        return f"(caminho inválido: {exc})"
+        return _("(caminho inválido: {exc})", exc=exc)
 
 def problems(settings: dict[str, Any], devices: list[Any] | None = None) -> list[str]:
     """Erros de configuração (check-config): jump host sem host/credencial, equipamento com jump inexistente."""
@@ -132,15 +132,15 @@ def problems(settings: dict[str, Any], devices: list[Any] | None = None) -> list
     creds = (settings or {}).get("credentials") or {}
     for s in sp.values():
         if not NAME_RE.match(s.name):
-            out.append(f"jump_hosts.{s.name}: nome inválido (minúsculas, números, - ou _)")
+            out.append(_("jump_hosts.{s}: nome inválido (minúsculas, números, - ou _)", s=s.name))
         if not s.host or not HOST_RE.match(s.host):
-            out.append(f"jump_hosts.{s.name}: host vazio ou inválido")
+            out.append(_("jump_hosts.{s}: host vazio ou inválido", s=s.name))
         if not 1 <= s.port <= 65535:
-            out.append(f"jump_hosts.{s.name}: porta inválida")
+            out.append(_("jump_hosts.{s}: porta inválida", s=s.name))
         if s.credential not in creds:
-            out.append(f"jump_hosts.{s.name}: perfil de credencial '{s.credential}' não existe em credentials")
+            out.append(_("jump_hosts.{s}: perfil de credencial '{credential}' não existe em credentials", s=s.name, credential=s.credential))
         if s.via == s.name:
-            out.append(f"jump_hosts.{s.name}: via aponta para ele mesmo")
+            out.append(_("jump_hosts.{s}: via aponta para ele mesmo", s=s.name))
         elif s.via:
             try:
                 chain(s.name, settings, sp)
@@ -149,7 +149,7 @@ def problems(settings: dict[str, Any], devices: list[Any] | None = None) -> list
     for d in devices or []:
         j = getattr(d, "jump_host", "")
         if j and j not in sp:
-            out.append(f"{d.name}: jump host '{j}' não existe em jump_hosts")
+            out.append(_("{d}: jump host '{j}' não existe em jump_hosts", d=d.name, j=j))
     return out
 
 
@@ -287,15 +287,13 @@ def _connect(spec: JumpSpec, settings: dict[str, Any], env: dict[str, Any] | Non
     try:
         c.connect(spec.host, port=spec.port, **kw)
     except paramiko.BadHostKeyException:
-        raise JumpHostError(f"jump host {spec.name} ({spec.host}): HOST KEY TROCADA — a chave do jump host não é "
-                            "a gravada no known_hosts") from None
+        raise JumpHostError(_("jump host {spec} ({host}): HOST KEY TROCADA — a chave do jump host não é a gravada no known_hosts", spec=spec.name, host=spec.host)) from None
     except paramiko.SSHException as exc:
         if "not found in known_hosts" in str(exc):
-            raise JumpHostError(f"jump host {spec.name} ({spec.host}): chave SSH do jump host desconhecida — "
-                                "confira e grave em Configurações → Jump hosts → Testar") from None
+            raise JumpHostError(_("jump host {spec} ({host}): chave SSH do jump host desconhecida — confira e grave em Configurações → Jump hosts → Testar", spec=spec.name, host=spec.host)) from None
         raise JumpHostError(f"jump host {spec.name} ({spec.host}): {exc}") from None
     except OSError as exc:
-        raise JumpHostError(f"jump host {spec.name} ({spec.host}:{spec.port}) inacessível: {exc}") from None
+        raise JumpHostError(_("jump host {spec} ({host}:{port}) inacessível: {exc}", spec=spec.name, host=spec.host, port=spec.port, exc=exc)) from None
     tr = c.get_transport()
     if tr is not None:
         tr.set_keepalive(30)
@@ -307,7 +305,7 @@ def client(name: str, settings: dict[str, Any], env: dict[str, Any] | None = Non
     all_sp = specs(settings)
     sp = all_sp.get(name)
     if sp is None:
-        raise JumpHostError(f"jump host '{name}' não existe em jump_hosts (settings.yaml)")
+        raise JumpHostError(_("jump host '{v}' não existe em jump_hosts (settings.yaml)", v=name))
     chain(name, settings, all_sp)              # laço, salto inexistente ou mais de MAX_HOPS: erro antes de conectar
     with _lock:
         c = _pool.get(name)
@@ -325,15 +323,14 @@ def open_channel(name: str, settings: dict[str, Any], host: str, port: int, time
     try:
         return tr.open_channel("direct-tcpip", (host, int(port)), ("127.0.0.1", 0), timeout=timeout)
     except Exception as exc:  # noqa: BLE001 — paramiko.ChannelException, SSHException, EOFError
-        raise JumpHostError(f"jump host {name}: não abriu o caminho até {host}:{port} ({exc or type(exc).__name__}) "
-                            "— o jump host alcança o equipamento? O AllowTcpForwarding está liberado?") from None
+        raise JumpHostError(_("jump host {v}: não abriu o caminho até {host}:{port} ({exc}) — o jump host alcança o equipamento? O AllowTcpForwarding está liberado?", v=name, host=host, port=port, exc=exc or type(exc).__name__)) from None
 
 
 def hop_key(name: str, settings: dict[str, Any], timeout: float = 15) -> Any:
     """Chave que o jump host apresenta, alcançando-o pelo salto anterior (via) quando encadeado. Sem login nele."""
     sp = specs(settings).get(name)
     if sp is None:
-        raise JumpHostError(f"jump host '{name}' não existe em jump_hosts (settings.yaml)")
+        raise JumpHostError(_("jump host '{v}' não existe em jump_hosts (settings.yaml)", v=name))
     chain(name, settings)
     ssh_cfg = settings.get("ssh") or {}
     sock = open_channel(sp.via, settings, sp.host, sp.port, timeout=timeout) if sp.via else None
@@ -370,13 +367,13 @@ def test_chain(name: str, settings: dict[str, Any], env: dict[str, Any] | None =
             try:
                 sock = open_channel(h.via, settings, h.host, h.port, timeout=timeout) if h.via else None
             except Exception as exc:  # noqa: BLE001
-                row["msg"] = f"o {h.via} não abriu o canal até {h.host}:{h.port}: {exc}"
+                row["msg"] = _("o {via} não abriu o canal até {host}:{port}: {exc}", via=h.via, host=h.host, port=h.port, exc=exc)
                 out["stopped"] = hn
                 return out
             try:
                 key = server_key(h.host, h.port, timeout=timeout, sock=sock, ssh_cfg=ssh_cfg)
             except Exception as exc:  # noqa: BLE001
-                row["msg"] = f"sem resposta SSH em {h.host}:{h.port} ({where}): {exc}"
+                row["msg"] = _("sem resposta SSH em {host}:{port} ({where}): {exc}", host=h.host, port=h.port, where=where, exc=exc)
                 out["stopped"] = hn
                 return out
             fp = fingerprint(key)
@@ -385,13 +382,11 @@ def test_chain(name: str, settings: dict[str, Any], env: dict[str, Any] | None =
             row["etapa"] = "host key"
             known = _host_keys(ssh_cfg).lookup(hostspec(h.host, h.port))
             if known and not any(k.asbytes() == key.asbytes() for k in known.values()):
-                row["msg"] = (f"chave {key.get_name()} {fp} DIFERENTE da gravada no known_hosts (troca de servidor "
-                              "ou ataque): confira antes de qualquer coisa")
+                row["msg"] = (_("chave {get_name} {fp} DIFERENTE da gravada no known_hosts (troca de servidor ou ataque): confira antes de qualquer coisa", get_name=key.get_name(), fp=fp))
                 out["stopped"] = hn
                 return out
             if not known and strict:
-                row["msg"] = (f"chave {key.get_name()} {fp} ainda não está no known_hosts: use Testar e Confiar "
-                              f"no {hn}")
+                row["msg"] = (_("chave {get_name} {fp} ainda não está no known_hosts: use Testar e Confiar no {hn}", get_name=key.get_name(), fp=fp, hn=hn))
                 out["stopped"] = hn
                 return out
             # 3) login
@@ -399,12 +394,11 @@ def test_chain(name: str, settings: dict[str, Any], env: dict[str, Any] | None =
             try:
                 client(hn, settings, env)
             except Exception as exc:  # noqa: BLE001
-                row["msg"] = f"login com o perfil {h.credential} recusado ou falhou: {exc}"
+                row["msg"] = _("login com o perfil {credential} recusado ou falhou: {exc}", credential=h.credential, exc=exc)
                 out["stopped"] = hn
                 return out
             row["ok"] = True
-            row["msg"] = (f"alcançado {where}, chave conferida{'' if known else ' (verificação desligada)'}, "
-                          f"login com o perfil {h.credential} aceito")
+            row["msg"] = (_("alcançado {where}, chave conferida{desligada}, login com o perfil {credential} aceito", where=where, desligada='' if known else _(' (verificação desligada)'), credential=h.credential))
         out["ok"] = True
         return out
     finally:

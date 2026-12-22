@@ -1188,7 +1188,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         m = re.search(r'<div class="banner (critical|warning|ok)">\s*(.*?)\s*</div>', head, re.S)
         title = re.search(r"<h1>(.*?)</h1>", head, re.S)
         summary = _html.unescape(re.sub(r"<[^>]+>", "", m.group(2))) if m else ""
-        summary = re.sub(r"^Status geral:\s*(CRÍTICO|ALERTA|OK)?\s*[—-]?\s*", "", " ".join(summary.split()))
+        # "Status geral: CRÍTICO — ..." / "Overall status: CRITICAL — ...": tira o rótulo em qualquer idioma
+        summary = re.sub(r"^[^:—<]{2,40}:\s*[^\s—-]+\s*[—-]\s*", "", " ".join(summary.split()))
         filters: dict[str, list[str]] = {}
         fm = re.search(r'<meta name="noc-filters" content="([^"]*)">', head)
         if fm:

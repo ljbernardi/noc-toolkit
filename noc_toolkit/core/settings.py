@@ -11,6 +11,7 @@ from typing import Any
 import yaml
 
 from .utils import yaml_load
+from .i18n import gettext as _
 
 
 class ConfigError(Exception):
@@ -127,10 +128,9 @@ def logo_check(path: Path, key: str = "logo") -> str | None:
     try:
         size = path.stat().st_size
     except OSError as exc:
-        return f"general.{key}: {path} não pode ser lido ({exc.strerror})"
+        return _("general.{key}: {path} não pode ser lido ({strerror})", key=key, path=path, strerror=exc.strerror)
     if size > limit:
-        return (f"general.{key}: {path.name} tem {size // 1024} KB — o limite é {limit // 1024} KB "
-                "(vai embutido em cada relatório)")
+        return (_("general.{key}: {path} tem {size} KB — o limite é {limit} KB (vai embutido em cada relatório)", key=key, path=path.name, size=size // 1024, limit=limit // 1024))
     return None
 
 
@@ -147,7 +147,7 @@ def logo_data_uri(settings: dict[str, Any], key: str = "logo") -> tuple[str, str
     try:
         data = p.read_bytes()
     except OSError as exc:
-        return "", f"general.{key}: {p} não pode ser lido ({exc.strerror})"
+        return "", _("general.{key}: {p} não pode ser lido ({strerror})", key=key, p=p, strerror=exc.strerror)
     return f"data:{_IMAGES[key][0][p.suffix.lower()]};base64,{base64.b64encode(data).decode()}", None
 
 
@@ -171,8 +171,7 @@ def brand_color_check(value: Any) -> tuple[str, str | None]:
     rgb = tuple(int(v[i:i + 2], 16) for i in (1, 3, 5))
     contrast = 1.05 / (_lum(rgb) + 0.05)            # contra o texto branco dos botões
     if contrast < 3:
-        return "", (f"general.brand_color: {v} é clara demais (contraste {contrast:.1f}:1 com o texto branco dos "
-                    "botões; mínimo 3:1) — escolha um tom mais escuro")
+        return "", (_("general.brand_color: {v} é clara demais (contraste {contrast:.1f}:1 com o texto branco dos botões; mínimo 3:1) — escolha um tom mais escuro", v=v, contrast=contrast))
     return v, None
 
 
@@ -230,7 +229,7 @@ def color_theme(settings: dict[str, Any]) -> tuple[str, str | None]:
     if not v:
         return "padrao", None
     if v not in COLOR_THEMES:
-        return "padrao", f"general.color_theme: '{v}' não existe (use {', '.join(COLOR_THEMES)})"
+        return "padrao", _("general.color_theme: '{v}' não existe (use {color_themes})", v=v, color_themes=', '.join(COLOR_THEMES))
     return v, None
 
 
@@ -328,15 +327,14 @@ def load_settings(path: Path | None) -> dict[str, Any]:
         with path.open(encoding="utf-8") as fh:
             data = yaml_load(fh) or {}
         if not isinstance(data, dict):
-            raise ConfigError(f"{path}: formato inválido (esperado um mapa YAML)")
+            raise ConfigError(_("{path}: formato inválido (esperado um mapa YAML)", path=path))
         bad = _find_forbidden(data)
         if bad:
             raise ConfigError(
-                f"{path}: segredos em texto plano não são aceitos ({', '.join(bad)}). "
-                "Use variáveis de ambiente, .env ou keyring (veja README)."
+                _("{path}: segredos em texto plano não são aceitos ({bad}). Use variáveis de ambiente, .env ou keyring (veja README).", path=path, bad=', '.join(bad))
             )
     settings = deep_merge(DEFAULTS, data)
-    settings["_source"] = str(path) if path and path.exists() else "(padrões internos)"
+    settings["_source"] = str(path) if path and path.exists() else _("(padrões internos)")
     return settings
 
 

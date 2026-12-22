@@ -13,7 +13,7 @@
 {% block body %}
 <h1>{{ _("Sistema — <span class=\"mono\" style=\"font-size:.8em\">settings.yaml</span>") }}</h1>
 <p class="muted">{{ _("As opções do <span class=\"mono\">{settings_file}</span>, uma seção por vez. <b>Campo em branco = vale o padrão</b> (mostrado no campo): a chave sai do arquivo e a linha fica <b>comentada</b> (<span class=\"mono\"># chave: valor antigo</span>), sem perder o que estava lá. Cada gravação confere o arquivo antes (configuração inválida não é gravada) e guarda uma cópia <span class=\"mono\">settings.yaml.bak-…</span>. Listas: um item por linha.", settings_file=settings_file) }}</p>
-<p class="small muted">{{ _("Com tela própria:") }} {% for label, ep in own_pages.items() %}<a href="{{ url_for(ep) }}">{{ label }}</a>{{ ', ' if not loop.last }}{% endfor %}{{ _(". Comandos/features por plataforma e mapas (ex.: <span class=\"mono\">pool_groups</span>) continuam editados no arquivo.") }}</p>
+<p class="small muted">{{ _("Com tela própria:") }} {% for label, ep in own_pages.items() %}<a href="{{ url_for(ep) }}">{{ _s(label) }}</a>{{ ', ' if not loop.last }}{% endfor %}{{ _(". Comandos/features por plataforma e mapas (ex.: <span class=\"mono\">pool_groups</span>) continuam editados no arquivo.") }}</p>
 {{ readonly_note() }}
 {% if preview %}
 <div class="card" id="previa" style="border:2px solid var(--accent)">
@@ -52,7 +52,7 @@
   {% else %}
   <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ r.value }}" placeholder="{{ ph }}"{% if f.kind == 'int' %} inputmode="numeric" pattern="-?[0-9]+"{% elif f.kind == 'float' %} inputmode="decimal"{% endif %} {{ 'readonly' if not is_admin }}>
   {% endif %}
-  {% if f.help %}<div class="h">{{ f.help }}</div>{% endif %}
+  {% if f.help %}<div class="h">{{ _s(f.help) }}</div>{% endif %}
 </div>
 {% endfor %}
 </div>

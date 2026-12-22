@@ -3,8 +3,8 @@
 # NUNCA coloque senhas aqui: o toolkit recusa as chaves password/secret/passphrase.
 
 general:
-  language: pt_BR             # idioma padrão do sistema: pt_BR (português) | en (inglês). Vale para o painel de
-                              # quem não escolheu outro em Minha conta e, nas próximas versões, relatórios e CLI
+  language: pt_BR             # idioma padrão do sistema: pt_BR (português) | en (inglês). Vale para relatórios, CLI,
+                              # painel PHP e o painel de quem não escolheu outro em Minha conta
   organization: "Nome do Provedor"   # provedor/empresa: topo dos relatórios, painel web, PDFs e arquivos gerados
   department: "CGR — Centro de Gerência de Rede"   # setor que roda o toolkit
   # logo: config/logo.png            # PNG/JPG/SVG até 256 KB, no topo dos relatórios e do painel (noc-toolkit identity --logo)

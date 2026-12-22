@@ -130,8 +130,7 @@ class BngHealthModule(BaseModule):
     def add_arguments(self, parser) -> None:
         parser.add_argument("-C", "--check", action="append", choices=CHECKS,
                             help="verifica só estes itens (repetível): " + ", ".join(CHECKS))
-        parser.add_argument("--cgnat", action="store_true", help="verifica CGNAT também nos equipamentos sem "
-                                                                 "'bng.cgnat: true' no inventário")
+        parser.add_argument("--cgnat", action="store_true", help=_("verifica CGNAT também nos equipamentos sem 'bng.cgnat: true' no inventário"))
 
     def configure(self, args, settings: dict[str, Any]) -> None:
         mod = settings.setdefault("modules", {}).setdefault(self.name, {}) or {}

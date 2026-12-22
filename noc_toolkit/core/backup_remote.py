@@ -23,6 +23,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
+from .i18n import gettext as _
 
 PROTOCOLS = {"ftp": "FTP", "sftp": "SFTP", "scp": "SCP", "s3": N_("Amazon S3 (ou compatível)")}
 DEFAULT_PORT = {"ftp": 21, "sftp": 22, "scp": 22, "s3": 443}
@@ -48,8 +49,7 @@ class RemoteError(Exception):
 
 class UnknownHostKey(RemoteError):
     def __init__(self, host: str, port: int, key: Any, fingerprint: str) -> None:
-        super().__init__(f"host key de {host}:{port} desconhecida ({key.get_name()} {fingerprint}); confira a "
-                         "fingerprint com o administrador do servidor e use 'Confiar nesta chave'")
+        super().__init__(_("host key de {host}:{port} desconhecida ({get_name} {fingerprint}); confira a fingerprint com o administrador do servidor e use 'Confiar nesta chave'", host=host, port=port, get_name=key.get_name(), fingerprint=fingerprint))
         self.host, self.port, self.key, self.fingerprint = host, port, key, fingerprint
 
 
@@ -57,8 +57,7 @@ class UnknownCert(RemoteError):
     """FTPS: o certificado não passou na verificação pela cadeia de CAs (ex.: autoassinado)."""
 
     def __init__(self, host: str, port: int, fingerprint: str, reason: str) -> None:
-        super().__init__(f"certificado TLS de {host}:{port} não confere ({reason}); fingerprint "
-                         f"{fingerprint} — confira com o administrador do servidor e use 'Confiar neste certificado'")
+        super().__init__(_("certificado TLS de {host}:{port} não confere ({reason}); fingerprint {fingerprint} — confira com o administrador do servidor e use 'Confiar neste certificado'", host=host, port=port, reason=reason, fingerprint=fingerprint))
         self.host, self.port, self.fingerprint, self.reason = host, port, fingerprint, reason
 
 
@@ -72,10 +71,10 @@ def norm_fingerprint(value: Any) -> str:
     if not v:
         return ""
     if not TLS_FP_RE.match(v):
-        raise ValueError("fingerprint do certificado inválida (SHA-256: 64 dígitos hexadecimais)")
+        raise ValueError(_("fingerprint do certificado inválida (SHA-256: 64 dígitos hexadecimais)"))
     v = v.lower().removeprefix("sha256:").replace(":", "")
     if len(v) != 64:
-        raise ValueError("fingerprint do certificado inválida (SHA-256: 64 dígitos hexadecimais)")
+        raise ValueError(_("fingerprint do certificado inválida (SHA-256: 64 dígitos hexadecimais)"))
     return v
 
 
@@ -119,16 +118,13 @@ def warnings(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
     """Riscos da configuração do envio (não impedem o envio)."""
     out = []
     if not will_encrypt(cfg, env):
-        out.append("os backups saem do servidor SEM criptografia (levam o .env com as senhas dos equipamentos e as "
-                   "chaves SSH): gere a senha de criptografia e deixe 'Cifrar antes de enviar' marcado")
+        out.append(_("os backups saem do servidor SEM criptografia (levam o .env com as senhas dos equipamentos e as chaves SSH): gere a senha de criptografia e deixe 'Cifrar antes de enviar' marcado"))
     if cfg["protocol"] == "ftp" and not cfg.get("tls"):
-        out.append("FTP sem TLS: usuário, senha e o arquivo passam em texto claro — marque 'FTP com TLS' ou use SFTP")
+        out.append(_("FTP sem TLS: usuário, senha e o arquivo passam em texto claro — marque 'FTP com TLS' ou use SFTP"))
     if cfg["protocol"] == "ftp" and cfg.get("tls") and not cfg.get("tls_verify") and not cfg.get("tls_fingerprint"):
-        out.append("FTPS sem conferir o certificado: quem estiver no caminho pode se passar pelo servidor (pega a "
-                   "senha e troca os backups) — ligue 'Conferir o certificado' ou fixe a fingerprint")
+        out.append(_("FTPS sem conferir o certificado: quem estiver no caminho pode se passar pelo servidor (pega a senha e troca os backups) — ligue 'Conferir o certificado' ou fixe a fingerprint"))
     if cfg["protocol"] == "s3" and str(cfg.get("endpoint") or "").lower().startswith("http://") and cfg["allow_http"]:
-        out.append("endpoint S3 por http:// liberado (backup.remote.allow_http: true): chaves assinadas e o arquivo "
-                   "passam sem TLS — só para laboratório; em produção use https://")
+        out.append(_("endpoint S3 por http:// liberado (backup.remote.allow_http: true): chaves assinadas e o arquivo passam sem TLS — só para laboratório; em produção use https://"))
     return out
 
 
@@ -138,8 +134,7 @@ def http_blocked(cfg: dict[str, Any]) -> bool:
         and not cfg.get("allow_http")
 
 
-HTTP_BLOCKED_MSG = ("endpoint S3 por http:// bloqueado: sem TLS, quem estiver no caminho lê e troca os backups. Use "
-                    "https://. Só em laboratório: backup.remote.allow_http: true")
+HTTP_BLOCKED_MSG = (N_("endpoint S3 por http:// bloqueado: sem TLS, quem estiver no caminho lê e troca os backups. Use https://. Só em laboratório: backup.remote.allow_http: true"))
 
 
 def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
@@ -148,9 +143,9 @@ def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
     p = cfg["protocol"]
     out = []
     if p not in PROTOCOLS:
-        return [f"protocolo '{p}' inválido (use {', '.join(PROTOCOLS)})"]
+        return [_("protocolo '{p}' inválido (use {protocols})", p=p, protocols=', '.join(PROTOCOLS))]
     if cfg.get("encrypt") is True and len(env.get(ENC_ENV) or "") < 12:
-        out.append(f"criptografia ligada sem senha (.env: {ENC_ENV}, mínimo 12 caracteres)")
+        out.append(_("criptografia ligada sem senha (.env: {enc_env}, mínimo 12 caracteres)", enc_env=ENC_ENV))
     if p == "s3":
         if not cfg.get("bucket"):
             out.append("informe o bucket")
@@ -158,31 +153,31 @@ def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
             out.append(f"grave a access key e a secret key (.env: {cfg.get('access_key_env')}, "
                        f"{cfg.get('secret_key_env')})")
         if http_blocked(cfg):
-            out.append(HTTP_BLOCKED_MSG)
+            out.append(_(HTTP_BLOCKED_MSG))
         return out
     if not cfg.get("host"):
         out.append("informe o servidor")
     if not cfg.get("username"):
-        out.append("informe o usuário")
+        out.append(_("informe o usuário"))
     has_pw = bool(env.get(str(cfg.get("password_env") or "")))
     if p == "ftp" and not has_pw:
-        out.append(f"grave a senha (.env: {cfg.get('password_env')})")
+        out.append(_("grave a senha (.env: {password_env})", password_env=cfg.get('password_env')))
     if p == "ftp" and cfg.get("tls_fingerprint") == "!":
-        out.append("tls_fingerprint inválida (SHA-256 do certificado: 64 dígitos hexadecimais)")
+        out.append(_("tls_fingerprint inválida (SHA-256 do certificado: 64 dígitos hexadecimais)"))
     if p == "ftp" and cfg.get("tls") and cfg.get("ca_file") and \
             not Path(str(cfg["ca_file"])).expanduser().is_file():
-        out.append(f"ca_file {cfg['ca_file']} não encontrado")
+        out.append(_("ca_file {ca_file} não encontrado", ca_file=cfg['ca_file']))
     if p in ("sftp", "scp") and not has_pw and not cfg.get("key_file"):
-        out.append("grave a senha ou informe a chave SSH")
+        out.append(_("grave a senha ou informe a chave SSH"))
     if cfg.get("key_file") and not Path(str(cfg["key_file"])).expanduser().is_file():
-        out.append(f"chave SSH {cfg['key_file']} não encontrada")
+        out.append(_("chave SSH {key_file} não encontrada", key_file=cfg['key_file']))
     return out
 
 
 def describe(cfg: dict[str, Any]) -> str:
     p = cfg["protocol"]
     if p == "s3":
-        where = cfg.get("endpoint") or f"região {cfg.get('region')}"
+        where = cfg.get("endpoint") or _("região {region}", region=cfg.get('region'))
         return f"S3 s3://{cfg.get('bucket')}/{_s3_prefix(cfg)} ({where})"
     return f"{PROTOCOLS.get(p, p)} {cfg.get('username')}@{cfg.get('host')}:{cfg.get('port')}{_rdir(cfg)}"
 
@@ -216,7 +211,7 @@ def send(path: Path, cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str
             try:
                 encrypt_file(path, enc, env[ENC_ENV])
             except (CryptError, OSError) as exc:
-                raise RemoteError(f"não consegui cifrar o backup: {exc}") from exc
+                raise RemoteError(_("não consegui cifrar o backup: {exc}", exc=exc)) from exc
             res = send(enc, dict(cfg, encrypt=False), env, ssh_cfg, progress)
             res.encrypted = True
             return res
@@ -230,7 +225,7 @@ def send(path: Path, cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str
     except RemoteError:
         raise
     except (OSError, EOFError) as exc:
-        raise RemoteError(f"falha de rede com {cfg.get('host') or cfg.get('endpoint') or 's3'}: {exc}") from exc
+        raise RemoteError(_("falha de rede com {s3}: {exc}", s3=cfg.get('host') or cfg.get('endpoint') or 's3', exc=exc)) from exc
     except Exception as exc:  # noqa: BLE001 — erro de biblioteca (ftplib/paramiko) vira mensagem
         raise RemoteError(f"{type(exc).__name__}: {exc}") from exc
 
@@ -246,11 +241,10 @@ def test(cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str, Any] | Non
         res = send(f, c, env, ssh_cfg)
         try:
             _delete_one(c, env, ssh_cfg or {}, posixpath.basename(res.location))
-            return (f"envio e remoção de um arquivo de teste em {res.location} OK"
-                    + (" (cifrado com AES-256-GCM)" if res.encrypted else ""))
+            return (_("envio e remoção de um arquivo de teste em {location} OK", location=res.location)
+                    + (_(" (cifrado com AES-256-GCM)") if res.encrypted else ""))
         except Exception as exc:  # noqa: BLE001
-            return (f"envio OK em {res.location}, mas não consegui apagar o arquivo de teste {f.name} "
-                    f"({exc}); apague à mão")
+            return (_("envio OK em {location}, mas não consegui apagar o arquivo de teste {f} ({exc}); apague à mão", location=res.location, f=f.name, exc=exc))
 
 
 def _prune(keep: int, lister: Callable[[], list[str]], deleter: Callable[[str], Any]) -> tuple[list[str], str]:
@@ -263,7 +257,7 @@ def _prune(keep: int, lister: Callable[[], list[str]], deleter: Callable[[str], 
             deleter(n)
             done.append(n)
     except Exception as exc:  # noqa: BLE001
-        return done, f"envio OK, mas a retenção remota falhou: {exc}"
+        return done, _("envio OK, mas a retenção remota falhou: {exc}", exc=exc)
     return done, ""
 
 
@@ -279,7 +273,7 @@ def tls_context(cfg: dict[str, Any]) -> tuple[Any, str]:
     import ssl
     pin = cfg.get("tls_fingerprint") or ""
     if pin == "!":
-        raise RemoteError("tls_fingerprint inválida (SHA-256 do certificado: 64 dígitos hexadecimais)")
+        raise RemoteError(_("tls_fingerprint inválida (SHA-256 do certificado: 64 dígitos hexadecimais)"))
     if pin or not cfg.get("tls_verify", True):
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False
@@ -304,9 +298,7 @@ def _ftps_class():
             der = sock.getpeercert(binary_form=True) or b""
             got = hashlib.sha256(der).hexdigest()
             if not hmac.compare_digest(got, self.pin):
-                raise RemoteError(f"CERTIFICADO DIFERENTE em {self.host}: o servidor apresentou "
-                                  f"{show_fingerprint(got)}, e o fixado é {show_fingerprint(self.pin)}. Conexão "
-                                  "recusada — confirme com o administrador do servidor antes de trocar a fingerprint.")
+                raise RemoteError(_("CERTIFICADO DIFERENTE em {host}: o servidor apresentou {got}, e o fixado é {pin}. Conexão recusada — confirme com o administrador do servidor antes de trocar a fingerprint.", host=self.host, got=show_fingerprint(got), pin=show_fingerprint(self.pin)))
 
         def auth(self):  # noqa: ANN201
             resp = super().auth()
@@ -337,10 +329,10 @@ def probe_cert(host: str, port: int, timeout: float = 15) -> str:
                 txt = fh.readline(8192).decode("latin-1")
             return txt
         if not line().startswith("220"):
-            raise RemoteError("o servidor não respondeu como FTP")
+            raise RemoteError(_("o servidor não respondeu como FTP"))
         raw.sendall(b"AUTH TLS\r\n")
         if not line().startswith("234"):
-            raise RemoteError("o servidor não aceitou AUTH TLS (sem FTPS explícito)")
+            raise RemoteError(_("o servidor não aceitou AUTH TLS (sem FTPS explícito)"))
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE   # só lê o certificado para mostrar a fingerprint; nada é enviado  # nosec B501
@@ -366,7 +358,7 @@ def _ftp_connect(cfg: dict[str, Any], env: dict[str, str]):
         try:
             fp = show_fingerprint(probe_cert(host, port, cfg["timeout"]))
         except Exception:  # noqa: BLE001
-            raise RemoteError(f"certificado TLS de {host}:{port} não confere ({exc.verify_message})") from None
+            raise RemoteError(_("certificado TLS de {host}:{port} não confere ({verify_message})", host=host, port=port, verify_message=exc.verify_message)) from None
         raise UnknownCert(host, port, fp, str(exc.verify_message or exc)) from None
     except RemoteError:
         ftp.close()
@@ -392,7 +384,7 @@ def _ftp(path: Path, cfg: dict[str, Any], env: dict[str, str]) -> Result:
     try:
         ftp = _ftp_connect(cfg, env)
     except ftplib.error_perm as exc:
-        raise RemoteError(f"FTP recusou o login ou a pasta: {exc}") from exc
+        raise RemoteError(_("FTP recusou o login ou a pasta: {exc}", exc=exc)) from exc
     try:
         tmp = path.name + ".part"
         with path.open("rb") as fh:
@@ -432,12 +424,10 @@ def _ssh_transport(cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str, 
         stored = known.get(key.get_name())
         if stored is None:
             if known:
-                raise RemoteError(f"HOST KEY DIFERENTE em {host}:{port}: o servidor apresentou {key.get_name()} "
-                                  f"{fingerprint(key)} e o known_hosts tem outra. Conexão recusada.")
+                raise RemoteError(_("HOST KEY DIFERENTE em {host}:{port}: o servidor apresentou {get_name} {key} e o known_hosts tem outra. Conexão recusada.", host=host, port=port, get_name=key.get_name(), key=fingerprint(key)))
             raise UnknownHostKey(host, port, key, fingerprint(key))
         if stored.asbytes() != key.asbytes():
-            raise RemoteError(f"HOST KEY TROCADA em {host}:{port} ({fingerprint(key)}). Conexão recusada — "
-                              "confirme com o administrador do servidor antes de trocar no known_hosts.")
+            raise RemoteError(_("HOST KEY TROCADA em {host}:{port} ({key}). Conexão recusada — confirme com o administrador do servidor antes de trocar no known_hosts.", host=host, port=port, key=fingerprint(key)))
         user = str(cfg["username"])
         pw = env.get(str(cfg.get("password_env") or ""))
         tried = []
@@ -451,9 +441,9 @@ def _ssh_transport(cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str, 
             try:
                 t.auth_password(user, pw)
             except paramiko.AuthenticationException:
-                tried.append("senha recusada")
+                tried.append(_("senha recusada"))
         if not t.is_authenticated():
-            raise RemoteError("login recusado pelo servidor: " + ("; ".join(tried) or "nenhum método disponível"))
+            raise RemoteError(_("login recusado pelo servidor: ") + ("; ".join(tried) or _("nenhum método disponível")))
         return t
     except BaseException:
         t.close()
@@ -466,10 +456,10 @@ def _load_key(path: Path, passphrase: str | None):
         try:
             return cls.from_private_key_file(str(path), password=passphrase)
         except paramiko.PasswordRequiredException as exc:
-            raise RemoteError(f"a chave {path} tem senha: grave em NOC_BACKUP_KEY_PASSPHRASE no .env") from exc
+            raise RemoteError(_("a chave {path} tem senha: grave em NOC_BACKUP_KEY_PASSPHRASE no .env", path=path)) from exc
         except (paramiko.SSHException, ValueError):
             continue
-    raise RemoteError(f"{path} não é uma chave privada SSH suportada (ed25519, ECDSA ou RSA)")
+    raise RemoteError(_("{path} não é uma chave privada SSH suportada (ed25519, ECDSA ou RSA)", path=path))
 
 
 def _sftp_mkdirs(sftp: Any, d: str) -> None:
@@ -491,7 +481,7 @@ def _ssh(path: Path, cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str
     try:
         if scp:
             _scp_put(t, path, d, cfg["timeout"])
-            note = "retenção remota não disponível por SCP (use SFTP para apagar os antigos)" if cfg["keep"] else ""
+            note = _("retenção remota não disponível por SCP (use SFTP para apagar os antigos)") if cfg["keep"] else ""
             return Result(f"scp://{cfg['host']}:{cfg['port']}{_join(d, path.name)}", [], note)
         sftp = paramiko.SFTPClient.from_transport(t)
         try:
@@ -533,18 +523,18 @@ def _scp_put(t: Any, path: Path, d: str, timeout: int) -> None:
                 if not c:
                     break
                 msg += c
-        raise RemoteError(f"SCP recusou {stage}: {msg.decode(errors='replace').strip() or 'conexão encerrada'}")
+        raise RemoteError(_("SCP recusou {stage}: {encerrada}", stage=stage, encerrada=msg.decode(errors='replace').strip() or _('conexão encerrada')))
     try:
         ch.exec_command(f"scp -t {shlex.quote(d or '.')}")  # pasta passada por shlex.quote  # nosec B601
-        ack("o início (scp existe no servidor?)")
+        ack(_("o início (scp existe no servidor?)"))
         size = path.stat().st_size
         ch.sendall(f"C0600 {size} {path.name}\n".encode())
-        ack(f"o arquivo em {d or '.'} (a pasta existe e tem permissão de escrita?)")
+        ack(_("o arquivo em {v} (a pasta existe e tem permissão de escrita?)", v=d or '.'))
         with path.open("rb") as fh:
             for chunk in iter(lambda: fh.read(1 << 16), b""):
                 ch.sendall(chunk)
         ch.sendall(b"\0")
-        ack("o conteúdo")
+        ack(_("o conteúdo"))
     finally:
         ch.close()
 
@@ -564,9 +554,9 @@ def _s3_base(cfg: dict[str, Any]) -> tuple[str, str, str]:
             ep = "https://" + ep
         u = urllib.parse.urlsplit(ep)
         if u.scheme not in ("https", "http") or not u.netloc:
-            raise RemoteError(f"endpoint S3 inválido: {ep} (use https://servidor[:porta])")
+            raise RemoteError(_("endpoint S3 inválido: {ep} (use https://servidor[:porta])", ep=ep))
         if u.scheme == "http" and not cfg.get("allow_http"):
-            raise RemoteError(HTTP_BLOCKED_MSG)
+            raise RemoteError(_(HTTP_BLOCKED_MSG))
         return f"{u.scheme}://{u.netloc}", u.netloc, "/" + bucket
     host = f"{bucket}.s3.{cfg.get('region') or 'us-east-1'}.amazonaws.com"
     return f"https://{host}", host, ""
@@ -605,7 +595,7 @@ def sigv4(method: str, host: str, path: str, query: dict[str, str], headers: dic
 
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ANN201
-        raise urllib.error.HTTPError(req.full_url, code, f"redirecionamento para {newurl} recusado", headers, fp)
+        raise urllib.error.HTTPError(req.full_url, code, _("redirecionamento para {newurl} recusado", newurl=newurl), headers, fp)
 
 
 _NO_REDIRECT = urllib.request.build_opener(_NoRedirectHandler)
@@ -641,10 +631,10 @@ def _s3_request(cfg: dict[str, Any], env: dict[str, str], method: str, key: str 
         detail = exc.read()[:2000].decode(errors="replace")
         code = re.search(r"<Code>([^<]+)</Code>", detail)
         msg = re.search(r"<Message>([^<]+)</Message>", detail)
-        raise RemoteError(f"S3 respondeu {exc.code}: {code.group(1) if code else exc.reason}"
+        raise RemoteError(_("S3 respondeu {code}: {reason}", code=exc.code, reason=code.group(1) if code else exc.reason)
                           + (f" — {msg.group(1)}" if msg else "")) from exc
     except urllib.error.URLError as exc:
-        raise RemoteError(f"S3 inacessível ({base}): {exc.reason}") from exc
+        raise RemoteError(_("S3 inacessível ({base}): {reason}", base=base, reason=exc.reason)) from exc
 
 
 def _sha_file(path: Path) -> str:
@@ -663,7 +653,7 @@ def _s3_list_sizes(cfg: dict[str, Any], env: dict[str, str]) -> dict[str, int]:
     out: list[tuple[str, int]] = []
     token = None
     pfx = _s3_prefix(cfg)
-    for _ in range(50):
+    for _unused in range(50):
         q = {"list-type": "2", "prefix": pfx}
         if token:
             q["continuation-token"] = token
@@ -709,7 +699,7 @@ def _delete_one(cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str, Any
         finally:
             t.close()
     else:
-        raise RemoteError("SCP não apaga arquivos")
+        raise RemoteError(_("SCP não apaga arquivos"))
 
 
 
@@ -722,7 +712,7 @@ def list_remote(cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str, Any
         raise RemoteError("; ".join(bad))
     try:
         if p == "scp":
-            raise RemoteError("SCP não lista arquivos: use SFTP no mesmo servidor para restaurar de lá")
+            raise RemoteError(_("SCP não lista arquivos: use SFTP no mesmo servidor para restaurar de lá"))
         if p == "ftp":
             ftp = _ftp_connect(cfg, env)
             try:
@@ -762,7 +752,7 @@ def fetch(cfg: dict[str, Any], env: dict[str, str], name: str, dest_dir: Path,
           ssh_cfg: dict[str, Any] | None = None) -> Path:
     """Baixa um backup do destino para dest_dir (nome conferido; arquivo parcial nunca fica com o nome final)."""
     if not REMOTE_NAME_RE.match(name):
-        raise RemoteError("nome de backup inválido")
+        raise RemoteError(_("nome de backup inválido"))
     p = cfg["protocol"]
     dest = Path(dest_dir) / name
     tmp = dest.with_name(dest.name + ".baixando")
@@ -787,12 +777,12 @@ def fetch(cfg: dict[str, Any], env: dict[str, str], name: str, dest_dir: Path,
             elif p == "s3":
                 _s3_request(cfg, env, "GET", _s3_prefix(cfg) + name, sink=out)
             else:
-                raise RemoteError("SCP não baixa arquivos pelo painel: use SFTP no mesmo servidor")
+                raise RemoteError(_("SCP não baixa arquivos pelo painel: use SFTP no mesmo servidor"))
         os.replace(tmp, dest)
     except RemoteError:
         tmp.unlink(missing_ok=True)
         raise
     except Exception as exc:  # noqa: BLE001
         tmp.unlink(missing_ok=True)
-        raise RemoteError(f"download de {name} falhou: {type(exc).__name__}: {exc}") from exc
+        raise RemoteError(_("download de {v} falhou: {exc}: {exc2}", v=name, exc=type(exc).__name__, exc2=exc)) from exc
     return dest

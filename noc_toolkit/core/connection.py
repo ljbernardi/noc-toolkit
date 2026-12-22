@@ -64,7 +64,7 @@ _CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 def assert_read_only(command: str) -> None:
     if _CTRL.search(command) or ";" in command or not _READ_ONLY.match(command.strip(" ")):
-        raise UnsafeCommandError(f"Comando bloqueado (apenas show/display/dir, compare configuration e pipes de filtro são permitidos): {command!r}")
+        raise UnsafeCommandError(_("Comando bloqueado (apenas show/display/dir, compare configuration e pipes de filtro são permitidos): {command!r}", command=command))
 
 
 # A10 (ACOS): comandos dentro de uma partição L3V vêm como "[partition NOME] show ..." — a sessão troca de
@@ -196,13 +196,13 @@ class SSHSession:
 
     def _enter_partition(self, name: str) -> None:
         if self.device.platform != "a10":
-            raise UnsafeCommandError(f"Partições só existem em A10: {name!r}")
+            raise UnsafeCommandError(_("Partições só existem em A10: {v!r}", v=name))
         if name == self._partition:
             return
         log.debug("%s: active-partition %s", self.device.name, name)
         out = self.conn.send_command(f"active-partition {name}", read_timeout=self.cfg.get("read_timeout", 90))
         if _PARTITION_ERR.search(out) or _AUTHZ_FAILED.search(out):
-            raise PartitionError(f"não foi possível entrar na partição {name}: {out.strip()[:200]}")
+            raise PartitionError(_("não foi possível entrar na partição {v}: {out}", v=name, out=out.strip()[:200]))
         self._partition = name
         # o prompt do ACOS muda com a partição (ex.: "host[cgn-res]-Active#"): reaprende para os próximos comandos
         try:

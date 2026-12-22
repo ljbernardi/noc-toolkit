@@ -20,6 +20,7 @@ from typing import Any
 import yaml
 
 from .settings import DEFAULTS
+from .i18n import N_, gettext as _
 
 # caminhos (prefixos) que não entram no editor genérico
 SKIP_PREFIXES: tuple[tuple[str, ...], ...] = (
@@ -28,8 +29,8 @@ SKIP_PREFIXES: tuple[tuple[str, ...], ...] = (
 SKIP_KEYS = {"commands", "features"}
 SKIP_FIELDS = {("general", k) for k in ("organization", "department", "report_header", "logo", "logo_dark", "favicon",
                                         "color_theme", "tv_color_theme", "brand_color")}
-OWN_PAGES = {"Identificação": "identity_page", "Credenciais": "credentials", "Jump hosts": "jump_hosts",
-             "Firewall da aplicação": "firewall_page", "Desempenho": "performance_page"}
+OWN_PAGES = {N_("Identificação"): "identity_page", N_("Credenciais"): "credentials", "Jump hosts": "jump_hosts",
+             N_("Firewall da aplicação"): "firewall_page", N_("Desempenho"): "performance_page"}
 
 CHOICES: dict[tuple[str, ...], list[Any]] = {
     ("general", "log_level"): ["DEBUG", "INFO", "WARNING", "ERROR"],
@@ -41,7 +42,7 @@ CHOICES: dict[tuple[str, ...], list[Any]] = {
     ("modules", "environment", "no_light_severity"): ["warning", "critical", "info"],
     ("modules", "bng", "cgnat_card"): ["spc3", "msmpc"],
 }
-SECTION_LABELS = {"general": "Geral", "ssh": "SSH", "web": "Painel web"}
+SECTION_LABELS = {"general": N_("Geral"), "ssh": "SSH", "web": N_("Painel web")}
 _KEY = re.compile(r"^([a-z_][a-z0-9_-]*):(?:\s+(.*?))?\s*$")
 
 
@@ -156,7 +157,7 @@ def parse_example(text: str) -> list[Field]:
         key, val = m.group(1), (m.group(2) or "")
         while stack and stack[-1][0] >= indent:
             stack.pop()
-        path = (*[k for _, k in stack], key)
+        path = (*[k for _unused, k in stack], key)
         pending_list = None
         if not val:
             # cabeçalho de seção (filhos mais indentados em seguida) ou valor vazio
@@ -288,9 +289,9 @@ def sections(fields: list[Field]) -> list[dict[str, Any]]:
     out = []
     for sec in order:
         if sec[0] == "modules":
-            label = f"Módulo {sec[1]}"
+            label = _("Módulo {name}", name=sec[1])
         else:
-            label = SECTION_LABELS.get(sec[0], sec[0]) + ("" if len(sec) == 1 else " · " + " · ".join(sec[1:]))
+            label = _(SECTION_LABELS.get(sec[0], sec[0])) + ("" if len(sec) == 1 else " · " + " · ".join(sec[1:]))
         out.append({"id": "-".join(sec), "path": sec, "label": label, "fields": [f for f in fields if f.section == sec]})
     return out
 
@@ -324,23 +325,23 @@ def parse_input(f: Field, raw: str) -> tuple[bool, Any]:
         return False, None
     if f.kind == "bool":
         if raw not in ("true", "false"):
-            raise ValueError(f"{f.name}: escolha sim ou não")
+            raise ValueError(_("{f}: escolha sim ou não", f=f.name))
         return True, raw == "true"
     if f.kind == "choice":
         for c in f.choices:
             if fmt(f, c) == raw:
                 return True, c
-        raise ValueError(f"{f.name}: opção inválida")
+        raise ValueError(_("{f}: opção inválida", f=f.name))
     if f.kind == "int":
         try:
             return True, int(raw)
         except ValueError:
-            raise ValueError(f"{f.name}: use um número inteiro") from None
+            raise ValueError(_("{f}: use um número inteiro", f=f.name)) from None
     if f.kind == "float":
         try:
             v = float(raw.replace(",", "."))
         except ValueError:
-            raise ValueError(f"{f.name}: use um número (ex.: -20.5)") from None
+            raise ValueError(_("{f}: use um número (ex.: -20.5)", f=f.name)) from None
         return True, int(v) if v.is_integer() and "." not in raw and "e" not in raw.lower() else v
     if f.kind == "list":
         items = [x.strip() for x in raw.replace("\r", "").split("\n") if x.strip()]
@@ -348,7 +349,7 @@ def parse_input(f: Field, raw: str) -> tuple[bool, Any]:
             try:
                 items = [int(x) if f.item_kind == "int" else float(x) for x in items]
             except ValueError:
-                raise ValueError(f"{f.name}: um número por linha") from None
+                raise ValueError(_("{f}: um número por linha", f=f.name)) from None
         else:
             for x in items:
                 if f.key.startswith("ignore") or f.key.endswith(("_ignore", "_include", "_exclude", "pools",
@@ -356,18 +357,20 @@ def parse_input(f: Field, raw: str) -> tuple[bool, Any]:
                     try:
                         re.compile(x)
                     except re.error as exc:
-                        raise ValueError(f"{f.name}: regex inválida '{x}': {exc}") from None
+                        raise ValueError(_("{f}: regex inválida '{x}': {exc}", f=f.name, x=x, exc=exc)) from None
         return True, items
     if len(raw) > 500 or "\n" in raw:
-        raise ValueError(f"{f.name}: texto de uma linha (até 500 caracteres)")
+        raise ValueError(_("{f}: texto de uma linha (até 500 caracteres)", f=f.name))
     if raw.lower() in ("password", "secret") or f.key in ("password", "secret", "passphrase"):
-        raise ValueError(f"{f.name}: senhas não ficam no settings.yaml")
+        raise ValueError(_("{f}: senhas não ficam no settings.yaml", f=f.name))
     return True, raw
 
 
 # ------------------------------------------------------------------ comentar chaves (vazio no painel)
-def comment_out(text: str, paths: list[tuple[str, ...]], note: str = "vazio no painel: vale o padrão") -> str:
+def comment_out(text: str, paths: list[tuple[str, ...]], note: str | None = None) -> str:
     """Comenta as linhas das chaves (e de uma lista em bloco logo abaixo). Outras linhas não mudam."""
+    if note is None:
+        note = _("vazio no painel: vale o padrão")
     want = {tuple(p) for p in paths}
     if not want:
         return text
@@ -387,7 +390,7 @@ def comment_out(text: str, paths: list[tuple[str, ...]], note: str = "vazio no p
             continue
         while stack and stack[-1][0] >= indent:
             stack.pop()
-        path = (*[k for _, k in stack], m.group(1))
+        path = (*[k for _unused, k in stack], m.group(1))
         if path in want:
             pad = " " * indent
             val, com = _split_comment(s)

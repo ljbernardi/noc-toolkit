@@ -19,12 +19,12 @@ Network checks over SSH (read-only) for Huawei, Juniper, Cisco, Datacom and Extr
 
 **Outages and flaps:** besides the current state, the toolkit compares each run with the previous one and points out what went down and came back, what disappeared and the drop counters that increased (see section 6).
 
-**Languages:** the web panel, the operation manual and this README are available in Portuguese (Brazil) and English. Each panel user picks a language in My account; the system default is `general.language` in `config/settings.yaml` (`pt_BR` or `en`). Reports (HTML, PDF and the executive report) and issue messages use `general.language`; `--lang en` on the command line or `lang: en` in a schedule changes just that run. Dates follow the language (31/12/2026 in Portuguese, 2026-12-31 in English). Switching languages keeps the handling marks: each problem is identified by its Portuguese text. To add a language, see [Translations](#translations).
+**Languages:** the web panel, the operation manual and this README are available in Portuguese (Brazil) and English. Each panel user picks a language in My account; the system default is `general.language` in `config/settings.yaml` (`pt_BR` or `en`). Reports (HTML, PDF and the executive report), issue messages, the command line (help and output), the help of the options in Settings → System, the PHP panel and the command reference ([docs/COMANDOS.en.md](docs/COMANDOS.en.md)) follow `general.language`; `--lang en` on the command line or `lang: en` in a schedule changes just that run. In the PHP panel, `'language'` in `web/config.php` (env `NOC_LANG`) takes priority. Log files (`logs/`) stay in Portuguese. Dates follow the language (31/12/2026 in Portuguese, 2026-12-31 in English). Switching languages keeps the handling marks: each problem is identified by its Portuguese text. To add a language, see [Translations](#translations).
 
 Version history: [CHANGELOG.md](CHANGELOG.md) (in Portuguese).
 
 Architecture and security details: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
-Full reference of commands, options and examples: [docs/COMANDOS.md](docs/COMANDOS.md) (in Portuguese for now).
+Full reference of commands, options and examples: [docs/COMANDOS.en.md](docs/COMANDOS.en.md) (Portuguese: [docs/COMANDOS.md](docs/COMANDOS.md)).
 Recurring operational questions: [15. FAQ](#15-faq).
 
 A [bernardi.inf.br](https://bernardi.inf.br) project. The name of the provider and the department that use the toolkit is
@@ -77,7 +77,7 @@ The toolkit runs in two ways. **Both start the same** (2.1); then choose the mod
 
 ### 2.1 Install the toolkit (common to both modes)
 
-> **Install without cloning:** each [release](https://github.com/ljbernardi/noc-toolkit/releases) ships the `.whl` package and `noc-toolkit-X.Y.Z-arquivos.tar.gz`. After the first installation, updating is one command: `/opt/noc-toolkit/scripts/update.sh` (see `docs/COMANDOS.md`, section 24).
+> **Install without cloning:** each [release](https://github.com/ljbernardi/noc-toolkit/releases) ships the `.whl` package and `noc-toolkit-X.Y.Z-arquivos.tar.gz`. After the first installation, updating is one command: `/opt/noc-toolkit/scripts/update.sh` (see `docs/COMANDOS.en.md`, section 24).
 
 #### Linux (Fedora/RHEL/Debian/Ubuntu)
 
@@ -266,7 +266,7 @@ cd /opt/noc-toolkit && git pull && bash scripts/install_deps.sh -e .
 sudo systemctl restart noc-toolkit-web
 ```
 
-Details, profiles and security (application firewall, proxy/client IP, backup): `docs/COMANDOS.md`, section 19.
+Details, profiles and security (application firewall, proxy/client IP, backup): `docs/COMANDOS.en.md`, section 19.
 
 ## 3. Configuration
 
@@ -381,7 +381,7 @@ noc-toolkit schedule crontab                 # generates the cron for these task
 scripts/add_known_hosts.sh -i -t regiao-sul  # host keys only for the tagged ones
 ```
 
-Details: [docs/COMANDOS.md](docs/COMANDOS.md#14-inventory-import--gerar-o-inventário-a-partir-de-um-txt).
+Details: [docs/COMANDOS.en.md](docs/COMANDOS.en.md#14-inventory-import--build-the-inventory-from-a-txt).
 
 ### Credentials (from most to least recommended)
 
@@ -418,7 +418,7 @@ If `username_env`/`password_env` hold something that is not a variable name (upp
 Host key checking is on. Before the first use, add the device keys to `known_hosts`.
 From the panel (Devices → **Host Keys**) or with `noc-toolkit hostkeys`, which also **alerts when a device's key
 changes** and lets the administrator replace it after checking — and runs by itself when importing devices or restoring a backup
-(`hostkeys` section of [docs/COMANDOS.md](docs/COMANDOS.md); FAQ 15.8):
+(`hostkeys` section of [docs/COMANDOS.en.md](docs/COMANDOS.en.md); FAQ 15.8):
 
 ```bash
 noc-toolkit hostkeys                       # saves the missing ones, alerts on replaced ones (no login on the devices)
@@ -634,7 +634,7 @@ noc-toolkit ospf-mpls --demo --open                  # example: NE, S, MX, QFX, 
 | EVPN | BGP EVPN session not Established; EVPN instance down or **degraded** (Junos) |
 | All | **History:** went down and came back, disappeared or new drops since the last check |
 
-Commands per vendor, feature matrix, full rules and configuration: [docs/COMANDOS.md](docs/COMANDOS.md#6-ospf-mpls--igp--mpls-health-check).
+Commands per vendor, feature matrix, full rules and configuration: [docs/COMANDOS.en.md](docs/COMANDOS.en.md#6-ospf-mpls--igp--mpls-health-check).
 
 **Validation level per vendor:**
 - **Huawei (NE/S), Juniper (MX/QFX/EX) and Cisco:** known formats of these systems, covered by samples and tests.
@@ -653,7 +653,7 @@ noc-toolkit ospf-mpls-discover -r core             # saves (with a backup)
 noc-toolkit ospf-mpls-discover -r pe -F vpls -F vpws --days 15
 ```
 
-Manual fields and comments are preserved; objects down for more than 30 days (when the device reports the time) come in as `disabled`. Details: [docs/COMANDOS.md](docs/COMANDOS.md#7-ospf-mpls-discover--descoberta-de-igp-mpls-e-serviços).
+Manual fields and comments are preserved; objects down for more than 30 days (when the device reports the time) come in as `disabled`. Details: [docs/COMANDOS.en.md](docs/COMANDOS.en.md#7-ospf-mpls-discover--igp-mpls-and-service-discovery).
 
 ### History between runs (outages and flaps)
 
@@ -679,13 +679,13 @@ noc-toolkit system --demo --open                 # example
 | CPU consumers (Huawei) | With CPU above the warning limit, the occurrence and the report show the 5 biggest consumers at the moment (VRP8 `ServiceName/UseRate` table or VRP5 `TaskName`, without idle tasks) |
 | Logs (24h) | crit/alert/emerg events; 20+ errors in the window; hardware events (FAN, POWER, PSU, TEMP...); device restart |
 | Active alarms | Critical/Major = critical; Minor/Warning = warning; `alarm_ignore` list for known noise |
-| Management plane (Huawei, Cisco IOS/XE, Juniper) | Telnet, HTTP or HTTPS enabled = **critical**; SSH/VTY or SNMP without a source ACL = warning. Read-only commands; the SNMP configuration does not go into the report. Severity adjustable per device (`severity_overrides`). Details in `docs/COMANDOS.md` |
+| Management plane (Huawei, Cisco IOS/XE, Juniper) | Telnet, HTTP or HTTPS enabled = **critical**; SSH/VTY or SNMP without a source ACL = warning. Read-only commands; the SNMP configuration does not go into the report. Severity adjustable per device (`severity_overrides`). Details in `docs/COMANDOS.en.md` |
 
 - **Junos:** syslog carries no severity, so it is inferred from keywords (marked with `*` in the report). On disk, only `/`, `/var`, `/config` and `/tmp` are evaluated (read-only packages always show 100%).
 - **Datacom:** commands and formats not yet validated on a real device (generic parser); disk is not checked. **Validate with `--include-raw` on first use.**
 - The command block now accepts `dir` and filter pipes (`| include`, `| match`, `| last N`...). Pipes that write or redirect the output (`save`, `redirect`, `tee`, `append`) remain blocked.
 
-Commands per vendor, rules and configuration: [docs/COMANDOS.md](docs/COMANDOS.md#8-system--system-health-check).
+Commands per vendor, rules and configuration: [docs/COMANDOS.en.md](docs/COMANDOS.en.md#8-system--system-health-check).
 
 ## 8. Environment Health Check (`environment`)
 
@@ -711,7 +711,7 @@ noc-toolkit environment --demo --open                    # example
 - **Logical interfaces** (Eth-Trunk, Port-channel, Bundle-Ether, ae, Vlanif, subinterfaces) are left out: the errors show on the physical ports.
 - **To validate on a real device:** Datacom commands and `display interface transceiver verbose` on the NE40E. **On IOS-XR**, configure the optics per port (`show controllers optics R/S/I/P`) in `modules.environment.commands.cisco_xr.optics`.
 
-Commands per vendor, rules and configuration: [docs/COMANDOS.md](docs/COMANDOS.md#9-environment--environment-health-check).
+Commands per vendor, rules and configuration: [docs/COMANDOS.en.md](docs/COMANDOS.en.md#9-environment--environment-health-check).
 
 ## 9. GPON Health Check (`gpon`)
 
@@ -737,7 +737,7 @@ noc-toolkit gpon --demo --open                   # example
 - **Two-round collection:** the ONU list reveals the PONs, and the signal is queried per PON (up to 64; pin them with `gpon.ports` in the inventory or `--port`).
 - **Validation:** Huawei, ZTE and Nokia use known formats. **FiberHome and Datacom** use a generic table parser and commands not yet validated on a real device: **run with `--include-raw` on first use** and adjust `modules.gpon.commands` if needed.
 
-Commands, rules and configuration: [docs/COMANDOS.md](docs/COMANDOS.md#10-gpon--gpon-health-check).
+Commands, rules and configuration: [docs/COMANDOS.en.md](docs/COMANDOS.en.md#10-gpon--gpon-health-check).
 
 ## 10. BNG and CGNAT (`bng`, `cgnat`)
 
@@ -761,7 +761,7 @@ noc-toolkit bng --demo --open                # example
 | IPv6 | Drop only of IPv6 subscribers (DHCPv6/PD, RA); IPv6 at zero; NA and PD pools/prefixes ≥ 80/90% |
 | CGNAT | Addresses and **ports** of the NAT pools ≥ 80/90%; service card down or with high CPU; drop in NAT sessions; zero sessions with subscribers online |
 
-The module only handles devices marked as BNG/CGNAT (`bng:` section in the inventory, or role/tag `bng`, `bras`, `cgnat`); core and border routers are left out. **CGNAT per device**, in the inventory: `bng: {cgnat: true}` (on the box itself), `cgnat_card: spc3` or `msmpc` (Juniper) and `subscribers: false` for a dedicated CGNAT. Huawei's CGNAT commands and Junos's IP pool command still **need validation on a real device**: run with `--include-raw` on first use. Details: [docs/COMANDOS.md](docs/COMANDOS.md#11-bng--bng-health-check-com-e-sem-cgnat).
+The module only handles devices marked as BNG/CGNAT (`bng:` section in the inventory, or role/tag `bng`, `bras`, `cgnat`); core and border routers are left out. **CGNAT per device**, in the inventory: `bng: {cgnat: true}` (on the box itself), `cgnat_card: spc3` or `msmpc` (Juniper) and `subscribers: false` for a dedicated CGNAT. Huawei's CGNAT commands and Junos's IP pool command still **need validation on a real device**: run with `--include-raw` on first use. Details: [docs/COMANDOS.en.md](docs/COMANDOS.en.md#11-bng--bng-health-check-with-and-without-cgnat).
 
 ### Dedicated CGNAT (`cgnat`)
 
@@ -782,7 +782,7 @@ noc-toolkit cgnat --demo --open              # example
 | Sessions | Table ≥ 80/90%; failures creating sessions |
 | HA | Device or pair not active/standby, missing pair, failover since the last run |
 
-Counters accumulate on the device: the alarm is about the **increase between runs** (the first one only records). The commands come from the vendors' documentation and **need validation on a real device**; unrecognized output is already attached to the report. CGNAT on a router card (Huawei CGN/VSU, MX SPC3/MS-MPC) stays in `bng`. Details: [docs/COMANDOS.md](docs/COMANDOS.md#12-cgnat--cgnat-health-check-a10-juniper-srx-hillstone-f5).
+Counters accumulate on the device: the alarm is about the **increase between runs** (the first one only records). The commands come from the vendors' documentation and **need validation on a real device**; unrecognized output is already attached to the report. CGNAT on a router card (Huawei CGN/VSU, MX SPC3/MS-MPC) stays in `bng`. Details: [docs/COMANDOS.en.md](docs/COMANDOS.en.md#12-cgnat--cgnat-health-check-a10-juniper-srx-hillstone-f5).
 
 ## 11. Executive outage report (`executive-report`)
 
@@ -902,7 +902,7 @@ noc-toolkit/
 ├── config/settings.example.yaml
 ├── inventory/devices.example.yaml · devices.example.txt · devices.example.csv (templates for inventory-import)
 ├── CHANGELOG.md
-├── docs/ARQUITETURA.md · docs/COMANDOS.md
+├── docs/ARQUITETURA.md · docs/COMANDOS.md · docs/COMANDOS.en.md
 ├── noc_toolkit/
 │   ├── cli.py
 │   ├── core/          settings, inventory, credentials, connection, drivers, runner, report, history,
@@ -920,7 +920,7 @@ noc-toolkit/
 │   ├── templates/     base, bgp_health, ospf_mpls_health, system_health, environment_health, gpon_health, bng_health, cgnat_health, executive
 │   └── web/           panel (app.py, templates/, MANUAL.md, MANUAL.en.md)
 ├── web/                index.php (reports panel), config.example.php, nginx.conf.example
-├── scripts/check_docs.py   checks that docs/COMANDOS.md covers the whole CLI
+├── scripts/check_docs.py   checks that docs/COMANDOS.md and docs/COMANDOS.en.md cover the whole CLI
 ├── scripts/i18n_check.py   translatable texts and what is missing in each catalog
 └── tests/
 ```
@@ -928,7 +928,7 @@ noc-toolkit/
 ## 15. FAQ
 
 This section gathers recurring operational questions, with the answer and the commands to check. Each question
-refers to the README sections and to [docs/COMANDOS.md](docs/COMANDOS.md), where the full detail is.
+refers to the README sections and to [docs/COMANDOS.en.md](docs/COMANDOS.en.md), where the full detail is.
 
 - [15.1 In which file is the device access credential registered?](#151-in-which-file-is-the-device-access-credential-registered)
 - [15.2 In which group and with which platform should OLTs be registered?](#152-in-which-group-and-with-which-platform-should-olts-be-registered)
@@ -1247,7 +1247,7 @@ panel users (with 2FA) — keep it as you would keep the passwords.
 **Restore on another server:**
 
 1. Install the same version (or a newer one) of the toolkit and run `sudo scripts/install_web.sh` (section 19 of
-   [docs/COMANDOS.md](docs/COMANDOS.md)).
+   [docs/COMANDOS.en.md](docs/COMANDOS.en.md)).
 2. Sign in with the administrator created during installation, Settings → **Backup** → **Restore from a file**, upload the `.tar.gz`,
    type your password and `RESTAURAR`. From the CLI: `.venv/bin/noc-toolkit restore FILE.tar.gz`.
 3. `sudo systemctl restart noc-toolkit-web` and sign in with the users **from the backup**.
@@ -1280,6 +1280,8 @@ a software upgrade that regenerated the key — or someone in the middle.
 
 The source text is Portuguese (Brazil). Each language is a JSON catalog in `noc_toolkit/i18n/<code>.json` that maps the
 Portuguese text to the translation; the operation manual has one file per language (`noc_toolkit/web/MANUAL.<code>.md`).
+The catalog covers the web panel, the reports, the command line, the PHP panel and the help of the `settings.yaml` options. The
+command reference has its English version in `docs/COMANDOS.en.md` (a new language can get `docs/COMANDOS.<code>.md`).
 To add a language (e.g. Spanish):
 
 ```bash

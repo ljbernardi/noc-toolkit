@@ -1,5 +1,7 @@
 # Referência de comandos — NOC Automation Toolkit v0.11.0
 
+> English: [COMANDOS.en.md](COMANDOS.en.md)
+
 Todos os comandos rodam a partir da pasta do projeto, com o ambiente virtual ativo:
 
 ```bash
@@ -113,7 +115,7 @@ Aceitas em qualquer comando, antes ou depois dele (exceto `--version`, que vem a
 | `--settings ARQUIVO` | Arquivo de configurações | `config/settings.yaml` (ou `$NOC_TOOLKIT_SETTINGS`) |
 | `--inventory ARQUIVO` | Arquivo de inventário | `inventory/devices.yaml` (ou `$NOC_TOOLKIT_INVENTORY`) |
 | `-v`, `--verbose` | Mostra logs detalhados no console, inclusive o diálogo SSH com cada equipamento (o que foi enviado e lido, métodos de autenticação; senhas mascaradas). Use com `-d NOME` para diagnosticar um equipamento (o arquivo de log sempre é gravado) | desligado |
-| `--lang IDIOMA` | Idioma dos relatórios (HTML, PDF, JSON de resumo) e das mensagens desta execução: `pt_BR` ou `en`. Nas agendas, o campo `lang:` da tarefa faz o mesmo | `general.language` |
+| `--lang IDIOMA` | Idioma dos relatórios (HTML, PDF, JSON de resumo), da saída da linha de comando e das mensagens desta execução: `pt_BR` ou `en`. Nas agendas, o campo `lang:` da tarefa faz o mesmo | `general.language` |
 | `--version` | Mostra a versão e sai | — |
 | `-h`, `--help` | Ajuda | — |
 
@@ -2218,12 +2220,14 @@ usuário (**Minha conta → Idioma**), o idioma escolhido nos links da tela de l
 painel abre no idioma do usuário (`noc_toolkit/web/MANUAL.en.md`). Desde a 1.13.0, relatórios, PDFs, o executivo e as
 mensagens das ocorrências saem no `general.language`; `--lang` (opção global) ou o campo `lang:` de uma agenda trocam o
 idioma de uma execução. As datas seguem o idioma (pt_BR 31/12/2026 23:59; en 2026-12-31 23:59). A identidade de cada
-problema (tratativas) é calculada sobre o texto em português, então trocar o idioma não perde marcações. Traduções ficam em
+problema (tratativas) é calculada sobre o texto em português, então trocar o idioma não perde marcações. Desde a 1.14.0, a
+linha de comando (ajuda e mensagens), esta referência ([COMANDOS.en.md](COMANDOS.en.md)), a ajuda das opções em Configurações →
+Sistema e o painel PHP também seguem o idioma. Traduções ficam em
 `noc_toolkit/i18n/<código>.json`; para conferir ou acrescentar um idioma, veja a seção 24 ou o README, "Traduções".
 
 **Menus do painel:** **Início**; **Equipamentos** (Coletas, Gestão de equipamentos, Relatório, Relatório
 executivo, Tags, Host Keys); **Configurações** (Agendamentos, Credenciais, Jump hosts, Identificação da Empresa e, com acesso
-total, Usuários, Grupos, Backup, Firewall da aplicação e Auditoria). Os menus abrem ao passar o mouse ou com Tab/toque. Ao lado de Configurações fica o **Manual** (`/manual`), o manual de operação para qualquer usuário logado; o texto fica em `noc_toolkit/web/MANUAL.md`. Cada tela tem um **?** ao lado do título que abre a seção do manual sobre ela; o manual tem busca (só as seções com todas as palavras, com destaque) e **Exportar PDF** (`/manual.pdf`, A4 retrato, gerado pelo mesmo Chromium dos relatórios).
+total, Usuários, Grupos, Backup, Firewall da aplicação e Auditoria). Os menus abrem ao passar o mouse ou com Tab/toque. Ao lado de Configurações fica o **Manual** (`/manual`), o manual de operação para qualquer usuário logado; o texto fica em `noc_toolkit/web/MANUAL.md` (`MANUAL.en.md` em inglês). Cada tela tem um **?** ao lado do título que abre a seção do manual sobre ela; o manual tem busca (só as seções com todas as palavras, com destaque) e **Exportar PDF** (`/manual.pdf`, A4 retrato, gerado pelo mesmo Chromium dos relatórios).
 
 **Telas:** o painel e os relatórios se ajustam do celular ao 4K. Até 900 px de largura (celular, tablet em pé), os
 menus viram o botão **☰**, que abre a lista completa (com usuário, tema, modo TV e Sair); tabelas largas rolam de lado
@@ -2395,7 +2399,7 @@ dele por SFTP (fallback)" ou o alerta de que não dá para aprender. Uma sessão
 - **Login por chave SSH** (Configurações → Credenciais → *senha / chave / usuário / apagar* → **Chave SSH**): **Gerar chave ed25519** cria `state/ssh_keys/<perfil>_ed25519` (600; `.pub` ao lado), grava `key_file` no perfil e mostra a **chave pública** e a fingerprint para colar no `~/.ssh/authorized_keys` do usuário no jump host (ou equipamento) — a privada nunca aparece. **Usar chave do servidor**: caminho absoluto de uma chave já existente (recusa arquivo legível por outros usuários — `chmod 600` — ou que não seja chave; senha da chave opcional, gravada no `.env` como `NOC_<PERFIL>_KEY_PASSPHRASE`). **Tirar a chave do perfil** volta para a senha (a chave gerada pelo painel é apagada; um arquivo informado é mantido). Com chave e senha no mesmo perfil, a chave é tentada primeiro e a senha só depois, se o equipamento mantiver a conexão. **Atenção:** vincule chave só a perfis cujo usuário entra por chave em todos os equipamentos que usam o perfil; equipamentos que desconectam ao recusar a chave (alguns Huawei S, por exemplo) nunca recebem a senha, e o login falha com "chave ... recusada e conexão encerrada pelo equipamento; senha não tentada". Para quem entra por senha, use um perfil separado, sem chave. A mensagem de falha de login diz o que foi tentado de fato: cada método (chave e o tipo dela, senha por `password` ou keyboard-interactive), o resultado, se o equipamento encerrou a conexão e se a senha ficou sem ser tentada. A tela de Jump hosts mostra se cada um entra por senha ou chave, e o **Testar** confere o login com o `.env` atual (sem carregar as senhas no processo do painel). Auditoria: `credencial-chave-gerada`, `credencial-chave-definida`, `credencial-chave-removida`. As chaves geradas vão nos backups (como o `.env`).
 - **Host keys × jump host:** `hostkeys scan` (e a busca automática ao importar/restaurar) e a troca de chave em alerta passam pelo jump host de cada equipamento. Chave nova que o jump host já conhece igual = gravada como "aprendida pelo jump host X"; que ele não conhece = gravada como no acesso direto (primeiro contato), marcada "sem confirmação do jump host"; que ele conhece **diferente** = não gravada (aparece como sem resposta, com o motivo). Em **Host keys**, a seção **Via jump host** lista esses equipamentos, o jump host, a situação da chave e a origem (lida dos comentários do known_hosts); as trocas pendentes e os sem chave mostram "via X". Nos **relatórios**, cada equipamento acessado por jump host mostra **via X** ao lado do IP (passe o mouse: situação da host key naquela coleta — conhecida, aprendida, ...).
 - **Criticidade por item** (Gestão de equipamentos → editar): ajusta a criticidade de um item só naquele equipamento (`severity_overrides`, veja o `system`); a lista mostra quantos ajustes o equipamento tem.
-- **Configurações → Sistema (settings.yaml)** (todos veem; só acesso total grava): as opções do `config/settings.yaml` numa tela, uma seção por vez — **Geral**, **SSH**, **Painel web** e cada **módulo** (bgp, ospf-mpls, system, environment, gpon, bng, cgnat). Os campos vêm do `config/settings.example.yaml` (com o comentário de cada opção como ajuda) e dos padrões do código, então opção nova documentada aparece sozinha. Cada campo mostra o valor do arquivo; vazio mostra o **padrão** (ou o exemplo) em cinza. Tipos: sim/não, número, opções (ex.: `keyboard_interactive`: true/first/false), texto e **listas (um item por linha**; regex conferida). **Em branco = vale o padrão:** a chave sai do arquivo e a linha fica **comentada** (`# chave: valor antigo  # vazio no painel: vale o padrão — comentário original`), sem perder o que estava lá; seção que fica só com linhas comentadas vale inteira pelo padrão. Antes de gravar, o arquivo novo é conferido (inválido não grava) e fica a cópia `settings.yaml.bak-AAAAMMDD_HHMMSS`; os comentários das linhas são mantidos. Opções marcadas **reiniciar** (threads, pastas, proxy) só valem depois de `sudo systemctl restart noc-toolkit-web`. Ficam nas telas próprias: Identificação (nome, logo, cores), Credenciais, Jump hosts, Firewall da aplicação; comandos/features por plataforma e mapas (`pool_groups`) continuam no arquivo. Auditoria: `configuracoes-sistema` (seção, o que mudou e o que voltou ao padrão).
+- **Configurações → Sistema (settings.yaml)** (todos veem; só acesso total grava): as opções do `config/settings.yaml` numa tela, uma seção por vez — **Geral**, **SSH**, **Painel web** e cada **módulo** (bgp, ospf-mpls, system, environment, gpon, bng, cgnat). Os campos vêm do `config/settings.example.yaml` (com o comentário de cada opção como ajuda, traduzida desde a 1.14.0) e dos padrões do código, então opção nova documentada aparece sozinha. Cada campo mostra o valor do arquivo; vazio mostra o **padrão** (ou o exemplo) em cinza. Tipos: sim/não, número, opções (ex.: `keyboard_interactive`: true/first/false), texto e **listas (um item por linha**; regex conferida). **Em branco = vale o padrão:** a chave sai do arquivo e a linha fica **comentada** (`# chave: valor antigo  # vazio no painel: vale o padrão — comentário original`), sem perder o que estava lá; seção que fica só com linhas comentadas vale inteira pelo padrão. Antes de gravar, o arquivo novo é conferido (inválido não grava) e fica a cópia `settings.yaml.bak-AAAAMMDD_HHMMSS`; os comentários das linhas são mantidos. Opções marcadas **reiniciar** (threads, pastas, proxy) só valem depois de `sudo systemctl restart noc-toolkit-web`. Ficam nas telas próprias: Identificação (nome, logo, cores), Credenciais, Jump hosts, Firewall da aplicação; comandos/features por plataforma e mapas (`pool_groups`) continuam no arquivo. Auditoria: `configuracoes-sistema` (seção, o que mudou e o que voltou ao padrão).
 - **Sistema — conferir antes de gravar:** **Revisar e gravar** mostra a tabela do que muda na seção (opção, valor hoje no arquivo → como vai ficar; "padrão (X)" para o que fica em branco, com aviso de que a linha será comentada e de quais pedem reiniciar). Só grava em **Confirmar e gravar**; Cancelar mantém o arquivo.
 - **Sistema — versões anteriores:** no fim da tela, as últimas 30 cópias `settings.yaml.bak-…` com a data, **quem fez a gravação que substituiu aquela versão** (usuário, IP) e de onde (ex.: "Sistema → SSH", Credenciais, Jump hosts). **ver diferenças** mostra o que muda da versão para o arquivo atual (− só na versão, + só no atual); **Restaurar** confere a cópia (inválida não volta), guarda o atual como nova versão (a restauração tem volta) e regrava o arquivo no lugar (mantém dono/ACL). Quem gravou cada versão fica em `state/settings_backups.json`. Auditoria `configuracoes-restaurar`.
 - **Equipamentos → Falhas de autenticação:** lista dos equipamentos em que o **login SSH foi recusado** (usuário, senha ou chave), **um por equipamento** — falhas repetidas somam na contagem (quantas vezes, primeira e última, módulo, perfil usado, jump host e a mensagem). A coleta que falha no login grava ou atualiza o equipamento; a primeira coleta (de qualquer módulo) ou teste em que o login **passa** tira ele da lista — inclusive quando o erro é depois do login (enable, prompt). Falha de rede e host key não entram. Ao lado de cada um, **Testar autenticação** abre uma sessão SSH com o perfil atual do equipamento (pelo jump host dele; só login): passou, sai da lista; falhou, mostra o motivo e guarda o teste (quando, quem). **Testar todos** testa até 50, um de cada vez. Equipamento apagado do inventário some da tela (e sai do arquivo no próximo **Testar**; abrir a tela não grava nada). O menu mostra a contagem. Arquivo: `state/auth_failures.json` (660; com `general.state_group`, nesse grupo). Testar exige acesso total; auditoria `falha-autenticacao-teste`. O perfil leitura vê a lista sem o perfil de credencial e o jump host, como em Gestão de equipamentos (coluna, busca e formulário do equipamento).
@@ -2446,7 +2450,7 @@ web:
 ```
 
 O painel PHP (`web/index.php`, README seção 2.3 — Modo A) continua disponível como visualizador sem login; com o painel
-web, ele pode ser desativado.
+web, ele pode ser desativado. Desde a 1.14.0 ele também segue o `general.language`, ou `'language'` no `web/config.php` (env `NOC_LANG`).
 
 
 **Bloqueio também no servidor (nftables ou fail2ban).** Com `web.firewall.server_ban.method`, bloqueios a partir de
@@ -2818,6 +2822,9 @@ noc-toolkit bgp -d PE-CSC-01 --open
 # Equipamento dando erro: investigar
 noc-toolkit bgp -d BORDA-HW-01 -v
 tail -50 logs/noc-toolkit.log
+
+# Relatórios e saída do terminal em inglês numa execução
+noc-toolkit --lang en system -r core --open
 ```
 
 ---
@@ -2852,6 +2859,7 @@ jobs:
     credential: [legado]
     cron: "40 7 * * 1"                   # ou uma expressão cron (para intervalos: "*/30 * * * *")
     pdf_only_problems: true              # opções: json, pdf, pdf_only_problems, include_raw, workers
+    lang: en                             # idioma dos relatórios desta tarefa (padrão: general.language)
 ```
 
 Filtros com a mesma regra dos módulos (mesmo campo repetido = OU, campos diferentes = E; nenhum = inventário inteiro).
@@ -2892,8 +2900,10 @@ seguem o fuso do servidor; rode o `crontab` de dentro da pasta do toolkit e com 
 ### Traduções (`scripts/i18n_check.py`)
 
 Textos de tela passam por `_("texto em português")` (Python e telas), `_s(...)` (atributos e textos simples nas
-telas), `N_("...")` (constantes traduzidas na hora de exibir) e `_t('...')` (scripts do painel). O catálogo de cada
-idioma (`noc_toolkit/i18n/<código>.json`) mapeia o texto em português para a tradução.
+telas), `N_("...")` (constantes traduzidas na hora de exibir) e `_t('...')` (scripts do painel). O painel PHP usa
+`t('...')` e o bloco de constantes entre `// i18n:begin` e `// i18n:end` no `web/index.php`; a ajuda das opções em
+Configurações → Sistema vem dos comentários do `config/settings.example.yaml`. O catálogo de cada
+idioma (`noc_toolkit/i18n/<código>.json`) mapeia o texto em português para a tradução, e o `i18n_check.py` recolhe todas essas fontes.
 
 ```bash
 python3 scripts/i18n_check.py                 # textos marcados e o que falta em cada idioma
@@ -2901,6 +2911,9 @@ python3 scripts/i18n_check.py --missing en    # lista o que falta em inglês (co
 python3 scripts/i18n_check.py --template es   # cria es.json com todos os textos vazios
 python3 scripts/i18n_check.py --strict        # código 1 se faltar tradução ou houver placeholder diferente (teste)
 ```
+
+Esta referência existe em dois arquivos, `docs/COMANDOS.md` (português) e `docs/COMANDOS.en.md` (inglês). Mudança
+num comando vai nos dois; o `check_docs.py` e os testes conferem cada um contra a CLI.
 
 ### Checagem de segurança (`scripts/security_check.sh`)
 
@@ -2929,7 +2942,7 @@ O script `scripts/check_docs.py` lê a CLI real e confere se este arquivo mencio
 - cada argumento posicional.
 
 ```bash
-python scripts/check_docs.py                    # verifica docs/COMANDOS.md
+python scripts/check_docs.py                    # verifica docs/COMANDOS.md e docs/COMANDOS.en.md
 python scripts/check_docs.py --doc outro.md     # verifica outro arquivo
 ```
 

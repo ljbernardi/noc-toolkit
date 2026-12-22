@@ -6,6 +6,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from .credentials import SecretRedactor
+from .i18n import gettext as _
 
 
 def setup_logging(log_dir: Path, level: str = "INFO", verbose: bool = False) -> None:
@@ -20,7 +21,7 @@ def setup_logging(log_dir: Path, level: str = "INFO", verbose: bool = False) -> 
         fh = RotatingFileHandler(log_dir / "noc-toolkit.log", maxBytes=5_000_000, backupCount=5, encoding="utf-8")
     except OSError as exc:
         import sys
-        print(f"AVISO: sem log em arquivo ({log_dir / 'noc-toolkit.log'}: {exc.strerror}); seguindo só com o console",
+        print(_("AVISO: sem log em arquivo ({log}: {strerror}); seguindo só com o console", log=log_dir / 'noc-toolkit.log', strerror=exc.strerror),
               file=sys.stderr)
     else:
         fh.setLevel(getattr(logging, level.upper(), logging.INFO))

@@ -18,6 +18,28 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.14.0] - 2026-12-22
+
+### Adicionado
+- **Linha de comando em português e inglês** (fase 3 da tradução): a ajuda (`--help` de cada comando e opção) e as
+  mensagens do terminal seguem `general.language`, ou `--lang` (lido antes de montar a ajuda, então
+  `noc-toolkit --lang en bgp --help` já sai em inglês). Datas do terminal no formato do idioma.
+- **`docs/COMANDOS.en.md`**: a referência completa de comandos em inglês, com link entre as duas versões. O
+  `scripts/check_docs.py` confere as duas contra a CLI e um teste exige a mesma estrutura de títulos e blocos.
+- **Ajuda das opções em Configurações → Sistema** traduzida (os comentários do `settings.example.yaml` entram no
+  catálogo), assim como os nomes das seções e das páginas próprias.
+- **Painel PHP (modo A) em português e inglês**: segue `general.language`, ou `'language'` no `web/config.php`
+  (variável `NOC_LANG`). Datas no formato do idioma e `<html lang>` correto.
+- `scripts/i18n_check.py` também recolhe os textos do painel PHP e da ajuda do `settings.yaml`.
+
+### Corrigido
+- Resumo dos cards do Início e da lista de relatórios: o rótulo "Overall status: CRITICAL —" dos relatórios em inglês
+  agora é retirado como o "Status geral: CRÍTICO —".
+
+### Observação
+- Os arquivos de log (`logs/noc-toolkit.log`, `logs/schedule.log`) e a auditoria continuam em português. Eventos e
+  históricos gravados antes da troca de idioma mantêm o texto com que foram gravados.
+
 ## [1.13.0] - 2026-12-22
 
 ### Adicionado

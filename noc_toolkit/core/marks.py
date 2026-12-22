@@ -104,7 +104,7 @@ class MarkStore:
             raise ValueError(_("criticidade atual inválida"))
         if action == "severity":
             if level not in LEVELS:
-                raise ValueError("escolha a nova criticidade")
+                raise ValueError(_("escolha a nova criticidade"))
             if level == severity:
                 raise ValueError(_("a nova criticidade é igual à atual"))
         now = datetime.now().isoformat(timespec="seconds")

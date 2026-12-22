@@ -1,6 +1,6 @@
 # Operation manual
 
-Day-to-day guide to the NOC Automation Toolkit: what to do on each panel screen and the most used command-line commands. Installation and the full option reference are in `README.en.md` and `docs/COMANDOS.md`.
+Day-to-day guide to the NOC Automation Toolkit: what to do on each panel screen and the most used command-line commands. Installation and the full option reference are in `README.en.md` and `docs/COMANDOS.en.md`.
 
 ## Contents
 
@@ -214,7 +214,7 @@ The commands run on the server, with the environment activated (`cd /opt/sistema
 | Backup (created in `state/backups`) and restore | `noc-toolkit backup` · `noc-toolkit restore FILE` |
 | Host keys: fetch and check / pending | `noc-toolkit hostkeys scan` · `noc-toolkit hostkeys list` |
 
-`--dry-run` shows targets and commands without connecting. `--open` opens the report at the end. All options are in `docs/COMANDOS.md`. The command-line output is still in Portuguese; it follows `general.language` in a future version.
+`--dry-run` shows targets and commands without connecting. `--open` opens the report at the end. All options are in `docs/COMANDOS.en.md`. The command-line output follows `general.language`; `--lang en` or `--lang pt_BR` changes it for one command.
 
 Updating the tool:
 
