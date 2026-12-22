@@ -13,18 +13,20 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from . import i18n
 from .history import QUEDA_TYPES
+from .i18n import N_, gettext as _
 
 TYPE_LABEL = {
-    "caiu": "Caiu (encontrado fora do ar)",
-    "caiu_e_voltou": "Caiu e voltou entre verificações",
-    "novas_quedas": "Novas quedas (contador do equipamento)",
-    "desapareceu": "Desapareceu",
-    "inacessivel": "Equipamento inacessível",
-    "recuperado": "Recuperado",
-    "acessivel": "Equipamento voltou a responder",
+    "caiu": N_("Caiu (encontrado fora do ar)"),
+    "caiu_e_voltou": N_("Caiu e voltou entre verificações"),
+    "novas_quedas": N_("Novas quedas (contador do equipamento)"),
+    "desapareceu": N_("Desapareceu"),
+    "inacessivel": N_("Equipamento inacessível"),
+    "recuperado": N_("Recuperado"),
+    "acessivel": N_("Equipamento voltou a responder"),
 }
-WEEKDAY = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+WEEKDAY = [N_("seg"), N_("ter"), N_("qua"), N_("qui"), N_("sex"), N_("sáb"), N_("dom")]
 
 
 def load_events(path: Path) -> list[dict[str, Any]]:
@@ -107,7 +109,7 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
         per_day[_d(e["ts"])] += n(e)
     day = since
     while day <= until:
-        ex.by_day.append((day.isoformat(), f"{WEEKDAY[day.weekday()]} {day:%d/%m}", per_day.get(day, 0)))
+        ex.by_day.append((day.isoformat(), _day(day), per_day.get(day, 0)))
         day += timedelta(days=1)
 
     cat, typ, dev = Counter(), Counter(), Counter()
@@ -121,12 +123,12 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
         r["types"][e["type"]] += n(e)
         r["last"] = max(r["last"], e["ts"])
         r["category"] = e.get("category", "")
-    ex.by_category = cat.most_common()
-    ex.by_type = [(TYPE_LABEL.get(t, t), c) for t, c in typ.most_common()]
+    ex.by_category = [(_(k), v) for k, v in cat.most_common()]
+    ex.by_type = [(_(TYPE_LABEL.get(t, t)), c) for t, c in typ.most_common()]
     ex.by_device = dev.most_common(10)
     ex.recurrent = sorted(
         ({"device": d, "subject": s, "count": v["count"], "category": v.get("category", ""), "last": v["last"],
-          "types": ", ".join(f"{TYPE_LABEL.get(t, t).split(' (')[0]} ×{c}" for t, c in v["types"].most_common())}
+          "types": ", ".join(f"{_(TYPE_LABEL.get(t, t)).split(' (')[0]} ×{c}" for t, c in v["types"].most_common())}
          for (d, s), v in rec.items() if v["count"] >= 2),
         key=lambda x: (-x["count"], x["device"]))[:15]
 
@@ -174,7 +176,12 @@ def build(events: list[dict[str, Any]], since: date, until: date, modules: list[
     return ex
 
 
-WEEKDAYS = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
+WEEKDAYS = WEEKDAY
+
+
+def _day(d: Any, with_time: bool = False) -> str:
+    """Rótulo curto de dia: "seg 21/12" (pt_BR) / "Mon 12-21" (en), com hora se pedido."""
+    return f"{_(WEEKDAY[d.weekday()])} {i18n.fmt_dt(d, 'datetime_short' if with_time else 'date_short')}"
 
 
 PEAK_MATCH_MIN = 15          # tolerância (min) entre a hora do pico e a hora estimada da queda (relógios diferentes)
@@ -199,15 +206,16 @@ def _drop_span(e: dict[str, Any]) -> tuple[datetime, datetime, bool] | None:
 
 
 def _drop_label(e: dict[str, Any]) -> str:
-    kind = {"caiu": "caiu", "caiu_e_voltou": "caiu e voltou", "novas_quedas": "nova queda",
-            "desapareceu": "desapareceu", "inacessivel": "inacessível"}.get(e.get("type", ""), e.get("type", ""))
+    kind = {"caiu": N_("caiu"), "caiu_e_voltou": N_("caiu e voltou"), "novas_quedas": N_("nova queda"),
+            "desapareceu": N_("desapareceu"), "inacessivel": N_("inacessível")}.get(e.get("type", ""), e.get("type", ""))
     when = ""
     if e.get("at"):
         when = f" ~{datetime.fromisoformat(e['at']):%H:%M}"
     elif e.get("window_from"):
-        when = f" entre {datetime.fromisoformat(e['window_from']):%H:%M} e {datetime.fromisoformat(e['ts']):%H:%M}"
+        when = _(" entre {a} e {b}", a=f"{datetime.fromisoformat(e['window_from']):%H:%M}",
+                 b=f"{datetime.fromisoformat(e['ts']):%H:%M}")
     subj = f" {e['subject']}" if e.get("subject") else ""
-    return f"{e.get('category') or e.get('module', '')}{subj} {kind}{when}".strip()
+    return f"{_(e.get('category') or e.get('module', ''))}{subj} {_(kind)}{when}".strip()
 
 
 def build_cpu_peaks(metrics: list[dict[str, Any]], since: date, until: date, limit: float = 90,
@@ -248,16 +256,16 @@ def build_cpu_peaks(metrics: list[dict[str, Any]], since: date, until: date, lim
         if not occ:
             continue
         occ.sort(key=lambda x: x[0], reverse=True)
-        by_hour = Counter(at.hour for at, _, _ in occ)
-        for at, _, _ in occ:
+        by_hour = Counter(at.hour for at, _unused, _unused in occ)
+        for at, _unused, _unused in occ:
             hours[at.hour] += 1
             weekdays[at.weekday()] += 1
         top_hour, top_n = by_hour.most_common(1)[0]
-        rows.append({"device": dev, "count": len(occ), "max": max(p for _, p, _ in occ),
+        rows.append({"device": dev, "count": len(occ), "max": max(p for _unused, p, _unused in occ),
                      "peaks": sum(1 for x in occ if x[2] == "pico"), "samples": sum(1 for x in occ if x[2] == "medição"),
                      "top_hour": f"{top_hour:02d}h", "top_hour_n": top_n,
                      "pattern": top_n >= 3 and top_n / len(occ) >= 0.5,
-                     "times": [{"at": at, "label": f"{WEEKDAYS[at.weekday()]} {at:%d/%m %H:%M}", "pct": p, "src": s,
+                     "times": [{"at": at, "label": _day(at, True), "pct": p, "src": s,
                                 "related": [(_drop_label(e), exact) for a, b, exact, e in spans.get(dev, [])
                                             if a <= at <= b][:4]}
                                for at, p, s in occ[:12]]})
@@ -296,7 +304,7 @@ def build_recurring_drops(drops: list[dict[str, Any]], peak_times: dict[str, lis
     for (dev, subj), occ in per.items():
         if len(occ) < RECUR_MIN_COUNT:
             continue
-        mins = [t.hour * 60 + t.minute for t, _, _ in occ]
+        mins = [t.hour * 60 + t.minute for t, _unused, _unused in occ]
 
         def near(c: int, m: int) -> bool:
             d = abs(c - m)
@@ -309,15 +317,15 @@ def build_recurring_drops(drops: list[dict[str, Any]], peak_times: dict[str, lis
         offs = sorted(((m - center + 720) % 1440) - 720 for m in mins if near(center, m))
         center = (center + offs[len(offs) // 2]) % 1440
         hits.sort(key=lambda o: o[0], reverse=True)
-        with_cpu = sum(1 for t, _, _ in hits
+        with_cpu = sum(1 for t, _unused, _unused in hits
                        if any(abs((t - p).total_seconds()) <= PEAK_MATCH_MIN * 60 for p in peak_times.get(dev, [])))
-        wd = Counter(t.weekday() for t, _, _ in hits)
+        wd = Counter(t.weekday() for t, _unused, _unused in hits)
         rows.append({"device": dev, "subject": subj, "total": len(occ), "count": len(hits),
-                     "time": f"~{center // 60:02d}:{center % 60:02d}", "exact": sum(1 for _, x, _ in hits if x),
-                     "weekdays": ", ".join(f"{WEEKDAYS[d]} {n}×" for d, n in sorted(wd.items())),
+                     "time": f"~{center // 60:02d}:{center % 60:02d}", "exact": sum(1 for _unused, x, _unused in hits if x),
+                     "weekdays": ", ".join(f"{_(WEEKDAYS[d])} {n}×" for d, n in sorted(wd.items())),
                      "with_cpu": with_cpu,
-                     "times": [f"{WEEKDAYS[t.weekday()]} {t:%d/%m %H:%M}" + ("" if x else " (aprox.)")
-                               for t, x, _ in hits[:8]]})
+                     "times": [_day(t, True) + ("" if x else _(" (aprox.)"))
+                               for t, x, _unused in hits[:8]]})
     rows.sort(key=lambda r: (-r["count"], r["device"], r["subject"]))
     return rows
 
@@ -376,11 +384,11 @@ def build_trends(metrics: list[dict[str, Any]], since: date, until: date,
             vals = [(v[day], dev) for dev, v in per_dev.items() if day in v]
             if vals:
                 mx = max(vals)
-                series.append({"iso": day.isoformat(), "label": f"{WEEKDAY[day.weekday()]} {day:%d/%m}",
-                               "avg": round(sum(v for v, _ in vals) / len(vals), 1), "max": mx[0],
+                series.append({"iso": day.isoformat(), "label": _day(day),
+                               "avg": round(sum(v for v, _unused in vals) / len(vals), 1), "max": mx[0],
                                "max_dev": mx[1], "n": len(vals)})
             else:
-                series.append({"iso": day.isoformat(), "label": f"{WEEKDAY[day.weekday()]} {day:%d/%m}",
+                series.append({"iso": day.isoformat(), "label": _day(day),
                                "avg": None, "max": None, "max_dev": "", "n": 0})
         lim = float(limits.get(key, 90))
         devs = []
@@ -461,7 +469,7 @@ def build_rx_trends(metrics: list[dict[str, Any]], since: date, until: date) -> 
                     "min": min(v.values()), "delta": delta, "slope": round(slope, 3) if slope is not None else None,
                     "low_alarm": lo, "margin": margin, "eta_days": eta, "status": status,
                     "series": [v.get(day) for day in days],
-                    "labels": [f"{WEEKDAY[day.weekday()]} {day:%d/%m}" for day in days]})
+                    "labels": [_day(day) for day in days]})
     order = {"no alarme": 0, "atenção": 1, "degradando": 2, "estável": 3}
     out.sort(key=lambda x: (order[x["status"]], x["delta"], x["device"], x["link"]))
     return out
@@ -521,7 +529,7 @@ def build_sub_trends(metrics: list[dict[str, Any]], since: date, until: date) ->
         first, last = pts[0][1], pts[-1][1]
         delta_pct = round(100.0 * (last - first) / first, 1) if first else None
         drop_pct, drop_ts, drop_from, drop_to = 0.0, None, None, None
-        for (_, a), (ts, b) in zip(rs, rs[1:]):
+        for (_unused, a), (ts, b) in zip(rs, rs[1:]):
             if a >= SUB_STEP_MIN and b < a:
                 pct = 100.0 * (a - b) / a
                 if pct > drop_pct:
@@ -549,13 +557,13 @@ def build_sub_trends(metrics: list[dict[str, Any]], since: date, until: date) ->
         v6_delta = round(shares[-1][1] - shares[0][1], 1) if len(shares) > 1 else None
         out.append({"device": dev, "link": "", "first": first, "last": last, "now": rs[-1][1],
                     "v6_share": v6_last, "v6_delta": v6_delta,
-                    "peak": max(peak.values()), "low": min(n for _, n in rs), "delta": last - first,
+                    "peak": max(peak.values()), "low": min(n for _unused, n in rs), "delta": last - first,
                     "delta_pct": delta_pct, "drop_pct": round(drop_pct, 1), "drop_ts": drop_ts,
                     "drop_from": drop_from, "drop_to": drop_to, "status": status,
                     "slope": round(slope, 1) if slope is not None else None, "license": limit,
                     "license_pct": lic_pct, "license_eta": lic_eta,
                     "series": [peak.get(day) for day in days],
-                    "labels": [f"{WEEKDAY[day.weekday()]} {day:%d/%m}" for day in days]})
+                    "labels": [_day(day) for day in days]})
     order = {"no limite": 0, "queda": 1, "instável": 2, "licença": 3, "crescendo": 4, "estável": 5}
     out.sort(key=lambda x: (order[x["status"]], -x["last"], x["device"]))
     return out
@@ -586,7 +594,7 @@ def build_pool_trends(metrics: list[dict[str, Any]], since: date, until: date) -
         pts = sorted(v.items())
         first, last = pts[0][1], pts[-1][1]
         slope = _slope(pts)
-        _, used, avail, kind = last_val[key]
+        _unused, used, avail, kind = last_val[key]
         free = max(avail - used, 0)
         eta = None
         if slope is not None and slope > 0.05 and last < 100:
@@ -606,7 +614,7 @@ def build_pool_trends(metrics: list[dict[str, Any]], since: date, until: date) -
                     "delta": round(delta, 1), "slope": round(slope, 2) if slope is not None else None,
                     "used": used, "available": avail, "free": free, "eta_days": eta, "status": status,
                     "series": [round(v[day], 1) if day in v else None for day in days],
-                    "labels": [f"{WEEKDAY[day.weekday()]} {day:%d/%m}" for day in days]})
+                    "labels": [_day(day) for day in days]})
     order = {"esgotado": 0, "crítico": 1, "atenção": 2, "crescendo": 3, "estável": 4}
     out.sort(key=lambda x: (order[x["status"]], x["eta_days"] if x["eta_days"] is not None else 10 ** 6,
                             -x["last"], x["device"], x["link"]))
@@ -650,8 +658,17 @@ def build_port_fail(metrics: list[dict[str, Any]], since: date, until: date) -> 
     return out
 
 
-NODESC_KINDS = (("bgp", "Peers BGP sem descrição", "BGP"),
-                ("environment", "Interfaces ativas sem descrição", "Interfaces"))
+# situações das tabelas de tendência (dado interno em português; o template traduz com _s)
+STATUS_WORDS = (N_("atenção"), N_("degradando"), N_("estável"), N_("no alarme"), N_("no limite"), N_("queda"),
+                N_("instável"), N_("licença"), N_("crescendo"), N_("esgotado"), N_("crítico"), N_("subindo"),
+                N_("caindo"),
+                # tipos de pool gravados nas métricas (bng/cgnat)
+                N_("grupo"), N_("domínio IPv4"), N_("CGNAT portas"),
+                # categorias gravadas nos eventos (history.py e módulos)
+                N_("Equipamento"), N_("Métrica"), N_("Adjacência"), N_("Sessão"), N_("Interface"))
+
+NODESC_KINDS = (("bgp", N_("Peers BGP sem descrição"), "BGP"),
+                ("environment", N_("Interfaces ativas sem descrição"), "Interfaces"))
 NODESC_DEVICES_MAX = 15
 
 
@@ -709,7 +726,8 @@ def build_nodesc(metrics: list[dict[str, Any]], since: date, until: date) -> dic
     prev: dict[str, int | None] = {}
     for monday in sorted(by_week):
         idxs = by_week[monday]
-        row: dict[str, Any] = {"label": f"{days[idxs[0]]:%d/%m} a {days[idxs[-1]]:%d/%m}",
+        row: dict[str, Any] = {"label": _("{start} a {end}", start=i18n.fmt_dt(days[idxs[0]], "date_short"),
+                                                end=i18n.fmt_dt(days[idxs[-1]], "date_short")),
                                "partial": len(idxs) < 7, "values": {}}
         for mod in daily:
             v = next((daily[mod][i] for i in reversed(idxs) if daily[mod][i] is not None), None)
@@ -892,7 +910,7 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
                            "count": 1, "detail": "", "devices": 8, "critical": rnd.randint(4, 14),
                            "warning": rnd.randint(3, 12), "unreachable": rnd.choice([0, 0, 0, 1])})
             k = rnd.choice([0, 1, 1, 2, 3]) + (2 if d < 7 else 0)
-            for _ in range(k):
+            for _unused in range(k):
                 m, dev, cat, subj = rnd.choices(objs, weights=weights)[0]
                 if m != mod:
                     continue
@@ -929,14 +947,14 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
                                 + timedelta(hours=17, minutes=30)
                             events.append({"ts": ts, "module": "bgp", "device": dev, "type": "caiu_e_voltou",
                                            "category": "BGP", "subject": "peer 192.0.2.10 (AS 65010)", "count": 1,
-                                           "detail": "ativo há 6h", "at": back.isoformat(timespec="seconds"),
+                                           "detail": _("ativo há {n}h", n=6), "at": back.isoformat(timespec="seconds"),
                                            "window_from": prev_run.isoformat(timespec="seconds")})
                 if dev == "CORE-JN-01" and hour < 12 and t % 2 == 1:
                     # trânsito que cai toda madrugada ~00:05, sem pico de CPU: janela de manutenção do outro lado
                     down = datetime.combine(day, datetime.min.time()) + timedelta(minutes=2 + 3 * (t % 3))
                     events.append({"ts": ts, "module": "bgp", "device": dev, "type": "caiu_e_voltou",
                                    "category": "BGP", "subject": "peer 203.0.113.1 (AS 64500)", "count": 1,
-                                   "detail": "ativo há 8h", "at": (down + timedelta(minutes=9)).isoformat(timespec="seconds"),
+                                   "detail": _("ativo há {n}h", n=8), "at": (down + timedelta(minutes=9)).isoformat(timespec="seconds"),
                                    "window_from": (datetime.combine(day - timedelta(days=1), datetime.min.time())
                                                    + timedelta(hours=17, minutes=30)).isoformat(timespec="seconds")})
                 if cpu >= 70:     # CPU alta: maiores consumidores do momento
@@ -965,7 +983,7 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
         bng: dict[str, dict[str, list[Any]]] = defaultdict(dict)   # bng e cgnat (mesma métrica de pools)
         subs: dict[str, int] = {}
         lic = {x[0]: x[5] for x in DEMO_SUBS}
-        for dev, n0, per_day, dip_t, dip_pct, _ in DEMO_SUBS:
+        for dev, n0, per_day, dip_t, dip_pct, _unused in DEMO_SUBS:
             n = n0 + per_day * t + orx.randint(-25, 25)
             subs[dev] = int(n * (1 - dip_pct / 100) if t == dip_t else n)
         for dev, name, kind, avail, used0, per_day in DEMO_POOLS:
@@ -1002,7 +1020,7 @@ def demo_events(today: date | None = None, days: int = 14) -> list[dict[str, Any
             ts = datetime(day.year, day.month, day.day, 17, 30).isoformat(timespec="seconds")
             events.append({"ts": ts, "module": "ospf-mpls", "device": "AGG-DM-01", "type": "inacessivel",
                            "category": "Equipamento", "subject": "AGG-DM-01", "count": 1,
-                           "detail": "Timeout — equipamento inalcançável ou porta SSH bloqueada"})
+                           "detail": _("Timeout — equipamento inalcançável ou porta SSH bloqueada")})
     return events
 
 
@@ -1094,14 +1112,15 @@ def render(ex: Executive, settings: dict[str, Any], events_path: Path, has_event
 
     env = _env()
     now = datetime.now()
-    run = RunResult(module="executivo", title="Relatório Executivo de Quedas", started_at=now, finished_at=now,
+    run = RunResult(module="executivo", title=_("Relatório Executivo de Quedas"), started_at=now, finished_at=now,
                     operator=getpass.getuser(),
-                    filters={"período": [f"{ex.since:%d/%m/%Y} a {ex.until:%d/%m/%Y}"]})
-    step, top = y_axis(max((v for _, _, v in ex.by_day), default=0))
+                    filters={_("período"): [_("{start} a {end}", start=i18n.fmt_dt(ex.since, "date"),
+                                               end=i18n.fmt_dt(ex.until, "date"))]})
+    step, top = y_axis(max((v for _unused, _unused, v in ex.by_day), default=0))
     return env.get_template("executive.html").render(
         run=run, ex=ex, header=identity(settings)["header"], org=identity(settings, with_logo=True), version=__version__,
         theme_default=report_theme(settings),
-        type_label=TYPE_LABEL, events_path=str(events_path), has_events=has_events, demo=demo,
+        type_label=i18n.lazy_dict(TYPE_LABEL), events_path=str(events_path), has_events=has_events, demo=demo,
         y_step=step, y_top=top, rx=rx_chart(ex.rx_chart),
         poolc=rx_chart(ex.pool_chart, unit="%", decimals=1, y_range=(0, 100, 25)),
-        subc=rx_chart(ex.sub_trends[:5], unit="assinantes", decimals=0, R=200), trend_charts=[(t, trend_chart(t["series"], W=560, H=250, R=86)) for t in ex.trends])
+        subc=rx_chart(ex.sub_trends[:5], unit=_("assinantes"), decimals=0, R=200), trend_charts=[(t, trend_chart(t["series"], W=560, H=250, R=86)) for t in ex.trends])

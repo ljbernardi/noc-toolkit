@@ -4,6 +4,7 @@ from __future__ import annotations
 import ipaddress
 from typing import Any
 import re
+from .i18n import msg as _
 
 _UNITS = {"y": 31_536_000, "w": 604_800, "d": 86_400, "h": 3_600, "m": 60, "s": 1}
 _CLOCK4 = re.compile(r"(\d+):(\d{1,2}):(\d{1,2}):(\d{1,2})\s*$")   # dd:hh:mm:ss (Extreme EXOS)
@@ -88,7 +89,7 @@ def unparsed_excerpt(output: str) -> str:
     text = "\n".join(lines[:UNPARSED_MAX_LINES])
     if len(text) > UNPARSED_MAX_CHARS:
         text, cut = text[:UNPARSED_MAX_CHARS], True
-    return text + (f"\n... (cortado; {len(lines)} linhas no total — use --include-raw para a saída completa)"
+    return text + (_("\n... (cortado; {n} linhas no total — use --include-raw para a saída completa)", n=len(lines))
                    if cut else "")
 
 

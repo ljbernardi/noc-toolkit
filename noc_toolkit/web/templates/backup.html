@@ -110,7 +110,7 @@
 <h2>{{ _("Backups no servidor") }}</h2>
 {% if not rows %}<p class="muted">{{ _("Nenhum backup ainda.") }}</p>{% else %}
 <div class="tbl"><table><tr><th>{{ _("Gerado em") }}</th><th>{{ _("Arquivo") }}</th><th>{{ _("Tamanho") }}</th><th>{{ _("Ações (pedem a sua senha)") }}</th></tr>
-{% for b in rows %}<tr><td class="nw">{{ b.mtime.strftime('%d/%m/%Y %H:%M') }}</td><td class="mono small">{{ b.name }}{% if b.encrypted %} {{ _("<span class=\"pill ok\">cifrado</span>") }}{% endif %}</td>
+{% for b in rows %}<tr><td class="nw">{{ b.mtime|dt('datetime') }}</td><td class="mono small">{{ b.name }}{% if b.encrypted %} {{ _("<span class=\"pill ok\">cifrado</span>") }}{% endif %}</td>
 <td class="nw">{{ _("{v} MB", v='%.1f'|format(b.size / 1048576)) }}</td>
 <td><details><summary>{{ _("baixar / enviar / apagar") }}</summary>
 <form method="post" action="{{ url_for('backup_download') }}" class="row">{{ csrf_field() }}<input type="hidden" name="name" value="{{ b.name }}">
@@ -156,7 +156,7 @@
 <h2>{{ _("Restaurar um backup do servidor") }}</h2>
 {% if not rows %}<p class="muted">{{ _("Nenhum backup no servidor.") }}</p>{% else %}
 <div class="tbl"><table><tr><th>{{ _("Gerado em") }}</th><th>{{ _("Arquivo") }}</th><th>{{ _("Tamanho") }}</th><th>{{ _("Testar / restaurar (pede a sua senha)") }}</th></tr>
-{% for b in rows %}<tr><td class="nw">{{ b.mtime.strftime('%d/%m/%Y %H:%M') }}</td><td class="mono small">{{ b.name }}{% if b.encrypted %} {{ _("<span class=\"pill ok\">cifrado</span>") }}{% endif %}</td>
+{% for b in rows %}<tr><td class="nw">{{ b.mtime|dt('datetime') }}</td><td class="mono small">{{ b.name }}{% if b.encrypted %} {{ _("<span class=\"pill ok\">cifrado</span>") }}{% endif %}</td>
 <td class="nw">{{ _("{v} MB", v='%.1f'|format(b.size / 1048576)) }}</td>
 <td><form method="post" action="{{ url_for('backup_verify_now') }}" style="display:inline">{{ csrf_field() }}<input type="hidden" name="source" value="local"><input type="hidden" name="name" value="{{ b.name }}"><button class="sec">{{ _("Testar") }}</button></form>
 <details><summary>{{ _("restaurar") }}</summary>

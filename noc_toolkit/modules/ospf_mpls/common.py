@@ -7,6 +7,7 @@ from datetime import datetime
 from defusedxml import ElementTree as SafeET
 
 from ...core.utils import parse_duration
+from ...core.i18n import msg as _
 
 
 class ParseError(Exception):
@@ -78,7 +79,7 @@ def seconds_since(text: str, now: datetime | None = None) -> int | None:
 def xml_root(output: str):
     start, end = output.find("<rpc-reply"), output.rfind("</rpc-reply>")
     if start == -1 or end == -1:
-        raise ParseError("saída Junos sem <rpc-reply> (o comando precisa de '| display xml')")
+        raise ParseError(_("saída Junos sem <rpc-reply> (o comando precisa de '| display xml')"))
     root = SafeET.fromstring(output[start:end + len("</rpc-reply>")])
     for el in root.iter():
         if isinstance(el.tag, str) and "}" in el.tag:

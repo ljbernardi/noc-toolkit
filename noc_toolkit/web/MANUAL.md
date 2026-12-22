@@ -35,7 +35,7 @@ Grupos (Configurações → Grupos) liberam módulos específicos para usuários
 
 Em **Minha conta** (clique no seu nome, no topo) você troca a senha, ativa o 2FA, escolhe o **idioma** e o tema de cores e vê as **sessões abertas** da sua conta, com **Encerrar as outras sessões** (use se esqueceu o painel aberto em outro computador). **Sair** encerra a sessão no servidor na hora. Cada função do painel tem um limite de pedidos por minuto: a mensagem "muitos pedidos para esta função" diz quantos segundos esperar (ajuste em `web.rate_limit`). O botão Automático/Claro/Escuro troca o modo de cor e **modo TV** abre a visão para a tela de parede do NOC.
 
-Idioma: o painel está em português (Brasil) e inglês. Cada usuário escolhe o seu em **Minha conta → Idioma**; na tela de login, os links no rodapé trocam o idioma e, sem escolha, vale o do navegador. Quem não escolheu usa o padrão do sistema (`general.language` no `config/settings.yaml`).
+Idioma: o painel está em português (Brasil) e inglês. Cada usuário escolhe o seu em **Minha conta → Idioma**; na tela de login, os links no rodapé trocam o idioma e, sem escolha, vale o do navegador. Quem não escolheu usa o padrão do sistema (`general.language` no `config/settings.yaml`). Os relatórios saem no padrão do sistema; numa agenda, o campo **Idioma dos relatórios** troca o idioma só daquela tarefa. As datas seguem o idioma do usuário (painel) ou do relatório.
 
 Ajuda no painel: o botão **?** ao lado do título de cada tela abre a seção deste manual sobre ela. No menu **Manual**, o campo de busca mostra só as seções com todas as palavras digitadas (Enter vai para a primeira ocorrência, Esc limpa) e **Exportar PDF** baixa o manual inteiro para impressão ou treinamento.
 

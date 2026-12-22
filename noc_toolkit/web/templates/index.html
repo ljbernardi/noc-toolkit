@@ -23,14 +23,14 @@
 {% for mod, r in last.items() %}
   <a class="mod {{ r.status }}{{ ' stale' if r.stale }}" href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">
     <div class="t"><span>{{ REPORT_MODULES.get(mod, r.title) }}</span>{{ status_pill(r.status) }}</div>
-    <div class="when"><b>{{ r.ts.strftime('%d/%m/%Y %H:%M') }}</b> · {{ r.ago }}{% if r.demo %} {{ _("· <span class=\"pill info\">DEMO</span>") }}{% endif %}{% if r.stale %} {{ _("· sem execução nas últimas 24h") }}{% endif %}</div>
+    <div class="when"><b>{{ r.ts|dt('datetime') }}</b> · {{ r.ago }}{% if r.demo %} {{ _("· <span class=\"pill info\">DEMO</span>") }}{% endif %}{% if r.stale %} {{ _("· sem execução nas últimas 24h") }}{% endif %}</div>
     <div class="sum">{{ ('Período ' ~ r.period ~ (' · ' ~ r.summary if r.summary else '')) if r.period else r.summary }}{{ chips(r) }}</div>
   </a>
 {% endfor %}
 {% for c in desc %}
   <a class="mod {{ c.cls }}" href="{{ url_for('report_file', name=c.r.name) }}#sem-descricao" target="_blank" rel="noopener">
     <div class="t"><span>{{ c.title }}</span><span class="pill {{ c.cls }}">{{ c.pill }}</span></div>
-    <div class="when">{{ _("<span class=\"big {cls}\">{v}</span> · {mod} de {v2}", cls=c.cls, v=c.n, mod=REPORT_MODULES.get(c.mod, c.mod), v2=c.r.ts.strftime('%d/%m %H:%M')) }}</div>
+    <div class="when">{{ _("<span class=\"big {cls}\">{v}</span> · {mod} de {v2}", cls=c.cls, v=c.n, mod=REPORT_MODULES.get(c.mod, c.mod), v2=c.r.ts|dt('datetime_short')) }}</div>
     <div class="sum">{{ c.sub }}{{ chips(c.r) }}</div>
   </a>
 {% endfor %}
@@ -45,17 +45,17 @@
     <text x="{{ C.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ v }}</text>
   {% endfor %}
   {% for d in C.days %}{% set x = C.L + C.slot * loop.index0 + (C.slot - C.bw) / 2 %}{% set h = (C.H - C.B - C.T) * d.n / C.top %}{% set y0 = C.H - C.B %}
-    <g class="bar"><title>{{ _("{weekday} {v}: {v2} relatório(s)", weekday=WEEKDAYS[d.d.weekday()], v=d.d.strftime('%d/%m'), v2=d.n) }}{% if d.n %} {{ _("— {critical} crítico(s), {warning} alerta(s), {ok} OK", critical=d.critical, warning=d.warning, ok=d.ok) }}{% endif %}</title>
+    <g class="bar"><title>{{ _("{weekday} {v}: {v2} relatório(s)", weekday=WEEKDAYS[d.d.weekday()], v=d.d|dt('date_short'), v2=d.n) }}{% if d.n %} {{ _("— {critical} crítico(s), {warning} alerta(s), {ok} OK", critical=d.critical, warning=d.warning, ok=d.ok) }}{% endif %}</title>
       <rect x="{{ C.L + C.slot * loop.index0 }}" y="{{ C.T }}" width="{{ C.slot }}" height="{{ C.H - C.B - C.T }}" fill="transparent"/>
       {% if d.n %}{% set r = [4, h, C.bw / 2]|min %}<path class="mark" d="M{{ x }},{{ y0 }} V{{ y0 - h + r }} Q{{ x }},{{ y0 - h }} {{ x + r }},{{ y0 - h }} H{{ x + C.bw - r }} Q{{ x + C.bw }},{{ y0 - h }} {{ x + C.bw }},{{ y0 - h + r }} V{{ y0 }} Z"/>{% endif %}
-      <text x="{{ x + C.bw / 2 }}" y="{{ C.H - C.B + 16 }}" class="tick" text-anchor="middle">{{ WEEKDAYS[d.d.weekday()] }} {{ d.d.strftime('%d/%m') }}</text>
+      <text x="{{ x + C.bw / 2 }}" y="{{ C.H - C.B + 16 }}" class="tick" text-anchor="middle">{{ WEEKDAYS[d.d.weekday()] }} {{ d.d|dt('date_short') }}</text>
     </g>
   {% endfor %}
     <line x1="{{ C.L }}" x2="{{ C.W - 10 }}" y1="{{ C.H - C.B }}" y2="{{ C.H - C.B }}" class="axis"/>
   </svg>
   <details><summary>{{ _("Ver dados") }}</summary>
     <div class="tbl" style="margin-top:8px"><table><tr><th>{{ _("Dia") }}</th><th>{{ _("Relatórios") }}</th><th>{{ _("Críticos") }}</th><th>{{ _("Alertas") }}</th><th>{{ _("OK") }}</th></tr>
-    {% for d in C.days %}<tr><td>{{ WEEKDAYS[d.d.weekday()] }} {{ d.d.strftime('%d/%m/%Y') }}</td><td>{{ d.n }}</td><td>{{ d.critical }}</td><td>{{ d.warning }}</td><td>{{ d.ok }}</td></tr>{% endfor %}
+    {% for d in C.days %}<tr><td>{{ WEEKDAYS[d.d.weekday()] }} {{ d.d|dt('date') }}</td><td>{{ d.n }}</td><td>{{ d.critical }}</td><td>{{ d.warning }}</td><td>{{ d.ok }}</td></tr>{% endfor %}
     </table></div>
   </details>
 </div>

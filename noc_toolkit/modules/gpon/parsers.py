@@ -301,14 +301,14 @@ def _header_cols(header: str) -> list[tuple[int, str, str]]:
                 continue
             if n > 1 and any(grp[k + 1][0] - (grp[k][0] + len(grp[k][1])) != 1 for k in range(n - 1)):
                 continue
-            text = " ".join(t for _, t in grp)
+            text = " ".join(t for _unused, t in grp)
             f = _field_of(text)
             if f or n == 1:
                 cols.append((grp[0][0], text, f))
                 i += n
                 break
     # se "ST" e "OST" coexistem (FiberHome), o estado da ONU é o OST
-    if any(t.lower() == "ost" for _, t, _ in cols):
+    if any(t.lower() == "ost" for _unused, t, _unused in cols):
         cols = [(p, t, "" if (f == "state" and t.lower() != "ost") else f) for p, t, f in cols]
     seen: set[str] = set()
     out = []
@@ -326,7 +326,7 @@ def parse_generic_table(out: str, port_hint: str = "") -> list[Onu]:
         if not line.strip() or re.match(r"^\s*[-=+|]{4,}\s*$", line):
             continue
         hc = _header_cols(line)
-        if sum(1 for _, _, f in hc if f) >= 2 and any(f == "onu" for _, _, f in hc) and not re.search(r"\d{3,}", line):
+        if sum(1 for _unused, _unused, f in hc if f) >= 2 and any(f == "onu" for _unused, _unused, f in hc) and not re.search(r"\d{3,}", line):
             cols = hc
             continue
         if not cols:
@@ -345,7 +345,7 @@ def parse_generic_table(out: str, port_hint: str = "") -> list[Onu]:
                     pos += len(t) + 1
             for start, val in parts:
                 col = None
-                for p, _, f in cols:
+                for p, _unused, f in cols:
                     if p <= start + 3:
                         col = f
                 if col and col not in vals:

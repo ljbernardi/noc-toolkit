@@ -36,7 +36,7 @@
 
 {% macro sched_missed(A, full=False) %}{% if A and A.missed %}<div class="flash error schedmiss" role="alert">
 {{ _("<b>{missed} agenda(s) não rodaram no horário previsto:</b>", missed=A.missed|length) }}
-<ul>{% for x in A.missed %}<li>{{ _("<b>{job}</b> — prevista para {v}", job=x.job, v=x.expected.strftime('%d/%m %H:%M')) }}{% if x.last %}{{ _("; última execução registrada: {v} ({status})", v=x.last.start_dt.strftime('%d/%m %H:%M'), status=x.last.status) }}{% else %}{{ _("; nenhuma execução registrada") }}{% endif %}</li>{% endfor %}</ul>
+<ul>{% for x in A.missed %}<li>{{ _("<b>{job}</b> — prevista para {v}", job=x.job, v=x.expected|dt('datetime_short')) }}{% if x.last %}{{ _("; última execução registrada: {v} ({status})", v=x.last.start_dt|dt('datetime_short'), status=x.last.status) }}{% else %}{{ _("; nenhuma execução registrada") }}{% endif %}</li>{% endfor %}</ul>
 <span class="small">{% if A.cron == 'nao_instalado' %}{{ _("Motivo provável: <b>as agendas não estão instaladas no cron</b> — clique em \"Instalar no cron\".") }}{% elif A.cron == 'desatualizado' %}{{ _("Motivo provável: <b>o cron está desatualizado</b> em relação ao schedule.yaml — reinstale.") }}{% elif A.cron == 'erro' %}{{ _("Não consegui ler o crontab do usuário do serviço.") }}{% else %}{{ _("O cron está instalado: veja a saída do cron (servidor desligado na hora, serviço cron parado, erro antes de começar).") }}{% endif %}
 {% if not full %} {{ _("<a href=\"{schedules}#execucoes\">Ver agendamentos</a>", schedules=url_for('schedules')) }}{% elif is_admin %} {{ _("<a href=\"{schedule_log}\">Ver a saída do cron</a>", schedule_log=url_for('schedule_log')) }}{% endif %}</span></div>{% endif %}{% endmacro %}
 

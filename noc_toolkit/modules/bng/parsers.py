@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ...core.models import Severity
+from ...core.i18n import N_, msg as _
 
 _IP = r"\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]*:[0-9a-fA-F:]+"
 
@@ -75,6 +76,8 @@ class Subscribers(_Flag):
         return sum(v for k, v in self.by_state.items() if k.lower() not in ("active", "total"))
 
 
+# rótulos que o relatório traduz na exibição (o dado fica em português)
+_LABELS = (N_("Estático"), N_("autenticação"), N_("contabilização"), N_("padrão"))
 _TYPES = {"pppoe": "PPPoE", "ppp": "PPPoE", "ipoe": "IPoE", "dhcp": "DHCP", "l2tp": "L2TP", "lns": "L2TP",
           "lac": "L2TP", "vlan": "VLAN", "static": "Estático", "web": "Web", "802.1x": "802.1X", "dot1x": "802.1X"}
 # pilha IP (dimensão diferente do tipo de acesso): Huawei "IPv4 users", "IPv6 users", "Dual-Stack users"
@@ -306,10 +309,10 @@ def _parse_pool_table(text: str, kind: str) -> list[Pool]:
             continue
         if len(toks) != len(roles):
             continue                                  # linha que não segue a tabela
-        p = Pool(toks[[r for _, r in roles].index("name")] if "name" in [r for _, r in roles] else toks[0], kind)
+        p = Pool(toks[[r for _unused, r in roles].index("name")] if "name" in [r for _unused, r in roles] else toks[0], kind)
         if any(t.lower() in ("inet6", "ipv6") for t in toks):
             p.family = "ipv6"                         # Junos: coluna Family = inet6
-        for (_, r), v in zip(roles, toks):
+        for (_unused, r), v in zip(roles, toks):
             num = re.sub(r"[,%]", "", v)
             if not re.fullmatch(r"\d+(\.\d+)?", num):
                 continue
@@ -323,8 +326,8 @@ def _parse_pool_table(text: str, kind: str) -> list[Pool]:
                 p.pct = float(num)
             elif r == "ports":
                 p.ports_pct = float(num)
-        if p.used is None and "free" in [r for _, r in roles] and p.total is not None:
-            fv = toks[[r for _, r in roles].index("free")]
+        if p.used is None and "free" in [r for _unused, r in roles] and p.total is not None:
+            fv = toks[[r for _unused, r in roles].index("free")]
             if fv.replace(",", "").isdigit():
                 p.used = p.total - _int(fv)
         if p.usage is not None:
@@ -438,7 +441,7 @@ def link_v6_pools(data: dict) -> None:
     if not prefixes:
         return
     by_name = {p.name: p for p in prefixes}
-    pools = [n for n, _ in data.get("v6_pool_list") or []] or list(data.get("v6_pool_prefix") or {})
+    pools = [n for n, _unused in data.get("v6_pool_list") or []] or list(data.get("v6_pool_prefix") or {})
     for pool in pools:
         found = [by_name[x] for x in (data.get("v6_pool_prefix") or {}).get(pool, []) if x in by_name]
         src = "equipamento"
@@ -485,7 +488,7 @@ def parse_ipv6_prefixes(text: str) -> list[Pool]:
     for line in text.splitlines():
         m = _V6_ROW.match(line)
         if m:
-            addr, _, ln = m[2].partition("/")
+            addr, _unused, ln = m[2].partition("/")
             p = Pool(m[1], "ip", family="ipv6", v6_type=m[3].strip().upper(), prefix=m[2].lower())
             p.detail = ln
             out.append(p)
@@ -510,7 +513,7 @@ def parse_ipv6_prefixes(text: str) -> list[Pool]:
         cur.total, cur.used = total, used
         cur.disabled = vals.get("conflict", 0) if total is not None and "total" in vals else 0
         if vals.get("conflict"):
-            cur.detail = f"{vals['conflict']} reservado(s)/em conflito/excluído(s)"
+            cur.detail = _("{conflict} reservado(s)/em conflito/excluído(s)", conflict=vals['conflict'])
 
     for line in text.splitlines():
         kv = re.match(r"^\s*([A-Za-z][\w ()/-]*?)\s*:\s*(.*?)\s*$", line)

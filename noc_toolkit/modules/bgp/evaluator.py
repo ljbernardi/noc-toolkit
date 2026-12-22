@@ -6,6 +6,7 @@ from typing import Any
 from ...core.models import Device, Finding, Severity
 from ...core.utils import format_duration, normalize_ip
 from .parsers import BgpPeer
+from ...core.i18n import msg as _
 
 
 def _subject(p: BgpPeer) -> str:
@@ -60,28 +61,27 @@ def evaluate_peers(device: Device, peers: list[BgpPeer], cfg: dict[str, Any],
             continue
 
         if exp.get("remote_as") is not None and str(exp["remote_as"]) != str(p.remote_as):
-            p.flag(Severity.WARNING, f"AS remoto {p.remote_as} difere do esperado ({exp['remote_as']})")
+            p.flag(Severity.WARNING, _("AS remoto {remote_as} difere do esperado ({remote_as2})", remote_as=p.remote_as, remote_as2=exp['remote_as']))
 
         if p.admin_down:
             if report_admin:
-                p.flag(Severity.INFO, "Sessão desativada administrativamente")
+                p.flag(Severity.INFO, _("Sessão desativada administrativamente"))
             continue
 
         if not p.established:
             if "pfxct" in p.state.lower():
-                msg = "Sessão derrubada por limite de prefixos (maximum-prefix)"
+                msg = _("Sessão derrubada por limite de prefixos (maximum-prefix)")
             else:
-                msg = f"Sessão em {p.state}"
+                msg = _("Sessão em {state}", state=p.state)
             if p.uptime_seconds is not None:
-                msg += f" há {format_duration(p.uptime_seconds)}"
+                msg += _(" há {t}", t=format_duration(p.uptime_seconds))
             if p.flaps:
                 msg += f" — {p.flaps} flaps"
             p.flag(Severity.CRITICAL, msg)
             continue
 
         if p.uptime_seconds is not None and p.uptime_seconds < flap_s:
-            p.flag(Severity.WARNING, f"Sessão estabelecida há apenas {format_duration(p.uptime_seconds)} "
-                                     f"(possível flap)")
+            p.flag(Severity.WARNING, _("Sessão estabelecida há apenas {uptime_seconds} (possível flap)", uptime_seconds=format_duration(p.uptime_seconds)))
 
         afis = _afi_list(exp.get("afi"))
         applies = not afis or p.afi in afis
@@ -90,13 +90,13 @@ def evaluate_peers(device: Device, peers: list[BgpPeer], cfg: dict[str, Any],
         rec = p.prefixes_received
         if rec is not None:
             if minp is not None and rec < int(minp):
-                p.flag(Severity.WARNING, f"Prefixos recebidos ({rec}) abaixo do mínimo esperado ({minp})")
+                p.flag(Severity.WARNING, _("Prefixos recebidos ({rec}) abaixo do mínimo esperado ({minp})", rec=rec, minp=minp))
             elif minp is None and warn_zero and rec == 0:
-                p.flag(Severity.WARNING, "Sessão estabelecida sem prefixos recebidos")
+                p.flag(Severity.WARNING, _("Sessão estabelecida sem prefixos recebidos"))
             if maxp is not None and rec > int(maxp):
-                p.flag(Severity.WARNING, f"Prefixos recebidos ({rec}) acima do máximo esperado ({maxp})")
+                p.flag(Severity.WARNING, _("Prefixos recebidos ({rec}) acima do máximo esperado ({maxp})", rec=rec, maxp=maxp))
         if p.out_queue is not None and p.out_queue > max_outq:
-            p.flag(Severity.WARNING, f"Fila de saída alta (OutQ={p.out_queue})")
+            p.flag(Severity.WARNING, _("Fila de saída alta (OutQ={out_queue})", out_queue=p.out_queue))
 
     findings = [Finding(sev, device.name, _subject(p), msg) for p in peers for sev, msg in p.issues]
 
@@ -108,11 +108,11 @@ def evaluate_peers(device: Device, peers: list[BgpPeer], cfg: dict[str, Any],
         desc = f" ({e['description']})" if e.get("description") else ""
         where = f" vrf {vrf}" if vrf else ""
         findings.append(Finding(Severity.CRITICAL, device.name, f"{e['address']}{where}{desc}",
-                                "Peer esperado não encontrado no equipamento"))
+                                _("Peer esperado não encontrado no equipamento")))
 
     for err in command_errors or []:
-        findings.append(Finding(Severity.INFO, device.name, "comando", err))
+        findings.append(Finding(Severity.INFO, device.name, _("comando"), err))
 
     if not peers and not command_errors:
-        findings.append(Finding(Severity.WARNING, device.name, "BGP", "Nenhuma sessão BGP encontrada"))
+        findings.append(Finding(Severity.WARNING, device.name, "BGP", _("Nenhuma sessão BGP encontrada")))
     return findings

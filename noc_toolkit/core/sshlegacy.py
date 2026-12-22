@@ -16,12 +16,14 @@ import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Iterator
+from . import i18n
+from .i18n import N_, msg as _
 
 FILE = "ssh_algos.json"
 _probe_log = logging.getLogger("noc_toolkit.sshprobe")
 _probe_log.propagate = False                   # o paramiko loga a recusa com traceback: aqui é resultado esperado
 _probe_log.addHandler(logging.NullHandler())
-INCOMPATIBLE = "Algoritmos SSH incompatíveis"
+INCOMPATIBLE = N_("Algoritmos SSH incompatíveis")
 
 
 class SshAlgos:
@@ -70,8 +72,8 @@ class SshAlgos:
                 if info.get("kex") or info.get("host_key"):
                     data[dev.name] = {"host": dev.host, **info, "legacy": list(getattr(r, "ssh_legacy", []) or []),
                                       "when": now, "module": module, "refused": False}
-                elif INCOMPATIBLE in err:
-                    data[dev.name] = {"host": dev.host, "legacy": ["só aceita algoritmos SHA-1 (conexão recusada)"],
+                elif i18n.has_text(err, INCOMPATIBLE):
+                    data[dev.name] = {"host": dev.host, "legacy": [_("só aceita algoritmos SHA-1 (conexão recusada)")],
                                       "when": now, "module": module, "refused": True, "error": err[:300]}
 
 
@@ -132,7 +134,7 @@ def probe(device: Any, settings: dict[str, Any], timeout: float = 8.0) -> dict[s
         info = _handshake(device, settings, base or None, timeout)
     except Exception as exc:  # noqa: BLE001
         return {"status": "erro", "error": str(exc)[:200] or type(exc).__name__}
-    reasons = legacy_reasons(info) or ["só negocia com algoritmos SHA-1"]
+    reasons = legacy_reasons(info) or [_("só negocia com algoritmos SHA-1")]
     return {"status": "sha1", "info": info, "legacy": reasons}
 
 

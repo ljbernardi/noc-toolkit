@@ -12,6 +12,7 @@
 #   quando     at: ["HH:MM", ...] + days: [seg-sex] (seg ter qua qui sex sab dom; padrão: todos os dias)
 #              ou cron: "min hora dia mês dia-da-semana"
 #   opções     json, pdf, pdf_only_problems, include_raw (true/false), workers (número)
+#   lang       idioma dos relatórios desta tarefa (pt_BR, en); sem ele, vale general.language
 #   enabled    false desativa sem apagar
 jobs:
   - name: sul-manha

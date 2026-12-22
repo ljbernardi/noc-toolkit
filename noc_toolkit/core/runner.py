@@ -14,6 +14,7 @@ from . import mgmtplane, overrides, savedconfig
 from .connection import classify_error
 from .credentials import Credential
 from .models import Device, DeviceResult, Finding, RunResult, Severity
+from .i18n import msg as _
 
 log = logging.getLogger(__name__)
 SessionFactory = Callable[[Device, Credential, dict[str, Any]], Any]
@@ -87,16 +88,16 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
                 log.debug("%s: '%s' em %.1f s", device.name, cmd, dr.timings[cmd])
 
             for cmd in commands:
-                stage = f"o comando '{cmd}'"
+                stage = _("o comando '{cmd}'", cmd=cmd)
                 run_cmd(cmd)
             for cmd in module.followup_commands(device, dict(dr.raw_outputs), settings):
                 if cmd not in dr.raw_outputs:
-                    stage = f"o comando '{cmd}'"
+                    stage = _("o comando '{cmd}'", cmd=cmd)
                     run_cmd(cmd)
             if savedconfig.applies(device, settings) and savedconfig.COMMAND not in dr.raw_outputs:
                 # fora de raw_outputs: não vai para o leitor do módulo nem para o --include-raw (o diff mostra
                 # linhas da configuração); só o resultado interpretado fica no relatório
-                stage = f"o comando '{savedconfig.COMMAND}'"
+                stage = _("o comando '{command}'", command=savedconfig.COMMAND)
                 t = time.monotonic()
                 try:                         # nunca derruba a coleta do módulo
                     cfg_out = session.run(savedconfig.COMMAND)
@@ -109,7 +110,7 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
                 # plano de gerência: fora do raw_outputs (a configuração de SNMP tem as comunidades)
                 mg_out: dict[str, str] = {}
                 for cmd in mgmtplane.commands(device):
-                    stage = f"o comando '{cmd}'"
+                    stage = _("o comando '{cmd}'", cmd=cmd)
                     t = time.monotonic()
                     try:
                         mg_out[cmd] = session.run(cmd)
@@ -132,7 +133,7 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
                 dr.findings.append(f)
             dr.findings += mgmtplane.findings(device, dr.mgmt)
         except Exception as exc:  # noqa: BLE001
-            dr.error = f"Erro ao interpretar a saída: {exc}"
+            dr.error = _("Erro ao interpretar a saída: {exc}", exc=exc)
             log.exception("Falha de parsing em %s", device.name)
     if dr.error:
         dr.findings.insert(0, Finding(Severity.CRITICAL, device.name, device.host, dr.error))
@@ -148,7 +149,7 @@ def run_module(module, devices: list[Device], credentials: dict[str, Credential]
                     operator=getpass.getuser(), filters=filters or {}, demo=demo)
     total = len(devices)
     if not quiet:
-        print(f"Executando '{module.title}' em {total} equipamento(s) com {workers} worker(s)...",
+        print(_("Executando '{title}' em {total} equipamento(s) com {workers} worker(s)...", title=module.title, total=total, workers=workers),
               file=sys.stderr)
     results: list[DeviceResult] = []
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:

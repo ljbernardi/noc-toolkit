@@ -13,9 +13,10 @@ from ...core.utils import unparsed_excerpt
 from ..base import BaseModule
 from .parsers import (SEV_NAMES, Alarm, LogEntry, Resource, command_error, kinds_of, parse_alarms, parse_cpu,
                       parse_disk, parse_logs, parse_memory, summarize_tags)
+from ...core.i18n import N_, mdt, msg as _
 
 CHECKS = ("cpu", "memory", "disk", "logs", "alarms")
-KIND_LABEL = {"cpu": "CPU", "memory": "Memória", "disk": "Disco"}
+KIND_LABEL = {"cpu": "CPU", "memory": N_("Memória"), "disk": N_("Disco")}
 
 DEFAULT_COMMANDS: dict[str, dict[str, list[str]]] = {
     "huawei": {"cpu": ["display cpu-usage"], "memory": ["display memory-usage"], "disk": ["dir"],
@@ -46,7 +47,7 @@ _RESTART = re.compile(r"SYS-5-RE(START|LOAD)|SNMP_TRAP_(COLD|WARM)_START|cold ?s
 class SystemHealthModule(BaseModule):
     name = "system"
     title = "System Health Check"
-    description = "CPU, memória, disco, logs e alarmes ativos do equipamento"
+    description = N_("CPU, memória, disco, logs e alarmes ativos do equipamento")
     template = "system_health.html"
     platforms = frozenset(DEFAULT_COMMANDS)
     default_settings: dict[str, Any] = {
@@ -123,8 +124,7 @@ class SystemHealthModule(BaseModule):
             kinds_seen |= kinds
             err = command_error(out)
             if err:
-                notes.append((Severity.INFO, cmd, f"comando não suportado nesta versão ({err}); "
-                                                  f"ajuste modules.system.commands.{device.platform}"))
+                notes.append((Severity.INFO, cmd, _("comando não suportado nesta versão ({err}); ajuste modules.system.commands.{platform}", err=err, platform=device.platform)))
                 continue
             got = 0
             if "cpu" in kinds:
@@ -148,8 +148,7 @@ class SystemHealthModule(BaseModule):
                 alarms += a
                 got += len(a) or int(ok or not out.strip())
             if not got and out.strip():
-                notes.append((Severity.WARNING, cmd, "saída não reconhecida — nada foi interpretado; "
-                                                     "a saída bruta está anexada no equipamento"))
+                notes.append((Severity.WARNING, cmd, _("saída não reconhecida — nada foi interpretado; a saída bruta está anexada no equipamento")))
                 unparsed[cmd] = unparsed_excerpt(out)
         return {"resources": res, "logs": logs, "alarms": alarms, "notes": notes, "unparsed": unparsed,
                 "kinds": sorted(kinds_seen)}
@@ -172,18 +171,18 @@ class SystemHealthModule(BaseModule):
             if m == 60:
                 h, m = h + 1, 0
             r.peak_age = f"{h // 24}d{h % 24:02d}h" if h >= 48 else f"{h}h{m:02d}"
-            when = f" em {r.peak_time:%d/%m %H:%M} (há {r.peak_age}, relógio do equipamento)"
+            when = _(" em {peak_time} (há {peak_age}, relógio do equipamento)", peak_time=mdt(r.peak_time, "datetime_short"), peak_age=r.peak_age)
         if r.peak_pct < limit:
             return
-        msg = f"pico de {r.peak_pct:.0f}%{when} ≥ {limit:.0f}%"
+        msg = _("pico de {pct:.0f}%{when} ≥ {limit:.0f}%", pct=r.peak_pct, when=when, limit=limit)
         if not r.peak_time:
-            r.flag(Severity.INFO, msg + " — o equipamento não informou o horário do pico")
+            r.flag(Severity.INFO, msg + _(" — o equipamento não informou o horário do pico"))
         elif age <= crit_h:
-            r.flag(Severity.CRITICAL, msg + f" — nas últimas {crit_h:g}h")
+            r.flag(Severity.CRITICAL, msg + _(" — nas últimas {crit_h:g}h", crit_h=crit_h))
         elif age <= warn_h:
-            r.flag(Severity.WARNING, msg + f" — nas últimas {warn_h:g}h")
+            r.flag(Severity.WARNING, msg + _(" — nas últimas {warn_h:g}h", warn_h=warn_h))
         else:
-            r.flag(Severity.INFO, msg + f" — há mais de {warn_h:g}h")
+            r.flag(Severity.INFO, msg + _(" — há mais de {warn_h:g}h", warn_h=warn_h))
 
     def evaluate(self, device: Device, data: dict[str, Any], settings: dict[str, Any]) -> list[Finding]:
         cfg = self.config_for(device, settings)
@@ -198,19 +197,19 @@ class SystemHealthModule(BaseModule):
         # Recursos
         for r in data["resources"]:
             warn, crit = float(cfg[f"{r.kind}_warning"]), float(cfg[f"{r.kind}_critical"])
-            label = KIND_LABEL[r.kind] + ("" if r.component in ("CPU", "Sistema") else f" {r.component}")
+            label = _(KIND_LABEL[r.kind]) + ("" if r.component in ("CPU", "Sistema") else f" {r.component}")
             if r.used_pct >= crit:
-                r.flag(Severity.CRITICAL, f"{r.used_pct:.0f}% ≥ limite crítico {crit:.0f}%")
+                r.flag(Severity.CRITICAL, _("{used_pct:.0f}% ≥ limite crítico {crit:.0f}%", used_pct=r.used_pct, crit=crit))
             elif r.used_pct >= warn:
-                r.flag(Severity.WARNING, f"{r.used_pct:.0f}% ≥ limite de alerta {warn:.0f}%")
+                r.flag(Severity.WARNING, _("{used_pct:.0f}% ≥ limite de alerta {warn:.0f}%", used_pct=r.used_pct, warn=warn))
             if r.kind == "cpu" and r.peak_pct is not None:
                 self._eval_peak(r, cfg)
             r.high = r.used_pct >= warn
             if r.kind == "cpu" and r.top and r.high:
                 # CPU alta agora: diz quem está consumindo (o pico antigo não tem como, a tabela é do momento)
                 top = " · ".join(f"{n} {p:.0f}%" for n, p in r.top)
-                r.issues = [(s, m + (f" — maiores consumidores agora: {top}" if m.startswith(f"{r.used_pct:.0f}%")
-                                     else "")) for s, m in r.issues]
+                r.issues = [(s, m + (_(" — maiores consumidores agora: {top}", top=top)
+                                     if m.startswith(f"{r.used_pct:.0f}%") else "")) for s, m in r.issues]
             for sev, msg in r.issues:
                 add(sev, label, msg)
 
@@ -235,14 +234,13 @@ class SystemHealthModule(BaseModule):
             last = items[-1]
             kind = " (palavra-chave)" if last.heuristic else ""
             add(Severity.CRITICAL, f"Log {tag}",
-                f"{len(items)} evento(s) {last.sev_name}{kind} em {hours}; último {_hm(last)}: {last.text[:180]}")
+                _("{n} evento(s) {sev_name}{kind} em {hours}; último {last}: {text_}", n=len(items), sev_name=last.sev_name, kind=kind, hours=hours, last=_hm(last), text_=last.text[:180]))
 
         errors = [e for e in window if e.severity == 3]
         if len(errors) >= int(cfg["log_error_threshold"]):
             top = ", ".join(f"{t} ({len(v)})" for t, v in
                             sorted(_group(errors).items(), key=lambda kv: -len(kv[1]))[:3])
-            add(Severity.WARNING, "Log", f"{len(errors)} eventos de erro em {hours} "
-                                         f"(limite {cfg['log_error_threshold']}); principais: {top}")
+            add(Severity.WARNING, "Log", _("{n} eventos de erro em {hours} (limite {log_error_threshold}); principais: {top}", n=len(errors), hours=hours, log_error_threshold=cfg['log_error_threshold'], top=top))
 
         crit_ids = {id(e) for e in crit}
         hw = [e for e in window if e.severity is not None and e.severity <= 4 and id(e) not in crit_ids
@@ -250,13 +248,12 @@ class SystemHealthModule(BaseModule):
         for tag, items in _group(hw).items():
             last = items[-1]
             add(Severity.WARNING, f"Hardware {tag}",
-                f"{len(items)} evento(s) de hardware em {hours}; último {_hm(last)}: {last.text[:180]}")
+                _("{n} evento(s) de hardware em {hours}; último {last}: {text_}", n=len(items), hours=hours, last=_hm(last), text_=last.text[:180]))
 
         restarts = [e for e in window if _RESTART.search(e.raw)]
         if restarts:
             last = restarts[-1]
-            add(Severity.WARNING, "Reinício", f"reinício/recarga registrado no log em {_hm(last)}: "
-                                              f"{last.text[:160]}")
+            add(Severity.WARNING, _("Reinício"), _("reinício/recarga registrado no log em {last}: {text_}", last=_hm(last), text_=last.text[:160]))
 
         # Alarmes ativos
         def pats(v: Any) -> list[re.Pattern[str]]:
@@ -277,9 +274,9 @@ class SystemHealthModule(BaseModule):
                 continue
             age = ""
             if a.age_days is not None:
-                age = (" — NOVO (menos de %d h)" % new_h if a.age_days * 24 < new_h
-                       else f" — ativo há {int(a.age_days)} dia(s), desde {a.since:%d/%m/%Y}")
-            add(a.level, f"Alarme {a.severity_text}", a.description[:200] + age)
+                age = (_(" — NOVO (menos de {h} h)", h=f"{new_h:g}") if a.age_days * 24 < new_h
+                       else _(" — ativo há {age_days} dia(s), desde {since}", age_days=int(a.age_days), since=mdt(a.since, "date")))
+            add(a.level, _("Alarme {sev}", sev=a.severity_text), a.description[:200] + age)
         return f
 
     # ------------------------------------------------------------------ resumo
@@ -327,9 +324,7 @@ class SystemHealthModule(BaseModule):
     def summary_line(self, s: dict[str, Any]) -> str:
         def fmt(v):
             return f"{v[0]:.0f}% ({v[1]})" if v else "—"
-        return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
-                f"CPU máx {fmt(s['cpu_max'])} · memória máx {fmt(s['memory_max'])} · disco máx {fmt(s['disk_max'])} · "
-                f"{s['alarms_active']} alarmes · {s['critical']} críticos · {s['warning']} alertas")
+        return (_("{devices_total} equipamentos ({devices_unreachable} inalcançáveis) · CPU máx {cpu_max} · memória máx {memory_max} · disco máx {disk_max} · {alarms_active} alarmes · {critical} críticos · {warning} alertas", devices_total=s['devices_total'], devices_unreachable=s['devices_unreachable'], cpu_max=fmt(s['cpu_max']), memory_max=fmt(s['memory_max']), disk_max=fmt(s['disk_max']), alarms_active=s['alarms_active'], critical=s['critical'], warning=s['warning']))
 
     # ------------------------------------------------------------------ demo
     def demo(self):
@@ -391,7 +386,7 @@ def _group(entries: list[LogEntry]) -> dict[str, list[LogEntry]]:
 
 
 def _hm(e: LogEntry) -> str:
-    return e.timestamp.strftime("%d/%m %H:%M") if e.timestamp else "—"
+    return mdt(e.timestamp, "datetime_short") if e.timestamp else "—"
 
 
 def _is_regex(p: str) -> bool:

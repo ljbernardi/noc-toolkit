@@ -8,6 +8,13 @@ tradução. Para acrescentar um idioma, basta criar o arquivo (copie ``en.json``
 Placeholders usam ``str.format`` com nomes: ``_("Backup {name} gerado.", name=x)``. O idioma vale por contexto
 (contextvars): no painel, o do usuário (Minha conta) ou, sem login, o do navegador; fora dele (relatórios, CLI,
 agendas), ``general.language`` do settings.yaml.
+
+Mensagens dos relatórios (ocorrências) usam ``msg()``: o texto sai no idioma atual, mas o objeto guarda também
+o texto em português (``source``). A identidade de um problema (tratativas, comparação entre execuções) é
+calculada sobre o português, então trocar o idioma não perde marcações.
+
+Datas: ``fmt_dt(d, "datetime")`` usa os formatos de ``"_meta": {"formats": {...}}`` do catálogo
+(pt_BR: 31/12/2026 23:59; en: 2026-12-31 23:59).
 """
 from __future__ import annotations
 
@@ -116,6 +123,153 @@ def gettext(text: str, /, **kw: Any) -> str:
 _ = gettext
 
 
+class Msg(str):
+    """Texto já traduzido que lembra o texto em português (``source``), usado na chave das ocorrências."""
+    __slots__ = ("source",)
+
+    def __new__(cls, text: str, source: str | None = None) -> "Msg":
+        obj = super().__new__(cls, text)
+        obj.source = str(text) if source is None else str(source)
+        return obj
+
+    def __add__(self, other: Any) -> "Msg":
+        if not isinstance(other, str):
+            return NotImplemented
+        return Msg(str(self) + str(other), self.source + source(other))
+
+    def __radd__(self, other: Any) -> "Msg":
+        if not isinstance(other, str):
+            return NotImplemented
+        return Msg(str(other) + str(self), source(other) + self.source)
+
+    def __reduce__(self):
+        return (Msg, (str(self), self.source))
+
+    def strip(self, chars: str | None = None) -> "Msg":      # type: ignore[override]
+        return Msg(str(self).strip(chars), self.source.strip(chars))
+
+    def rstrip(self, chars: str | None = None) -> "Msg":     # type: ignore[override]
+        return Msg(str(self).rstrip(chars), self.source.rstrip(chars))
+
+    def lower(self) -> "Msg":                                  # type: ignore[override]
+        return Msg(str(self).lower(), self.source.lower())
+
+    def upper(self) -> "Msg":                                  # type: ignore[override]
+        return Msg(str(self).upper(), self.source.upper())
+
+
+def _yaml_support() -> None:
+    """Msg é texto comum para o YAML (PyYAML e ruamel): sem isso, gravar uma mensagem num .yaml falharia."""
+    try:
+        import yaml
+        for dumper in (yaml.SafeDumper, yaml.Dumper):
+            dumper.add_representer(Msg, lambda d, v: d.represent_str(str(v)))
+    except ImportError:          # pragma: no cover
+        pass
+    try:
+        from ruamel.yaml import representer as rr
+        for cls in (rr.SafeRepresenter, rr.Representer, rr.RoundTripRepresenter):
+            cls.add_representer(Msg, lambda d, v: d.represent_str(str(v)))
+    except ImportError:          # pragma: no cover
+        pass
+
+
+_yaml_support()
+
+
+def source(text: Any) -> str:
+    """O texto em português de uma mensagem (o próprio texto se não for Msg)."""
+    return text.source if isinstance(text, Msg) else str(text)
+
+
+def msg(text: str, /, **kw: Any) -> Msg:
+    """Como gettext, mas devolve Msg (tradução + texto em português). Use nas mensagens das ocorrências."""
+    src_kw = {k: source(v) if isinstance(v, Msg) else v for k, v in kw.items()}
+    src = text.format(**src_kw) if kw else text
+    return Msg(translate(text, None, **kw), src)
+
+
+def has_text(haystack: Any, text: str) -> bool:
+    """O texto (em português ou no idioma atual) aparece em ``haystack``? Para reconhecer mensagens de erro do
+    próprio sistema independentemente do idioma em que foram geradas."""
+    h = str(haystack or "")
+    return text in h or gettext(text) in h or source(haystack).find(text) >= 0
+
+
+def mjoin(sep: str, items: Iterable[Any]) -> Msg:
+    """sep.join(items) preservando o texto em português das partes."""
+    items = list(items)
+    return Msg(sep.join(str(i) for i in items), source(sep).join(source(i) for i in items))
+
+
+FORMATS_SOURCE = {"date": "%d/%m/%Y", "datetime": "%d/%m/%Y %H:%M", "datetime_s": "%d/%m/%Y %H:%M:%S",
+                  "date_short": "%d/%m", "datetime_short": "%d/%m %H:%M", "datetime_short_s": "%d/%m %H:%M:%S"}
+
+
+@lru_cache(maxsize=None)
+def formats(lang: str) -> dict[str, str]:
+    """Formatos de data do idioma (``_meta.formats`` do catálogo); o que faltar vem do pt_BR."""
+    out = dict(FORMATS_SOURCE)
+    if lang != SOURCE:
+        try:
+            meta = json.loads((DIR / f"{lang}.json").read_text(encoding="utf-8")).get("_meta") or {}
+        except (OSError, ValueError):
+            meta = {}
+        out.update({k: v for k, v in (meta.get("formats") or {}).items() if k in out and isinstance(v, str)})
+    return out
+
+
+def date_format(kind: str = "datetime", lang: str | None = None) -> str:
+    return formats(lang or get()).get(kind, FORMATS_SOURCE["datetime"])
+
+
+def fmt_dt(value: Any, kind: str = "datetime", lang: str | None = None, empty: str = "—") -> str:
+    """Data/hora no formato do idioma; aceita datetime/date ou texto ISO. Vazio/inválido → ``empty``."""
+    if not value:
+        return empty
+    if isinstance(value, str):
+        from datetime import datetime as _dtm
+        try:
+            value = _dtm.fromisoformat(value)
+        except ValueError:
+            return value
+    try:
+        return value.strftime(date_format(kind, lang))
+    except (AttributeError, ValueError):
+        return empty
+
+
+def jinja_gettext(text: str, /, **kw: Any):
+    """``_()`` nos templates: texto do sistema traduzido como Markup (pode ter <b>, <span>...); os valores dos
+    placeholders vêm de fora e são escapados, como no {{ }} normal."""
+    from markupsafe import Markup
+    t = Markup(gettext(text))  # texto do próprio sistema (telas/catálogo); valores escapados no format  # nosec B704
+    if not kw:
+        return t
+    try:
+        return t.format(**kw)
+    except (KeyError, IndexError, ValueError):
+        return Markup(text).format(**kw)  # texto-fonte dos templates; valores escapados pelo format  # nosec B704
+
+
+def jinja_gettext_s(text: str, /, **kw: Any) -> str:
+    """``_s()`` nos templates: texto simples para atributos (title, data-confirm...), escapado pelo Jinja."""
+    return gettext(text, **kw)
+
+
+def install_jinja(env: Any) -> None:
+    """Registra _(), _s(), html_lang(), LANGS() e os filtros de data (dt, d, dts) num ambiente Jinja."""
+    env.globals.update(_=jinja_gettext, _s=jinja_gettext_s, html_lang=html_lang, LANGS=available)
+    env.filters["dt"] = lambda v, kind="datetime": fmt_dt(v, kind)
+    env.filters["d"] = lambda v: fmt_dt(v, "date")
+    env.filters["dts"] = lambda v: fmt_dt(v, "datetime_s")
+
+
+def mdt(value: Any, kind: str = "datetime") -> Msg:
+    """Data para dentro de uma mensagem de ocorrência: no formato do idioma, lembrando o formato pt_BR (chave)."""
+    return Msg(fmt_dt(value, kind), fmt_dt(value, kind, SOURCE))
+
+
 def N_(text: str) -> str:
     """Marca o texto para tradução sem traduzir agora (constantes de módulo): traduza com _() na hora de exibir."""
     return text
@@ -158,6 +312,7 @@ def reload() -> None:
     """Relê os catálogos (testes e depois de atualizar arquivos)."""
     _catalog.cache_clear()
     available.cache_clear()
+    formats.cache_clear()
 
 
 _JS_RE = re.compile(r"_t\('((?:[^'\\\n]|\\.)*)'\)")

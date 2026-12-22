@@ -12,7 +12,9 @@ import webbrowser
 from pathlib import Path
 
 from . import __version__
+from .core import i18n
 from .core.connection import SSHSession
+from .core.i18n import gettext as _
 from .core.credentials import Credential, check_env_file_permissions, keyring_set, resolve_credential
 from .core.history import HistoryStore
 from .core.inventory import PLATFORMS, SERIES_ALIASES, filter_devices, load_inventory
@@ -123,6 +125,8 @@ def _global_options(in_subcommand: bool) -> argparse.ArgumentParser:
                    help="inventário (padrão: inventory/devices.yaml)")
     g.add_argument("-v", "--verbose", action="store_true", default=unset if in_subcommand else False,
                    help="logs detalhados no console")
+    g.add_argument("--lang", metavar="IDIOMA", default=unset if in_subcommand else None,
+                   help="idioma dos relatórios e mensagens desta execução (pt_BR, en); padrão: general.language")
     return p
 
 
@@ -545,8 +549,8 @@ def cmd_tag_fix(args) -> int:
     from .core.inventory_import import fix_tags
     from .core.yamledit import edit_inventory
 
-    _, inventory_path = _paths(args)
-    changes, _, _ = edit_inventory(inventory_path, lambda d: fix_tags(d, args.normalize), dry_run=True)
+    _unused, inventory_path = _paths(args)
+    changes, _unused, _unused = edit_inventory(inventory_path, lambda d: fix_tags(d, args.normalize), dry_run=True)
     if not changes:
         print(f"Nenhuma tag juntada{' ou fora da grafia padrão' if args.normalize else ''} em {inventory_path} — "
               f"nada alterado.")
@@ -557,7 +561,7 @@ def cmd_tag_fix(args) -> int:
     if args.dry_run:
         print(f"Prévia: {total} seriam corrigidos (nada foi gravado). Grave sem o --dry-run.")
         return EXIT_OK
-    _, backup, _ = edit_inventory(inventory_path, lambda d: fix_tags(d, args.normalize),
+    _unused, backup, _unused = edit_inventory(inventory_path, lambda d: fix_tags(d, args.normalize),
                                   backup=not args.no_backup)
     load_inventory(inventory_path)       # valida o resultado
     print(f"Corrigido: {inventory_path} — {total}.")
@@ -657,7 +661,7 @@ def cmd_backup(args) -> int:
     from . import __version__
     from .core import audit
     from .core import backup as bk
-    settings_path, _ = _paths(args)
+    settings_path, _unused = _paths(args)
     settings = load_settings(settings_path)
     g = settings["general"]
     root = Path.cwd()
@@ -979,7 +983,7 @@ def cmd_hostkeys(args) -> int:
 
 def _web_store(args):
     from .web.auth import UserStore
-    settings_path, _ = _paths(args)
+    settings_path, _unused = _paths(args)
     st = Path(load_settings(settings_path)["general"].get("state_dir", "state")).expanduser()
     return UserStore((st if st.is_absolute() else Path.cwd() / st) / "web_users.json")
 
@@ -992,7 +996,7 @@ def cmd_web_firewall(args) -> int:
     from .core import audit
     from .web.firewall import (MANUAL_CHOICES, Firewall, FirewallError, human, nft_script, parse_policy,
                                policy_text, stage_label)
-    settings_path, _ = _paths(args)
+    settings_path, _unused = _paths(args)
     settings = load_settings(settings_path)
     g = settings["general"]
     pol, warns = parse_policy((settings.get("web") or {}).get("firewall"))
@@ -1009,7 +1013,7 @@ def cmd_web_firewall(args) -> int:
         from .web.geo import update as geo_update
         files = {}
         for spec in args.from_file:
-            cc, _, fn = spec.partition("=")
+            cc, _unused, fn = spec.partition("=")
             try:
                 files[cc.strip().upper()] = Path(fn).expanduser().read_text(encoding="utf-8", errors="replace")
             except OSError as exc:
@@ -1259,7 +1263,7 @@ def cmd_identity(args) -> int:
     from .core.settings import LOGO_MAX_BYTES, identity, identity_mutator, install_dir, logo_check, logo_path
     from .core.yamledit import edit_inventory
 
-    settings_path, _ = _paths(args)
+    settings_path, _unused = _paths(args)
     settings = load_settings(settings_path)
     cur = identity(settings)
     g = settings.get("general") or {}
@@ -1363,7 +1367,7 @@ def cmd_identity(args) -> int:
 
     mutate = identity_mutator(want)
 
-    changes, _, _ = edit_inventory(settings_path, mutate, dry_run=True)
+    changes, _unused, _unused = edit_inventory(settings_path, mutate, dry_run=True)
     if not changes:
         print("Nada a alterar.")
         return EXIT_OK
@@ -1373,7 +1377,7 @@ def cmd_identity(args) -> int:
     if args.dry_run:
         print("(--dry-run: nada gravado)")
         return EXIT_OK
-    _, backup, _ = edit_inventory(settings_path, mutate, backup=not args.no_backup, in_place=True)
+    _unused, backup, _unused = edit_inventory(settings_path, mutate, backup=not args.no_backup, in_place=True)
     load_settings(settings_path)          # valida o resultado
     print(f"Gravado:   {settings_path}")
     if backup:
@@ -1390,12 +1394,12 @@ def cmd_tag_rename(args) -> int:
     from .core.inventory_import import rename_tag
     from .core.yamledit import edit_inventory
 
-    _, inventory_path = _paths(args)
+    _unused, inventory_path = _paths(args)
     old, new = (args.tag, None) if args.command == "tag-remove" else (args.old, args.new)
     if new is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}", new):
         print(f"ERRO: tag nova '{new}' inválida (letras, números, '-', '_', '.', ':')", file=sys.stderr)
         return EXIT_ERROR
-    changes, _, _ = edit_inventory(inventory_path, lambda d: rename_tag(d, old, new, args.exact), dry_run=True)
+    changes, _unused, _unused = edit_inventory(inventory_path, lambda d: rename_tag(d, old, new, args.exact), dry_run=True)
     if not changes:
         print(f"Nenhuma tag '{old}'{'' if args.exact else ' (nem grafia parecida)'} em {inventory_path} — "
               f"nada alterado.")
@@ -1406,7 +1410,7 @@ def cmd_tag_rename(args) -> int:
     if args.dry_run:
         print(f"Prévia: {total} mudariam (nada foi gravado).")
         return EXIT_OK
-    _, backup, _ = edit_inventory(inventory_path, lambda d: rename_tag(d, old, new, args.exact),
+    _unused, backup, _unused = edit_inventory(inventory_path, lambda d: rename_tag(d, old, new, args.exact),
                                   backup=not args.no_backup)
     load_inventory(inventory_path)       # valida o resultado
     print(f"Atualizado: {inventory_path} — {total} " + (f"com '{new}'." if new else f"sem '{old}'."))
@@ -1527,7 +1531,7 @@ def _run_job(j, globals_, args, out_dir, slog, rid, started, worst):
 
 
 def cmd_list_devices(args) -> int:
-    _, inventory_path = _paths(args)
+    _unused, inventory_path = _paths(args)
     devices = filter_devices(load_inventory(inventory_path), args.device, args.site, args.role, args.tag,
                              args.platform, args.credential)
     rows = [(d.name, d.host if d.port == 22 else f"{d.host}:{d.port}", d.platform_label, d.site or "-",
@@ -1553,7 +1557,7 @@ def cmd_list_devices(args) -> int:
 # --------------------------------------------------------------------------- comandos
 def cmd_list_modules() -> int:
     for name, m in REGISTRY.items():
-        print(f"{name:<12} {m.title} — {m.description}")
+        print(f"{name:<12} {m.title} — {_(m.description)}")
     return EXIT_OK
 
 
@@ -1689,7 +1693,7 @@ def cmd_check_config(args) -> int:
     if getattr(args, "write_missing", None):
         from .core.sshinfo import missing_host_keys, write_missing_list
 
-        missing, _ = missing_host_keys(sel, ssh)
+        missing, _unused = missing_host_keys(sel, ssh)
         path = write_missing_list(missing, Path(args.write_missing), inventory_path,
                                   filters=flt)
         print(f"[OK]  {len(missing)} equipamentos sem host key gravados em {path}"
@@ -1698,7 +1702,7 @@ def cmd_check_config(args) -> int:
 
 
 def cmd_keyring_set(args) -> int:
-    settings_path, _ = _paths(args)
+    settings_path, _unused = _paths(args)
     settings = load_settings(settings_path)
     cfg = settings["credentials"].get(args.profile)
     if cfg is None:
@@ -1890,7 +1894,7 @@ def cmd_bgp_discover(args) -> int:
             print(render_snippet(name, found))
         return EXIT_OK
 
-    reports, backup, _ = update_inventory(inventory_path, results, backup=not args.no_backup,
+    reports, backup, _unused = update_inventory(inventory_path, results, backup=not args.no_backup,
                                           dry_run=args.dry_run)
     for rep in reports:
         print(f"\n[{rep.device}] adicionados: {len(rep.added)} · atualizados: {len(rep.updated)} · "
@@ -1951,7 +1955,7 @@ def cmd_ospf_mpls_discover(args) -> int:
         found = discover(r.data, days)
         found_by_dev[r.device.name] = found
         print(f"\n{r.device.name} ({r.device.platform_label}):")
-        for section, _, _, label in SECTIONS:
+        for section, _unused, _unused, label in SECTIONS:
             items = found.get(section, [])
             if items:
                 dis = sum(1 for e in items if e.get("status") == "disabled")
@@ -1984,7 +1988,7 @@ def cmd_ospf_mpls_discover(args) -> int:
             reports.append(rep)
         return reports
 
-    reports, backup, _ = edit_inventory(inventory_path, mutate, backup=not args.no_backup, dry_run=args.dry_run)
+    reports, backup, _unused = edit_inventory(inventory_path, mutate, backup=not args.no_backup, dry_run=args.dry_run)
     for rep in reports:
         print(f"\n[{rep.device}] adicionados: {len(rep.added)} · atualizados: {len(rep.updated)} · "
               f"mudança de status: {len(rep.status_changed)}")
@@ -2010,7 +2014,7 @@ def cmd_executive_report(args) -> int:
 
     from .core.executive import build, demo_events, load_events, render
 
-    settings_path, _ = _paths(args)
+    settings_path, _unused = _paths(args)
     settings = load_settings(settings_path)
     general = settings["general"]
     events_path = Path(general.get("state_dir", "state")).expanduser() / "events.jsonl"
@@ -2083,7 +2087,7 @@ def cmd_reports_archive(args) -> int:
     from .core.archive import archive
     from .core.cleanup import size_label
 
-    settings_path, _ = _paths(args)
+    settings_path, _unused = _paths(args)
     general = load_settings(settings_path)["general"]
     days = args.days if args.days is not None else int(general.get("archive_after_days") or 90)
     if days < 1:
@@ -2105,7 +2109,7 @@ def cmd_reports_archive(args) -> int:
 def cmd_cleanup(args) -> int:
     from .core.cleanup import cleanup, size_label
 
-    settings_path, _ = _paths(args)
+    settings_path, _unused = _paths(args)
     general = load_settings(settings_path)["general"]
     keep = args.keep_days if args.keep_days is not None else int(general.get("keep_days") or 90)
     demo = args.demo_days if args.demo_days is not None else general.get("keep_demo_days")
@@ -2138,7 +2142,7 @@ def cmd_inventory_import(args) -> int:
     from .core.inventory_import import apply_entries, ensure_inventory, parse_txt
     from .core.yamledit import edit_inventory
 
-    _, inventory_path = _paths(args)
+    _unused, inventory_path = _paths(args)
     src = Path(args.file).expanduser()
     if not src.is_file():
         print(f"ERRO: arquivo não encontrado: {src}", file=sys.stderr)
@@ -2262,7 +2266,7 @@ def cmd_inventory_import(args) -> int:
     print(f"{'Criado' if created else 'Atualizado'}: {inventory_path} — {summary}")
     if backup:
         print(f"Backup:     {backup}")
-    names = [*rep.added, *[n for n, _ in rep.updated]]
+    names = [*rep.added, *[n for n, _unused in rep.updated]]
     if names and not args.no_hostkeys:
         _auto_hostkeys(args, names, "importação")
     return EXIT_OK
@@ -2271,7 +2275,7 @@ def cmd_inventory_import(args) -> int:
 def _auto_hostkeys(args, names: list[str] | None, reason: str) -> None:
     """Depois de importar/restaurar: grava as host keys que faltam e alerta as trocadas (ssh.auto_hostkeys)."""
     import argparse as _ap
-    settings_path, _ = _paths(args)
+    settings_path, _unused = _paths(args)
     if not load_settings(settings_path)["ssh"].get("auto_hostkeys", True):
         return
     print(f"\nHost keys SSH ({reason}) — desligue com ssh.auto_hostkeys: false ou --no-hostkeys:")
@@ -2299,9 +2303,15 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("unrecognized arguments: " + " ".join(extra))
     if args.command not in ("web", "web-user", "web-firewall", "backup", "restore", "hostkeys"):   # não precisam das senhas
         _load_env(Path.cwd())
+    if args.lang and not i18n.normalize(args.lang):
+        parser.error(f"--lang: idioma desconhecido '{args.lang}' (disponíveis: {', '.join(i18n.available())})")
     try:
-        settings_path, _ = _paths(args)
+        settings_path, _unused = _paths(args)
         pre = load_settings(settings_path) if args.command not in ("list-modules",) else None
+        if pre:
+            i18n.configure(pre)
+        if args.lang:
+            i18n.set_default(args.lang)
         if pre:
             setup_logging(Path(pre["general"]["log_dir"]).expanduser(), pre["general"]["log_level"],
                           args.verbose)

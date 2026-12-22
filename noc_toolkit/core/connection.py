@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .credentials import Credential
+from .i18n import N_, msg as _
 from .inventory import PLATFORMS, SERIES_DEVICE_TYPE
 from .models import Device
 
@@ -241,7 +242,7 @@ class SSHSession:
             log.debug("%s: autorização recusada para %r; repetindo", self.device.name, command)
             time.sleep(1.0)
             out = self.conn.send_command(command, expect_string=pat, read_timeout=rt)
-        for _ in range(MAX_PAGES):
+        for _unused in range(MAX_PAGES):
             if not _YN_PROMPT.search(out[-300:]):
                 break
             answer = "y" if _NEXT_PAGE.search(out[-300:]) else "n"
@@ -254,7 +255,7 @@ class SSHSession:
         return out
 
 
-_METHOD = {"password": "senha (método password)", "keyboard-interactive": "senha (keyboard-interactive)"}
+_METHOD = {"password": N_("senha (método password)"), "keyboard-interactive": N_("senha (keyboard-interactive)")}
 
 
 def _auth_info(exc: BaseException) -> dict[str, Any] | None:
@@ -274,9 +275,9 @@ def auth_failure_text(exc: BaseException) -> str:
     """Mensagem de falha de login dizendo o que foi tentado de fato: método, tipo da chave, resultado e se a
     conexão foi encerrada pelo equipamento."""
     info = _auth_info(exc)
-    tail = "usuário, chave ou senha incorretos, ou sem permissão"
+    tail = _("usuário, chave ou senha incorretos, ou sem permissão")
     if not info or not info.get("attempts"):
-        return f"Falha de autenticação ({tail})"
+        return _("Falha de autenticação ({tail})", tail=tail)
     parts: list[str] = []
     tried_password = False
     closed_by_device = False
@@ -285,32 +286,32 @@ def auth_failure_text(exc: BaseException) -> str:
         if r == "not_sent":
             continue
         if m == "publickey":
-            what = f"chave {(a.get('key_type') or 'SSH').removeprefix('ssh-')}"
+            what = _("chave {kind}", kind=(a.get('key_type') or 'SSH').removeprefix('ssh-'))
         else:
-            what = _METHOD.get(m, m or "?")
+            what = _(_METHOD[m]) if m in _METHOD else (m or "?")
             tried_password = True
         if r == "ok":
             continue
         if r == "partial":
-            parts.append(f"{what} aceita, mas o equipamento pediu outro fator")
+            parts.append(_("{what} aceita, mas o equipamento pediu outro fator", what=what))
         elif r == "not_allowed":
-            allowed = ", ".join(a.get("allowed") or []) or "nenhum"
-            parts.append(f"{what} não aceita pelo equipamento (métodos aceitos: {allowed})")
+            allowed = ", ".join(a.get("allowed") or []) or _("nenhum")
+            parts.append(_("{what} não aceita pelo equipamento (métodos aceitos: {allowed})", what=what, allowed=allowed))
         elif r == "closed":
-            parts.append(f"{what} recusada")
+            parts.append(_("{what} recusada", what=what))
             closed_by_device = True
         else:
-            parts.append(f"{what} recusada")
+            parts.append(_("{what} recusada", what=what))
     if info.get("closed") and not closed_by_device and parts:
         closed_by_device = True
-    text = "; ".join(parts) if parts else "nenhum método aceito"
+    text = "; ".join(parts) if parts else _("nenhum método aceito")
     if closed_by_device:
-        text += " e conexão encerrada pelo equipamento"
+        text += _(" e conexão encerrada pelo equipamento")
     if info.get("has_password") and not tried_password:
-        text += "; senha não tentada"
+        text += _("; senha não tentada")
         if closed_by_device:
-            text += " (o equipamento desconectou antes; use um perfil sem chave para quem entra por senha)"
-    return f"Falha de autenticação: {text} ({tail})"
+            text += _(" (o equipamento desconectou antes; use um perfil sem chave para quem entra por senha)")
+    return _("Falha de autenticação: {text} ({tail})", text=text, tail=tail)
 
 
 def classify_error(exc: BaseException, stage: str = "") -> str:
@@ -325,47 +326,50 @@ def classify_error(exc: BaseException, stage: str = "") -> str:
     if "no acceptable kex" in low or "incompatible ssh peer" in low or "no matching key exchange" in low:
         import paramiko
         old = int(paramiko.__version__.split(".")[0]) >= 5
-        return ("Algoritmos SSH incompatíveis: o equipamento só aceita algoritmos antigos (SHA-1, ex.: "
-                "diffie-hellman-group14-sha1)" + (f" e o paramiko {paramiko.__version__} não os suporta mais — "
-                                                  "rode 'pip install -e .' para voltar ao paramiko 4.x" if old else
-                                                  " — atualize o SSH do equipamento ou habilite algoritmos SHA-2"))
+        return (_("Algoritmos SSH incompatíveis: o equipamento só aceita algoritmos antigos (SHA-1, ex.: "
+                  "diffie-hellman-group14-sha1)")
+                + (_(" e o paramiko {version} não os suporta mais — rode 'pip install -e .' para voltar ao "
+                     "paramiko 4.x", version=paramiko.__version__) if old else
+                   _(" — atualize o SSH do equipamento ou habilite algoritmos SHA-2")))
     import paramiko
     if isinstance(exc, paramiko.BadHostKeyException):
-        return ("HOST KEY TROCADA: a chave SSH do equipamento não é a gravada no known_hosts (troca de equipamento, "
-                "reset/atualização do SSH ou ataque). Conexão recusada — revise em Host keys no painel "
-                "ou 'noc-toolkit hostkeys list'.")
+        return _("HOST KEY TROCADA: a chave SSH do equipamento não é a gravada no known_hosts (troca de equipamento, "
+                 "reset/atualização do SSH ou ataque). Conexão recusada — revise em Host keys no painel "
+                 "ou 'noc-toolkit hostkeys list'.")
     if "known_hosts" in text or "not found in known_hosts" in text:
-        return ("Host key desconhecida. Valide a fingerprint e adicione ao known_hosts "
-                "(veja README: 'Host keys').")
+        return _("Host key desconhecida. Valide a fingerprint e adicione ao known_hosts "
+                 "(veja README: 'Host keys').")
     if "authentication timeout" in low:
-        return "Timeout na autenticação — o equipamento não concluiu o login a tempo (aumente ssh.auth_timeout)"
+        return _("Timeout na autenticação — o equipamento não concluiu o login a tempo (aumente ssh.auth_timeout)")
     if "Authentication" in name or "authentication" in low:
         return auth_failure_text(exc)
     if "failed to enter enable mode" in low:
         if "autoriza" in low:
-            return ("Login aceito, mas o enable foi recusado pela autorização de comandos (TACACS) — libere o "
-                    "enable para o usuário ou ajuste a autorização para usuários locais")
+            return _("Login aceito, mas o enable foi recusado pela autorização de comandos (TACACS) — libere o "
+                     "enable para o usuário ou ajuste a autorização para usuários locais")
         if "senha" in low:
-            return ("Login aceito, mas a senha do enable foi recusada — configure 'enable_password_env' no perfil "
-                    "de credencial (settings.yaml) com a senha de enable do equipamento")
-        return "Login aceito, mas o modo enable foi recusado — rode com -v para ver o diálogo"
+            return _("Login aceito, mas a senha do enable foi recusada — configure 'enable_password_env' no perfil "
+                     "de credencial (settings.yaml) com a senha de enable do equipamento")
+        return _("Login aceito, mas o modo enable foi recusado — rode com -v para ver o diálogo")
     if name == "ReadTimeout" or "pattern not detected" in low:
         if stage:
-            return (f"Sessão aberta, mas o equipamento parou de responder durante {stage} — saída muito grande "
-                    f"(aumente ssh.read_timeout) ou prompt diferente do esperado; rode com -v para ver o diálogo")
-        return ("Login aceito, mas o equipamento não mostrou o prompt esperado ao preparar a sessão (enable / "
-                "paginação) — rode com -v para ver o diálogo")
+            return _("Sessão aberta, mas o equipamento parou de responder durante {stage} — saída muito grande "
+                     "(aumente ssh.read_timeout) ou prompt diferente do esperado; rode com -v para ver o diálogo",
+                     stage=stage)
+        return _("Login aceito, mas o equipamento não mostrou o prompt esperado ao preparar a sessão (enable / "
+                 "paginação) — rode com -v para ver o diálogo")
     if name == "EOFError" or "socket is closed" in low or "connection reset" in low:
-        return ("O equipamento encerrou a conexão SSH" + (f" durante {stage}" if stage else " logo após o login") +
-                " — tempo de login esgotado, limite de sessões SSH ou política do equipamento; rode com -v")
+        return _("O equipamento encerrou a conexão SSH{when} — tempo de login esgotado, limite de sessões SSH ou "
+                 "política do equipamento; rode com -v",
+                 when=_(" durante {stage}", stage=stage) if stage else _(" logo após o login"))
     if "tcp connection to device failed" in low:
-        return "Timeout na conexão TCP — equipamento inalcançável ou porta SSH bloqueada"
+        return _("Timeout na conexão TCP — equipamento inalcançável ou porta SSH bloqueada")
     if "Connection refused" in text:
-        return "Conexão recusada na porta SSH"
+        return _("Conexão recusada na porta SSH")
     if "Timeout" in name or "timed out" in low or "timeout" in low:
         if stage:
-            return f"Timeout durante {stage}, com a sessão já aberta — rode com -v para ver o diálogo"
+            return _("Timeout durante {stage}, com a sessão já aberta — rode com -v para ver o diálogo", stage=stage)
         if "banner" in low:
-            return "Timeout esperando o banner SSH — o equipamento aceitou a conexão mas não respondeu"
-        return "Timeout — equipamento inalcançável ou porta SSH bloqueada"
-    return f"{name}: {first or 'erro desconhecido'}"
+            return _("Timeout esperando o banner SSH — o equipamento aceitou a conexão mas não respondeu")
+        return _("Timeout — equipamento inalcançável ou porta SSH bloqueada")
+    return f"{name}: {first}" if first else _("{name}: erro desconhecido", name=name)

@@ -15,7 +15,9 @@ class Severity(IntEnum):
 
     @property
     def label(self) -> str:
-        return {0: "OK", 1: "INFO", 2: "ALERTA", 3: "CRÍTICO"}[int(self)]
+        """Rótulo no idioma atual (i18n.Msg: guarda também o português, usado nas chaves das ocorrências)."""
+        from .i18n import msg
+        return msg({0: "OK", 1: "INFO", 2: "ALERTA", 3: "CRÍTICO"}[int(self)])
 
     @property
     def css(self) -> str:

@@ -32,7 +32,7 @@ tr.lv-ERROR td,tr.lv-CRITICAL td{background:rgba(207,34,46,.07)}tr.lv-WARNING td
 </div>
 {{ pager(P) }}
 <div class="tbl"><table><tr><th>{{ _("Quando") }}</th><th>{{ _("Nível") }}</th><th>{{ _("Origem") }}</th><th>{{ _("Mensagem") }}</th></tr>
-{% for e in logs %}<tr class="lv-{{ e.level }}"><td class="nw small">{{ e.ts.strftime('%d/%m/%Y %H:%M:%S') if e.ts else '—' }}</td>
+{% for e in logs %}<tr class="lv-{{ e.level }}"><td class="nw small">{{ e.ts|dt('datetime_s') if e.ts else '—' }}</td>
 <td><span class="pill {{ {'ERROR': 'critical', 'CRITICAL': 'critical', 'WARNING': 'warning'}.get(e.level, 'info') }}">{{ e.level }}</span></td>
 <td class="small muted">{{ e.logger.replace('noc_toolkit.', '') }}</td><td class="logl">{{ hl_text(e.text) }}{% if e.extra %}<details{{ ' open' if q }}><summary class="small">{{ _("+{extra} linha(s)", extra=e.extra|length) }}</summary>{{ hl_text(e.extra|join('\n')) }}</details>{% endif %}</td></tr>
 {% else %}<tr><td colspan="4" class="muted">{{ _("Nenhum registro{filtered}.", filtered=' com esse filtro' if filtered) }}</td></tr>{% endfor %}

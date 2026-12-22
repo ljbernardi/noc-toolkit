@@ -16,6 +16,7 @@ filtros da tarefa. Só leitura nos equipamentos, como os módulos.
         credential: [legado]
         cron: "30 2 * * *"
         json: true
+        lang: en            # opcional: idioma dos relatórios desta tarefa (padrão: general.language)
 """
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ FILTER_FIELDS = {          # campo do schedule.yaml → opção da CLI
 }
 OPTION_FIELDS = {"json": "--json", "pdf": "--pdf", "pdf_only_problems": "--pdf-only-problems",
                  "include_raw": "--include-raw"}
-KNOWN = {"name", "modules", "at", "days", "cron", "workers", "enabled", "description",
+KNOWN = {"name", "modules", "at", "days", "cron", "workers", "enabled", "description", "lang",
          *FILTER_FIELDS, *OPTION_FIELDS}
 DAYS = {"dom": 0, "seg": 1, "ter": 2, "qua": 3, "qui": 4, "sex": 5, "sab": 6, "sáb": 6,
         "sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
@@ -142,6 +143,13 @@ def parse_jobs(data: Any, modules: Iterable[str]) -> list[Job]:
             if not isinstance(w, int) or not 1 <= w <= 200:
                 raise ScheduleError(f"{where}: 'workers' deve ser um número de 1 a 200")
             options += ["-w", str(w)]
+        if raw.get("lang"):
+            from . import i18n
+            code = i18n.normalize(str(raw["lang"]))
+            if not code:
+                raise ScheduleError(f"{where}: 'lang' inválido ({raw['lang']}); disponíveis: "
+                                    f"{', '.join(i18n.available())}")
+            options += ["--lang", code]
         cron = []
         if raw.get("cron"):
             for expr in _list(raw.get("cron")):

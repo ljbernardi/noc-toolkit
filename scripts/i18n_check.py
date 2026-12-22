@@ -6,7 +6,7 @@
     python3 scripts/i18n_check.py --template xx   # gera noc_toolkit/i18n/xx.json com todos os textos (valores vazios)
     python3 scripts/i18n_check.py --strict        # código 1 se faltar tradução ou houver placeholder diferente
 
-Fontes: chamadas _()/_s() nas telas (noc_toolkit/web/templates), _()/gettext() no código Python e _t('...') nos
+Fontes: chamadas _()/_s() nas telas e relatórios (noc_toolkit/web/templates, noc_toolkit/templates), _()/gettext() no código Python e _t('...') nos
 scripts do painel. O texto-fonte é o português; o catálogo mapeia o texto em português para a tradução.
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ def from_templates() -> dict[str, str]:
     from jinja2 import Environment, nodes
     env = Environment(extensions=[])
     out: dict[str, str] = {}
-    for f in sorted((PKG / "web" / "templates").glob("*.html")):
+    for f in sorted([*(PKG / "web" / "templates").glob("*.html"), *(PKG / "templates").glob("*.html")]):
         tree = env.parse(f.read_text(encoding="utf-8"))
         for call in tree.find_all(nodes.Call):
             if isinstance(call.node, nodes.Name) and call.node.name in ("_", "_s") and call.args \
@@ -45,7 +45,7 @@ def from_python() -> dict[str, str]:
         except SyntaxError:
             continue
         for n in ast.walk(tree):
-            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("_", "gettext", "N_") \
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("_", "gettext", "N_", "msg") \
                     and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str):
                 out.setdefault(n.args[0].value, f"{f.relative_to(ROOT).as_posix()}:{n.lineno}")
     return out

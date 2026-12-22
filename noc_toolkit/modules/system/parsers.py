@@ -8,6 +8,7 @@ from typing import Any
 
 from ...core.models import Severity
 from ..ospf_mpls.common import xml_root as _xml_root
+from ...core.i18n import msg as _
 
 
 def xml_root(output: str):
@@ -28,7 +29,7 @@ def command_error(output: str) -> str | None:
     m = _ERR.search(head)
     if not m:
         return None
-    return head[m.start():].splitlines()[0].strip() or "erro na execução do comando"
+    return head[m.start():].splitlines()[0].strip() or _("erro na execução do comando")
 
 
 def kinds_of(command: str) -> set[str]:
@@ -154,7 +155,7 @@ def parse_cpu(platform: str, out: str) -> list[Resource]:
             node = re.match(r"^\s*(\S+/CPU\d+)", line)
             one = re.search(r"one minute:\s*([\d.]+)%", line, re.I)
             res.append(Resource("cpu", node[1] if node else "CPU", _num(m[1]),
-                                f"1 min {one[1]}% · 5 min {m[1]}%" if one else "média 5 min"))
+                                _("1 min {one}% · 5 min {m}%", one=one[1], m=m[1]) if one else _("média 5 min")))
     if res:
         return res
     # NX-OS: "CPU states  :   3.50% user,   2.00% kernel,   94.50% idle"
@@ -227,7 +228,7 @@ def parse_junos_re(out: str) -> list[Resource]:
             comp = f"RE{slot} (backup)"
         idle = vals.get("cpu-idle2") or vals.get("cpu-idle1") or vals.get("cpu-idle")
         if idle not in (None, ""):
-            res.append(Resource("cpu", comp, 100 - _num(idle), "média 5 min" if vals.get("cpu-idle2") else ""))
+            res.append(Resource("cpu", comp, 100 - _num(idle), _("média 5 min") if vals.get("cpu-idle2") else ""))
         mem = vals.get("memory-buffer-utilization") or vals.get("memory-system-total-util")
         if mem not in (None, ""):
             total = vals.get("memory-dram-size") or vals.get("memory-installed-size") or ""
@@ -320,7 +321,7 @@ _WORD_SEV_MAP = {"emerg": 0, "alert": 1, "crit": 2, "err": 3, "warn": 4, "notice
 
 _H_CRIT = re.compile(r"panic|core[ -]?dump|crash|fatal|overheat|temperature (?:critical|shutdown)|out of memory"
                      r"|memory exhausted|(?:power supply|psu|pem|fan)\S*\s.*?(?:fail|removed|absent|not ok)", re.I)
-_H_ERR = re.compile(r"down|error|fail|lost|timeout|timed out|reset|exceed|unreachable|denied|invalid", re.I)
+_H_ERR = re.compile("down|error|fail|lost|timeout|timed out|reset|exceed|unreachable|denied|invalid", re.I)
 _H_WARN = re.compile(r"warn|flap|threshold|retry|mismatch", re.I)
 
 

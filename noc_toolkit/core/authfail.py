@@ -16,13 +16,15 @@ import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
+from . import i18n
+from .i18n import N_, msg as _
 
 FILE = "auth_failures.json"
-_AUTH_MARKERS = ("Falha de autenticação", "Timeout na autenticação")
+_AUTH_MARKERS = (N_("Falha de autenticação"), N_("Timeout na autenticação"))
 
 
 def is_auth_error(message: str) -> bool:
-    return any(m in (message or "") for m in _AUTH_MARKERS)
+    return any(i18n.has_text(message, m) for m in _AUTH_MARKERS)
 
 
 class AuthFailures:
@@ -89,7 +91,8 @@ class AuthFailures:
 def _login_passed(error: str) -> bool:
     """Erro depois do login (comando, enable, prompt) = a autenticação passou."""
     low = (error or "").lower()
-    return low.startswith(("login aceito", "sessão aberta", "erro ao interpretar"))
+    marks = (N_("login aceito"), N_("sessão aberta"), N_("erro ao interpretar"))
+    return any(low.startswith(m) or low.startswith(i18n.gettext(m).lower()) for m in marks)
 
 
 def store(settings: dict[str, Any]) -> AuthFailures:

@@ -5,6 +5,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from ..core.models import Device, Finding, RunResult
+from ..core.i18n import msg as _
 
 
 class BaseModule(ABC):
@@ -72,9 +73,7 @@ class BaseModule(ABC):
 
     def summary_line(self, summary: dict[str, Any]) -> str:
         """Linha de resumo impressa no terminal ao final da execução."""
-        return (f"{summary.get('devices_total', 0)} equipamentos "
-                f"({summary.get('devices_unreachable', 0)} inalcançáveis) · "
-                f"{summary.get('critical', 0)} críticos · {summary.get('warning', 0)} alertas")
+        return (_("{devices_total} equipamentos ({devices_unreachable} inalcançáveis) · {critical} críticos · {warning} alertas", devices_total=summary.get('devices_total', 0), devices_unreachable=summary.get('devices_unreachable', 0), critical=summary.get('critical', 0), warning=summary.get('warning', 0)))
 
     def demo(self) -> tuple[list[Device], dict[str, dict[str, str]], set[str]]:
         """(equipamentos, {equipamento: {comando: saída}}, equipamentos inalcançáveis)."""

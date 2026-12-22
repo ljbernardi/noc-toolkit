@@ -14,10 +14,11 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .models import Device
+from .i18n import N_, msg as _
 
 # ordem estável dos campos no relatório/JSON
 FIELDS = ("kex", "host_key", "cipher", "mac", "server")
-LEGACY_HOST_KEYS = {"ssh-rsa": "host key ssh-rsa (assinatura SHA-1)", "ssh-dss": "host key ssh-dss (DSA/SHA-1)"}
+LEGACY_HOST_KEYS = {"ssh-rsa": N_("host key ssh-rsa (assinatura SHA-1)"), "ssh-dss": "host key ssh-dss (DSA/SHA-1)"}
 
 
 _KEX_ATTR = "noc_kex_name"
@@ -80,9 +81,9 @@ def legacy_reasons(info: dict[str, str] | None) -> list[str]:
     out = []
     kex = info.get("kex", "")
     if kex.endswith("sha1") or "-sha1@" in kex:
-        out.append(f"troca de chaves {kex}")
+        out.append(_("troca de chaves {kex}", kex=kex))
     if info.get("host_key") in LEGACY_HOST_KEYS:
-        out.append(LEGACY_HOST_KEYS[info["host_key"]])
+        out.append(_(LEGACY_HOST_KEYS[info["host_key"]]))
     if info.get("mac", "").startswith("hmac-sha1") or info.get("mac") == "hmac-md5":
         out.append(f"MAC {info['mac']}")
     return out
@@ -109,8 +110,7 @@ def write_missing_list(devices: Iterable[Device], path: Path, inventory: Path | 
     import os
     from datetime import datetime
 
-    lines = [f"# Equipamentos de {inventory or 'inventário'} sem host key no known_hosts — gerado por "
-             f"'noc-toolkit check-config --write-missing' em {datetime.now():%Y-%m-%d %H:%M}.",
+    lines = [_("# Equipamentos de {rio} sem host key no known_hosts — gerado por 'noc-toolkit check-config --write-missing' em {now:%Y-%m-%d %H:%M}.", rio=inventory or 'inventário', now=datetime.now()),
              "# Uso: scripts/add_known_hosts.sh -f " + str(path)]
     if filters:
         lines.insert(1, f"# Filtros: {filters}")

@@ -1,30 +1,30 @@
 {% extends "base.html" %}
 {% from "_marks.html" import fpill, fnote %}
 {% block content %}
-{% if run.demo %}<div class="banner demo">Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado.</div>{% endif %}
+{% if run.demo %}<div class="banner demo">{{ _("Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado.") }}</div>{% endif %}
 {% set sev = run.severity %}
 <div class="banner {{ sev.css }}">
-  {% if sev.name == 'CRITICAL' %}Status geral: CRÍTICO — {{ summary.critical }} ocorrência(s) crítica(s) exigem ação.
-  {% elif sev.name == 'WARNING' %}Status geral: ALERTA — {{ summary.warning }} ponto(s) de atenção.
-  {% else %}Status geral: OK — todas as sessões BGP verificadas estão saudáveis.{% endif %}
+  {% if sev.name == 'CRITICAL' %}{{ _("Status geral: CRÍTICO — {critical} ocorrência(s) crítica(s) exigem ação.", critical=summary.critical) }}
+  {% elif sev.name == 'WARNING' %}{{ _("Status geral: ALERTA — {warning} ponto(s) de atenção.", warning=summary.warning) }}
+  {% else %}{{ _("Status geral: OK — todas as sessões BGP verificadas estão saudáveis.") }}{% endif %}
 </div>
 
 <div class="cards">
-  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">Equipamentos sem problemas</div></div>
-  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">Inalcançáveis / erro</div></div>
-  <div class="card"><div class="v">{{ summary.peers_established }}/{{ summary.peers_total }}</div><div class="l">Sessões Established</div></div>
-  <div class="card {{ 'critical' if summary.peers_down else 'ok' }}"><div class="v">{{ summary.peers_down }}</div><div class="l">Sessões down</div></div>
-  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
-  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
-  <a class="card {{ 'info' if summary.nodesc_total else 'ok' }}" href="#sem-descricao" style="text-decoration:none;color:inherit"><div class="v">{{ summary.nodesc_total }}</div><div class="l">Peers sem descrição<br><span class="muted small">IPv4 {{ summary.nodesc_v4 }} · IPv6 {{ summary.nodesc_v6 }}</span></div></a>
+  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">{{ _("Equipamentos sem problemas") }}</div></div>
+  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">{{ _("Inalcançáveis / erro") }}</div></div>
+  <div class="card"><div class="v">{{ summary.peers_established }}/{{ summary.peers_total }}</div><div class="l">{{ _("Sessões Established") }}</div></div>
+  <div class="card {{ 'critical' if summary.peers_down else 'ok' }}"><div class="v">{{ summary.peers_down }}</div><div class="l">{{ _("Sessões down") }}</div></div>
+  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">{{ _("Ocorrências críticas") }}</div></div>
+  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">{{ _("Alertas") }}</div></div>
+  <a class="card {{ 'info' if summary.nodesc_total else 'ok' }}" href="#sem-descricao" style="text-decoration:none;color:inherit"><div class="v">{{ summary.nodesc_total }}</div><div class="l">{{ _("Peers sem descrição<br><span class=\"muted small\">IPv4 {nodesc_v4} · IPv6 {nodesc_v6}</span>", nodesc_v4=summary.nodesc_v4, nodesc_v6=summary.nodesc_v6) }}</div></a>
 </div>
 
-<h2>Ocorrências</h2>
+<h2>{{ _("Ocorrências") }}</h2>
 {% set issues = run.findings | selectattr('shown') | list %}
 {% if issues %}
 <div class="panel">
 <table id="findings">
-  <thead><tr><th>Severidade</th><th>Equipamento</th><th>Peer / objeto</th><th>Descrição</th></tr></thead>
+  <thead><tr><th>{{ _("Severidade") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Peer / objeto") }}</th><th>{{ _("Descrição") }}</th></tr></thead>
   <tbody>
   {% for f in issues %}
     <tr class="sev-{{ f.severity.css }}" data-k="{{ f.key }}" data-row><td>{{ fpill(f) }}</td>
@@ -35,32 +35,32 @@
 </table>
 </div>
 {% else %}
-<p class="muted">Nenhuma ocorrência crítica ou de alerta.</p>
+<p class="muted">{{ _("Nenhuma ocorrência crítica ou de alerta.") }}</p>
 {% endif %}
 
-<h2 id="sem-descricao">Peers sem descrição</h2>
+<h2 id="sem-descricao">{{ _("Peers sem descrição") }}</h2>
 {% set nd_rows = run.results | selectattr("data") | list %}
 {% if summary.nodesc_total %}
-<p class="muted">{{ summary.nodesc_total }} peer(s) em {{ summary.nodesc_devices }} equipamento(s) sem descrição na configuração nem em <span class="mono">expected_peers</span> do inventário — IPv4: {{ summary.nodesc_v4 }} · IPv6: {{ summary.nodesc_v6 }}. Informação: descreva o peer (cliente, trânsito, IX...) para facilitar o diagnóstico.</p>
+<p class="muted">{{ _("{nodesc_total} peer(s) em {nodesc_devices} equipamento(s) sem descrição na configuração nem em <span class=\"mono\">expected_peers</span> do inventário — IPv4: {nodesc_v4} · IPv6: {nodesc_v6}. Informação: descreva o peer (cliente, trânsito, IX...) para facilitar o diagnóstico.", nodesc_total=summary.nodesc_total, nodesc_devices=summary.nodesc_devices, nodesc_v4=summary.nodesc_v4, nodesc_v6=summary.nodesc_v6) }}</p>
 {% include "_desc_cmds.html" %}
 <div class="panel"><table>
-<thead><tr><th>Equipamento</th><th>Peer</th><th>Família</th><th>AS</th><th>AFI / VRF</th><th>Estado</th></tr></thead>
+<thead><tr><th>{{ _("Equipamento") }}</th><th>{{ _("Peer") }}</th><th>{{ _("Família") }}</th><th>{{ _("AS") }}</th><th>{{ _("AFI / VRF") }}</th><th>{{ _("Estado") }}</th></tr></thead>
 <tbody>
 {% for r in nd_rows %}{% for p in r.data.get("nodesc", []) %}
 <tr><td class="nw">{{ r.device.name }}</td><td class="mono">{{ p.address }}</td><td>{{ 'IPv6' if ':' in p.address else 'IPv4' }}</td><td class="mono">{{ p.remote_as }}</td><td>{{ p.afi }}{% if p.vrf != 'default' %} · {{ p.vrf }}{% endif %}</td><td>{{ p.state }}</td></tr>
 {% endfor %}{% endfor %}
 </tbody></table></div>
 {% else %}
-<p class="muted"><span class="pill ok">OK</span> Todos os peers verificados têm descrição.</p>
+<p class="muted">{{ _("<span class=\"pill ok\">OK</span> Todos os peers verificados têm descrição.") }}</p>
 {% endif %}
-{% if summary.nodesc_unknown %}<p class="muted small">Sem verificação de descrição (plataforma sem a descrição no resumo ou comando sem resposta): {{ summary.nodesc_unknown | join(", ") }}.</p>{% endif %}
+{% if summary.nodesc_unknown %}<p class="muted small">{{ _("Sem verificação de descrição (plataforma sem a descrição no resumo ou comando sem resposta): {nodesc_unknown}.", nodesc_unknown=summary.nodesc_unknown | join(", ")) }}</p>{% endif %}
 
-<h2>Detalhe por equipamento</h2>
+<h2>{{ _("Detalhe por equipamento") }}</h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por peer, AS, descrição, VRF, equipamento, tag...">
-  <label><input type="checkbox" id="only-issues"> Somente sessões com problema</label>
-  <button type="button" id="expand">Expandir tudo</button>
-  <button type="button" id="collapse">Recolher tudo</button>
+  <input type="search" id="q" placeholder="{{ _s('Filtrar por peer, AS, descrição, VRF, equipamento, tag...') }}">
+  <label><input type="checkbox" id="only-issues"> {{ _("Somente sessões com problema") }}</label>
+  <button type="button" id="expand">{{ _("Expandir tudo") }}</button>
+  <button type="button" id="collapse">{{ _("Recolher tudo") }}</button>
 </div>
 
 {% for r in run.results %}
@@ -71,12 +71,12 @@
   <summary>
     <span class="pill {{ r.severity.css }}">{{ r.severity.label }}</span>
     <span class="name">{{ d.name }}</span>
-    {% for t in d.tags %}<span class="tag" title="marcação (filtre com -t {{ t }})">{{ t }}</span>{% endfor %}
-    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">via {{ d.jump_host }}</span>{% endif %}
+    {% for t in d.tags %}<span class="tag" title="{{ _s('marcação (filtre com -t {t})', t=t) }}">{{ t }}</span>{% endfor %}
+    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=d.jump_host) }}{% endif %}
     <span class="muted">{{ d.platform }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
     <span class="right">
-      {% if r.error %}falha na coleta{% else %}{{ peers | selectattr('established') | list | length }}/{{ peers | length }} established{% endif %}
-      {% if meta.get('local_as') %} · AS{{ meta.local_as }}{% endif %}{% if meta.get('router_id') %} · RID {{ meta.router_id }}{% endif %}
+      {% if r.error %}{{ _("falha na coleta") }}{% else %}{{ _("{peers}/{peers2} established", peers=peers | selectattr('established') | list | length, peers2=peers | length) }}{% endif %}
+      {% if meta.get('local_as') %} {{ _("· AS{local_as}", local_as=meta.local_as) }}{% endif %}{% if meta.get('router_id') %} {{ _("· RID {router_id}", router_id=meta.router_id) }}{% endif %}
       · {{ "%.1f"|format(r.elapsed) }}s
     </span>
   </summary>
@@ -85,13 +85,13 @@
     <div class="err">{{ r.error }}</div>
   {% else %}
     <table>
-      <thead><tr><th>Status</th><th>Peer</th><th>Descrição</th><th class="n">AS</th><th>AF</th><th>VRF</th><th>Estado</th>
-        <th class="n">Uptime</th><th class="n">Pfx rec.</th><th class="n">Pfx aceitos</th><th class="n">OutQ</th><th class="n">Flaps</th><th>Observações</th></tr></thead>
+      <thead><tr><th>{{ _("Status") }}</th><th>{{ _("Peer") }}</th><th>{{ _("Descrição") }}</th><th class="n">{{ _("AS") }}</th><th>{{ _("AF") }}</th><th>{{ _("VRF") }}</th><th>{{ _("Estado") }}</th>
+        <th class="n">{{ _("Uptime") }}</th><th class="n">{{ _("Pfx rec.") }}</th><th class="n">{{ _("Pfx aceitos") }}</th><th class="n">{{ _("OutQ") }}</th><th class="n">{{ _("Flaps") }}</th><th>{{ _("Observações") }}</th></tr></thead>
       <tbody>
       {% for p in peers %}
         {% set psev = 'ok' if p.ignored else p.severity.css %}
         <tr class="sev-{{ psev }}" data-peer data-sev="{{ psev }}">
-          <td>{% if p.disabled %}<span class="pill info">DESABILITADO</span>{% elif p.ignored %}<span class="pill info">IGNORADO</span>{% else %}<span class="pill {{ p.severity.css }}">{{ p.severity.label }}</span>{% endif %}</td>
+          <td>{% if p.disabled %}{{ _("<span class=\"pill info\">DESABILITADO</span>") }}{% elif p.ignored %}{{ _("<span class=\"pill info\">IGNORADO</span>") }}{% else %}<span class="pill {{ p.severity.css }}">{{ p.severity.label }}</span>{% endif %}</td>
           <td class="mono">{{ p.address }}</td>
           <td class="nw">{{ p.description or '' }}</td>
           <td class="n mono">{{ p.remote_as }}</td>
@@ -106,7 +106,7 @@
           <td>{% for s, m in p.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="13" class="muted">Nenhuma sessão BGP encontrada.</td></tr>
+        <tr><td colspan="13" class="muted">{{ _("Nenhuma sessão BGP encontrada.") }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

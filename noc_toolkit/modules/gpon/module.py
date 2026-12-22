@@ -10,6 +10,7 @@ from ...core.settings import deep_merge, module_settings
 from ...core.utils import unparsed_excerpt
 from ..base import BaseModule
 from .parsers import STATE_LABEL, Onu, Pon, build_pons, merge, parse_output, ports_in, split_port
+from ...core.i18n import N_, mjoin, msg as _
 
 CHECKS = ("status", "signal")
 
@@ -72,7 +73,7 @@ def expand_ports(spec: list[Any]) -> list[str]:
 class GponHealthModule(BaseModule):
     name = "gpon"
     title = "GPON Health Check"
-    description = "ONUs offline e sinal ruim por PON (Huawei, ZTE, Nokia, FiberHome, Datacom)"
+    description = N_("ONUs offline e sinal ruim por PON (Huawei, ZTE, Nokia, FiberHome, Datacom)")
     template = "gpon_health.html"
     platforms = frozenset({"huawei", "zte", "nokia", "fiberhome", "datacom"})
     default_settings: dict[str, Any] = {
@@ -182,11 +183,10 @@ class GponHealthModule(BaseModule):
             head = "\n".join(out.splitlines()[:4])
             if re.search(r"^\s*(Error|%\s*(Invalid|Unknown|Incomplete)|Unknown command|invalid token|syntax error|\^)",
                          head, re.I | re.M):
-                notes.append((Severity.INFO, cmd, "comando não suportado nesta versão; ajuste "
-                                                  f"modules.gpon.commands.{profile_of(device)}"))
+                notes.append((Severity.INFO, cmd, _("comando não suportado nesta versão; ajuste modules.gpon.commands.{device}", device=profile_of(device))))
                 continue
             hint = ""
-            for rx, _ in port_rx:
+            for rx, _unused in port_rx:
                 m = rx.match(cmd)
                 if m:
                     g = m.groupdict()
@@ -194,8 +194,7 @@ class GponHealthModule(BaseModule):
                     break
             got = parse_output(device.platform, cmd, out, hint)
             if not got and re.search(r"\d", out) and len(out.strip().splitlines()) > 2:
-                notes.append((Severity.WARNING, cmd, "saída não reconhecida — nenhuma ONU interpretada; "
-                                                     "a saída bruta está anexada abaixo"))
+                notes.append((Severity.WARNING, cmd, _("saída não reconhecida — nenhuma ONU interpretada; a saída bruta está anexada abaixo")))
                 unparsed[cmd] = unparsed_excerpt(out)
             onus += got
         merged = list(merge(onus).values())
@@ -222,37 +221,34 @@ class GponHealthModule(BaseModule):
                     continue
                 if o.rx_dbm is not None:
                     if o.rx_dbm <= c:
-                        o.flag(Severity.CRITICAL, f"Rx na ONU {o.rx_dbm:.2f} dBm ≤ {c:g}")
+                        o.flag(Severity.CRITICAL, _("Rx na ONU {rx_dbm:.2f} dBm ≤ {c:g}", rx_dbm=o.rx_dbm, c=c))
                     elif o.rx_dbm <= w:
-                        o.flag(Severity.WARNING, f"Rx na ONU {o.rx_dbm:.2f} dBm ≤ {w:g}")
+                        o.flag(Severity.WARNING, _("Rx na ONU {rx_dbm:.2f} dBm ≤ {w:g}", rx_dbm=o.rx_dbm, w=w))
                     elif o.rx_dbm >= hi:
-                        o.flag(Severity.WARNING, f"Rx na ONU {o.rx_dbm:.2f} dBm ≥ {hi:g} (saturação)")
+                        o.flag(Severity.WARNING, _("Rx na ONU {rx_dbm:.2f} dBm ≥ {hi:g} (saturação)", rx_dbm=o.rx_dbm, hi=hi))
                 if o.olt_rx_dbm is not None:
                     if o.olt_rx_dbm <= oc:
-                        o.flag(Severity.CRITICAL, f"Rx na OLT {o.olt_rx_dbm:.2f} dBm ≤ {oc:g}")
+                        o.flag(Severity.CRITICAL, _("Rx na OLT {olt_rx_dbm:.2f} dBm ≤ {oc:g}", olt_rx_dbm=o.olt_rx_dbm, oc=oc))
                     elif o.olt_rx_dbm <= ow:
-                        o.flag(Severity.WARNING, f"Rx na OLT {o.olt_rx_dbm:.2f} dBm ≤ {ow:g}")
+                        o.flag(Severity.WARNING, _("Rx na OLT {olt_rx_dbm:.2f} dBm ≤ {ow:g}", olt_rx_dbm=o.olt_rx_dbm, ow=ow))
 
         min_onus = int(cfg["pon_min_onus"])
         for p in data["pons"]:
             p_onus = [o for o in onus if o.port == p.port]
             active = p.total - p.disabled
-            causes = ", ".join(f"{n} {lbl}" for n, lbl in ((p.los, "em LOS"), (p.dying_gasp, "com dying-gasp"),
-                                                            (p.offline, "offline")) if n)
+            causes = mjoin(", ", (f"{n} " + lbl for n, lbl in ((p.los, _("em LOS")), (p.dying_gasp, _("com dying-gasp")),
+                                                                (p.offline, "offline")) if n))
             if "status" in checks and active:
                 if active >= 2 and p.online == 0 and p.down_total:
-                    p.flag(Severity.CRITICAL, f"PON sem nenhuma ONU online ({p.down_total} de {active}: {causes}) — "
-                                              f"rompimento de fibra, splitter ou porta da OLT")
+                    p.flag(Severity.CRITICAL, _("PON sem nenhuma ONU online ({down_total} de {active}: {causes}) — rompimento de fibra, splitter ou porta da OLT", down_total=p.down_total, active=active, causes=causes))
                 else:
                     if p.los >= int(cfg["los_burst"]) or (active >= min_onus and p.los * 2 >= active):
-                        p.flag(Severity.CRITICAL, f"{p.los} ONUs em LOS na mesma PON — provável rompimento ou "
-                                                  f"atenuação no feeder/splitter")
+                        p.flag(Severity.CRITICAL, _("{los} ONUs em LOS na mesma PON — provável rompimento ou atenuação no feeder/splitter", los=p.los))
                     if p.dying_gasp >= int(cfg["dying_gasp_burst"]):
-                        p.flag(Severity.WARNING, f"{p.dying_gasp} ONUs com dying-gasp — provável falta de energia "
-                                                 f"na região atendida")
+                        p.flag(Severity.WARNING, _("{dying_gasp} ONUs com dying-gasp — provável falta de energia na região atendida", dying_gasp=p.dying_gasp))
                     if active >= min_onus and p.down_total:
                         pct = p.offline_pct
-                        msg = f"{p.down_total} de {active} ONUs fora ({pct:.0f}%): {causes}"
+                        msg = _("{down} de {active} ONUs fora ({pct:.0f}%): {causes}", down=p.down_total, active=active, pct=pct, causes=causes)
                         if pct >= float(cfg["pon_offline_pct_critical"]):
                             p.flag(Severity.CRITICAL, msg)
                         elif pct >= float(cfg["pon_offline_pct_warning"]):
@@ -267,11 +263,9 @@ class GponHealthModule(BaseModule):
                                  f"{worst.rx_dbm:.2f} dBm" if worst.rx_dbm is not None else
                                  f"pior: ONU {worst.onu_id} — {worst.issues[0][1]}")
                     if len(with_rx) >= min_onus and 100 * len(bad) / len(with_rx) >= float(cfg["pon_bad_signal_pct"]):
-                        p.flag(Severity.CRITICAL, f"sinal ruim generalizado: {len(bad)} de {len(with_rx)} ONUs "
-                                                  f"(mediana {p.rx_median:.2f} dBm; {worst_txt}) — verifique feeder, "
-                                                  f"splitter ou o módulo da porta da OLT")
+                        p.flag(Severity.CRITICAL, _("sinal ruim generalizado: {n} de {n2} ONUs (mediana {rx_median:.2f} dBm; {worst_txt}) — verifique feeder, splitter ou o módulo da porta da OLT", n=len(bad), n2=len(with_rx), rx_median=p.rx_median, worst_txt=worst_txt))
                     else:
-                        p.flag(Severity.WARNING, f"{len(bad)} ONU(s) com sinal fora da faixa ({worst_txt})")
+                        p.flag(Severity.WARNING, _("{n} ONU(s) com sinal fora da faixa ({worst_txt})", n=len(bad), worst_txt=worst_txt))
             for sev, msg in p.issues:
                 f.append(Finding(sev, device.name, f"PON {p.port}", msg))
         return f
@@ -313,10 +307,7 @@ class GponHealthModule(BaseModule):
         }
 
     def summary_line(self, s: dict[str, Any]) -> str:
-        return (f"{s['devices_total']} OLTs ({s['devices_unreachable']} inalcançáveis) · {s['pons_total']} PONs "
-                f"({s['pons_bad']} com problema, {s['pons_down']} sem ONU online) · ONUs {s['onus_online']}/"
-                f"{s['onus_total']} online · {s['onus_los']} LOS · {s['onus_dying_gasp']} dying-gasp · "
-                f"{s['onus_bad_signal']} com sinal ruim · {s['critical']} críticos · {s['warning']} alertas")
+        return (_("{devices_total} OLTs ({devices_unreachable} inalcançáveis) · {pons_total} PONs ({pons_bad} com problema, {pons_down} sem ONU online) · ONUs {onus_online}/{onus_total} online · {onus_los} LOS · {onus_dying_gasp} dying-gasp · {onus_bad_signal} com sinal ruim · {critical} críticos · {warning} alertas", devices_total=s['devices_total'], devices_unreachable=s['devices_unreachable'], pons_total=s['pons_total'], pons_bad=s['pons_bad'], pons_down=s['pons_down'], onus_online=s['onus_online'], onus_total=s['onus_total'], onus_los=s['onus_los'], onus_dying_gasp=s['onus_dying_gasp'], onus_bad_signal=s['onus_bad_signal'], critical=s['critical'], warning=s['warning']))
 
     def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:
         return {"cfg": module_settings(settings, self.name, self.default_settings), "state_label": STATE_LABEL}

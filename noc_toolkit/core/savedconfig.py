@@ -13,9 +13,10 @@ import re
 from typing import Any
 
 from .models import Device, Finding, Severity
+from .i18n import N_, msg as _
 
 COMMAND = "compare configuration"
-SUBJECT = "Configuração salva"
+SUBJECT = N_("Configuração salva")
 
 _DIFF = re.compile(r"\bis not the same as\b|\bnot the same as the next startup\b"
                    r"|=+\s*(?:Current configuration|Configuration file)\s+line", re.I)
@@ -38,29 +39,28 @@ def parse(output: str | None) -> dict[str, Any]:
     """``{"status": "saved" | "unsaved" | "unknown", "diffs": N, "detail": str}``."""
     text = output or ""
     if _NOFILE.search(text):
-        return {"status": "unsaved", "diffs": 0, "detail": "sem arquivo de configuração de inicialização"}
+        return {"status": "unsaved", "diffs": 0, "detail": _("sem arquivo de configuração de inicialização")}
     if _DIFF.search(text):
         n = len(_DIFF_BLOCK.findall(text))
         return {"status": "unsaved", "diffs": n,
-                "detail": f"{n} trecho(s) diferente(s) do arquivo de inicialização" if n else
-                          "diferente do arquivo de inicialização"}
+                "detail": _("{n} trecho(s) diferente(s) do arquivo de inicialização", n=n) if n else
+                          _("diferente do arquivo de inicialização")}
     if _SAME.search(text):
         return {"status": "saved", "diffs": 0, "detail": ""}
     first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
     if _ERROR.search(text):
-        return {"status": "unknown", "diffs": 0, "detail": f"comando não aceito: {first[:120]}"}
-    return {"status": "unknown", "diffs": 0, "detail": f"saída não reconhecida: {first[:120]}" if first else
-            "saída vazia"}
+        return {"status": "unknown", "diffs": 0, "detail": _("comando não aceito: {first}", first=first[:120])}
+    return {"status": "unknown", "diffs": 0, "detail": _("saída não reconhecida: {first}", first=first[:120]) if first else
+            _("saída vazia")}
 
 
 def finding(device: Device, info: dict[str, Any]) -> Finding | None:
     if info.get("status") == "unsaved":
-        return Finding(Severity.CRITICAL, device.name, SUBJECT,
-                       f"Configuração não salva: running ≠ startup ({info['detail']}). Um reboot perde as "
-                       f"alterações — confira e rode 'save'.", code="config.nao_salva")
+        return Finding(Severity.CRITICAL, device.name, _(SUBJECT),
+                       _("Configuração não salva: running ≠ startup ({detail}). Um reboot perde as alterações — confira e rode 'save'.", detail=info['detail']), code="config.nao_salva")
     if info.get("status") == "unknown":
-        return Finding(Severity.INFO, device.name, SUBJECT,
-                       f"Não foi possível verificar com '{COMMAND}' ({info['detail']})")
+        return Finding(Severity.INFO, device.name, _(SUBJECT),
+                       _("Não foi possível verificar com '{command}' ({detail})", command=COMMAND, detail=info['detail']))
     return None
 
 
@@ -80,7 +80,7 @@ def write_unsaved_report(run, settings: dict[str, Any], output_dir, source: str 
     if not bad:
         return None
     checked = [r for r in run.results if r.saved_config]
-    sub = dataclasses.replace(run, module=REPORT_NAME, title="Configuração não salva — Huawei", results=bad)
+    sub = dataclasses.replace(run, module=REPORT_NAME, title=_("Configuração não salva — Huawei"), results=bad)
     html = _env().get_template("config_nao_salva.html").render(
         run=sub, header=identity(settings)["header"], org=identity(settings, with_logo=True), version=__version__,
         theme_default=report_theme(settings), include_raw=False, skip_common_sections=True,

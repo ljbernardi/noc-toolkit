@@ -26,6 +26,8 @@ from .parsers import (DYNAMIC, FIXED, HA_OK, CgnPool, Counter, HaGroup, Sessions
                       SESSIONS, a10_active_users, a10_fixed_nat_config, a10_ha, a10_partitions, a10_port_stats, a10_pools, fail_pct, a10_sessions, f5_failure_causes, f5_ha, f5_pool_config, f5_pools,
                       hillstone_ha, hillstone_pools, hillstone_sessions, srx_ha, srx_pools, srx_rule_failures,
                       srx_sessions)
+from ...core import i18n
+from ...core.i18n import N_, msg as _
 
 CHECKS = ("pools", "counters", "sessions", "ha", "config")
 
@@ -57,7 +59,7 @@ HA_WITH_PEER = {"a10", "juniper", "hillstone"}
 class CgnatHealthModule(BaseModule):
     name = "cgnat"
     title = "CGNAT Health Check"
-    description = "CGNAT dedicado (A10, Juniper SRX, Hillstone, F5): pools, portas, falhas de tradução, NAT dinâmico e fixo, HA"
+    description = N_("CGNAT dedicado (A10, Juniper SRX, Hillstone, F5): pools, portas, falhas de tradução, NAT dinâmico e fixo, HA")
     template = "cgnat_health.html"
     platforms = frozenset({"a10", "juniper", "hillstone", "f5"})
     default_settings: dict[str, Any] = {
@@ -153,11 +155,9 @@ class CgnatHealthModule(BaseModule):
         if plist is not None and device.platform == "a10":
             listed = a10_partitions(plist)
             if command_error(plist):
-                data["notes"].append((Severity.INFO, A10_PARTITIONS_CMD, "lista de partições não disponível "
-                                                                         "(sem partições L3V ou sem permissão)"))
+                data["notes"].append((Severity.INFO, A10_PARTITIONS_CMD, _("lista de partições não disponível (sem partições L3V ou sem permissão)")))
             elif not listed and plist.strip() and not re.search(r"\b0\b|no partition", plist, re.I):
-                data["notes"].append((Severity.WARNING, A10_PARTITIONS_CMD, "saída não reconhecida — nenhuma "
-                                      "partição interpretada; a saída bruta está anexada abaixo"))
+                data["notes"].append((Severity.WARNING, A10_PARTITIONS_CMD, _("saída não reconhecida — nenhuma partição interpretada; a saída bruta está anexada abaixo")))
                 data["unparsed"][A10_PARTITIONS_CMD] = unparsed_excerpt(plist)
         for part, outs in groups.items():
             sub = self._parse_one(device, outs)
@@ -168,11 +168,11 @@ class CgnatHealthModule(BaseModule):
                 ct.pool = f"{part}/{ct.pool}" if ct.pool else f"{part}"
             for g in sub["ha"]:
                 g.name = f"{part}/{g.name}"
-            failed = next((o for o in outs.values() if o.startswith("% não foi possível entrar")), None)
+            failed = next((o for o in outs.values() if o.startswith("% ") and i18n.has_text(o[:120], N_("não foi possível entrar"))), None)
             if failed:
                 data["notes"].append((Severity.WARNING, f"Partição {part}", failed[2:]))
             data["notes"] += [(sev, f"[partition {part}] {cmd}", msg) for sev, cmd, msg in sub["notes"]
-                              if not failed or not msg.startswith("comando não aceito")]
+                              if not failed or not msg.startswith(_("comando não aceito"))]
             data["unparsed"].update({f"[partition {part}] {k}": v for k, v in sub["unparsed"].items()})
             data["port_stats"].update({f"{part}/{k}": v for k, v in sub["port_stats"].items()})
             for r in sub["fixed_rules"]:
@@ -201,8 +201,7 @@ class CgnatHealthModule(BaseModule):
         f5cfg: dict[str, dict[str, Any]] = {}
 
         def unparsed(cmd: str, out: str, what: str) -> None:
-            data["notes"].append((Severity.WARNING, cmd, f"saída não reconhecida — {what}; a saída bruta está "
-                                                         f"anexada abaixo"))
+            data["notes"].append((Severity.WARNING, cmd, _("saída não reconhecida — {what}; a saída bruta está anexada abaixo", what=what)))
             data["unparsed"][cmd] = unparsed_excerpt(out)
 
         for cmd, out in outputs.items():
@@ -210,10 +209,9 @@ class CgnatHealthModule(BaseModule):
             if command_error(out):
                 # comando inexistente: em A10 sem Fixed-NAT licenciado, `show cgnv6 fixed-nat` falha — normal
                 if re.search(r"authori[sz]ation failed", out, re.I):
-                    data["notes"].append((Severity.WARNING, cmd, "comando não autorizado (TACACS) — libere os "
-                                                                 "comandos show para o usuário do toolkit"))
+                    data["notes"].append((Severity.WARNING, cmd, _("comando não autorizado (TACACS) — libere os comandos show para o usuário do toolkit")))
                     continue
-                what = "NAT fixo não configurado" if "fixed-nat" in c else "comando não aceito pelo equipamento"
+                what = _("NAT fixo não configurado") if "fixed-nat" in c else _("comando não aceito pelo equipamento")
                 data["notes"].append((Severity.INFO, cmd, what))
                 continue
             if not out.strip():
@@ -222,15 +220,15 @@ class CgnatHealthModule(BaseModule):
                 if "running-config" in c:
                     data["fixed_rules"] = a10_fixed_nat_config(out)
                     if not data["fixed_rules"] and "fixed-nat" in out:
-                        unparsed(cmd, out, "nenhuma regra cgnv6 fixed-nat interpretada")
+                        unparsed(cmd, out, _("nenhuma regra cgnv6 fixed-nat interpretada"))
                 elif "nat pool" in c:
                     got = a10_pools(out)
                     data["pools"] += got
                     if not got and re.search(r"no nat pool configured", out, re.I):
                         # só NAT fixo (Fixed-NAT): sem pool de NAT dinâmico — normal
-                        data["notes"].append((Severity.INFO, cmd, "nenhum pool de NAT dinâmico (LSN) configurado"))
+                        data["notes"].append((Severity.INFO, cmd, _("nenhum pool de NAT dinâmico (LSN) configurado")))
                     elif not got:
-                        unparsed(cmd, out, "nenhum pool interpretado")
+                        unparsed(cmd, out, _("nenhum pool interpretado"))
                 elif "fixed-nat" in c:
                     data["counters"] += a10_counters(out, FIXED)
                     data["fixed_in_use"] = a10_fixed_in_use(out)
@@ -244,19 +242,19 @@ class CgnatHealthModule(BaseModule):
                     if ps and any(v["allocated"] or v["unavailable"] for v in ps.values()):
                         data["port_stats"][DYNAMIC] = ps          # LSN zerado (só NAT fixo) fica de fora
                     if not got:
-                        unparsed(cmd, out, "nenhum contador de falha encontrado")
+                        unparsed(cmd, out, _("nenhum contador de falha encontrado"))
                 elif "session" in c:
                     data["sessions"] = a10_sessions(out) or data["sessions"]
                 elif "vrrp" in c:
                     data["ha"] += a10_ha(out)
                     if re.search(r"vrrp-a not enabled", out, re.I):
-                        data["notes"].append((Severity.INFO, cmd, "VRRP-A não habilitado — equipamento sem par de HA"))
+                        data["notes"].append((Severity.INFO, cmd, _("VRRP-A não habilitado — equipamento sem par de HA")))
             elif plat == "juniper":
                 if "source pool" in c:
                     got = srx_pools(out)
                     data["pools"] += got
                     if not got and "pool name" not in out.lower():
-                        unparsed(cmd, out, "nenhum pool interpretado")
+                        unparsed(cmd, out, _("nenhum pool interpretado"))
                 elif "source rule" in c:
                     data["counters"] += srx_rule_failures(out)
                 elif "session" in c:
@@ -268,7 +266,7 @@ class CgnatHealthModule(BaseModule):
                     got = hillstone_pools(out)
                     data["pools"] += got
                     if not got:
-                        unparsed(cmd, out, "nenhuma regra SNAT interpretada")
+                        unparsed(cmd, out, _("nenhuma regra SNAT interpretada"))
                 elif "session" in c:
                     data["sessions"] = hillstone_sessions(out) or data["sessions"]
                 elif "ha " in c + " ":
@@ -283,7 +281,7 @@ class CgnatHealthModule(BaseModule):
                     data["pools"] += pools
                     data["counters"] += counters
                     if not pools:
-                        unparsed(cmd, out, "nenhum pool LSN interpretado")
+                        unparsed(cmd, out, _("nenhum pool LSN interpretado"))
                 elif "failover" in c:
                     data["ha"] += f5_ha(out)
         if plat == "f5":
@@ -317,20 +315,19 @@ class CgnatHealthModule(BaseModule):
             if p.nat == FIXED:
                 # NAT fixo: os IPs/blocos são pré-distribuídos; o que importa são os contadores (assinante
                 # estourando o próprio bloco e uso do pool reserva), avaliados entre execuções
-                p.flag(Severity.INFO, "NAT fixo — avaliado pelos contadores (bloco estourado, pool reserva)")
+                p.flag(Severity.INFO, _("NAT fixo — avaliado pelos contadores (bloco estourado, pool reserva)"))
                 continue
             u = p.port_pct
             if u is not None:
                 if u >= pc:
-                    p.flag(Severity.CRITICAL, f"{u:.0f}% das {unit} em uso (≥ {cfg['pool_ports_critical']}%) — "
-                                              f"novas traduções começam a falhar")
+                    p.flag(Severity.CRITICAL, _("{u:.0f}% das {unit} em uso (≥ {pool_ports_critical}%) — novas traduções começam a falhar", u=u, unit=unit, pool_ports_critical=cfg['pool_ports_critical']))
                 elif u >= pw:
-                    p.flag(Severity.WARNING, f"{u:.0f}% das {unit} em uso (≥ {cfg['pool_ports_warning']}%)")
+                    p.flag(Severity.WARNING, _("{u:.0f}% das {unit} em uso (≥ {pool_ports_warning}%)", u=u, unit=unit, pool_ports_warning=cfg['pool_ports_warning']))
             elif p.ip_pct is not None:
                 if p.ip_pct >= ic:
-                    p.flag(Severity.CRITICAL, f"todos os IPs do pool em uso ({p.ips_used}/{p.ips_total})")
+                    p.flag(Severity.CRITICAL, _("todos os IPs do pool em uso ({ips_used}/{ips_total})", ips_used=p.ips_used, ips_total=p.ips_total))
                 elif p.ip_pct >= iw:
-                    p.flag(Severity.WARNING, f"{p.ip_pct:.0f}% dos IPs em uso ({p.ips_used}/{p.ips_total})")
+                    p.flag(Severity.WARNING, _("{ip_pct:.0f}% dos IPs em uso ({ips_used}/{ips_total})", ip_pct=p.ip_pct, ips_used=p.ips_used, ips_total=p.ips_total))
             for sev, msg in p.issues:
                 if sev >= Severity.WARNING:
                     add(sev, f"Pool {p.name}", msg)
@@ -339,17 +336,15 @@ class CgnatHealthModule(BaseModule):
             if ct.gauge and ct.kind == "limite" and ct.value:
                 sev = (Severity.CRITICAL if ct.value >= int(cfg["limit_critical"]) else
                        Severity.WARNING if ct.value >= int(cfg["limit_warning"]) else Severity.INFO)
-                ct.flag(sev, f"{ct.value} assinante(s) usando o máximo de portas/blocos agora")
+                ct.flag(sev, _("{value} assinante(s) usando o máximo de portas/blocos agora", value=ct.value))
                 if sev >= Severity.WARNING:
                     add(sev, _subject(ct), ct.issues[-1][1])
         s: Sessions | None = data.get("sessions")
         if s is not None and s.pct is not None:
             if s.pct >= float(cfg["sessions_critical"]):
-                add(Severity.CRITICAL, "Sessões", f"{s.pct:.0f}% da tabela de sessões em uso "
-                                                  f"({s.active:,}/{s.maximum:,})".replace(",", "."))
+                add(Severity.CRITICAL, _("Sessões"), _("{pct:.0f}% da tabela de sessões em uso ({active:,}/{maximum:,})", pct=s.pct, active=s.active, maximum=s.maximum).replace(",", "."))
             elif s.pct >= float(cfg["sessions_warning"]):
-                add(Severity.WARNING, "Sessões", f"{s.pct:.0f}% da tabela de sessões em uso "
-                                                 f"({s.active:,}/{s.maximum:,})".replace(",", "."))
+                add(Severity.WARNING, _("Sessões"), _("{pct:.0f}% da tabela de sessões em uso ({active:,}/{maximum:,})", pct=s.pct, active=s.active, maximum=s.maximum).replace(",", "."))
         ppi = int(cfg.get("ports_per_ip") or 64512)
         for r in data.get("fixed_rules") or []:
             if not r.configured_ppu and r.inside_ips and r.nat_ips:
@@ -361,17 +356,16 @@ class CgnatHealthModule(BaseModule):
             lim = ("sessions_critical", Severity.CRITICAL) if ps.pct >= float(cfg["sessions_critical"]) else \
                   ("sessions_warning", Severity.WARNING) if ps.pct >= float(cfg["sessions_warning"]) else (None, None)
             if lim[0]:
-                add(lim[1], f"Sessões {part}", f"{ps.pct:.0f}% da tabela de sessões da partição em uso "
-                                               f"({ps.active:,}/{ps.maximum:,})".replace(",", "."))
+                add(lim[1], _("Sessões {part}", part=part), _("{pct:.0f}% da tabela de sessões da partição em uso ({active:,}/{maximum:,})", pct=ps.pct, active=ps.active, maximum=ps.maximum).replace(",", "."))
         for g in data["ha"]:
             if g.local and g.local not in HA_OK:
-                g.flag(Severity.CRITICAL, f"estado {g.local} — este equipamento não está ativo nem em standby")
+                g.flag(Severity.CRITICAL, _("estado {local} — este equipamento não está ativo nem em standby", local=g.local))
             if g.peer and g.peer not in HA_OK:
-                g.flag(Severity.CRITICAL, f"par em estado {g.peer} — sem redundância")
+                g.flag(Severity.CRITICAL, _("par em estado {peer} — sem redundância", peer=g.peer))
             elif not g.peer and device.platform in HA_WITH_PEER:
-                g.flag(Severity.WARNING, "par de HA não aparece — CGNAT sem redundância")
+                g.flag(Severity.WARNING, _("par de HA não aparece — CGNAT sem redundância"))
             if g.monitor:
-                g.flag(Severity.WARNING, f"falha de monitoramento: {g.monitor}")
+                g.flag(Severity.WARNING, _("falha de monitoramento: {monitor}", monitor=g.monitor))
             for sev, msg in g.issues:
                 add(sev, f"HA {g.name}", msg)
         return out
@@ -412,16 +406,17 @@ class CgnatHealthModule(BaseModule):
                 pct_rule.add((row["scope"], row["proto"]))
                 row["alarm"] = pct > thr
                 if pct > thr:
-                    per = (f"no período{f' ({since})' if since else ''}" if row["pct_interval"] is not None
-                           else "no acumulado (1ª leitura; o período vem na próxima)")
-                    why = ("assinantes estourando o bloco fixo de portas — aumente as portas por assinante "
-                           "(ports-per-user)" if row["scope"].endswith(FIXED) else
-                           "pool sem porta livre — aumente os IPs do pool ou reduza a quota por assinante")
-                    qty = f", {row['d_unavail']:,} falhas".replace(",", ".") if row["d_unavail"] else ""
-                    msg = (f"{pct:.1f}% dos pedidos de porta {row['proto']} falharam {per} (limite {thr:g}%){qty}"
-                           f" — {why}")
+                    per = (_("no período{v}", v=f' ({since})' if since else '') if row["pct_interval"] is not None
+                           else _("no acumulado (1ª leitura; o período vem na próxima)"))
+                    why = (_("assinantes estourando o bloco fixo de portas — aumente as portas por assinante "
+                             "(ports-per-user)") if row["scope"].endswith(FIXED) else
+                           _("pool sem porta livre — aumente os IPs do pool ou reduza a quota por assinante"))
+                    qty = (_(", {n} falhas", n=f"{row['d_unavail']:,}".replace(",", ".")) if row["d_unavail"]
+                           else "")
+                    msg = _("{pct:.1f}% dos pedidos de porta {proto} falharam {per} (limite {thr:g}%){qty} — {why}",
+                            pct=pct, proto=row['proto'], per=per, thr=thr, qty=qty, why=why)
                     dr.findings.append(Finding(Severity.CRITICAL, dr.device.name,
-                                               f"Falha de porta {row['proto']} ({row['scope']})", msg))
+                                               _("Falha de porta {proto} ({scope})", proto=row['proto'], scope=row['scope']), msg))
             for ct in dr.data.get("counters", []):
                 if ct.gauge or ct.key not in pc:
                     continue
@@ -442,9 +437,8 @@ class CgnatHealthModule(BaseModule):
                 if pm or sq:
                     row = by_scope.get((scope, pm[1].upper() if pm else SESSIONS))
                     if row and row.get("pct_interval") is not None:
-                        what = f"dos pedidos de porta {pm[1].upper()}" if pm else "das sessões novas (cota do assinante)"
-                        msg += (f" — {row['pct_interval']:.1f}% {what} no período "
-                                f"(acumulado {row['pct_total']:.1f}%)")
+                        what = _("dos pedidos de porta {pm}", pm=pm[1].upper()) if pm else _("das sessões novas (cota do assinante)")
+                        msg += (_(" — {pct_interval:.1f}% {what} no período (acumulado {pct_total:.1f}%)", pct_interval=row['pct_interval'], what=what, pct_total=row['pct_total']))
                 ct.flag(sev, msg)
                 if sev >= Severity.WARNING:
                     dr.findings.append(Finding(sev, dr.device.name, _subject(ct), msg))
@@ -454,19 +448,19 @@ class CgnatHealthModule(BaseModule):
                 s.previous = int(prev["sessions_failed"])
                 if d > 0 and d >= int(cfg["failures_warning"]):
                     sev = Severity.CRITICAL if d >= int(cfg["failures_critical"]) else Severity.WARNING
-                    dr.findings.append(Finding(sev, dr.device.name, "Sessões",
-                                               f"{d} falha(s) ao criar sessão{f' em {since}' if since else ''} — "
-                                               f"tabela cheia ou falta de recurso"))
+                    dr.findings.append(Finding(sev, dr.device.name, _("Sessões"),
+                                               _("{d} falha(s) ao criar sessão{v} — tabela cheia ou falta de recurso", d=d, v=_(" em {since}", since=since) if since else '')))
             ph = prev.get("ha") or {}
             for g in dr.data.get("ha", []):
                 old = ph.get(g.name) or {}
                 if old.get("local") and g.local and old["local"] != g.local:
-                    msg = f"mudou de {old['local']} para {g.local}{f' em {since}' if since else ''} — houve failover"
+                    msg = _("mudou de {old} para {new}{when} — houve failover", old=old['local'], new=g.local,
+                            when=_(" em {since}", since=since) if since else "")
                     g.flag(Severity.WARNING, msg)
                     dr.findings.append(Finding(Severity.WARNING, dr.device.name, f"HA {g.name}", msg))
                 elif g.failovers is not None and old.get("failovers") is not None and g.failovers > old["failovers"]:
-                    msg = (f"{g.failovers - old['failovers']} failover(s){f' em {since}' if since else ''} "
-                           f"(total {g.failovers})")
+                    msg = _("{n} failover(s){when} (total {total})", n=g.failovers - old['failovers'],
+                            when=_(" em {since}", since=since) if since else "", total=g.failovers)
                     g.flag(Severity.WARNING, msg)
                     dr.findings.append(Finding(Severity.WARNING, dr.device.name, f"HA {g.name}", msg))
             if store is not None:
@@ -482,7 +476,7 @@ class CgnatHealthModule(BaseModule):
     def demo_state(self, now: datetime) -> dict[str, Any]:
         """Leitura anterior simulada (1 hora antes) para a demo mostrar as variações dos contadores."""
         ts = (now - timedelta(hours=1)).isoformat(timespec="seconds")
-        devices, outputs, _ = self.demo()
+        devices, outputs, _unused = self.demo()
         state: dict[str, Any] = {"devices": {}}
         # quanto cada contador "andou" na última hora, por equipamento (o resto fica igual = sem variação)
         grew = {"CGN-A10-01": {"a10-lsn|tcp nat port unavailable": 640, "a10-lsn|tcp user quota exceeded": 1800,
@@ -563,10 +557,7 @@ class CgnatHealthModule(BaseModule):
         }
 
     def summary_line(self, s: dict[str, Any]) -> str:
-        return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
-                f"pools dinâmicos {s['pools_bad']}/{s['pools_dynamic']} com problema · {s['pools_fixed']} pools de NAT "
-                f"fixo · falhas: {s['fail_dynamic']} (dinâmico), {s['fail_fixed']} (fixo) · {s['sessions']} sessões · "
-                f"HA {s['ha_bad']}/{s['ha_total']} com problema · {s['critical']} críticos · {s['warning']} alertas")
+        return (_("{devices_total} equipamentos ({devices_unreachable} inalcançáveis) · pools dinâmicos {pools_bad}/{pools_dynamic} com problema · {pools_fixed} pools de NAT fixo · falhas: {fail_dynamic} (dinâmico), {fail_fixed} (fixo) · {sessions} sessões · HA {ha_bad}/{ha_total} com problema · {critical} críticos · {warning} alertas", devices_total=s['devices_total'], devices_unreachable=s['devices_unreachable'], pools_bad=s['pools_bad'], pools_dynamic=s['pools_dynamic'], pools_fixed=s['pools_fixed'], fail_dynamic=s['fail_dynamic'], fail_fixed=s['fail_fixed'], sessions=s['sessions'], ha_bad=s['ha_bad'], ha_total=s['ha_total'], critical=s['critical'], warning=s['warning']))
 
     def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:
         return {"cfg": module_settings(settings, self.name, self.default_settings)}
@@ -673,38 +664,36 @@ def port_rows(stats: dict[str, dict[str, dict[str, int]]]) -> list[dict[str, Any
 
 
 def _subject(ct: Counter) -> str:
-    where = f"pool {ct.pool}" if ct.pool else ("NAT fixo" if ct.nat == FIXED else "NAT dinâmico")
-    return f"{ct.label} ({where})"
+    where = _("pool {pool}", pool=ct.pool) if ct.pool else (_("NAT fixo") if ct.nat == FIXED else _("NAT dinâmico"))
+    return _("{label} ({where})", label=ct.label, where=where)
 
 
 def _counter_rule(ct: Counter, cfg: dict[str, Any], since: str,
                   causes: list[tuple[str, int]] | None) -> tuple[Severity | None, str]:
     """Severidade e mensagem para o aumento de um contador entre execuções."""
     d = ct.delta or 0
-    when = f" em {since}" if since else " desde a última verificação"
+    when = _(" em {since}", since=since) if since else _(" desde a última verificação")
     why = ""
     if causes:
         top = sorted(causes, key=lambda x: -x[1])[:2]
-        why = " · causas no equipamento: " + "; ".join(f"{c} ({n})" for c, n in top)
+        why = _(" · causas no equipamento: ") + "; ".join(f"{c} ({n})" for c, n in top)   # nomes do equipamento
     if ct.kind == "reserva":
         if d < int(cfg["reserve_warning"]):
             return None, ""
-        return Severity.WARNING, (f"+{d} traduções no pool reserva{when} — blocos fixos insuficientes para parte "
-                                  f"dos assinantes (aumente o bloco por assinante ou os IPs do pool){why}")
+        return Severity.WARNING, (_("+{d} traduções no pool reserva{when} — blocos fixos insuficientes para parte dos assinantes (aumente o bloco por assinante ou os IPs do pool){why}", d=d, when=when, why=why))
     if ct.kind == "limite":
         w, c = int(cfg["limit_warning"]), int(cfg["limit_critical"])
     else:
         w, c = int(cfg["failures_warning"]), int(cfg["failures_critical"])
     if d < w:
-        return Severity.INFO, f"+{d}{when}"
+        return Severity.INFO, _("+{d}{when}", d=d, when=when)
     sev = Severity.CRITICAL if d >= c else Severity.WARNING
     if ct.nat == FIXED:
-        return sev, (f"+{d}{when} — assinantes estourando o bloco fixo de portas: aumente as portas por "
-                     f"assinante (ports-per-user / block-size) ou configure o pool reserva{why}")
+        return sev, _("+{d}{when} — assinantes estourando o bloco fixo de portas: aumente as portas por "
+                      "assinante (ports-per-user / block-size) ou configure o pool reserva{why}", d=d, when=when, why=why)
     if ct.kind == "limite":
-        return sev, (f"+{d}{when} — assinantes atingindo o máximo de portas/blocos por usuário (quota); "
-                     f"aplicações com muitas conexões podem falhar{why}")
-    return sev, f"+{d}{when} — novas conexões sem porta livre no pool (pool esgotando ou fragmentado){why}"
+        return sev, (_("+{d}{when} — assinantes atingindo o máximo de portas/blocos por usuário (quota); aplicações com muitas conexões podem falhar{why}", d=d, when=when, why=why))
+    return sev, _("+{d}{when} — novas conexões sem porta livre no pool (pool esgotando ou fragmentado){why}", d=d, when=when, why=why)
 
 
 def _merge_f5(data: dict[str, Any], cfg: dict[str, dict[str, Any]]) -> None:
@@ -724,11 +713,11 @@ def _merge_f5(data: dict[str, Any], cfg: dict[str, dict[str, Any]]) -> None:
             p.ports_total = c["ips"] * (64512 // int(c["block"]))
             p.ports_used = p.blocks
         if c.get("backup") and p.nat == FIXED:
-            p.detail = (p.detail + " · com pool reserva (backup members)").strip(" ·")
+            p.detail = (p.detail + _(" · com pool reserva (backup members)")).strip(" ·")
         causes = data["causes"].get(p.name)
         if causes:
             top = sorted(causes, key=lambda x: -x[1])[0]
-            p.detail = (p.detail + f" · principal causa de falha: {top[0]} ({top[1]})").strip(" ·")
+            p.detail = (p.detail + _(" · principal causa de falha: {top} ({top2})", top=top[0], top2=top[1])).strip(" ·")
 
 
 def _span(seconds: float) -> str:

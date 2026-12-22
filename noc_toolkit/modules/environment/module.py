@@ -13,9 +13,10 @@ from ..base import BaseModule
 from ..ospf_mpls.common import norm_if
 from .parsers import (Component, IfCounters, Optic, command_error, kinds_of, parse_components, parse_counters,
                       parse_optics)
+from ...core.i18n import N_, mjoin, msg as _
 
 CHECKS = ("power", "fans", "temperature", "optics", "errors")
-KIND_LABEL = {"power": "Fonte", "fans": "Ventilador", "temperature": "Temperatura"}
+KIND_LABEL = {"power": N_("Fonte"), "fans": N_("Ventilador"), "temperature": N_("Temperatura")}
 
 DEFAULT_COMMANDS: dict[str, dict[str, list[str]]] = {
     "huawei": {"power": ["display power"], "fans": ["display fan"], "temperature": ["display temperature"],
@@ -57,7 +58,7 @@ NODESC_LIST_MAX = 15
 class EnvironmentHealthModule(BaseModule):
     name = "environment"
     title = "Environment Health Check"
-    description = "Fontes, ventiladores, temperatura, ópticos (Rx/Tx/temperatura) e erros/CRC de interfaces"
+    description = N_("Fontes, ventiladores, temperatura, ópticos (Rx/Tx/temperatura) e erros/CRC de interfaces")
     template = "environment_health.html"
     platforms = frozenset(k for k in DEFAULT_COMMANDS if k != "huawei_s")
     default_settings: dict[str, Any] = {
@@ -132,8 +133,7 @@ class EnvironmentHealthModule(BaseModule):
             kinds_seen |= kinds
             err = command_error(out)
             if err:
-                notes.append((Severity.INFO, cmd, f"comando não suportado nesta versão ({err}); "
-                                                  f"ajuste modules.environment.commands.{device.platform}"))
+                notes.append((Severity.INFO, cmd, _("comando não suportado nesta versão ({err}); ajuste modules.environment.commands.{platform}", err=err, platform=device.platform)))
                 continue
             got = 0
             if kinds & {"power", "fans", "temperature"}:
@@ -148,13 +148,11 @@ class EnvironmentHealthModule(BaseModule):
                 counter_outputs[cmd] = out
                 got += 1
             if not got and out.strip():
-                notes.append((Severity.WARNING, cmd, "saída não reconhecida — nada foi interpretado; "
-                                                     "a saída bruta está anexada no equipamento"))
+                notes.append((Severity.WARNING, cmd, _("saída não reconhecida — nada foi interpretado; a saída bruta está anexada no equipamento")))
                 unparsed[cmd] = unparsed_excerpt(out)
         counters = parse_counters(device.platform, counter_outputs) if counter_outputs else []
         if counter_outputs and not counters and any(o.strip() for o in counter_outputs.values()):
-            notes.append((Severity.WARNING, "contadores", "saída de interfaces não reconhecida; "
-                                                          "a saída bruta está anexada no equipamento"))
+            notes.append((Severity.WARNING, _("contadores"), _("saída de interfaces não reconhecida; a saída bruta está anexada no equipamento")))
             for c, o in counter_outputs.items():
                 if o.strip():
                     unparsed[c] = unparsed_excerpt(o)
@@ -179,29 +177,28 @@ class EnvironmentHealthModule(BaseModule):
             if any(p.search(c.name) for p in ign_c):
                 c.detail = (c.detail + " · ignorado").strip(" ·")
                 continue
-            label = f"{KIND_LABEL[c.kind]} {c.name}"
+            label = _("{kind} {name}", kind=_(KIND_LABEL[c.kind]), name=c.name)
             if c.kind in ("power", "fans"):
                 if c.status == "fail":
-                    c.flag(Severity.CRITICAL, f"{KIND_LABEL[c.kind].lower()} com falha ({c.status_text})")
+                    c.flag(Severity.CRITICAL, _("{kind} com falha ({status_text})", kind=_(KIND_LABEL[c.kind]).lower(), status_text=c.status_text))
                 elif c.status == "absent":
-                    c.flag(absent_sev, f"{KIND_LABEL[c.kind].lower()} ausente ({c.status_text}) — "
-                                       f"sem redundância se o slot deveria estar ocupado")
+                    c.flag(absent_sev, _("{kind} ausente ({status_text}) — sem redundância se o slot deveria estar ocupado", kind=_(KIND_LABEL[c.kind]).lower(), status_text=c.status_text))
                 elif c.status == "warning":
-                    c.flag(Severity.WARNING, f"estado {c.status_text}")
+                    c.flag(Severity.WARNING, _("estado {status_text}", status_text=c.status_text))
             else:
                 warn = c.warn_c if c.warn_c is not None else float(cfg["temp_warning"])
                 crit = c.crit_c if c.crit_c is not None else (float(cfg["temp_critical"]) if c.warn_c is None
                                                              else None)
-                src = "limiar do equipamento" if c.warn_c is not None or c.crit_c is not None else "limiar padrão"
+                src = _("limiar do equipamento") if c.warn_c is not None or c.crit_c is not None else _("limiar padrão")
                 if c.status == "fail":
-                    c.flag(Severity.CRITICAL, f"sensor em estado {c.status_text}"
+                    c.flag(Severity.CRITICAL, _("sensor em estado {status_text}", status_text=c.status_text)
                                               + (f" ({c.celsius:.0f} °C)" if c.celsius is not None else ""))
                 elif c.celsius is not None and crit is not None and c.celsius >= crit:
-                    c.flag(Severity.CRITICAL, f"{c.celsius:.0f} °C ≥ {crit:.0f} °C ({src})")
+                    c.flag(Severity.CRITICAL, _("{t:.0f} °C ≥ {lim:.0f} °C ({src})", t=c.celsius, lim=crit, src=src))
                 elif c.celsius is not None and c.celsius >= warn:
-                    c.flag(Severity.WARNING, f"{c.celsius:.0f} °C ≥ {warn:.0f} °C ({src})")
+                    c.flag(Severity.WARNING, _("{t:.0f} °C ≥ {lim:.0f} °C ({src})", t=c.celsius, lim=warn, src=src))
                 elif c.status == "warning":
-                    c.flag(Severity.WARNING, f"sensor em estado {c.status_text}")
+                    c.flag(Severity.WARNING, _("sensor em estado {status_text}", status_text=c.status_text))
             for sev, msg in c.issues:
                 add(sev, label, msg)
 
@@ -214,7 +211,7 @@ class EnvironmentHealthModule(BaseModule):
                     continue
                 self._evaluate_optic(o, cfg, states.get(norm_if(o.interface), ""))
                 for sev, msg in o.issues:
-                    add(sev, f"Óptico {o.interface}", msg)
+                    add(sev, _("Óptico {interface}", interface=o.interface), msg)
 
         # Interfaces ativas sem descrição (antes do filtro dos contadores: agregados também contam)
         data["nodesc_ifs"] = []
@@ -227,8 +224,8 @@ class EnvironmentHealthModule(BaseModule):
             data["nodesc_checked"] = data["desc_known"]
             if nodesc:
                 more = f" e mais {len(nodesc) - NODESC_LIST_MAX}" if len(nodesc) > NODESC_LIST_MAX else ""
-                add(Severity.WARNING, "Interfaces sem descrição",
-                    f"{len(nodesc)} interface(s) ativa(s) sem descrição: {', '.join(nodesc[:NODESC_LIST_MAX])}{more}",
+                add(Severity.WARNING, _("Interfaces sem descrição"),
+                    _("{n} interface(s) ativa(s) sem descrição: {nodesc_list_max}{more}", n=len(nodesc), nodesc_list_max=', '.join(nodesc[:NODESC_LIST_MAX]), more=more),
                     code="if.sem_descricao")
 
         # Contadores: filtra interfaces lógicas; a comparação com a execução anterior fica no post_run
@@ -241,11 +238,10 @@ class EnvironmentHealthModule(BaseModule):
         th = dict(o.th)
         if o.rx_dbm is not None and o.no_light:
             if oper == "admin-down":
-                o.flag(Severity.INFO, "sem luz (interface desativada)")
+                o.flag(Severity.INFO, _("sem luz (interface desativada)"))
             else:
                 o.flag(_sev(cfg.get("no_light_severity", "warning")),
-                       f"sem sinal óptico (Rx {o.rx_dbm:.1f} dBm){' — interface down' if oper == 'down' else ''}: "
-                       f"fibra, conector, atenuação ou equipamento remoto")
+                       _("sem sinal óptico (Rx {rx_dbm:.1f} dBm){v}: fibra, conector, atenuação ou equipamento remoto", rx_dbm=o.rx_dbm, v=' — interface down' if oper == 'down' else ''))
             return
         flags_sev = {"++": Severity.CRITICAL, "--": Severity.CRITICAL, "+": Severity.WARNING, "-": Severity.WARNING}
         for met, val, unit, name in (("rx", o.rx_dbm, "dBm", "Rx"), ("tx", o.tx_dbm, "dBm", "Tx"),
@@ -266,12 +262,12 @@ class EnvironmentHealthModule(BaseModule):
                 sev, msg = Severity.WARNING, f"{name} {val:.2f} {unit} ≤ aviso baixo {lw:.2f}"
             elif fl in flags_sev or re.search(r"alarm|warn", fl, re.I):
                 s = flags_sev.get(fl) or (Severity.CRITICAL if re.search(r"alarm", fl, re.I) else Severity.WARNING)
-                sev, msg = s, f"{name} {val:.2f} {unit} fora da faixa (indicação do equipamento: {fl})"
+                sev, msg = s, _("{v} {val:.2f} {unit} fora da faixa (indicação do equipamento: {fl})", v=name, val=val, unit=unit, fl=fl)
             elif met == "rx" and la is None and lw is None:
                 if val <= float(cfg["rx_low_critical"]):
-                    sev, msg = Severity.CRITICAL, f"Rx {val:.2f} dBm ≤ {cfg['rx_low_critical']} (limiar padrão)"
+                    sev, msg = Severity.CRITICAL, _("Rx {val:.2f} dBm ≤ {rx_low_critical} (limiar padrão)", val=val, rx_low_critical=cfg['rx_low_critical'])
                 elif val <= float(cfg["rx_low_warning"]):
-                    sev, msg = Severity.WARNING, f"Rx {val:.2f} dBm ≤ {cfg['rx_low_warning']} (limiar padrão)"
+                    sev, msg = Severity.WARNING, _("Rx {val:.2f} dBm ≤ {rx_low_warning} (limiar padrão)", val=val, rx_low_warning=cfg['rx_low_warning'])
             elif met == "temp" and ha is None and hw_ is None:
                 if val >= float(cfg["optic_temp_critical"]):
                     sev, msg = Severity.CRITICAL, f"temperatura {val:.0f} °C ≥ {cfg['optic_temp_critical']} °C"
@@ -281,8 +277,7 @@ class EnvironmentHealthModule(BaseModule):
                 o.flag(sev, msg)
         m = o.rx_margin
         if m is not None and m < float(cfg["rx_margin_db"]) and o.severity < Severity.WARNING:
-            o.flag(Severity.WARNING, f"Rx {o.rx_dbm:.2f} dBm a {m:.1f} dB do alarme baixo "
-                                     f"({th['rx_low_alarm']:.2f}): enlace com pouca margem")
+            o.flag(Severity.WARNING, _("Rx {rx_dbm:.2f} dBm a {m:.1f} dB do alarme baixo ({rx_low_alarm:.2f}): enlace com pouca margem", rx_dbm=o.rx_dbm, m=m, rx_low_alarm=th['rx_low_alarm']))
 
     # ------------------------------------------------------------------ contadores entre execuções
     def post_run(self, run: RunResult, settings: dict[str, Any], state: dict[str, Any] | None) -> None:
@@ -306,7 +301,7 @@ class EnvironmentHealthModule(BaseModule):
                 self._evaluate_counters(c, prev_ifs.get(c.interface), dt, cfg)
                 if c.issues:
                     dr.findings.append(Finding(c.severity, dr.device.name, f"Interface {c.interface}",
-                                               "; ".join(m for _, m in c.issues)))
+                                               mjoin("; ", (m for _unused, m in c.issues))))
             if store is not None and counters:
                 store[dr.device.name] = {"ts": run.started_at.isoformat(timespec="seconds"),
                                          "ifs": {c.interface: c.as_state() for c in counters}}
@@ -318,7 +313,7 @@ class EnvironmentHealthModule(BaseModule):
             deltas = {k: (getattr(c, k) or 0) - (p.get(k) or 0) for k in
                       ("in_pkts", "out_pkts", "in_errors", "out_errors", "crc")}
             if any(v < 0 for v in deltas.values()):
-                c.flag(Severity.INFO, "contadores zerados ou reiniciados desde a última execução (nova base)")
+                c.flag(Severity.INFO, _("contadores zerados ou reiniciados desde a última execução (nova base)"))
                 return
             c.cumulative = False
             c.interval_s = dt
@@ -328,31 +323,31 @@ class EnvironmentHealthModule(BaseModule):
             c.rate = c.d_errors / c.d_pkts if c.d_pkts else None
             span = _span(dt)
             if c.d_crc >= int(cfg["crc_critical"]):
-                c.flag(Severity.CRITICAL, f"{_n(c.d_crc)} CRCs novos em {span}")
+                c.flag(Severity.CRITICAL, _("{d_crc} CRCs novos em {span}", d_crc=_n(c.d_crc), span=span))
             elif c.d_crc >= int(cfg["crc_warning"]):
-                c.flag(Severity.WARNING, f"{_n(c.d_crc)} CRC(s) novo(s) em {span}")
+                c.flag(Severity.WARNING, _("{d_crc} CRC(s) novo(s) em {span}", d_crc=_n(c.d_crc), span=span))
             if c.rate is not None and c.d_errors >= min_err:
                 if c.rate >= float(cfg["error_rate_critical"]):
-                    c.flag(Severity.CRITICAL, f"taxa de erros {c.rate:.1e} em {span} ({_n(c.d_errors)} erros)")
+                    c.flag(Severity.CRITICAL, _("taxa de erros {rate:.1e} em {span} ({d_errors} erros)", rate=c.rate, span=span, d_errors=_n(c.d_errors)))
                 elif c.rate >= float(cfg["error_rate_warning"]):
-                    c.flag(Severity.WARNING, f"taxa de erros {c.rate:.1e} em {span} ({_n(c.d_errors)} erros)")
+                    c.flag(Severity.WARNING, _("taxa de erros {rate:.1e} em {span} ({d_errors} erros)", rate=c.rate, span=span, d_errors=_n(c.d_errors)))
             return
         # primeira coleta (ou sem histórico): contadores acumulados desde o último clear
         c.cumulative = True
         c.rate = c.errors / c.pkts if c.pkts else None
         if (c.crc or 0) > 0 or c.errors >= min_err:
-            c.flag(Severity.INFO, f"acumulado desde o último clear: {_n(c.errors)} erros, {_n(c.crc or 0)} CRC"
-                                  + (f" (taxa {c.rate:.1e})" if c.rate else "")
-                   + "; a próxima execução mostra se ainda está aumentando")
+            c.flag(Severity.INFO, _("acumulado desde o último clear: {errors} erros, {v} CRC", errors=_n(c.errors), v=_n(c.crc or 0))
+                                  + (_(" (taxa {rate:.1e})", rate=c.rate) if c.rate else "")
+                   + _("; a próxima execução mostra se ainda está aumentando"))
 
     # ------------------------------------------------------------------ histórico / resumo
     def history_objects(self, result) -> dict[str, tuple[str, Any]]:
         objs: dict[str, tuple[str, Any]] = {}
         for c in result.data.get("components", []):
             if c.kind in ("power", "fans"):
-                objs[f"{c.kind}|{c.name}"] = (f"{KIND_LABEL[c.kind]} {c.name}", c)
+                objs[f"{c.kind}|{c.name}"] = (_("{kind} {name}", kind=_(KIND_LABEL[c.kind]), name=c.name), c)
         for o in result.data.get("optics", []):
-            objs[f"optic|{o.interface}"] = (f"Óptico {o.interface}", o)
+            objs[f"optic|{o.interface}"] = (_("Óptico {interface}", interface=o.interface), o)
         return objs
 
     def metrics(self, result) -> dict[str, Any]:
@@ -399,12 +394,7 @@ class EnvironmentHealthModule(BaseModule):
         }
 
     def summary_line(self, s: dict[str, Any]) -> str:
-        return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
-                f"fontes {s['psu_bad']}/{s['psu_total']} com problema · ventiladores {s['fan_bad']}/{s['fan_total']} · "
-                f"sensores {s['temp_bad']}/{s['temp_total']} · ópticos {s['optics_bad']}/{s['optics_total']} "
-                f"({s['no_light']} sem luz) · interfaces com erro {s['ifs_bad']} · "
-                f"interfaces ativas sem descrição {s.get('if_nodesc', 0)} · "
-                f"{s['critical']} críticos · {s['warning']} alertas")
+        return (_("{devices_total} equipamentos ({devices_unreachable} inalcançáveis) · fontes {psu_bad}/{psu_total} com problema · ventiladores {fan_bad}/{fan_total} · sensores {temp_bad}/{temp_total} · ópticos {optics_bad}/{optics_total} ({no_light} sem luz) · interfaces com erro {ifs_bad} · interfaces ativas sem descrição {if_nodesc} · {critical} críticos · {warning} alertas", devices_total=s['devices_total'], devices_unreachable=s['devices_unreachable'], psu_bad=s['psu_bad'], psu_total=s['psu_total'], fan_bad=s['fan_bad'], fan_total=s['fan_total'], temp_bad=s['temp_bad'], temp_total=s['temp_total'], optics_bad=s['optics_bad'], optics_total=s['optics_total'], no_light=s['no_light'], ifs_bad=s['ifs_bad'], if_nodesc=s.get('if_nodesc', 0), critical=s['critical'], warning=s['warning']))
 
     def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:
         return {"cfg": module_settings(settings, self.name, self.default_settings)}

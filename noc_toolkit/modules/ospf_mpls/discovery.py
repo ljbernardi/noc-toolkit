@@ -40,7 +40,7 @@ def _status(up: bool, down_seconds: int | None, days: int, state: str, today: st
 
 def discover(data: dict[str, Any], days: int = 30, today: str | None = None) -> dict[str, list[dict]]:
     today = today or datetime.now().strftime("%Y-%m-%d")
-    out: dict[str, list[dict]] = {s: [] for s, *_ in SECTIONS}
+    out: dict[str, list[dict]] = {s: [] for s, *_unused in SECTIONS}
 
     # ---- IGP: uma entrada por vizinho (interface só quando única)
     per: dict[tuple[str, str], list] = {}

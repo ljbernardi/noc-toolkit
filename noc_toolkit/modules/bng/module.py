@@ -17,6 +17,7 @@ from .parsers import (License, Pool, PoolGroup, RadiusServer, ServiceCard, Subsc
                       parse_domain_users, parse_ip_pool_usage, parse_ipv6_pool_usage, merge_domain_usage,
                       group_pools, parse_cards, parse_domains, parse_license, parse_pool_links, parse_pools,
                       parse_radius, parse_sessions, parse_subscribers, subscriber_license)
+from ...core.i18n import N_, msg as _
 
 CHECKS = ("subscribers", "pools", "radius", "license", "cgnat", "ipv6")
 BNG_KINDS = ("subscribers", "pools", "radius", "license")
@@ -69,7 +70,7 @@ PROFILES: dict[str, dict[str, list[str]]] = {
 class BngHealthModule(BaseModule):
     name = "bng"
     title = "BNG Health Check"
-    description = "Assinantes PPPoE/IPoE, pools de IP, RADIUS e licenças; CGNAT opcional (Huawei e Juniper MX)"
+    description = N_("Assinantes PPPoE/IPoE, pools de IP, RADIUS e licenças; CGNAT opcional (Huawei e Juniper MX)")
     template = "bng_health.html"
     platforms = frozenset({"huawei", "juniper"})
     default_settings: dict[str, Any] = {
@@ -228,12 +229,12 @@ class BngHealthModule(BaseModule):
             names = [p.name for p in prefixes if p.total is None and not any(r.search(p.name) for r in ign)]
             cmds += [V6_PREFIX_DETAIL.format(name=n) for n in names[:cap]]
         if cfg.get("ipv6_pool_detail", True) and V6_POOL_LIST in outputs:
-            pools = [n for n, _ in parse_ipv6_pool_list(outputs[V6_POOL_LIST]) if not any(r.search(n) for r in ign)]
+            pools = [n for n, _unused in parse_ipv6_pool_list(outputs[V6_POOL_LIST]) if not any(r.search(n) for r in ign)]
             cmds += [V6_POOL_DETAIL.format(name=n) for n in pools[:cap]]
         if cfg.get("ipv6_route_check"):
             tpl = str(cfg.get("ipv6_route_cmd") or V6_ROUTE_CMD)
             for p in prefixes:
-                addr, _, ln = p.prefix.partition("/")
+                addr, _unused, ln = p.prefix.partition("/")
                 if "DELEG" in p.v6_type and ln and re.match(r"^[23]", addr):      # só global unicast (2000::/3)
                     cmds.append(tpl.format(address=addr, length=ln, name=p.name))
         return cmds
@@ -259,8 +260,7 @@ class BngHealthModule(BaseModule):
             kind = kind_of.get(cmd) or _guess_kind(cmd)
             data["kinds"].add(kind)
             if command_error(out):
-                data["notes"].append((Severity.INFO, cmd, "comando não suportado nesta versão; ajuste "
-                                                          f"modules.bng.commands"))
+                data["notes"].append((Severity.INFO, cmd, _("comando não suportado nesta versão; ajuste modules.bng.commands")))
                 continue
             got: Any = None
             if cmd.startswith(V6_POOL_LIST + " "):
@@ -275,8 +275,7 @@ class BngHealthModule(BaseModule):
             elif cmd == DOMAIN_USERS_CMD:
                 # só o bloco "Domain-name / Online-user"; os totais vêm do online-total-number
                 if len(out.splitlines()) > DOMAIN_USERS_MAX_LINES and not parse_domain_users(out):
-                    data["notes"].append((Severity.INFO, cmd, "nesta versão o comando lista usuário a usuário; "
-                                          "desligue 'domain_users' em modules.bng (settings.yaml)"))
+                    data["notes"].append((Severity.INFO, cmd, _("nesta versão o comando lista usuário a usuário; desligue 'domain_users' em modules.bng (settings.yaml)")))
                     continue
                 got = parse_domain_users(out)
                 data["domain_users"].update(got)
@@ -323,8 +322,7 @@ class BngHealthModule(BaseModule):
                 data["domains_v6"].update(parse_domains_v6(out))
                 data["domains_radius"].update(parse_domains_radius(out))
                 if not got and out.strip():
-                    data["notes"].append((Severity.INFO, cmd, "nenhum domínio com ip-pool encontrado; "
-                                                              "agrupando pools pelo nome"))
+                    data["notes"].append((Severity.INFO, cmd, _("nenhum domínio com ip-pool encontrado; agrupando pools pelo nome")))
                 continue                    # nunca anexa a saída bruta (configuração)
             elif kind == "radius":
                 got = parse_radius(out)
@@ -345,8 +343,7 @@ class BngHealthModule(BaseModule):
                 got = parse_cards(out)
                 data["cards"] += got
             if not got and got != 0 and out.strip() and kind != "license":
-                data["notes"].append((Severity.WARNING, cmd, "saída não reconhecida — nada foi interpretado; "
-                                                             "a saída bruta está anexada abaixo"))
+                data["notes"].append((Severity.WARNING, cmd, _("saída não reconhecida — nada foi interpretado; a saída bruta está anexada abaixo")))
                 data.setdefault("unparsed", {})[cmd] = unparsed_excerpt(out)
         refs = sorted({n[1:] for names in data["domains"].values() for n in names if n.startswith("@")})
         if refs and not data["ip_pool_groups"] and POOL_GROUP_CMD not in outputs:
@@ -360,18 +357,16 @@ class BngHealthModule(BaseModule):
                 # a configuração dos grupos foi lida e o grupo não existe: domínio sem pool IPv4
                 for g in missing:
                     doms = [d for d, v in data["domains"].items() if "@" + g in v]
-                    data["notes"].append((Severity.WARNING, f"Grupo de pools {g}",
-                                          f"ip-pool-group '{g}' usado no(s) domínio(s) {', '.join(doms)} não existe na "
-                                          f"configuração: assinantes desses domínios ficam sem IPv4"))
+                    data["notes"].append((Severity.WARNING, _("Grupo de pools {g}", g=g),
+                                          _("ip-pool-group '{g}' usado no(s) domínio(s) {doms} não existe na configuração: assinantes desses domínios ficam sem IPv4", g=g, doms=', '.join(doms))))
             elif missing:
-                data["notes"].append((Severity.INFO, "Grupos de pools", "membros de ip-pool-group não encontrados ("
-                                      + ", ".join(missing) + f"); confira a saída de '{POOL_GROUP_CMD}'"))
+                data["notes"].append((Severity.INFO, _("Grupos de pools"), _("membros de ip-pool-group não encontrados (")
+                                      + ", ".join(missing) + _("); confira a saída de '{pool_group_cmd}'", pool_group_cmd=POOL_GROUP_CMD)))
             for g in refs:
                 if g in data["ip_pool_groups"] and not data["ip_pool_groups"][g]:
                     doms = [d for d, v in data["domains"].items() if "@" + g in v]
-                    data["notes"].append((Severity.WARNING, f"Grupo de pools {g}",
-                                          f"ip-pool-group '{g}' está vazio (nenhum ip-pool) e é usado no(s) domínio(s) "
-                                          f"{', '.join(doms)}: assinantes desses domínios ficam sem IPv4"))
+                    data["notes"].append((Severity.WARNING, _("Grupo de pools {g}", g=g),
+                                          _("ip-pool-group '{g}' está vazio (nenhum ip-pool) e é usado no(s) domínio(s) {doms}: assinantes desses domínios ficam sem IPv4", g=g, doms=', '.join(doms))))
             data["domains"] = {d: v for d, v in resolve_pool_groups(data["domains"], data["ip_pool_groups"]).items()
                                if v}
         if data["usage_v4"] or data["usage_v6"]:
@@ -380,7 +375,7 @@ class BngHealthModule(BaseModule):
             data["subscribers"].by_domain = {d: n for d, n in data["domain_users"].items() if n}
         link_v6_pools(data)
         for p in data["pools_v6"]:                    # rota BGP do PD (ipv6_route_check)
-            addr, _, ln = p.prefix.partition("/")
+            addr, _unused, ln = p.prefix.partition("/")
             out = next((o for c, o in data["v6_routes"].items()
                         if ln and c.split()[-2].lower() == addr.lower() and c.split()[-1] == ln), None)
             if out is not None:
@@ -388,9 +383,7 @@ class BngHealthModule(BaseModule):
                 p.route = "ok" if ok else "ausente" if ok is False else "?"
         no_use = [p.name for p in data["pools_v6"] if p.total is None]
         if no_use:
-            data["notes"].append((Severity.INFO, "Pools IPv6", f"uso não informado para {len(no_use)} prefixo(s) "
-                                  f"({', '.join(no_use[:4])}{'…' if len(no_use) > 4 else ''}): rode com "
-                                  f"--include-raw e envie a saída de '{V6_PREFIX_DETAIL.format(name=no_use[0])}'"))
+            data["notes"].append((Severity.INFO, _("Pools IPv6"), _("uso não informado para {n} prefixo(s) ({no_use}{v}): rode com --include-raw e envie a saída de '{no_use2}'", n=len(no_use), no_use=', '.join(no_use[:4]), v='…' if len(no_use) > 4 else '', no_use2=V6_PREFIX_DETAIL.format(name=no_use[0]))))
         if data["subscribers"] is not None and data["v6_bound"] is not None and not data["subscribers"].by_stack:
             data["subscribers"].v6_bound = data["v6_bound"]
         data["kinds"] = sorted(data["kinds"])
@@ -409,17 +402,16 @@ class BngHealthModule(BaseModule):
         if s is not None:
             mn = int(cfg.get("min_subscribers") or 0)
             if mn and s.total < mn:
-                s.flag(Severity.CRITICAL, f"{s.total} assinantes online, abaixo do mínimo esperado ({mn})")
+                s.flag(Severity.CRITICAL, _("{total} assinantes online, abaixo do mínimo esperado ({mn})", total=s.total, mn=mn))
             if s.by_state and s.total:
                 pct = 100.0 * s.stuck / s.total
                 if pct >= float(cfg["stuck_pct_warning"]):
                     detail = ", ".join(f"{k} {v}" for k, v in s.by_state.items() if k != "ACTIVE" and v)
-                    s.flag(Severity.WARNING, f"{s.stuck} sessões fora de ACTIVE ({pct:.1f}%: {detail}) — "
-                                             f"RADIUS lento, pool cheio ou sessões presas")
+                    s.flag(Severity.WARNING, _("{stuck} sessões fora de ACTIVE ({pct:.1f}%: {detail}) — RADIUS lento, pool cheio ou sessões presas", stuck=s.stuck, pct=pct, detail=detail))
             for sev, msg in s.issues:
-                add(sev, "Assinantes", msg)
+                add(sev, _("Assinantes"), msg)
         elif "subscribers" in data.get("kinds", []):
-            add(Severity.WARNING, "Assinantes", "total de assinantes não encontrado na saída")
+            add(Severity.WARNING, _("Assinantes"), _("total de assinantes não encontrado na saída"))
 
         ign = [re.compile(p) for p in cfg.get("ignore_pools") or []]
         cap_rx = [re.compile(x, re.I) for x in cfg.get("captive_pools") or []]
@@ -430,17 +422,14 @@ class BngHealthModule(BaseModule):
         def captive_note(obj, u: float) -> None:
             obj.captive = True
             if u >= float(cfg["pool_warning"]):
-                obj.flag(Severity.INFO, f"pool de suspensão/débito com {u:.0f}% em uso — sem alarme de capacidade "
-                                        f"(captive_pools)")
+                obj.flag(Severity.INFO, _("pool de suspensão/débito com {u:.0f}% em uso — sem alarme de capacidade (captive_pools)", u=u))
         v6w, v6c = float(cfg["ipv6_pool_warning"]), float(cfg["ipv6_pool_critical"])
         data["pools_v6"] = [p for p in data.get("pools_v6", []) if not any(r.search(p.name) for r in ign)]
         for p in data["pools_v6"]:
             if p.route == "ausente" and not captive(p.name):
-                p.flag(Severity.WARNING, f"prefixo PD {p.prefix} não está na tabela BGP IPv6 do BNG: o assinante recebe "
-                                         f"o prefixo, mas a volta do tráfego pode não chegar (anúncio/agregado)")
+                p.flag(Severity.WARNING, _("prefixo PD {prefix} não está na tabela BGP IPv6 do BNG: o assinante recebe o prefixo, mas a volta do tráfego pode não chegar (anúncio/agregado)", prefix=p.prefix))
             elif p.route == "?":
-                p.flag(Severity.INFO, f"rota BGP de {p.prefix} não verificada: saída não reconhecida "
-                                      f"(--include-raw e envie '{cfg.get('ipv6_route_cmd')}')")
+                p.flag(Severity.INFO, _("rota BGP de {prefix} não verificada: saída não reconhecida (--include-raw e envie '{ipv6_route_cmd}')", prefix=p.prefix, ipv6_route_cmd=cfg.get('ipv6_route_cmd')))
             u = p.usage
             if u is None:
                 for sv, m in p.issues:
@@ -450,31 +439,25 @@ class BngHealthModule(BaseModule):
                 captive_note(p, u)
                 continue
             if u >= 100 or p.free == 0:
-                p.flag(Severity.CRITICAL, f"esgotado ({u:.0f}%): novos assinantes ficam sem IPv6 (prefixo/endereço)")
+                p.flag(Severity.CRITICAL, _("esgotado ({u:.0f}%): novos assinantes ficam sem IPv6 (prefixo/endereço)", u=u))
             elif u >= v6c:
-                p.flag(Severity.CRITICAL, f"{u:.0f}% em uso (≥ {cfg['ipv6_pool_critical']}%)")
+                p.flag(Severity.CRITICAL, _("{u:.0f}% em uso (≥ {ipv6_pool_critical}%)", u=u, ipv6_pool_critical=cfg['ipv6_pool_critical']))
             elif u >= v6w:
-                p.flag(Severity.WARNING, f"{u:.0f}% em uso (≥ {cfg['ipv6_pool_warning']}%)")
+                p.flag(Severity.WARNING, _("{u:.0f}% em uso (≥ {ipv6_pool_warning}%)", u=u, ipv6_pool_warning=cfg['ipv6_pool_warning']))
             for sv, m in p.issues:
                 add(sv, f"Pool IPv6 {p.name}", m)
         unexpected = [d for d in cfg.get("unexpected_domains") or [] if (data.get("domain_users") or {}).get(d, 0) > 0]
         for d in unexpected:
-            add(Severity.WARNING, f"Domínio {d}",
-                f"{data['domain_users'][d]} assinante(s) online no domínio '{d}': o usuário não caiu no domínio "
-                f"certo — confira o delimitador (domain-name-delimiter), o login no CPE ou o AAA")
+            add(Severity.WARNING, _("Domínio {d}", d=d),
+                _("{d} assinante(s) online no domínio '{d2}': o usuário não caiu no domínio certo — confira o delimitador (domain-name-delimiter), o login no CPE ou o AAA", d=data['domain_users'][d], d2=d))
         if s is not None and s.v6_only is not None and int(cfg.get("ipv6_only_max", 0)) >= 0 \
                 and s.v6_only > int(cfg.get("ipv6_only_max", 0)):
-            add(Severity.WARNING, "Assinantes IPv6", f"{s.v6_only} assinante(s) só com IPv6 (sem IPv4; esperado até "
-                                                     f"{cfg.get('ipv6_only_max', 0)}): falha na entrega do IPv4 — pool "
-                                                     f"IPv4/CGNAT, RADIUS ou perfil do domínio")
+            add(Severity.WARNING, _("Assinantes IPv6"), _("{v6_only} assinante(s) só com IPv6 (sem IPv4; esperado até {ipv6_only_max}): falha na entrega do IPv4 — pool IPv4/CGNAT, RADIUS ou perfil do domínio", v6_only=s.v6_only, ipv6_only_max=cfg.get('ipv6_only_max', 0)))
         if s is not None and s.stack_gap and abs(s.stack_gap) > max(5, (s.total or 0) // 100):
-            add(Severity.INFO, "Assinantes IPv6", f"contagem por pilha incompleta: IPv4 + IPv6 + Dual-stack = "
-                                                  f"{sum(s.by_stack.values())} de {s.total} — envie a saída de "
-                                                  f"assinantes (--include-raw) para ajustar o leitor")
+            add(Severity.INFO, _("Assinantes IPv6"), _("contagem por pilha incompleta: IPv4 + IPv6 + Dual-stack = {values} de {total} — envie a saída de assinantes (--include-raw) para ajustar o leitor", values=sum(s.by_stack.values()), total=s.total))
         if s is not None and s.v6_share is not None and float(cfg.get("ipv6_min_share") or 0) > 0 \
                 and s.total >= int(cfg["drop_min_subscribers"]) and s.v6_share < float(cfg["ipv6_min_share"]):
-            add(Severity.WARNING, "Assinantes IPv6", f"só {s.v6_share:.0f}% dos assinantes com IPv6 "
-                                                     f"(mínimo esperado {cfg['ipv6_min_share']}%)")
+            add(Severity.WARNING, _("Assinantes IPv6"), _("só {v6_share:.0f}% dos assinantes com IPv6 (mínimo esperado {ipv6_min_share}%)", v6_share=s.v6_share, ipv6_min_share=cfg['ipv6_min_share']))
         pools = [p for p in data["pools"] if not any(r.search(p.name) for r in ign)]
         data["pool_groups"] = groups_ip = group_pools(pools, cfg, data.get("domains"), data.get("chains"))
         pg = {tuple(sorted(v)): k for k, v in (data.get("ip_pool_groups") or {}).items()}
@@ -490,21 +473,21 @@ class BngHealthModule(BaseModule):
             if g.pools and all(captive(p.name) for p in g.pools):
                 captive_note(g, u)
                 continue
-            onde = "na cadeia" if g.source == "link" else "no grupo"
+            onde = _("na cadeia") if g.source == "link" else _("no grupo")
             if g.free == 0:
-                g.flag(Severity.CRITICAL, f"{'cadeia' if g.source == 'link' else 'grupo'} esgotado ({u:.0f}%): "
-                                          f"novos assinantes não recebem IP")
+                g.flag(Severity.CRITICAL, _("{grupo} esgotado ({u:.0f}%): novos assinantes não recebem IP", grupo=_("cadeia") if g.source == 'link' else _("grupo"), u=u))
             elif u >= crit:
-                g.flag(Severity.CRITICAL, f"{u:.0f}% em uso {onde} (≥ {cfg['pool_critical']}%)")
+                g.flag(Severity.CRITICAL, _("{u:.0f}% em uso {onde} (≥ {pool_critical}%)", u=u, onde=onde, pool_critical=cfg['pool_critical']))
             elif u >= warn:
-                g.flag(Severity.WARNING, f"{u:.0f}% em uso {onde} (≥ {cfg['pool_warning']}%)")
+                g.flag(Severity.WARNING, _("{u:.0f}% em uso {onde} (≥ {pool_warning}%)", u=u, onde=onde, pool_warning=cfg['pool_warning']))
             for sev, msg in g.issues:
-                add(sev, f"{'Cadeia de pools' if g.source == 'link' else 'Grupo de pools'} {g.name}", msg)
+                add(sev, (_("Cadeia de pools {name}", name=g.name) if g.source == 'link'
+                          else _("Grupo de pools {name}", name=g.name)), msg)
         # uso por domínio informado pelo equipamento: alarma o que os grupos/prefixos não cobrem
         covered = {frozenset(d.strip() for d in g.name.split("(")[-1].rstrip(")").split(","))
                    for g in groups_ip if g.source == "domain"}
         v6_known = any(p.usage is not None for p in data.get("pools_v6", []))
-        label = {"ipv4": "IPv4", "v6_addr": "IPv6 ND/RA", "v6_ndra": "IPv6 ND/RA (não compart.)", "v6_pd": "IPv6 PD"}
+        label = {"ipv4": "IPv4", "v6_addr": "IPv6 ND/RA", "v6_ndra": _("IPv6 ND/RA (não compart.)"), "v6_pd": "IPv6 PD"}
         for du in data.get("domain_usage", []):
             if all(captive(d) for d in du.domains):
                 for p in du.usage.values():
@@ -516,17 +499,16 @@ class BngHealthModule(BaseModule):
                     continue
                 w, c = (warn, crit) if k == "ipv4" else (v6w, v6c)
                 if u >= 100 or p.free == 0:
-                    p.flag(Severity.CRITICAL, f"{label[k]} esgotado no domínio ({u:.0f}%): novos assinantes ficam sem "
-                                              f"{'IP' if k == 'ipv4' else 'IPv6'}")
+                    p.flag(Severity.CRITICAL, _("{k} esgotado no domínio ({u:.0f}%): novos assinantes ficam sem {ipv6}", k=label[k], u=u, ipv6='IP' if k == 'ipv4' else 'IPv6'))
                 elif u >= c:
-                    p.flag(Severity.CRITICAL, f"{label[k]}: {u:.0f}% em uso no domínio (≥ {c:g}%)")
+                    p.flag(Severity.CRITICAL, _("{k}: {u:.0f}% em uso no domínio (≥ {c:g}%)", k=label[k], u=u, c=c))
                 elif u >= w:
-                    p.flag(Severity.WARNING, f"{label[k]}: {u:.0f}% em uso no domínio (≥ {w:g}%)")
+                    p.flag(Severity.WARNING, _("{k}: {u:.0f}% em uso no domínio (≥ {w:g}%)", k=label[k], u=u, w=w))
                 dup = (k == "ipv4" and frozenset(du.domains) in covered) or (k != "ipv4" and v6_known)
                 if dup:
                     continue                 # o grupo de pools / prefixo IPv6 já alarma (mesmos números)
                 for sv, m in p.issues:
-                    add(sv, f"Domínio {', '.join(du.domains)}", m)
+                    add(sv, _("Domínio {d}", d=', '.join(du.domains)), m)
         by_group: dict[str, list] = {}
         for g in groups_ip:
             for p in g.pools:
@@ -540,32 +522,30 @@ class BngHealthModule(BaseModule):
                 continue
             gs = by_group.get(p.name) or []
             if u >= 100 or p.free == 0:
-                sev, msg = Severity.CRITICAL, f"pool esgotado ({u:.0f}%): novos assinantes não recebem IP"
+                sev, msg = Severity.CRITICAL, _("pool esgotado ({u:.0f}%): novos assinantes não recebem IP", u=u)
             elif u >= crit:
-                sev, msg = Severity.CRITICAL, f"{u:.0f}% em uso (≥ {cfg['pool_critical']}%)"
+                sev, msg = Severity.CRITICAL, _("{u:.0f}% em uso (≥ {lim}%)", u=u, lim=cfg['pool_critical'])
             elif u >= warn:
-                sev, msg = Severity.WARNING, f"{u:.0f}% em uso (≥ {cfg['pool_warning']}%)"
+                sev, msg = Severity.WARNING, _("{u:.0f}% em uso (≥ {lim}%)", u=u, lim=cfg['pool_warning'])
             else:
                 continue
             if any(x.source == "link" for x in gs):
                 # cadeia `link`: encher os pools em sequência é o funcionamento normal — quem alarma é a cadeia
                 g = next(x for x in gs if x.source == "link")
-                p.flag(Severity.INFO, f"{u:.0f}% em uso — normal em cadeia: o próximo pool do link assume "
-                                      f"(cadeia {g.name} com {g.usage:.0f}%)")
+                p.flag(Severity.INFO, _("{u:.0f}% em uso — normal em cadeia: o próximo pool do link assume (cadeia {g} com {usage:.0f}%)", u=u, g=g.name, usage=g.usage))
                 continue
             if any(x.ordered for x in gs):
                 # Huawei ip-pool-group: o BNG esgota um pool antes de usar o próximo — quem alarma é o grupo
                 g = next(x for x in gs if x.ordered)
-                p.flag(Severity.INFO, f"{u:.0f}% em uso — normal no ip-pool-group: o próximo pool do grupo assume "
-                                      f"(grupo {g.name} com {g.usage:.0f}%, {g.free} livres)")
+                p.flag(Severity.INFO, _("{u:.0f}% em uso — normal no ip-pool-group: o próximo pool do grupo assume (grupo {g} com {usage:.0f}%, {free} livres)", u=u, g=g.name, usage=g.usage, free=g.free))
                 continue
             if gs and all(x.severity < Severity.WARNING for x in gs) and sev > Severity.WARNING:
                 g = gs[0]
                 # o grupo ainda tem folga: o domínio segue entregando IP pelos outros pools
                 sev = Severity.WARNING
-                head = f"pool esgotado ({u:.0f}%)" if (u >= 100 or p.free == 0) else f"{u:.0f}% em uso"
-                msg = (f"{head} — grupo {g.name} com {g.usage:.0f}% ({g.free} livres); "
-                       f"confira a ordem de uso dos pools no domínio")
+                head = (_("pool esgotado ({u:.0f}%)", u=u) if (u >= 100 or p.free == 0)
+                        else _("{u:.0f}% em uso", u=u))
+                msg = (_("{head} — grupo {g} com {usage:.0f}% ({free} livres); confira a ordem de uso dos pools no domínio", head=head, g=g.name, usage=g.usage, free=g.free))
             p.flag(sev, msg)
             for sv, m in p.issues:
                 add(sv, f"Pool {p.name}", m)
@@ -590,23 +570,17 @@ class BngHealthModule(BaseModule):
             if used_tpl and g not in used_tpl:
                 # template RADIUS que nenhum domínio usa: servidor down não afeta assinantes
                 for r in down:
-                    r.flag(Severity.INFO, "servidor RADIUS down — template não usado por nenhum domínio")
-                add(Severity.INFO, f"RADIUS {g}", f"{len({r.address for r in down})} servidor(es) down "
-                                                  f"({', '.join(sorted({r.address for r in down}))}) — template não "
-                                                  f"usado por nenhum domínio AAA")
+                    r.flag(Severity.INFO, _("servidor RADIUS down — template não usado por nenhum domínio"))
+                add(Severity.INFO, f"RADIUS {g}", _("{n} servidor(es) down ({down}) — template não usado por nenhum domínio AAA", n=len({r.address for r in down}), down=', '.join(sorted({r.address for r in down}))))
                 continue
             if len(down) == len(servers):
                 for r in down:
-                    r.flag(Severity.CRITICAL, "servidor RADIUS down")
-                add(Severity.CRITICAL, f"RADIUS {g}", f"todos os servidores do grupo estão down "
-                                                      f"({', '.join(sorted({r.address for r in down}))}): "
-                                                      f"novas autenticações falham")
+                    r.flag(Severity.CRITICAL, _("servidor RADIUS down"))
+                add(Severity.CRITICAL, _("RADIUS {g}", g=g), _("todos os servidores do grupo estão down ({down}): novas autenticações falham", down=', '.join(sorted({r.address for r in down}))))
             else:
                 for r in down:
-                    r.flag(Severity.WARNING, "servidor RADIUS down (há outro no grupo)")
-                add(Severity.WARNING, f"RADIUS {g}", f"{len({r.address for r in down})} servidor(es) down "
-                                                     f"({', '.join(sorted({r.address for r in down}))}); "
-                                                     f"grupo sem redundância")
+                    r.flag(Severity.WARNING, _("servidor RADIUS down (há outro no grupo)"))
+                add(Severity.WARNING, f"RADIUS {g}", _("{n} servidor(es) down ({down}); grupo sem redundância", n=len({r.address for r in down}), down=', '.join(sorted({r.address for r in down}))))
 
         for lic in data["license"]:
             if lic.pct is None:
@@ -616,7 +590,7 @@ class BngHealthModule(BaseModule):
             elif lic.pct >= float(cfg["license_warning"]):
                 lic.flag(Severity.WARNING, f"{lic.used}/{lic.installed} ({lic.pct:.0f}%)")
             for sev, msg in lic.issues:
-                add(sev, f"Licença {lic.feature}", f"licença perto do limite: {msg}")
+                add(sev, _("Licença {feature}", feature=lic.feature), _("licença perto do limite: {msg}", msg=msg))
 
         for p in data["nat_pools"]:
             if any(r.search(p.name) for r in ign):
@@ -624,31 +598,30 @@ class BngHealthModule(BaseModule):
             u = p.usage
             if u is not None:
                 if u >= float(cfg["nat_pool_critical"]):
-                    p.flag(Severity.CRITICAL, f"{u:.0f}% dos endereços públicos em uso")
+                    p.flag(Severity.CRITICAL, _("{u:.0f}% dos endereços públicos em uso", u=u))
                 elif u >= float(cfg["nat_pool_warning"]):
-                    p.flag(Severity.WARNING, f"{u:.0f}% dos endereços públicos em uso")
+                    p.flag(Severity.WARNING, _("{u:.0f}% dos endereços públicos em uso", u=u))
             if p.ports_pct is not None:
                 if p.ports_pct >= float(cfg["nat_ports_critical"]):
-                    p.flag(Severity.CRITICAL, f"{p.ports_pct:.0f}% das portas em uso (risco de falha de tradução)")
+                    p.flag(Severity.CRITICAL, _("{ports_pct:.0f}% das portas em uso (risco de falha de tradução)", ports_pct=p.ports_pct))
                 elif p.ports_pct >= float(cfg["nat_ports_warning"]):
-                    p.flag(Severity.WARNING, f"{p.ports_pct:.0f}% das portas em uso")
+                    p.flag(Severity.WARNING, _("{ports_pct:.0f}% das portas em uso", ports_pct=p.ports_pct))
             for sev, msg in p.issues:
-                add(sev, f"Pool NAT {p.name}", msg)
+                add(sev, _("Pool NAT {p}", p=p.name), msg)
 
         for c in data["cards"]:
             if c.state == "down":
-                c.flag(Severity.CRITICAL, "placa/instância de serviço CGNAT fora de operação")
+                c.flag(Severity.CRITICAL, _("placa/instância de serviço CGNAT fora de operação"))
             if c.cpu_pct is not None:
                 if c.cpu_pct >= float(cfg["card_cpu_critical"]):
-                    c.flag(Severity.CRITICAL, f"CPU {c.cpu_pct:.0f}% (≥ {cfg['card_cpu_critical']}%)")
+                    c.flag(Severity.CRITICAL, _("CPU {cpu_pct:.0f}% (≥ {card_cpu_critical}%)", cpu_pct=c.cpu_pct, card_cpu_critical=cfg['card_cpu_critical']))
                 elif c.cpu_pct >= float(cfg["card_cpu_warning"]):
-                    c.flag(Severity.WARNING, f"CPU {c.cpu_pct:.0f}% (≥ {cfg['card_cpu_warning']}%)")
+                    c.flag(Severity.WARNING, _("CPU {cpu_pct:.0f}% (≥ {card_cpu_warning}%)", cpu_pct=c.cpu_pct, card_cpu_warning=cfg['card_cpu_warning']))
             for sev, msg in c.issues:
                 add(sev, f"CGNAT {c.name}", msg)
 
         if "sessions" in data.get("kinds", []) and data.get("nat_sessions") == 0 and s is not None and s.total:
-            add(Severity.CRITICAL, "CGNAT", f"nenhuma sessão NAT com {s.total} assinantes online: CGNAT não está "
-                                            f"traduzindo")
+            add(Severity.CRITICAL, "CGNAT", _("nenhuma sessão NAT com {total} assinantes online: CGNAT não está traduzindo", total=s.total))
         return f
 
     # ------------------------------------------------------------------ comparação com a execução anterior
@@ -676,11 +649,9 @@ class BngHealthModule(BaseModule):
                     sev = (Severity.CRITICAL if drop >= float(cfg["drop_pct_critical"]) else
                            Severity.WARNING if drop >= float(cfg["drop_pct_warning"]) else None)
                     if sev:
-                        msg = (f"queda de {drop:.0f}% nos assinantes: {p} → {s.total}"
-                               f"{f' em {since}' if since else ''} — desconexão em massa (enlace, OLT, RADIUS "
-                               f"ou o próprio BNG)")
+                        msg = (_("queda de {drop:.0f}% nos assinantes: {p} → {total}{v} — desconexão em massa (enlace, OLT, RADIUS ou o próprio BNG)", drop=drop, p=p, total=s.total, v=_(" em {since}", since=since) if since else ''))
                         s.flag(sev, msg)
-                        dr.findings.append(Finding(sev, dr.device.name, "Assinantes", msg))
+                        dr.findings.append(Finding(sev, dr.device.name, _("Assinantes"), msg))
             v6 = s.v6 if s is not None else None
             if v6 is not None and prev.get("subscribers_v6"):
                 p6 = int(prev["subscribers_v6"])
@@ -692,33 +663,30 @@ class BngHealthModule(BaseModule):
                     if sev:
                         p_all = s.previous or 0
                         d_all = 100.0 * (p_all - s.total) / p_all if p_all and s.total < p_all else 0.0
-                        when = f" em {since}" if since else ""
+                        when = _(" em {since}", since=since) if since else ""
                         if v6 == 0:
-                            msg = f"IPv6 zerou: {p6} → 0 assinantes com IPv6{when}"
+                            msg = _("IPv6 zerou: {p6} → 0 assinantes com IPv6{when}", p6=p6, when=when)
                         else:
-                            msg = f"queda de {d6:.0f}% nos assinantes com IPv6: {p6} → {v6}{when}"
+                            msg = _("queda de {d6:.0f}% nos assinantes com IPv6: {p6} → {v6}{when}", d6=d6, p6=p6, v6=v6, when=when)
                         v4o, p4o = s.by_stack.get("IPv4"), prev.get("subscribers_v4_only")
                         moved = (v4o - int(p4o)) if v4o is not None and p4o is not None else 0
                         if d_all < d6 / 2:
-                            msg += (f" — só o IPv6 caiu (queda no total: {d_all:.0f}%): DHCPv6/PD, RA ou rota "
-                                    f"IPv6; os assinantes continuam navegando em IPv4")
+                            msg += (_(" — só o IPv6 caiu (queda no total: {d_all:.0f}%): DHCPv6/PD, RA ou rota IPv6; os assinantes continuam navegando em IPv4", d_all=d_all))
                             if moved >= (p6 - v6) / 2:
-                                msg += (f". Os só-IPv4 subiram {moved} ({p4o} → {v4o}): os dual-stack estão "
-                                        f"reconectando sem IPv6 (negociação IPv6CP/DHCPv6 falhando)")
+                                msg += (_(". Os só-IPv4 subiram {moved} ({p4o} → {v4o}): os dual-stack estão reconectando sem IPv6 (negociação IPv6CP/DHCPv6 falhando)", moved=moved, p4o=p4o, v4o=v4o))
                         elif v6 > 0:
                             # a queda geral explica a do IPv6: o alarme de "Assinantes" já cobre
                             sev = Severity.INFO
-                            msg += f" — acompanha a queda geral de {d_all:.0f}%"
+                            msg += _(" — acompanha a queda geral de {d_all:.0f}%", d_all=d_all)
                         s.flag(sev, msg)
-                        dr.findings.append(Finding(sev, dr.device.name, "Assinantes IPv6", msg))
+                        dr.findings.append(Finding(sev, dr.device.name, _("Assinantes IPv6"), msg))
             n = dr.data.get("nat_sessions")
             if n is not None and prev.get("nat_sessions"):
                 p = int(prev["nat_sessions"])
                 dr.data["nat_sessions_previous"] = p
                 if p >= 1000 and n < p and 100.0 * (p - n) / p >= float(cfg["nat_sessions_drop_pct"]):
-                    dr.findings.append(Finding(Severity.CRITICAL, dr.device.name, "Sessões NAT",
-                                               f"queda de {100.0 * (p - n) / p:.0f}% nas sessões NAT: {p} → {n}"
-                                               f"{f' em {since}' if since else ''}"))
+                    dr.findings.append(Finding(Severity.CRITICAL, dr.device.name, _("Sessões NAT"),
+                                               _("queda de {p:.0f}% nas sessões NAT: {p2} → {n}{v}", p=100.0 * (p - n) / p, p2=p, n=n, v=_(" em {since}", since=since) if since else '')))
             if store is not None:
                 store[dr.device.name] = {"ts": run.started_at.isoformat(timespec="seconds"),
                                          "subscribers": s.total if s is not None else None, "nat_sessions": n,
@@ -796,7 +764,7 @@ class BngHealthModule(BaseModule):
         grouped = {p.name for g in result.data.get("pool_groups") or [] for p in g.pools}
         for du in v4_dom:
             p = du.usage["ipv4"]
-            pools[f"domínio {', '.join(du.domains)}"] = [p.used, p.total, "domínio IPv4"]
+            pools[f"domínio {', '.join(du.domains)}"] = [p.used, p.total, "domínio IPv4"]   # métrica: texto fixo
         for g in groups:
             if g.used is not None and g.available and not (v4_dom and g.source == "domain"):
                 pools[g.name] = [g.used, g.available, "grupo"]
@@ -856,19 +824,18 @@ class BngHealthModule(BaseModule):
         }
 
     def summary_line(self, s: dict[str, Any]) -> str:
-        parts = [f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis)",
-                 (f"{s['subscribers']} assinantes" if s['subscribers'] is not None else "assinantes não coletados")
-                 + (f" ({s['subscribers_v6']} com IPv6)" if s.get('subscribers_v6') is not None else "")]
+        parts = [_("{devices_total} equipamentos ({devices_unreachable} inalcançáveis)", devices_total=s['devices_total'], devices_unreachable=s['devices_unreachable']),
+                 (_("{subscribers} assinantes", subscribers=s['subscribers']) if s["subscribers"] is not None else _("assinantes não coletados"))
+                 + (_(" ({subscribers_v6} com IPv6)", subscribers_v6=s['subscribers_v6']) if s.get("subscribers_v6") is not None else "")]
         if s["pools_total"]:
-            parts.append(f"pools {s['pools_bad']}/{s['pools_total']} com problema")
+            parts.append(_("pools {pools_bad}/{pools_total} com problema", pools_bad=s['pools_bad'], pools_total=s['pools_total']))
         if s.get("pools_v6_total"):
-            parts.append(f"pools IPv6 {s['pools_v6_bad']}/{s['pools_v6_total']} com problema")
+            parts.append(_("pools IPv6 {pools_v6_bad}/{pools_v6_total} com problema", pools_v6_bad=s['pools_v6_bad'], pools_v6_total=s['pools_v6_total']))
         if s["radius_total"]:
             parts.append(f"RADIUS {s['radius_down']}/{s['radius_total']} down")
         if s["cgnat_devices"]:
-            parts.append(f"CGNAT em {s['cgnat_devices']} ({s['nat_sessions']} sessões, pools NAT "
-                         f"{s['nat_pools_bad']}/{s['nat_pools_total']} com problema)")
-        parts.append(f"{s['critical']} críticos · {s['warning']} alertas")
+            parts.append(_("CGNAT em {cgnat_devices} ({nat_sessions} sessões, pools NAT {nat_pools_bad}/{nat_pools_total} com problema)", cgnat_devices=s['cgnat_devices'], nat_sessions=s['nat_sessions'], nat_pools_bad=s['nat_pools_bad'], nat_pools_total=s['nat_pools_total']))
+        parts.append(_("{critical} críticos · {warning} alertas", critical=s['critical'], warning=s['warning']))
         return " · ".join(parts)
 
     def report_context(self, settings: dict[str, Any]) -> dict[str, Any]:

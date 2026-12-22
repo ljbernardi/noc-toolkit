@@ -31,6 +31,7 @@
 <label><input type="checkbox" name="json" value="1" {{ 'checked' if r.get('json') }}> {{ _("JSON") }}</label>
 <label><input type="checkbox" name="pdf" value="1" {{ 'checked' if r.get('pdf') }}> {{ _("PDF") }}</label>
 <label><input type="checkbox" name="pdf_only_problems" value="1" {{ 'checked' if r.get('pdf_only_problems') }}> {{ _("PDF só com problemas") }}</label>
+<label>{{ _("Idioma dos relatórios") }} <select name="lang"><option value="">{{ _("Padrão do sistema") }}</option>{% for code, lname in LANGS().items() %}<option value="{{ code }}" {{ 'selected' if r.get('lang') == code }}>{{ lname }}</option>{% endfor %}</select></label>
 <label><input type="checkbox" name="enabled" value="1" {{ 'checked' if r.get('enabled', True) is not false }}> {{ _("Ativa") }}</label>
 {% if is_admin %}<p><button>{{ _("Gravar") }}</button> {{ _("<a class=\"btn sec\" href=\"{schedules}\">Cancelar</a>", schedules=url_for('schedules')) }}</p>{% endif %}
 </fieldset>

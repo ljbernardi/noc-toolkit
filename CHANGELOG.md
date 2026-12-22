@@ -18,6 +18,29 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.13.0] - 2026-12-22
+
+### Adicionado
+- **Relatórios em português e inglês** (fase 2 da tradução): os relatórios HTML de todos os módulos, o de configuração
+  não salva, o executivo, o PDF (incluindo a faixa do `--pdf-only-problems`), o arquivo de comandos de descrição
+  sugeridos e as mensagens das ocorrências saem no idioma de `general.language`. As mensagens de erro de conexão
+  (timeout, autenticação, host key, algoritmos SSH) também.
+- **`--lang IDIOMA`** (opção global da linha de comando) e **`lang:`** nas agendas (campo **Idioma dos relatórios** no
+  formulário do painel): trocam o idioma só daquela execução.
+- **Datas no formato do idioma** no painel e nos relatórios: `31/12/2026 23:59` em português, `2026-12-31 23:59` em
+  inglês. Cada catálogo define os seus formatos em `"_meta": {"formats": {...}}`.
+
+### Alterado
+- A identidade de cada problema (tratativas, ignorados, criticidade alterada) é calculada sobre o texto em português:
+  trocar o idioma dos relatórios não perde nenhuma marcação. Um teste gera cada módulo nos dois idiomas e compara as
+  chaves.
+- Os rótulos do catálogo de ajuste de criticidade e das situações das tratativas aparecem no idioma do usuário.
+
+### Observação
+- Continuam em português nesta versão: a saída da linha de comando, o `docs/COMANDOS.md`, a ajuda das opções em
+  Configurações → Sistema e o painel PHP (fase 3). Eventos e históricos gravados antes da troca de idioma mantêm o texto
+  com que foram gravados.
+
 ## [1.12.0] - 2026-12-22
 
 ### Adicionado

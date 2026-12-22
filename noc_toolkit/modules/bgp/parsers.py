@@ -8,6 +8,7 @@ from defusedxml import ElementTree as SafeET  # protege contra XML malicioso (XX
 
 from ...core.models import Severity
 from ...core.utils import looks_like_ip, parse_duration
+from ...core.i18n import msg as _
 
 
 class ParseError(Exception):
@@ -62,7 +63,7 @@ def command_error(output: str) -> str | None:
     if not m:
         return None
     line = output[m.start():].splitlines()[0].strip()
-    return line or "erro na execução do comando"
+    return line or _("erro na execução do comando")
 
 
 def _int(value: str | None) -> int | None:
@@ -168,7 +169,7 @@ def parse_juniper_summary_xml(output: str) -> tuple[list[BgpPeer], dict[str, str
     start = output.find("<rpc-reply")
     end = output.rfind("</rpc-reply>")
     if start == -1 or end == -1:
-        raise ParseError("saída Junos sem <rpc-reply> (o comando precisa de '| display xml')")
+        raise ParseError(_("saída Junos sem <rpc-reply> (o comando precisa de '| display xml')"))
     root = SafeET.fromstring(output[start:end + len("</rpc-reply>")])
     for el in root.iter():  # remove namespaces
         if isinstance(el.tag, str) and "}" in el.tag:

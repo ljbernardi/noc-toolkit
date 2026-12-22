@@ -8,7 +8,7 @@
     <div class="track"><div class="fill {{ res.severity.css }}" style="width:{{ [res.used_pct, 100] | min }}%"></div></div>
     <span class="val">{{ '%.0f'|format(res.used_pct) }}%</span>{% if res.severity.value >= 2 %}<span class="pill {{ res.severity.css }}">{{ res.severity.label }}</span>{% endif %}
   </div>
-  {% if comp %}<div class="muted small">{{ res.component }}{% if res.peak_pct is not none %} · pico {{ '%.0f'|format(res.peak_pct) }}%{% if res.peak_age %} há {{ res.peak_age }}{% endif %}{% endif %}</div>{% endif %}
+  {% if comp %}<div class="muted small">{{ res.component }}{% if res.peak_pct is not none %} {{ _("· pico {v}%", v='%.0f'|format(res.peak_pct)) }}{% if res.peak_age %} {{ _("há {peak_age}", peak_age=res.peak_age) }}{% endif %}{% endif %}</div>{% endif %}
   {%- else -%}<span class="muted">—</span>{%- endif -%}
 {%- endmacro %}
 {% macro topcard(v, label, warn, crit) -%}
@@ -17,32 +17,32 @@
     <div class="l">{{ label }}{% if v %}<br><span class="muted">{{ v[1] }} · {{ v[2] }}</span>{% endif %}</div></div>
 {%- endmacro %}
 {% block content %}
-{% if run.demo %}<div class="banner demo">Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado.</div>{% endif %}
+{% if run.demo %}<div class="banner demo">{{ _("Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado.") }}</div>{% endif %}
 {% set sev = run.severity %}
 <div class="banner {{ sev.css }}">
-  {% if sev.name == 'CRITICAL' %}Status geral: CRÍTICO — {{ summary.critical }} ocorrência(s) crítica(s) exigem ação.
-  {% elif sev.name == 'WARNING' %}Status geral: ALERTA — {{ summary.warning }} ponto(s) de atenção.
-  {% else %}Status geral: OK — recursos, logs e alarmes dentro dos limites.{% endif %}
+  {% if sev.name == 'CRITICAL' %}{{ _("Status geral: CRÍTICO — {critical} ocorrência(s) crítica(s) exigem ação.", critical=summary.critical) }}
+  {% elif sev.name == 'WARNING' %}{{ _("Status geral: ALERTA — {warning} ponto(s) de atenção.", warning=summary.warning) }}
+  {% else %}{{ _("Status geral: OK — recursos, logs e alarmes dentro dos limites.") }}{% endif %}
 </div>
 
 <div class="cards">
-  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">Equipamentos sem problemas</div></div>
-  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">Inalcançáveis / erro</div></div>
-  {{ topcard(summary.cpu_max, 'Maior uso de CPU', thresholds.cpu_warning, thresholds.cpu_critical) }}
-  {{ topcard(summary.memory_max, 'Maior uso de memória', thresholds.memory_warning, thresholds.memory_critical) }}
-  {{ topcard(summary.disk_max, 'Maior uso de disco', thresholds.disk_warning, thresholds.disk_critical) }}
-  <div class="card {{ 'critical' if summary.alarms_critical else 'warning' if summary.alarms_active else 'ok' }}"><div class="v">{{ summary.alarms_active }}</div><div class="l">Alarmes ativos<br><span class="muted">{{ summary.alarms_critical }} critical/major</span></div></div>
-  <div class="card {{ 'critical' if summary.log_critical else 'ok' }}"><div class="v">{{ summary.log_critical }}</div><div class="l">Eventos críticos no log<br><span class="muted">{{ summary.log_errors }} erros · {{ summary.log_events }} eventos na janela</span></div></div>
-  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
-  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
+  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">{{ _("Equipamentos sem problemas") }}</div></div>
+  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">{{ _("Inalcançáveis / erro") }}</div></div>
+  {{ topcard(summary.cpu_max, _s('Maior uso de CPU'), thresholds.cpu_warning, thresholds.cpu_critical) }}
+  {{ topcard(summary.memory_max, _s('Maior uso de memória'), thresholds.memory_warning, thresholds.memory_critical) }}
+  {{ topcard(summary.disk_max, _s('Maior uso de disco'), thresholds.disk_warning, thresholds.disk_critical) }}
+  <div class="card {{ 'critical' if summary.alarms_critical else 'warning' if summary.alarms_active else 'ok' }}"><div class="v">{{ summary.alarms_active }}</div><div class="l">{{ _("Alarmes ativos<br><span class=\"muted\">{alarms_critical} critical/major</span>", alarms_critical=summary.alarms_critical) }}</div></div>
+  <div class="card {{ 'critical' if summary.log_critical else 'ok' }}"><div class="v">{{ summary.log_critical }}</div><div class="l">{{ _("Eventos críticos no log<br><span class=\"muted\">{log_errors} erros · {log_events} eventos na janela</span>", log_errors=summary.log_errors, log_events=summary.log_events) }}</div></div>
+  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">{{ _("Ocorrências críticas") }}</div></div>
+  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">{{ _("Alertas") }}</div></div>
 </div>
 
-<h2>Ocorrências</h2>
+<h2>{{ _("Ocorrências") }}</h2>
 {% set issues = run.findings | selectattr('shown') | list %}
 {% if issues %}
 <div class="panel">
 <table>
-  <thead><tr><th>Severidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th></tr></thead>
+  <thead><tr><th>{{ _("Severidade") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Objeto") }}</th><th>{{ _("Descrição") }}</th></tr></thead>
   <tbody>
   {% for f in issues %}
     <tr class="sev-{{ f.severity.css }}" data-k="{{ f.key }}"><td>{{ fpill(f) }}</td>
@@ -53,14 +53,14 @@
 </table>
 </div>
 {% else %}
-<p class="muted">Nenhuma ocorrência crítica ou de alerta.</p>
+<p class="muted">{{ _("Nenhuma ocorrência crítica ou de alerta.") }}</p>
 {% endif %}
 
-<h2>Uso de recursos</h2>
-<p class="muted">Maior valor por equipamento. Limites padrão: CPU {{ thresholds.cpu_warning }}/{{ thresholds.cpu_critical }}% · memória {{ thresholds.memory_warning }}/{{ thresholds.memory_critical }}% · disco {{ thresholds.disk_warning }}/{{ thresholds.disk_critical }}% (alerta/crítico; podem ser ajustados por equipamento).</p>
+<h2>{{ _("Uso de recursos") }}</h2>
+<p class="muted">{{ _("Maior valor por equipamento. Limites padrão: CPU {cpu_warning}/{cpu_critical}% · memória {memory_warning}/{memory_critical}% · disco {disk_warning}/{disk_critical}% (alerta/crítico; podem ser ajustados por equipamento).", cpu_warning=thresholds.cpu_warning, cpu_critical=thresholds.cpu_critical, memory_warning=thresholds.memory_warning, memory_critical=thresholds.memory_critical, disk_warning=thresholds.disk_warning, disk_critical=thresholds.disk_critical) }}</p>
 <div class="panel">
 <table class="overview">
-  <thead><tr><th>Equipamento</th><th>Plataforma</th><th>CPU</th><th>Memória</th><th>Disco</th><th class="n">Alarmes</th><th class="n">Log crit</th><th class="n">Log err</th><th class="n">Log warn</th></tr></thead>
+  <thead><tr><th>{{ _("Equipamento") }}</th><th>{{ _("Plataforma") }}</th><th>{{ _("CPU") }}</th><th>{{ _("Memória") }}</th><th>{{ _("Disco") }}</th><th class="n">{{ _("Alarmes") }}</th><th class="n">{{ _("Log crit") }}</th><th class="n">{{ _("Log err") }}</th><th class="n">{{ _("Log warn") }}</th></tr></thead>
   <tbody>
   {% for r in run.results %}
     {% set rs = r.data.get('resources', []) %}
@@ -70,7 +70,7 @@
       <td class="nw"><span class="pill {{ r.severity.css }}">{{ r.severity.label }}</span> <a href="#device-{{ r.device.name }}" data-jump="{{ r.device.name }}">{{ r.device.name }}</a></td>
       <td class="muted nw">{{ r.device.platform_label }}</td>
       {% if r.error %}
-      <td colspan="7" class="muted">falha na coleta: {{ r.error }}</td>
+      <td colspan="7" class="muted">{{ _("falha na coleta: {error}", error=r.error) }}</td>
       {% else %}
       <td>{{ meter(rs | selectattr('kind', 'eq', 'cpu') | sort(attribute='used_pct') | last) }}</td>
       <td>{{ meter(rs | selectattr('kind', 'eq', 'memory') | sort(attribute='used_pct') | last) }}</td>
@@ -86,12 +86,12 @@
 </table>
 </div>
 
-<h2>Detalhe por equipamento</h2>
+<h2>{{ _("Detalhe por equipamento") }}</h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por equipamento, componente, mnemônico, texto do log, tag...">
-  <label><input type="checkbox" id="only-issues"> Somente itens com problema</label>
-  <button type="button" id="expand">Expandir tudo</button>
-  <button type="button" id="collapse">Recolher tudo</button>
+  <input type="search" id="q" placeholder="{{ _s('Filtrar por equipamento, componente, mnemônico, texto do log, tag...') }}">
+  <label><input type="checkbox" id="only-issues"> {{ _("Somente itens com problema") }}</label>
+  <button type="button" id="expand">{{ _("Expandir tudo") }}</button>
+  <button type="button" id="collapse">{{ _("Recolher tudo") }}</button>
 </div>
 
 {% for r in run.results %}
@@ -104,10 +104,10 @@
   <summary>
     <span class="pill {{ r.severity.css }}">{{ r.severity.label }}</span>
     <span class="name">{{ d.name }}</span>
-    {% for t in d.tags %}<span class="tag" title="marcação (filtre com -t {{ t }})">{{ t }}</span>{% endfor %}
-    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">via {{ d.jump_host }}</span>{% endif %}
+    {% for t in d.tags %}<span class="tag" title="{{ _s('marcação (filtre com -t {t})', t=t) }}">{{ t }}</span>{% endfor %}
+    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=d.jump_host) }}{% endif %}
     <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
-    <span class="right">{% if r.error %}falha na coleta{% else %}{{ alarms | rejectattr('ignored') | rejectattr('expected') | list | length }} alarme(s) · {{ window | length }} evento(s) no log{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
+    <span class="right">{% if r.error %}{{ _("falha na coleta") }}{% else %}{{ _("{alarms} alarme(s) · {window} evento(s) no log", alarms=alarms | rejectattr('ignored') | rejectattr('expected') | list | length, window=window | length) }}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
   </summary>
   <div class="body">
   {% if r.error %}
@@ -115,22 +115,22 @@
   {% else %}
     {% for sev, cmd, msg in r.data.get('notes', []) %}<div class="note {{ sev.css }}"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
     {% if r.data.get('unparsed') %}
-    <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
+    <details class="unparsed"><summary>{{ _("Saída bruta dos comandos não reconhecidos ({unparsed}) — envie para ajustar o leitor", unparsed=r.data.unparsed|length) }}</summary>
     {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %} {{ sample_link(r, cmd, out) }}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
     {% endif %}
     {% if rs %}
-    <div class="sect">Recursos</div>
+    <div class="sect">{{ _("Recursos") }}</div>
     <table>
-      <thead><tr><th>Status</th><th>Tipo</th><th>Componente</th><th>Uso</th><th>Detalhe</th><th>Observações</th></tr></thead>
+      <thead><tr><th>{{ _("Status") }}</th><th>{{ _("Tipo") }}</th><th>{{ _("Componente") }}</th><th>{{ _("Uso") }}</th><th>{{ _("Detalhe") }}</th><th>{{ _("Observações") }}</th></tr></thead>
       <tbody>
       {% for x in rs %}
         <tr class="sev-{{ x.severity.css }}" data-item data-sev="{{ x.severity.css }}">
           <td><span class="pill {{ x.severity.css }}">{{ x.severity.label }}</span></td>
-          <td>{{ {'cpu': 'CPU', 'memory': 'Memória', 'disk': 'Disco'}[x.kind] }}</td>
+          <td>{{ {'cpu': 'CPU', 'memory': _('Memória'), 'disk': _('Disco')}[x.kind] }}</td>
           <td class="mono">{{ x.component }}</td>
           <td style="min-width:180px">{{ meter(x, False) }}</td>
-          <td class="muted">{{ x.detail }}{% if x.kind == 'cpu' and x.top and x.high %}<div class="cpu-top"><b>Maiores consumidores agora:</b> {% for n, p in x.top %}<span class="mono">{{ n }}</span> {{ '%.0f'|format(p) }}%{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}</td>
+          <td class="muted">{{ x.detail }}{% if x.kind == 'cpu' and x.top and x.high %}<div class="cpu-top">{{ _("<b>Maiores consumidores agora:</b>") }} {% for n, p in x.top %}<span class="mono">{{ n }}</span> {{ '%.0f'|format(p) }}%{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}</td>
           <td>{% for s, m in x.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
         </tr>
       {% endfor %}
@@ -139,45 +139,45 @@
     {% endif %}
 
     {% if 'alarms' in r.data.get('kinds', []) %}
-    <div class="sect">Alarmes ativos</div>
+    <div class="sect">{{ _("Alarmes ativos") }}</div>
     {% if alarms %}
     <table>
-      <thead><tr><th>Status</th><th>Severidade</th><th>Desde</th><th>Descrição</th><th>Linha original</th></tr></thead>
+      <thead><tr><th>{{ _("Status") }}</th><th>{{ _("Severidade") }}</th><th>{{ _("Desde") }}</th><th>{{ _("Descrição") }}</th><th>{{ _("Linha original") }}</th></tr></thead>
       <tbody>
       {% for a in alarms %}
         {% set acss = 'ok' if (a.ignored or a.expected) else a.level.css %}
         <tr class="sev-{{ acss }}" data-item data-sev="{{ acss }}">
-          <td>{% if a.ignored %}<span class="pill info">IGNORADO</span>{% elif a.expected %}<span class="pill info" title="alarme esperado neste equipamento (inventário: system.expected_alarms)">ESPERADO</span>{% else %}<span class="pill {{ a.level.css }}">{{ a.level.label }}</span>{% endif %}</td>
+          <td>{% if a.ignored %}{{ _("<span class=\"pill info\">IGNORADO</span>") }}{% elif a.expected %}{{ _("<span class=\"pill info\" title=\"alarme esperado neste equipamento (inventário: system.expected_alarms)\">ESPERADO</span>") }}{% else %}<span class="pill {{ a.level.css }}">{{ a.level.label }}</span>{% endif %}</td>
           <td>{{ a.severity_text }}</td>
-          <td class="nw">{% if a.since %}{{ a.since.strftime('%d/%m/%Y %H:%M') }}<div class="small {{ 'muted' if a.age_days is not none and a.age_days >= 1 else '' }}">{% if a.age_days is none %}{% elif a.age_days < 1 %}<b>novo</b> — há {{ (a.age_days * 24)|round(0, 'floor')|int }} h{% else %}há {{ a.age_days|int }} dia(s){% endif %}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="nw">{% if a.since %}{{ a.since|dt('datetime') }}<div class="small {{ 'muted' if a.age_days is not none and a.age_days >= 1 else '' }}">{% if a.age_days is none %}{% elif a.age_days < 1 %}{{ _("<b>novo</b> — há {age_days} h", age_days=(a.age_days * 24)|round(0, 'floor')|int) }}{% else %}{{ _("há {age_days} dia(s)", age_days=a.age_days|int) }}{% endif %}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
           <td>{{ a.description }}</td><td class="mono muted"{% if '\n' in a.raw %} style="white-space:pre;font-size:11px"{% endif %}>{{ a.raw }}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
-    {% else %}<p class="muted pad">Nenhum alarme ativo.</p>{% endif %}
+    {% else %}<p class="muted pad">{{ _("Nenhum alarme ativo.") }}</p>{% endif %}
     {% endif %}
 
     {% if 'logs' in r.data.get('kinds', []) %}
-    <div class="sect">Logs — {{ r.data.log_window_start.strftime('%d/%m %H:%M') if r.data.get('log_window_start') else '' }} a {{ r.data.log_window_end.strftime('%d/%m %H:%M') if r.data.get('log_window_end') else '' }}</div>
+    <div class="sect">{{ _("Logs — {v} a {v2}", v=r.data.log_window_start|dt('datetime_short') if r.data.get('log_window_start') else '', v2=r.data.log_window_end|dt('datetime_short') if r.data.get('log_window_end') else '') }}</div>
     {% if top %}
     <table>
-      <thead><tr><th>Severidade</th><th>Mnemônico / origem</th><th class="n">Eventos</th><th>Último</th><th>Mensagem</th></tr></thead>
+      <thead><tr><th>{{ _("Severidade") }}</th><th>{{ _("Mnemônico / origem") }}</th><th class="n">{{ _("Eventos") }}</th><th>{{ _("Último") }}</th><th>{{ _("Mensagem") }}</th></tr></thead>
       <tbody>
       {% for t in top %}
         {% set tcss = sevcss(t.severity) %}
         <tr class="sev-{{ tcss }}" data-item data-sev="{{ 'ok' if tcss == 'info' else tcss }}">
-          <td><span class="pill {{ tcss }}">{{ t.last.sev_name }}</span>{% if t.last.heuristic %} <span class="muted small" title="severidade deduzida por palavras-chave">*</span>{% endif %}</td>
+          <td><span class="pill {{ tcss }}">{{ t.last.sev_name }}</span>{% if t.last.heuristic %} <span class="muted small" title="{{ _s('severidade deduzida por palavras-chave') }}">*</span>{% endif %}</td>
           <td class="mono">{{ t.tag }}</td><td class="n">{{ t.count }}</td>
-          <td class="nw">{{ t.last.timestamp.strftime('%d/%m %H:%M:%S') if t.last.timestamp else '—' }}</td>
+          <td class="nw">{{ t.last.timestamp|dt('datetime_short_s') if t.last.timestamp else '—' }}</td>
           <td>{{ t.last.text[:220] }}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
-    {% else %}<p class="muted pad">Nenhum evento de severidade warning ou superior na janela.</p>{% endif %}
+    {% else %}<p class="muted pad">{{ _("Nenhum evento de severidade warning ou superior na janela.") }}</p>{% endif %}
     {% if window %}
-    <details class="raw"><summary>Eventos da janela ({{ window | length }}{% if window | length > 150 %}, últimos 150{% endif %})</summary>
+    <details class="raw"><summary>{{ _("Eventos da janela ({window}", window=window | length) }}{% if window | length > 150 %}{{ _(", últimos 150") }}{% endif %})</summary>
       <pre>{% for e in window[-150:] | reverse %}[{{ e.sev_name }}] {{ e.raw }}
 {% endfor %}</pre>
     </details>
@@ -185,7 +185,7 @@
     {% endif %}
   {% endif %}
   {% if include_raw and r.raw_outputs %}
-    <details class="raw"><summary>Saídas brutas</summary>
+    <details class="raw"><summary>{{ _("Saídas brutas") }}</summary>
     {% for cmd, out in r.raw_outputs.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
   {% endif %}

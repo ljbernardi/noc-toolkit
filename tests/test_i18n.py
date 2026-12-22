@@ -134,3 +134,59 @@ def test_english_docs_exist_and_link_back(doc):
     if doc == "README.en.md":
         assert "[Português](README.md)" in text and "## Translations" in text
         assert "[English](README.en.md)" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+MODULES = ["bgp", "ospf-mpls", "system", "environment", "gpon", "bng", "cgnat"]
+
+
+def _keys(path, module):
+    html = next(path.glob(module + "_health_*.html")).read_text(encoding="utf-8")
+    return html, re.findall(r'data-k="([0-9a-f]{20})"', html)
+
+
+@pytest.mark.parametrize("module", MODULES)
+def test_report_language_keeps_issue_keys(tmp_path, module):
+    """O mesmo problema tem a mesma chave (tratativas) com o relatório em português ou em inglês."""
+    from noc_toolkit.cli import main
+    out = {}
+    for lang in ("pt_BR", "en"):
+        d = tmp_path / lang
+        assert main([module, "--demo", "-q", "--no-history", "--lang", lang, "-o", str(d)]) in (0, 1, 2)
+        out[lang] = _keys(d, module)
+    (pt_html, pt_keys), (en_html, en_keys) = out["pt_BR"], out["en"]
+    assert pt_keys and sorted(pt_keys) == sorted(en_keys)
+    assert '<html lang="pt-BR"' in pt_html and '<html lang="en"' in en_html
+    assert "Detalhe por equipamento" in pt_html or "Equipamento" in pt_html
+    assert "Equipamento</th>" not in en_html and "Device</th>" in en_html
+
+
+def test_report_dates_follow_language():
+    from datetime import datetime
+    d = datetime(2026, 12, 31, 23, 59, 5)
+    assert i18n.fmt_dt(d, "datetime", "pt_BR") == "31/12/2026 23:59"
+    assert i18n.fmt_dt(d, "datetime", "en") == "2026-12-31 23:59"
+    assert i18n.fmt_dt(d, "date_short", "en") == "12-31" and i18n.fmt_dt(None) == "—"
+    assert i18n.fmt_dt("2026-01-02T03:04:00", "date", "pt_BR") == "02/01/2026"
+
+
+def test_msg_keeps_portuguese_source():
+    from noc_toolkit.core.marks import issue_key
+    i18n.set_default("en")
+    m = i18n.msg("Sessão em {state}", state="Idle") + i18n.msg(" há {n}h", n=2)
+    assert str(m) != m.source and m.source == "Sessão em Idle há 2h"
+    j = i18n.mjoin(", ", [i18n.msg("em LOS"), "offline"])
+    assert j.source == "em LOS, offline"
+    assert issue_key("bgp", "R1", "x", m) == issue_key("bgp", "R1", "x", "Sessão em Idle há 2h")
+    import pickle
+    import yaml
+    assert pickle.loads(pickle.dumps(m)).source == m.source
+    assert "Session in Idle" in yaml.safe_dump({"m": m})
+    i18n.set_default("pt_BR")
+
+
+def test_schedule_lang_option():
+    from noc_toolkit.core.schedule import ScheduleError, parse_jobs
+    jobs = parse_jobs({"jobs": [{"name": "a", "modules": ["bgp"], "at": "06:00", "lang": "en"}]}, ["bgp"])
+    assert jobs[0].argv("bgp")[-2:] == ["--lang", "en"]
+    with pytest.raises(ScheduleError):
+        parse_jobs({"jobs": [{"name": "a", "modules": ["bgp"], "at": "06:00", "lang": "xx"}]}, ["bgp"])

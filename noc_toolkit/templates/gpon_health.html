@@ -5,37 +5,37 @@
 {% macro d(v) -%}{{ '%.2f'|format(v) if v is not none else '—' }}{%- endmacro %}
 {% macro dist(p) -%}
   {%- set tot = [p.total, 1] | max -%}
-  <div class="dist" title="{{ p.online }} online · {{ p.offline }} offline · {{ p.los }} LOS · {{ p.dying_gasp }} dying-gasp · {{ p.disabled }} desativadas">
+  <div class="dist" title='{{ _s("{online} online · {offline} offline · {los} LOS · {dying_gasp} dying-gasp · {disabled} desativadas", online=p.online, offline=p.offline, los=p.los, dying_gasp=p.dying_gasp, disabled=p.disabled) }}'>
     {% for n, cls in ((p.online, 'on'), (p.dying_gasp, 'dg'), (p.offline, 'off'), (p.los, 'los'), (p.disabled, 'dis')) %}{% if n %}<span class="seg {{ cls }}" style="flex:{{ n }}"></span>{% endif %}{% endfor %}
   </div>
 {%- endmacro %}
 {% block content %}
-{% if run.demo %}<div class="banner demo">Modo demonstração — dados fictícios de exemplo, nenhuma OLT foi acessada.</div>{% endif %}
+{% if run.demo %}<div class="banner demo">{{ _("Modo demonstração — dados fictícios de exemplo, nenhuma OLT foi acessada.") }}</div>{% endif %}
 {% set sev = run.severity %}
 <div class="banner {{ sev.css }}">
-  {% if sev.name == 'CRITICAL' %}Status geral: CRÍTICO — {{ summary.critical }} ocorrência(s) crítica(s) exigem ação.
-  {% elif sev.name == 'WARNING' %}Status geral: ALERTA — {{ summary.warning }} ponto(s) de atenção.
-  {% else %}Status geral: OK — PONs e ONUs dentro dos limites.{% endif %}
+  {% if sev.name == 'CRITICAL' %}{{ _("Status geral: CRÍTICO — {critical} ocorrência(s) crítica(s) exigem ação.", critical=summary.critical) }}
+  {% elif sev.name == 'WARNING' %}{{ _("Status geral: ALERTA — {warning} ponto(s) de atenção.", warning=summary.warning) }}
+  {% else %}{{ _("Status geral: OK — PONs e ONUs dentro dos limites.") }}{% endif %}
 </div>
 
 <div class="cards">
-  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">OLTs sem problemas</div></div>
-  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">Inalcançáveis / erro</div></div>
-  <div class="card {{ 'critical' if summary.pons_down else 'ok' }}"><div class="v">{{ summary.pons_down }}</div><div class="l">PONs sem ONU online</div></div>
-  <div class="card {{ 'warning' if summary.pons_bad else 'ok' }}"><div class="v">{{ summary.pons_bad }}/{{ summary.pons_total }}</div><div class="l">PONs com problema</div></div>
-  <div class="card"><div class="v">{{ summary.onus_online }}/{{ summary.onus_total }}</div><div class="l">ONUs online</div></div>
-  <div class="card {{ 'critical' if summary.onus_los else 'ok' }}"><div class="v">{{ summary.onus_los }}</div><div class="l">ONUs em LOS<br><span class="muted">sem sinal óptico</span></div></div>
-  <div class="card {{ 'warning' if summary.onus_dying_gasp else 'ok' }}"><div class="v">{{ summary.onus_dying_gasp }}</div><div class="l">ONUs com dying-gasp<br><span class="muted">sem energia</span></div></div>
-  <div class="card {{ 'warning' if summary.onus_bad_signal else 'ok' }}"><div class="v">{{ summary.onus_bad_signal }}</div><div class="l">ONUs com sinal ruim</div></div>
-  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
-  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
+  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">{{ _("OLTs sem problemas") }}</div></div>
+  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">{{ _("Inalcançáveis / erro") }}</div></div>
+  <div class="card {{ 'critical' if summary.pons_down else 'ok' }}"><div class="v">{{ summary.pons_down }}</div><div class="l">{{ _("PONs sem ONU online") }}</div></div>
+  <div class="card {{ 'warning' if summary.pons_bad else 'ok' }}"><div class="v">{{ summary.pons_bad }}/{{ summary.pons_total }}</div><div class="l">{{ _("PONs com problema") }}</div></div>
+  <div class="card"><div class="v">{{ summary.onus_online }}/{{ summary.onus_total }}</div><div class="l">{{ _("ONUs online") }}</div></div>
+  <div class="card {{ 'critical' if summary.onus_los else 'ok' }}"><div class="v">{{ summary.onus_los }}</div><div class="l">{{ _("ONUs em LOS<br><span class=\"muted\">sem sinal óptico</span>") }}</div></div>
+  <div class="card {{ 'warning' if summary.onus_dying_gasp else 'ok' }}"><div class="v">{{ summary.onus_dying_gasp }}</div><div class="l">{{ _("ONUs com dying-gasp<br><span class=\"muted\">sem energia</span>") }}</div></div>
+  <div class="card {{ 'warning' if summary.onus_bad_signal else 'ok' }}"><div class="v">{{ summary.onus_bad_signal }}</div><div class="l">{{ _("ONUs com sinal ruim") }}</div></div>
+  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">{{ _("Ocorrências críticas") }}</div></div>
+  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">{{ _("Alertas") }}</div></div>
 </div>
 
-<h2>Ocorrências</h2>
+<h2>{{ _("Ocorrências") }}</h2>
 {% set issues = run.findings | selectattr('shown') | list %}
 {% if issues %}
 <div class="panel"><table>
-  <thead><tr><th>Severidade</th><th>OLT</th><th>PON</th><th>Descrição</th></tr></thead>
+  <thead><tr><th>{{ _("Severidade") }}</th><th>{{ _("OLT") }}</th><th>{{ _("PON") }}</th><th>{{ _("Descrição") }}</th></tr></thead>
   <tbody>
   {% for f in issues %}
     <tr class="sev-{{ f.severity.css }}" data-k="{{ f.key }}"><td>{{ fpill(f) }}</td>
@@ -44,13 +44,13 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% else %}<p class="muted">Nenhuma ocorrência crítica ou de alerta.</p>{% endif %}
+{% else %}<p class="muted">{{ _("Nenhuma ocorrência crítica ou de alerta.") }}</p>{% endif %}
 
-<h2>PONs</h2>
-<p class="muted">Limites de sinal: ONU {{ cfg.onu_rx_warning }} / {{ cfg.onu_rx_critical }} dBm (alerta/crítico), saturação ≥ {{ cfg.onu_rx_high }} dBm · OLT {{ cfg.olt_rx_warning }} / {{ cfg.olt_rx_critical }} dBm.</p>
-<div class="legend"><span class="sw on"></span>online <span class="sw dg"></span>dying-gasp <span class="sw off"></span>offline <span class="sw los"></span>LOS <span class="sw dis"></span>desativada</div>
+<h2>{{ _("PONs") }}</h2>
+<p class="muted">{{ _("Limites de sinal: ONU {onu_rx_warning} / {onu_rx_critical} dBm (alerta/crítico), saturação ≥ {onu_rx_high} dBm · OLT {olt_rx_warning} / {olt_rx_critical} dBm.", onu_rx_warning=cfg.onu_rx_warning, onu_rx_critical=cfg.onu_rx_critical, onu_rx_high=cfg.onu_rx_high, olt_rx_warning=cfg.olt_rx_warning, olt_rx_critical=cfg.olt_rx_critical) }}</p>
+<div class="legend">{{ _("<span class=\"sw on\"></span>online <span class=\"sw dg\"></span>dying-gasp <span class=\"sw off\"></span>offline <span class=\"sw los\"></span>LOS <span class=\"sw dis\"></span>desativada") }}</div>
 <div class="panel"><table id="pons">
-  <thead><tr><th>Status</th><th>OLT</th><th>PON</th><th class="n">ONUs</th><th class="n">Online</th><th class="n">Fora</th><th style="min-width:160px">Distribuição</th><th class="n">% fora</th><th class="n">Rx mediana</th><th class="n">Rx pior</th><th class="n">Sinal ruim</th><th>Ocorrências</th></tr></thead>
+  <thead><tr><th>{{ _("Status") }}</th><th>{{ _("OLT") }}</th><th>{{ _("PON") }}</th><th class="n">{{ _("ONUs") }}</th><th class="n">{{ _("Online") }}</th><th class="n">{{ _("Fora") }}</th><th style="min-width:160px">{{ _("Distribuição") }}</th><th class="n">{{ _("% fora") }}</th><th class="n">{{ _("Rx mediana") }}</th><th class="n">{{ _("Rx pior") }}</th><th class="n">{{ _("Sinal ruim") }}</th><th>{{ _("Ocorrências") }}</th></tr></thead>
   <tbody>
   {% for r in run.results %}{% for p in r.data.get('pons', []) | sort(attribute='severity.value', reverse=true) %}
     <tr class="sev-{{ p.severity.css }}"><td>{{ statuspill(p.severity) }}</td><td class="nw">{{ r.device.name }}</td><td class="mono">{{ p.port }}</td>
@@ -62,11 +62,11 @@
   </tbody>
 </table></div>
 
-<h2>Detalhe por OLT</h2>
+<h2>{{ _("Detalhe por OLT") }}</h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por OLT, PON, ONU, serial, nome do cliente, tag...">
-  <button type="button" id="expand">Expandir tudo</button>
-  <button type="button" id="collapse">Recolher tudo</button>
+  <input type="search" id="q" placeholder="{{ _s('Filtrar por OLT, PON, ONU, serial, nome do cliente, tag...') }}">
+  <button type="button" id="expand">{{ _("Expandir tudo") }}</button>
+  <button type="button" id="collapse">{{ _("Recolher tudo") }}</button>
 </div>
 {% for r in run.results %}
 {% set dv = r.device %}
@@ -76,23 +76,23 @@
   <summary>
     {{ statuspill(r.severity) }}
     <span class="name">{{ dv.name }}</span>
-    {% for t in dv.tags %}<span class="tag" title="marcação (filtre com -t {{ t }})">{{ t }}</span>{% endfor %}
-    <span class="muted mono">{{ dv.host }}</span>{% if dv.jump_host %} <span class="via" title="acesso pelo jump host {{ dv.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">via {{ dv.jump_host }}</span>{% endif %}
+    {% for t in dv.tags %}<span class="tag" title="{{ _s('marcação (filtre com -t {t})', t=t) }}">{{ t }}</span>{% endfor %}
+    <span class="muted mono">{{ dv.host }}</span>{% if dv.jump_host %} <span class="via" title="acesso pelo jump host {{ dv.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=dv.jump_host) }}{% endif %}
     <span class="muted">{{ dv.platform_label }}{% if dv.site %} · {{ dv.site }}{% endif %}</span>
-    <span class="right">{% if r.error %}falha na coleta{% else %}{{ r.data.get('pons', []) | length }} PONs · {{ onus | length }} ONUs · {{ problem | length }} com problema{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
+    <span class="right">{% if r.error %}{{ _("falha na coleta") }}{% else %}{{ _("{pons} PONs · {onus} ONUs · {problem} com problema", pons=r.data.get('pons', []) | length, onus=onus | length, problem=problem | length) }}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
   </summary>
   <div class="body">
   {% if r.error %}<div class="err">{{ r.error }}</div>
   {% else %}
     {% for s, cmd, msg in r.data.get('notes', []) %}<div class="note"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
     {% if r.data.get('unparsed') %}
-    <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
+    <details class="unparsed"><summary>{{ _("Saída bruta dos comandos não reconhecidos ({unparsed}) — envie para ajustar o leitor", unparsed=r.data.unparsed|length) }}</summary>
     {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %} {{ sample_link(r, cmd, out) }}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
     {% endif %}
     {% if problem %}
     <table>
-      <thead><tr><th>Status</th><th>PON</th><th>ONU</th><th>Estado</th><th>Serial</th><th>Nome</th><th class="n">Rx ONU</th><th class="n">Tx ONU</th><th class="n">Rx OLT</th><th class="n">Dist. (m)</th><th>Última queda / causa</th><th>Observações</th></tr></thead>
+      <thead><tr><th>{{ _("Status") }}</th><th>{{ _("PON") }}</th><th>{{ _("ONU") }}</th><th>{{ _("Estado") }}</th><th>{{ _("Serial") }}</th><th>{{ _("Nome") }}</th><th class="n">{{ _("Rx ONU") }}</th><th class="n">{{ _("Tx ONU") }}</th><th class="n">{{ _("Rx OLT") }}</th><th class="n">{{ _("Dist. (m)") }}</th><th>{{ _("Última queda / causa") }}</th><th>{{ _("Observações") }}</th></tr></thead>
       <tbody>
       {% for o in problem[:cfg.report_onu_limit] %}
         {% set css = o.severity.css if o.issues else ('critical' if o.state == 'los' else 'warning') %}
@@ -106,11 +106,11 @@
       {% endfor %}
       </tbody>
     </table>
-    {% if problem | length > cfg.report_onu_limit %}<p class="muted pad">… mais {{ problem | length - cfg.report_onu_limit }} ONUs (limite <code>report_onu_limit</code>).</p>{% endif %}
-    {% else %}<p class="muted pad">Todas as ONUs online e com sinal dentro da faixa.</p>{% endif %}
+    {% if problem | length > cfg.report_onu_limit %}<p class="muted pad">{{ _("… mais {problem} ONUs (limite <code>report_onu_limit</code>).", problem=problem | length - cfg.report_onu_limit) }}</p>{% endif %}
+    {% else %}<p class="muted pad">{{ _("Todas as ONUs online e com sinal dentro da faixa.") }}</p>{% endif %}
   {% endif %}
   {% if include_raw and r.raw_outputs %}
-    <details class="raw"><summary>Saídas brutas</summary>
+    <details class="raw"><summary>{{ _("Saídas brutas") }}</summary>
     {% for cmd, out in r.raw_outputs.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
   {% endif %}

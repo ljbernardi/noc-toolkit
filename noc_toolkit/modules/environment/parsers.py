@@ -13,6 +13,7 @@ from typing import Any
 
 from ...core.models import Severity
 from ..ospf_mpls.common import xml_root as _xml_root
+from ...core.i18n import msg as _
 
 NO_LIGHT_DBM = -40.0
 
@@ -66,7 +67,7 @@ def command_error(output: str) -> str | None:
                   r"|Unrecognized command|\^\s*$)", head, re.I | re.M)
     if not m:
         return None
-    return head[m.start():].splitlines()[0].strip() or "erro na execução do comando"
+    return head[m.start():].splitlines()[0].strip() or _("erro na execução do comando")
 
 
 def kinds_of(command: str) -> set[str]:
@@ -297,7 +298,7 @@ def parse_table_components(out: str, default_kind: str) -> list[Component]:
                 if rpms:
                     bad = [i for i, r in enumerate(rpms) if r == 0]
                     comps.append(Component("fans", _name_from(toks, 2), "fail" if bad else "ok",
-                                           f"FAN_{bad[0]} 0 rpm" if bad else "rotação normal",
+                                           _("FAN_{bad} 0 rpm", bad=bad[0]) if bad else _("rotação normal"),
                                            detail=" / ".join(f"{r} rpm" for r in rpms)))
             continue
         before = s[:sw.start()].split()
@@ -531,7 +532,7 @@ def parse_cisco_transceiver_table(out: str) -> list[Optic]:
             continue
         o = Optic(toks[0], temp_c=vals[0][0], voltage=vals[1][0], bias_ma=vals[2][0], tx_dbm=vals[3][0],
                   rx_dbm=vals[4][0])
-        for key, (_, fl) in zip(("temp", "voltage", "bias", "tx", "rx"), vals[:5]):
+        for key, (_unused, fl) in zip(("temp", "voltage", "bias", "tx", "rx"), vals[:5]):
             if fl:
                 o.flags[key] = fl
         optics.append(o)

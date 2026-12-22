@@ -13,8 +13,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ...core.models import Severity
+from ...core.i18n import N_, msg as _
 
-DYNAMIC, FIXED = "dinâmico", "fixo"
+DYNAMIC, FIXED = "dinâmico", "fixo"          # dado interno; o relatório traduz na exibição
+_LABELS = (N_("dinâmico"), N_("fixo"), N_("determinístico"), N_("estático"))
 PORTS_PER_IP = 64512          # portas 1024-65535 por IP público, por protocolo
 
 
@@ -291,10 +293,10 @@ def srx_pools(text: str) -> list[CgnPool]:
                 p.ports_used = sum(int(a) + int(c) for a, c in rows)
         m = re.search(r"Translation hits\s*:\s*(\d+)", b, re.I)
         if m:
-            p.detail = f"{int(m[1]):,} traduções".replace(",", ".")
+            p.detail = _("{n} traduções", n=f"{int(m[1]):,}".replace(",", "."))
         bs = re.search(r"(?:Deterministic )?port block size\s*:\s*(\d+)", b, re.I)
         if bs:
-            p.detail = (p.detail + f" · bloco de {bs[1]} portas").strip(" ·")
+            p.detail = (p.detail + _(" · bloco de {n} portas", n=bs[1])).strip(" ·")
         out.append(p)
     return out
 
@@ -308,12 +310,12 @@ def srx_rule_failures(text: str) -> list[Counter]:
         fail = re.search(r"(?:Failed sessions|Fail times)\s*:\s*(\d+)", b, re.I)
         if fail:
             pname = pool[1] if pool else ""
-            out.append(Counter(f"srx-rule|{rule}", f"Falhas de tradução (regra {rule})", int(fail[1]), "falha",
+            out.append(Counter(f"srx-rule|{rule}", _("Falhas de tradução (regra {rule})", rule=rule), int(fail[1]), "falha",
                                DYNAMIC, pname))
     if not out:
         m = re.search(r"Total fail times\s*:\s*(\d+)", text, re.I)
         if m:
-            out.append(Counter("srx-rule|total", "Falhas de tradução (todas as regras)", int(m[1]), "falha"))
+            out.append(Counter("srx-rule|total", _("Falhas de tradução (todas as regras)"), int(m[1]), "falha"))
     return out
 
 
@@ -344,12 +346,12 @@ def srx_ha(text: str) -> list[HaGroup]:
         fc = re.search(r"Failover count\s*:\s*(\d+)", head, re.I)
         g = HaGroup(f"RG {rg[1] if rg else '?'}", failovers=int(fc[1]) if fc else None)
         nodes = re.findall(r"^\s*(node\d+)\s+(\d+)\s+(\S+)\s+\S+\s+\S+\s+(.+?)\s*$", b, re.M)
-        states = [(_ha_state(st), mon) for _, _, st, mon in nodes]
-        prim = [s for s, _ in states if s == "primary"]
+        states = [(_ha_state(st), mon) for _unused, _unused, st, mon in nodes]
+        prim = [s for s, _unused in states if s == "primary"]
         g.local = "primary" if prim else (states[0][0] if states else "")
-        others = [s for s, _ in states if s != "primary"] if prim else [s for s, _ in states[1:]]
+        others = [s for s, _unused in states if s != "primary"] if prim else [s for s, _unused in states[1:]]
         g.peer = others[0] if others else ""
-        g.monitor = ", ".join(sorted({m for _, m in states if m.lower() != "none"}))
+        g.monitor = ", ".join(sorted({m for _unused, m in states if m.lower() != "none"}))
         out.append(g)
     return out
 
@@ -430,7 +432,7 @@ def f5_pools(text: str) -> tuple[list[CgnPool], list[Counter]]:
                 kind, gauge = c
                 counters.append(Counter(f"f5|{name}|{_norm(label)}", label, value, kind, DYNAMIC, name, gauge))
             elif "zombie" in lb and value:
-                p.detail = f"{value} blocos zumbis (presos por conexão ativa)"
+                p.detail = _("{value} blocos zumbis (presos por conexão ativa)", value=value)
         pools.append(p)
     return pools, counters
 
