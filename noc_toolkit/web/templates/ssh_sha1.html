@@ -1,53 +1,53 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, pager with context %}{% block title %}SSH com SHA-1{% endblock %}{% block head %}{% if scan.running %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pager with context %}{% block title %}{{ _("SSH com SHA-1") }}{% endblock %}{% block head %}{% if scan.running %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block body %}
-<h1>SSH com SHA-1</h1>
-<p class="muted">Equipamentos que, na última coleta, ainda negociaram o SSH com algoritmos SHA-1 (troca de chaves <span class="mono">*-sha1</span>, host key <span class="mono">ssh-rsa</span>/<span class="mono">ssh-dss</span>, MAC <span class="mono">hmac-sha1</span>) ou recusaram a conexão sem eles. O caminho recomendado: liberar o SHA-1 só nesses equipamentos (<span class="mono">legacy_ssh: true</span> no inventário) e desligar no resto (<span class="mono">ssh.legacy_algorithms: false</span> no <span class="mono">config/settings.yaml</span>).</p>
+<h1>{{ _("SSH com SHA-1") }}</h1>
+<p class="muted">{{ _("Equipamentos que, na última coleta, ainda negociaram o SSH com algoritmos SHA-1 (troca de chaves <span class=\"mono\">*-sha1</span>, host key <span class=\"mono\">ssh-rsa</span>/<span class=\"mono\">ssh-dss</span>, MAC <span class=\"mono\">hmac-sha1</span>) ou recusaram a conexão sem eles. O caminho recomendado: liberar o SHA-1 só nesses equipamentos (<span class=\"mono\">legacy_ssh: true</span> no inventário) e desligar no resto (<span class=\"mono\">ssh.legacy_algorithms: false</span> no <span class=\"mono\">config/settings.yaml</span>).") }}</p>
 <div class="grid kpis">
-  <div class="card kpi"><div class="v">{{ nlegacy }}</div><div class="l">ainda com SHA-1</div></div>
-  <div class="card kpi"><div class="v">{{ modern }}</div><div class="l">com algoritmos atuais</div></div>
-  <div class="card kpi"><div class="v">{{ total - seen }}</div><div class="l">sem coleta registrada ainda</div></div>
-  <div class="card kpi"><div class="v">{{ 'ligado' if glob else 'desligado' }}</div><div class="l">SHA-1 para todos<br><span class="mono small">ssh.legacy_algorithms</span></div></div>
+  <div class="card kpi"><div class="v">{{ nlegacy }}</div><div class="l">{{ _("ainda com SHA-1") }}</div></div>
+  <div class="card kpi"><div class="v">{{ modern }}</div><div class="l">{{ _("com algoritmos atuais") }}</div></div>
+  <div class="card kpi"><div class="v">{{ total - seen }}</div><div class="l">{{ _("sem coleta registrada ainda") }}</div></div>
+  <div class="card kpi"><div class="v">{{ _s('ligado') if glob else _s('desligado') }}</div><div class="l">{{ _("SHA-1 para todos<br><span class=\"mono small\">ssh.legacy_algorithms</span>") }}</div></div>
 </div>
 <div class="card" id="verificar">
-<h2 style="margin-top:0">Verificar agora</h2>
-<p class="small muted">Conecta em todos os equipamentos do inventário só até a troca de chaves SSH (sem login e sem comandos, como a busca de host keys): primeiro sem nenhum algoritmo SHA-1 e, se o equipamento recusar, de novo com eles. Assim a lista mostra quem <b>precisa</b> de SHA-1, sem esperar as coletas. Mesma coisa pela linha de comando: <span class="mono">noc-toolkit ssh-sha1</span>.</p>
-{% if scan.running %}<p><span class="pill">em andamento</span> {{ scan.done }} de {{ scan.total }} equipamento(s)…</p>
+<h2 style="margin-top:0">{{ _("Verificar agora") }}</h2>
+<p class="small muted">{{ _("Conecta em todos os equipamentos do inventário só até a troca de chaves SSH (sem login e sem comandos, como a busca de host keys): primeiro sem nenhum algoritmo SHA-1 e, se o equipamento recusar, de novo com eles. Assim a lista mostra quem <b>precisa</b> de SHA-1, sem esperar as coletas. Mesma coisa pela linha de comando: <span class=\"mono\">noc-toolkit ssh-sha1</span>.") }}</p>
+{% if scan.running %}<p>{{ _("<span class=\"pill\">em andamento</span> {done} de {total} equipamento(s)…", done=scan.done, total=scan.total) }}</p>
 {% else %}
-{% if scan.last %}{% if scan.last.falha %}<p><span class="pill critical">falhou</span> {{ scan.last.falha }}</p>{% else %}
-<p class="small">Última verificação ({{ scan.last.when.replace('T', ' ') }}): <b>{{ scan.last.sha1 }}</b> precisam de SHA-1, {{ scan.last.atual }} com algoritmos atuais{% if scan.last.erro %}, <b>{{ scan.last.erro|length }}</b> sem resposta{% endif %}.</p>
-{% if scan.last.erro %}<details><summary class="small">Sem resposta ({{ scan.last.erro|length }})</summary><ul class="small">{% for n, e in scan.last.erro.items() %}<li><b>{{ n }}</b>: {{ e }}</li>{% endfor %}</ul></details>{% endif %}
+{% if scan.last %}{% if scan.last.falha %}<p>{{ _("<span class=\"pill critical\">falhou</span> {falha}", falha=scan.last.falha) }}</p>{% else %}
+<p class="small">{{ _("Última verificação ({v}): <b>{sha1}</b> precisam de SHA-1, {atual} com algoritmos atuais", v=scan.last.when.replace('T', ' '), sha1=scan.last.sha1, atual=scan.last.atual) }}{% if scan.last.erro %}{{ _(", <b>{erro}</b> sem resposta", erro=scan.last.erro|length) }}{% endif %}.</p>
+{% if scan.last.erro %}<details><summary class="small">{{ _("Sem resposta ({erro})", erro=scan.last.erro|length) }}</summary><ul class="small">{% for n, e in scan.last.erro.items() %}<li><b>{{ n }}</b>: {{ e }}</li>{% endfor %}</ul></details>{% endif %}
 {% endif %}{% endif %}
-<form method="post">{{ csrf_field() }}<input type="hidden" name="action" value="verificar"><button class="sec">Verificar todos os equipamentos agora</button></form>
+<form method="post">{{ csrf_field() }}<input type="hidden" name="action" value="verificar"><button class="sec">{{ _("Verificar todos os equipamentos agora") }}</button></form>
 {% endif %}
 </div>
 <div class="card">
 {% if glob %}
-<p>Hoje o SHA-1 está <b>liberado para todos</b> os equipamentos (o paramiko só o usa quando o equipamento não oferece nada melhor).{% if missing %} Antes de desligar, libere nos {{ missing|length }} equipamento(s) abaixo sem a exceção.{% else %} Todos os que precisam já têm a exceção: dá para desligar no resto.{% endif %}</p>
-<form method="post" class="row" style="align-items:center" data-confirm="Desligar o SHA-1 em todos os equipamentos, exceto os com legacy_ssh: true?">{{ csrf_field() }}<input type="hidden" name="action" value="desligar-global">
-  {% if missing %}<div style="flex:0 0 auto"><label class="small"><input type="checkbox" name="forcar" value="1"> desligar mesmo assim ({{ missing|length }} sem exceção deixarão de conectar)</label></div>{% endif %}
-  <div style="flex:0 0 auto"><button>Desligar o SHA-1 nos demais</button></div></form>
+<p>{{ _("Hoje o SHA-1 está <b>liberado para todos</b> os equipamentos (o paramiko só o usa quando o equipamento não oferece nada melhor).") }}{% if missing %} {{ _("Antes de desligar, libere nos {missing} equipamento(s) abaixo sem a exceção.", missing=missing|length) }}{% else %} {{ _("Todos os que precisam já têm a exceção: dá para desligar no resto.") }}{% endif %}</p>
+<form method="post" class="row" style="align-items:center" data-confirm='{{ _s("Desligar o SHA-1 em todos os equipamentos, exceto os com legacy_ssh: true?") }}'>{{ csrf_field() }}<input type="hidden" name="action" value="desligar-global">
+  {% if missing %}<div style="flex:0 0 auto"><label class="small"><input type="checkbox" name="forcar" value="1"> {{ _("desligar mesmo assim ({missing} sem exceção deixarão de conectar)", missing=missing|length) }}</label></div>{% endif %}
+  <div style="flex:0 0 auto"><button>{{ _("Desligar o SHA-1 nos demais") }}</button></div></form>
 {% else %}
-<p>O SHA-1 está <b>desligado</b>; só os equipamentos com <span class="mono">legacy_ssh: true</span> (no equipamento ou no grupo) ainda podem usá-lo. Equipamento sem a exceção que só fala SHA-1 aparece abaixo como "conexão recusada".</p>
-<form method="post" data-confirm="Liberar o SHA-1 de novo para todos os equipamentos?">{{ csrf_field() }}<input type="hidden" name="action" value="ligar-global"><button class="sec">Liberar o SHA-1 para todos de novo</button></form>
+<p>{{ _("O SHA-1 está <b>desligado</b>; só os equipamentos com <span class=\"mono\">legacy_ssh: true</span> (no equipamento ou no grupo) ainda podem usá-lo. Equipamento sem a exceção que só fala SHA-1 aparece abaixo como \"conexão recusada\".") }}</p>
+<form method="post" data-confirm='{{ _s("Liberar o SHA-1 de novo para todos os equipamentos?") }}'>{{ csrf_field() }}<input type="hidden" name="action" value="ligar-global"><button class="sec">{{ _("Liberar o SHA-1 para todos de novo") }}</button></form>
 {% endif %}
 </div>
 {% if rows %}
 <form method="post">{{ csrf_field() }}
 {{ pager(P) }}
 <div class="tbl"><table>
-<tr><th><input type="checkbox" data-checkall="name" aria-label="marcar todos"></th><th>Equipamento</th><th>Negociado</th><th>O que depende de SHA-1</th><th>Exceção</th><th>Última coleta</th></tr>
+<tr><th><input type="checkbox" data-checkall="name" aria-label='{{ _s("marcar todos") }}'></th><th>{{ _("Equipamento") }}</th><th>{{ _("Negociado") }}</th><th>{{ _("O que depende de SHA-1") }}</th><th>{{ _("Exceção") }}</th><th>{{ _("Última coleta") }}</th></tr>
 {% for r in rows %}<tr class="{{ 'sev-warning' if not r.legacy_eff or r.refused }}">
 <td><input type="checkbox" name="name" value="{{ r.name }}"></td>
 <td><b>{{ r.name }}</b><br><span class="mono small muted">{{ r.host }}</span></td>
-<td class="small mono">{% if r.refused %}<span class="pill critical">conexão recusada</span>{% else %}{{ r.kex }}<br>{{ r.host_key }} · {{ r.mac }}{% if r.server %}<br><span class="muted">{{ r.server }}</span>{% endif %}{% endif %}</td>
+<td class="small mono">{% if r.refused %}{{ _("<span class=\"pill critical\">conexão recusada</span>") }}{% else %}{{ r.kex }}<br>{{ r.host_key }} · {{ r.mac }}{% if r.server %}<br><span class="muted">{{ r.server }}</span>{% endif %}{% endif %}</td>
 <td class="small">{{ r.legacy|join('; ') }}</td>
-<td class="small">{% if r.legacy_dev %}<span class="pill ok">legacy_ssh</span>{% elif r.from_group %}<span class="pill ok">pelo grupo</span>{% elif r.legacy_eff %}<span class="muted">vale o global</span>{% else %}<span class="pill critical">sem exceção</span>{% endif %}</td>
+<td class="small">{% if r.legacy_dev %}{{ _("<span class=\"pill ok\">legacy_ssh</span>") }}{% elif r.from_group %}{{ _("<span class=\"pill ok\">pelo grupo</span>") }}{% elif r.legacy_eff %}{{ _("<span class=\"muted\">vale o global</span>") }}{% else %}{{ _("<span class=\"pill critical\">sem exceção</span>") }}{% endif %}</td>
 <td class="nw small">{{ (r.when or '').replace('T', ' ') }}<br><span class="muted">{{ r.module }}</span></td></tr>{% endfor %}
 </table></div>
 {{ pager(P) }}
 <p class="row" style="gap:8px">
-  <button name="action" value="liberar">Liberar SHA-1 nos marcados (legacy_ssh: true)</button>
-  <button name="action" value="remover" class="sec">Tirar a exceção dos marcados</button></p>
+  <button name="action" value="liberar">{{ _("Liberar SHA-1 nos marcados (legacy_ssh: true)") }}</button>
+  <button name="action" value="remover" class="sec">{{ _("Tirar a exceção dos marcados") }}</button></p>
 </form>
-{% else %}<p class="muted">Nenhum equipamento negociou SHA-1 nas coletas registradas{% if total - seen %} ({{ total - seen }} ainda sem coleta: rode uma coleta de qualquer módulo para registrar){% endif %}.</p>{% endif %}
+{% else %}<p class="muted">{{ _("Nenhum equipamento negociou SHA-1 nas coletas registradas") }}{% if total - seen %} {{ _("({seen} ainda sem coleta: rode uma coleta de qualquer módulo para registrar)", seen=total - seen) }}{% endif %}.</p>{% endif %}
 {% endblock %}

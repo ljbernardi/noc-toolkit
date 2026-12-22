@@ -1,38 +1,38 @@
 {% extends "base.html" %}{% from "_m.html" import csrf_field, tag_picker with context %}{% block title %}{{ name or 'Novo agendamento' }}{% endblock %}
 {% block body %}
-<h1>{{ 'Editar agendamento ' ~ name if name else 'Novo agendamento' }}</h1>
+<h1>{{ 'Editar agendamento ' ~ name if name else _s('Novo agendamento') }}</h1>
 <div class="card">
 <form method="post">{{ csrf_field() }}
 <fieldset {{ 'disabled' if not is_admin }} style="border:0;padding:0;margin:0">
 <div class="row">
-  <div><label>Nome *</label><input name="name" value="{{ r.get('name', '') }}" required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}" style="width:100%"></div>
-  <div><label>Descrição</label><input name="description" value="{{ r.get('description', '') }}" maxlength="120" style="width:100%"></div>
+  <div><label>{{ _("Nome *") }}</label><input name="name" value="{{ r.get('name', '') }}" required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}" style="width:100%"></div>
+  <div><label>{{ _("Descrição") }}</label><input name="description" value="{{ r.get('description', '') }}" maxlength="120" style="width:100%"></div>
 </div>
-<label>Módulos * (rodam em sequência)</label>
+<label>{{ _("Módulos * (rodam em sequência)") }}</label>
 <div>{% for m in modules %}<label style="display:inline-block;margin-right:14px"><input type="checkbox" name="modules" value="{{ m }}" {{ 'checked' if m in lst(r.get('modules')) }}> {{ MODULE_LABELS.get(m, m) }}</label>{% endfor %}</div>
 <div class="row">
-  <div><label>Tags (várias: qualquer uma)</label>{{ tag_picker('tags', lst(r.get('tags'))|join(', '), meta, 'ex.: regiao-sul, olt') }}</div>
-  <div><label>Credencial</label><input name="credential" value="{{ lst(r.get('credential'))|join(', ') }}" style="width:100%"></div>
-  <div><label>Site</label><input name="site" value="{{ lst(r.get('site'))|join(', ') }}" style="width:100%"></div>
+  <div><label>{{ _("Tags (várias: qualquer uma)") }}</label>{{ tag_picker('tags', lst(r.get('tags'))|join(', '), meta, 'ex.: regiao-sul, olt') }}</div>
+  <div><label>{{ _("Credencial") }}</label><input name="credential" value="{{ lst(r.get('credential'))|join(', ') }}" style="width:100%"></div>
+  <div><label>{{ _("Site") }}</label><input name="site" value="{{ lst(r.get('site'))|join(', ') }}" style="width:100%"></div>
 </div>
 <div class="row">
-  <div><label>Função</label><input name="role" value="{{ lst(r.get('role'))|join(', ') }}" style="width:100%"></div>
-  <div><label>Plataforma</label><input name="platform" value="{{ lst(r.get('platform'))|join(', ') }}" style="width:100%"></div>
-  <div><label>Equipamentos</label><input name="device" value="{{ lst(r.get('device'))|join(', ') }}" style="width:100%"></div>
+  <div><label>{{ _("Função") }}</label><input name="role" value="{{ lst(r.get('role'))|join(', ') }}" style="width:100%"></div>
+  <div><label>{{ _("Plataforma") }}</label><input name="platform" value="{{ lst(r.get('platform'))|join(', ') }}" style="width:100%"></div>
+  <div><label>{{ _("Equipamentos") }}</label><input name="device" value="{{ lst(r.get('device'))|join(', ') }}" style="width:100%"></div>
 </div>
-<label>Quando</label>
+<label>{{ _("Quando") }}</label>
 <div class="row">
-  <div><label><input type="radio" name="mode" value="at" {{ 'checked' if not r.get('cron') }}> Horários</label>
+  <div><label><input type="radio" name="mode" value="at" {{ 'checked' if not r.get('cron') }}> {{ _("Horários") }}</label>
     <input name="at" value="{{ lst(r.get('at'))|join(', ') }}" placeholder="06:00, 18:00" style="width:100%">
-    <label>Dias</label><input name="days" value="{{ lst(r.get('days'))|join(', ') }}" placeholder="seg-sex (vazio = todos)" style="width:100%"></div>
-  <div><label><input type="radio" name="mode" value="cron" {{ 'checked' if r.get('cron') }}> Expressão cron</label>
+    <label>{{ _("Dias") }}</label><input name="days" value="{{ lst(r.get('days'))|join(', ') }}" placeholder='{{ _s("seg-sex (vazio = todos)") }}' style="width:100%"></div>
+  <div><label><input type="radio" name="mode" value="cron" {{ 'checked' if r.get('cron') }}> {{ _("Expressão cron") }}</label>
     <input name="cron" value="{{ lst(r.get('cron'))|join(' ') if r.get('cron') else '' }}" placeholder="*/30 * * * *" style="width:100%"></div>
 </div>
-<label><input type="checkbox" name="json" value="1" {{ 'checked' if r.get('json') }}> JSON</label>
-<label><input type="checkbox" name="pdf" value="1" {{ 'checked' if r.get('pdf') }}> PDF</label>
-<label><input type="checkbox" name="pdf_only_problems" value="1" {{ 'checked' if r.get('pdf_only_problems') }}> PDF só com problemas</label>
-<label><input type="checkbox" name="enabled" value="1" {{ 'checked' if r.get('enabled', True) is not false }}> Ativa</label>
-{% if is_admin %}<p><button>Gravar</button> <a class="btn sec" href="{{ url_for('schedules') }}">Cancelar</a></p>{% endif %}
+<label><input type="checkbox" name="json" value="1" {{ 'checked' if r.get('json') }}> {{ _("JSON") }}</label>
+<label><input type="checkbox" name="pdf" value="1" {{ 'checked' if r.get('pdf') }}> {{ _("PDF") }}</label>
+<label><input type="checkbox" name="pdf_only_problems" value="1" {{ 'checked' if r.get('pdf_only_problems') }}> {{ _("PDF só com problemas") }}</label>
+<label><input type="checkbox" name="enabled" value="1" {{ 'checked' if r.get('enabled', True) is not false }}> {{ _("Ativa") }}</label>
+{% if is_admin %}<p><button>{{ _("Gravar") }}</button> {{ _("<a class=\"btn sec\" href=\"{schedules}\">Cancelar</a>", schedules=url_for('schedules')) }}</p>{% endif %}
 </fieldset>
 </form>
 </div>

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Backup{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}{{ _("Backup") }}{% endblock %}
 {% block head %}<style>
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px}
 .tabs a{padding:8px 14px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;text-decoration:none}
@@ -7,200 +7,200 @@
 .bkgrid label{display:block}.bkp[hidden]{display:none}
 </style>{% endblock %}
 {% block body %}
-<h1>Backup e restauração</h1>
+<h1>{{ _("Backup e restauração") }}</h1>
 {% if health %}<div class="flash {{ 'error' if health.level == 'error' else 'warning' }}"><b>⚠</b> {{ health.text }}.</div>{% endif %}
-<nav class="tabs"><a href="{{ url_for('backup_page') }}" class="{{ 'on' if aba != 'restaurar' }}">Backup</a><a href="{{ url_for('backup_page', aba='restaurar') }}" class="{{ 'on' if aba == 'restaurar' }}">Restauração</a></nav>
-<p class="small muted">O backup completo (<span class="mono">.tar.gz</span>) leva a configuração (<span class="mono">config/</span>), o inventário, o <span class="mono">.env</span> com as senhas dos equipamentos, o histórico, os usuários do painel (com o 2FA), as host keys SSH (known_hosts) e uma cópia do log de auditoria; os relatórios são opcionais. <b>Contém segredos</b>: fica em <span class="mono">state/backups</span> (permissão 600) e baixar, restaurar ou apagar pede a sua senha. Tudo fica na Auditoria.</p>
+<nav class="tabs">{{ _("<a href=\"{backup_page}\" class=\"{restaurar}\">Backup</a><a href=\"{restaurar2}\" class=\"{restaurar3}\">Restauração</a>", backup_page=url_for('backup_page'), restaurar='on' if aba != 'restaurar', restaurar2=url_for('backup_page', aba='restaurar'), restaurar3='on' if aba == 'restaurar') }}</nav>
+<p class="small muted">{{ _("O backup completo (<span class=\"mono\">.tar.gz</span>) leva a configuração (<span class=\"mono\">config/</span>), o inventário, o <span class=\"mono\">.env</span> com as senhas dos equipamentos, o histórico, os usuários do painel (com o 2FA), as host keys SSH (known_hosts) e uma cópia do log de auditoria; os relatórios são opcionais. <b>Contém segredos</b>: fica em <span class=\"mono\">state/backups</span> (permissão 600) e baixar, restaurar ou apagar pede a sua senha. Tudo fica na Auditoria.") }}</p>
 
 {% if aba != 'restaurar' %}
 <div class="card">
-<h2 style="margin-top:0">Gerar agora</h2>
+<h2 style="margin-top:0">{{ _("Gerar agora") }}</h2>
 <form method="post" class="row">{{ csrf_field() }}<input type="hidden" name="action" value="gerar">
-  <div><label>Identificação (opcional)</label><input name="label" maxlength="40" placeholder="ex.: antes-da-migracao" style="width:100%"></div>
-  <div style="flex:0;white-space:nowrap"><label><input type="checkbox" name="reports" value="1"> incluir os relatórios</label></div>
-  <div style="flex:0 0 auto"><button>Gerar backup agora</button></div>
+  <div><label>{{ _("Identificação (opcional)") }}</label><input name="label" maxlength="40" placeholder='{{ _s("ex.: antes-da-migracao") }}' style="width:100%"></div>
+  <div style="flex:0;white-space:nowrap"><label><input type="checkbox" name="reports" value="1"> {{ _("incluir os relatórios") }}</label></div>
+  <div style="flex:0 0 auto"><button>{{ _("Gerar backup agora") }}</button></div>
 </form>
 </div>
 
 <div class="card" id="cifra-local">
-<h2 style="margin-top:0">Cifrar os backups locais</h2>
-<p class="small muted">Os backups têm as senhas (.env), os usuários do painel e o inventário. Ligado, cada backup novo em <span class="mono">state/backups</span> sai como <span class="mono">.tar.gz.enc</span> (AES-256-GCM, a mesma senha de criptografia dos backups enviados, gravada no .env), e o arquivo em claro é apagado ao terminar. Restaurar e testar decifram sozinhos com essa senha. Arquivo: <span class="mono">config/settings.yaml</span>, <span class="mono">backup.encrypt_local</span>.</p>
-<p>{% if enc_local %}<span class="pill ok">ligado</span>{% else %}<span class="pill">desligado</span>{% endif %}{% if not has_enc %} <span class="small muted">grave antes a senha de criptografia (Servidor externo)</span>{% endif %}</p>
-<form method="post" action="{{ url_for('backup_encrypt_local') }}"{% if not enc_local %} data-confirm="Cifrar os backups locais novos? Sem a senha de criptografia eles não abrem: guarde-a fora deste servidor."{% endif %}>{{ csrf_field() }}<input type="hidden" name="on" value="{{ '0' if enc_local else '1' }}"><button class="sec"{% if not enc_local and not has_enc %} disabled{% endif %}>{{ 'Desligar' if enc_local else 'Ligar' }} a cifragem local</button></form>
+<h2 style="margin-top:0">{{ _("Cifrar os backups locais") }}</h2>
+<p class="small muted">{{ _("Os backups têm as senhas (.env), os usuários do painel e o inventário. Ligado, cada backup novo em <span class=\"mono\">state/backups</span> sai como <span class=\"mono\">.tar.gz.enc</span> (AES-256-GCM, a mesma senha de criptografia dos backups enviados, gravada no .env), e o arquivo em claro é apagado ao terminar. Restaurar e testar decifram sozinhos com essa senha. Arquivo: <span class=\"mono\">config/settings.yaml</span>, <span class=\"mono\">backup.encrypt_local</span>.") }}</p>
+<p>{% if enc_local %}{{ _("<span class=\"pill ok\">ligado</span>") }}{% else %}{{ _("<span class=\"pill\">desligado</span>") }}{% endif %}{% if not has_enc %} {{ _("<span class=\"small muted\">grave antes a senha de criptografia (Servidor externo)</span>") }}{% endif %}</p>
+<form method="post" action="{{ url_for('backup_encrypt_local') }}"{% if not enc_local %} data-confirm='{{ _s("Cifrar os backups locais novos? Sem a senha de criptografia eles não abrem: guarde-a fora deste servidor.") }}'{% endif %}>{{ csrf_field() }}<input type="hidden" name="on" value="{{ '0' if enc_local else '1' }}"><button class="sec"{% if not enc_local and not has_enc %} disabled{% endif %}>{{ _("{ligar} a cifragem local", ligar=_s('Desligar') if enc_local else _s('Ligar')) }}</button></form>
 </div>
 
 <div class="card" id="automatico">
-<h2 style="margin-top:0">Backup automático local</h2>
-<p class="small muted">Roda pelo cron do servidor ({{ when if acfg.enabled else 'desligado' }}): gera o backup em <span class="mono">state/backups</span>, mantém os mais recentes e, se o servidor externo estiver ligado, envia para ele. A retenção só apaga backups automáticos; os gerados à mão ficam. Arquivo: <span class="mono">config/settings.yaml</span>, seção <span class="mono">backup.auto</span>. Saída do cron: <span class="mono">logs/backup.log</span>.</p>
-{% if cron_err %}<div class="flash error">Não consegui ler o crontab: {{ cron_err }}</div>
-{% elif acfg.enabled and not cron_ok %}<div class="flash error">O crontab não está com a linha do backup automático atual. Grave de novo para reinstalar.</div>
-{% elif acfg.enabled %}<p class="small"><span class="pill ok">instalado no cron</span> <span class="mono small">{{ (cron_installed or '').splitlines()[-1] if cron_installed }}</span></p>{% endif %}
+<h2 style="margin-top:0">{{ _("Backup automático local") }}</h2>
+<p class="small muted">{{ _("Roda pelo cron do servidor ({desligado}): gera o backup em <span class=\"mono\">state/backups</span>, mantém os mais recentes e, se o servidor externo estiver ligado, envia para ele. A retenção só apaga backups automáticos; os gerados à mão ficam. Arquivo: <span class=\"mono\">config/settings.yaml</span>, seção <span class=\"mono\">backup.auto</span>. Saída do cron: <span class=\"mono\">logs/backup.log</span>.", desligado=when if acfg.enabled else _s('desligado')) }}</p>
+{% if cron_err %}<div class="flash error">{{ _("Não consegui ler o crontab: {cron_err}", cron_err=cron_err) }}</div>
+{% elif acfg.enabled and not cron_ok %}<div class="flash error">{{ _("O crontab não está com a linha do backup automático atual. Grave de novo para reinstalar.") }}</div>
+{% elif acfg.enabled %}<p class="small">{{ _("<span class=\"pill ok\">instalado no cron</span> <span class=\"mono small\">{cron_installed}</span>", cron_installed=(cron_installed or '').splitlines()[-1] if cron_installed) }}</p>{% endif %}
 <form method="post" action="{{ url_for('backup_auto_save') }}">{{ csrf_field() }}
 <div class="bkgrid">
-  <div><label><input type="checkbox" name="enabled" value="1"{{ ' checked' if acfg.enabled }}> Ligar backup automático</label></div>
-  <div><label>Frequência</label><select name="frequency"><option value="daily"{{ ' selected' if acfg.frequency == 'daily' }}>Diário</option><option value="weekly"{{ ' selected' if acfg.frequency == 'weekly' }}>Semanal</option></select></div>
-  <div><label>Dia da semana (semanal)</label><select name="weekday">{% for d in weekdays %}<option value="{{ loop.index0 }}"{{ ' selected' if acfg.weekday == loop.index0 }}>{{ d }}</option>{% endfor %}</select></div>
-  <div><label>Horário (HH:MM)</label><input name="time" value="{{ acfg.time }}" pattern="[0-2]?[0-9]:[0-5][0-9]" required></div>
-  <div><label>Manter no servidor (automáticos)</label><input type="number" name="keep" min="1" max="365" value="{{ acfg.keep }}"></div>
-  <div><label><input type="checkbox" name="with_reports" value="1"{{ ' checked' if acfg.with_reports }}> incluir os relatórios</label></div>
+  <div><label><input type="checkbox" name="enabled" value="1"{{ ' checked' if acfg.enabled }}> {{ _("Ligar backup automático") }}</label></div>
+  <div><label>{{ _("Frequência") }}</label><select name="frequency"><option value="daily"{{ ' selected' if acfg.frequency == 'daily' }}>{{ _("Diário") }}</option><option value="weekly"{{ ' selected' if acfg.frequency == 'weekly' }}>{{ _("Semanal") }}</option></select></div>
+  <div><label>{{ _("Dia da semana (semanal)") }}</label><select name="weekday">{% for d in weekdays %}<option value="{{ loop.index0 }}"{{ ' selected' if acfg.weekday == loop.index0 }}>{{ _s(d) }}</option>{% endfor %}</select></div>
+  <div><label>{{ _("Horário (HH:MM)") }}</label><input name="time" value="{{ acfg.time }}" pattern="[0-2]?[0-9]:[0-5][0-9]" required></div>
+  <div><label>{{ _("Manter no servidor (automáticos)") }}</label><input type="number" name="keep" min="1" max="365" value="{{ acfg.keep }}"></div>
+  <div><label><input type="checkbox" name="with_reports" value="1"{{ ' checked' if acfg.with_reports }}> {{ _("incluir os relatórios") }}</label></div>
 </div>
-<p class="bkst"><button>Gravar e instalar no cron</button></p>
+<p class="bkst"><button>{{ _("Gravar e instalar no cron") }}</button></p>
 </form>
-<form method="post" action="{{ url_for('backup_auto_run_now') }}" data-confirm="Rodar o backup automático agora (gera, aplica a retenção e envia, se configurado)?">{{ csrf_field() }}<button class="sec">Executar agora</button></form>
-{% if status %}<p class="small" style="margin-bottom:0">Última execução ({{ status.origin }}{% if status.by %}, {{ status.by }}{% endif %}): {{ (status.started or '').replace('T', ' ') }} —
-{% if status.ok %}<span class="pill ok">OK</span>{% else %}<span class="pill critical">ERRO</span>{% endif %}
-{% if status.file %} <span class="mono">{{ status.file }}</span> ({{ '%.1f'|format((status.size or 0) / 1048576) }} MB){% endif %}
-{% if status.pruned_local %}; apagados pela retenção: {{ status.pruned_local|length }}{% endif %}
+<form method="post" action="{{ url_for('backup_auto_run_now') }}" data-confirm='{{ _s("Rodar o backup automático agora (gera, aplica a retenção e envia, se configurado)?") }}'>{{ csrf_field() }}<button class="sec">{{ _("Executar agora") }}</button></form>
+{% if status %}<p class="small" style="margin-bottom:0">{{ _("Última execução ({origin}", origin=status.origin) }}{% if status.by %}, {{ status.by }}{% endif %}): {{ (status.started or '').replace('T', ' ') }} —
+{% if status.ok %}{{ _("<span class=\"pill ok\">OK</span>") }}{% else %}{{ _("<span class=\"pill critical\">ERRO</span>") }}{% endif %}
+{% if status.file %} {{ _("<span class=\"mono\">{file}</span> ({v} MB)", file=status.file, v='%.1f'|format((status.size or 0) / 1048576)) }}{% endif %}
+{% if status.pruned_local %}{{ _("; apagados pela retenção: {pruned_local}", pruned_local=status.pruned_local|length) }}{% endif %}
 {% if status.error %}; {{ status.error }}{% endif %}
-{% if status.remote %}<br>Envio para {{ status.remote.target }}: {% if status.remote.ok %}<span class="pill ok">OK</span> {{ status.remote.location }}{% if status.remote.pruned %} (apagados no destino: {{ status.remote.pruned|length }}){% endif %}{% if status.remote.note %} — {{ status.remote.note }}{% endif %}{% else %}<span class="pill critical">ERRO</span> {{ status.remote.error }}{% endif %}{% endif %}</p>{% endif %}
+{% if status.remote %}{{ _("<br>Envio para {target}:", target=status.remote.target) }} {% if status.remote.ok %}{{ _("<span class=\"pill ok\">OK</span> {location}", location=status.remote.location) }}{% if status.remote.pruned %} {{ _("(apagados no destino: {pruned})", pruned=status.remote.pruned|length) }}{% endif %}{% if status.remote.note %} — {{ status.remote.note }}{% endif %}{% else %}{{ _("<span class=\"pill critical\">ERRO</span> {error}", error=status.remote.error) }}{% endif %}{% endif %}</p>{% endif %}
 </div>
 
 <div class="card" id="externo">
-<h2 style="margin-top:0">Backup automático em servidor externo</h2>
-<p class="small muted">Cada backup automático também é enviado para este destino. Senhas e chaves de acesso ficam só no <span class="mono">.env</span> (os campos abaixo nunca mostram o valor gravado; em branco mantém). SFTP e SCP conferem a host key do servidor no known_hosts do toolkit. Arquivo: <span class="mono">config/settings.yaml</span>, seção <span class="mono">backup.remote</span>.</p>
-{% if trust %}<div class="flash error">Host key do servidor {{ trust.host }}:{{ trust.port }} ainda não conhecida: <span class="mono">{{ trust.type }} {{ trust.fp }}</span>. Confira a fingerprint com o administrador do servidor antes de confiar.
-<form method="post" action="{{ url_for('backup_remote_trust') }}" style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="fp" value="{{ trust.fp }}"><button class="sec">Confiar nesta chave</button></form></div>{% endif %}
-{% if cert %}<div class="flash error">O certificado TLS de {{ cert.host }}:{{ cert.port }} não passou na verificação ({{ cert.reason }}): <span class="mono">{{ cert.fp }}</span>. Se o servidor usa certificado autoassinado, confira a fingerprint com o administrador dele (<span class="mono">openssl x509 -noout -fingerprint -sha256 -in cert.pem</span>) antes de confiar.
-<form method="post" action="{{ url_for('backup_remote_trust_cert') }}" style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="fp" value="{{ cert.fp }}"><button class="sec">Confiar neste certificado</button></form></div>{% endif %}
+<h2 style="margin-top:0">{{ _("Backup automático em servidor externo") }}</h2>
+<p class="small muted">{{ _("Cada backup automático também é enviado para este destino. Senhas e chaves de acesso ficam só no <span class=\"mono\">.env</span> (os campos abaixo nunca mostram o valor gravado; em branco mantém). SFTP e SCP conferem a host key do servidor no known_hosts do toolkit. Arquivo: <span class=\"mono\">config/settings.yaml</span>, seção <span class=\"mono\">backup.remote</span>.") }}</p>
+{% if trust %}<div class="flash error">{{ _("Host key do servidor {host}:{port} ainda não conhecida: <span class=\"mono\">{type} {fp}</span>. Confira a fingerprint com o administrador do servidor antes de confiar.", host=trust.host, port=trust.port, type=trust.type, fp=trust.fp) }}
+<form method="post" action="{{ url_for('backup_remote_trust') }}" style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="fp" value="{{ trust.fp }}"><button class="sec">{{ _("Confiar nesta chave") }}</button></form></div>{% endif %}
+{% if cert %}<div class="flash error">{{ _("O certificado TLS de {host}:{port} não passou na verificação ({reason}): <span class=\"mono\">{fp}</span>. Se o servidor usa certificado autoassinado, confira a fingerprint com o administrador dele (<span class=\"mono\">openssl x509 -noout -fingerprint -sha256 -in cert.pem</span>) antes de confiar.", host=cert.host, port=cert.port, reason=cert.reason, fp=cert.fp) }}
+<form method="post" action="{{ url_for('backup_remote_trust_cert') }}" style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="fp" value="{{ cert.fp }}"><button class="sec">{{ _("Confiar neste certificado") }}</button></form></div>{% endif %}
 {% for w in rwarnings %}<div class="flash warning"><b>⚠</b> {{ w }}.</div>{% endfor %}
-{% if rcfg.enabled and rproblems %}<div class="flash error">Ligado, mas falta: {{ rproblems|join('; ') }}.</div>{% elif rcfg.enabled %}<p class="small"><span class="pill ok">ligado</span> {{ rdesc }}</p>{% endif %}
+{% if rcfg.enabled and rproblems %}<div class="flash error">{{ _("Ligado, mas falta: {rproblems}.", rproblems=rproblems|join('; ')) }}</div>{% elif rcfg.enabled %}<p class="small">{{ _("<span class=\"pill ok\">ligado</span> {rdesc}", rdesc=rdesc) }}</p>{% endif %}
 <form method="post" action="{{ url_for('backup_remote_save') }}" autocomplete="off">{{ csrf_field() }}
 <div class="bkgrid">
-  <div><label><input type="checkbox" name="enabled" value="1"{{ ' checked' if rcfg.enabled }}> Enviar para servidor externo</label></div>
-  <div><label>Protocolo</label><select name="protocol" id="bk-proto">{% for k, v in protocols.items() %}<option value="{{ k }}"{{ ' selected' if rcfg.protocol == k }}>{{ v }}</option>{% endfor %}</select></div>
-  <div class="bkp" data-proto="ftp sftp scp"><label>Servidor</label><input name="host" value="{{ rcfg.host or '' }}" placeholder="backup.exemplo.net"></div>
-  <div class="bkp" data-proto="ftp sftp scp"><label>Porta (vazio = padrão)</label><input type="number" name="port" min="0" max="65535" value="{{ rport }}"></div>
-  <div class="bkp" data-proto="ftp sftp scp"><label>Usuário</label><input name="username" value="{{ rcfg.username or '' }}"></div>
-  <div class="bkp" data-proto="ftp sftp scp"><label>Senha {% if has_pw %}<span class="pill ok">gravada</span>{% endif %}</label><input type="password" name="password" autocomplete="new-password" placeholder="{{ 'manter a gravada' if has_pw else '' }}">{% if has_pw %}<label class="small"><input type="checkbox" name="password_clear" value="1"> remover a senha</label>{% endif %}</div>
-  <div class="bkp" data-proto="sftp scp"><label>Chave SSH (caminho absoluto, opcional)</label><input name="key_file" class="mono" value="{{ rcfg.key_file or '' }}" placeholder="/opt/noc-toolkit/state/ssh_keys/backup_ed25519"></div>
-  <div class="bkp" data-proto="sftp scp"><label>Senha da chave {% if has_kp %}<span class="pill ok">gravada</span>{% endif %}</label><input type="password" name="key_passphrase" autocomplete="new-password">{% if has_kp %}<label class="small"><input type="checkbox" name="key_passphrase_clear" value="1"> remover</label>{% endif %}</div>
-  <div><label><span class="bkp" data-proto="ftp sftp scp">Pasta no servidor</span><span class="bkp" data-proto="s3">Prefixo no bucket</span></label><input name="path" value="{{ rcfg.path or '' }}" placeholder="backups/noc-toolkit"></div>
-  <div class="bkp" data-proto="ftp"><label><input type="checkbox" name="tls" value="1"{{ ' checked' if rcfg.tls }}> FTP com TLS (FTPS explícito)</label>
-    <label><input type="hidden" name="passive" value="0"><input type="checkbox" name="passive" value="1"{{ ' checked' if rcfg.passive }}> modo passivo</label>
-    <label><input type="checkbox" name="tls_verify" value="1"{{ ' checked' if rcfg.tls_verify }}> Conferir o certificado (CAs e nome do servidor)</label></div>
-  <div class="bkp" data-proto="ftp"><label>Fingerprint SHA-256 do certificado (autoassinado; opcional)</label><input name="tls_fingerprint" class="mono" value="{{ rtls_fp }}" placeholder="SHA256:AB:CD:…"><span class="small muted">Preenchida, vale só este certificado (a cadeia de CAs não é usada).</span></div>
-  <div class="bkp" data-proto="ftp"><label>Arquivo de CA (PEM, caminho absoluto; vazio = CAs do sistema)</label><input name="ca_file" class="mono" value="{{ rcfg.ca_file or '' }}" placeholder="/etc/ssl/certs/ca-interna.pem"></div>
-  <div class="bkp" data-proto="s3"><label>Bucket</label><input name="bucket" value="{{ rcfg.bucket or '' }}"></div>
-  <div class="bkp" data-proto="s3"><label>Região</label><input name="region" value="{{ rcfg.region or 'us-east-1' }}" placeholder="sa-east-1"></div>
-  <div class="bkp" data-proto="s3"><label>Endpoint (S3 compatível; vazio = AWS)</label><input name="endpoint" value="{{ rcfg.endpoint or '' }}" placeholder="https://s3.exemplo.net">
-    <label class="small"><input type="checkbox" name="allow_http" value="1"{{ ' checked' if rcfg.allow_http }}> Permitir endpoint http:// (só laboratório: sem TLS, as chaves assinadas e o arquivo passam abertos)</label></div>
-  <div class="bkp" data-proto="s3"><label>Access key {% if has_s3 %}<span class="pill ok">gravadas</span>{% endif %}</label><input type="password" name="s3_access" autocomplete="new-password"></div>
-  <div class="bkp" data-proto="s3"><label>Secret key</label><input type="password" name="s3_secret" autocomplete="new-password">{% if has_s3 %}<label class="small"><input type="checkbox" name="s3_clear" value="1"> remover as chaves</label>{% endif %}</div>
-  <div><label><input type="checkbox" name="encrypt" value="1"{{ ' checked' if rcfg.encrypt }}> Cifrar antes de enviar (AES-256-GCM)</label>
-    <span class="small muted">{% if has_enc %}<span class="pill ok">senha de criptografia gravada</span>{% else %}grave a senha de criptografia abaixo{% endif %}</span></div>
-  <div><label>Manter no destino (automáticos; 0 = não apaga)</label><input type="number" name="keep" min="0" max="365" value="{{ rcfg.keep }}"><span class="small muted bkp" data-proto="scp">SCP não apaga arquivos antigos.</span></div>
+  <div><label><input type="checkbox" name="enabled" value="1"{{ ' checked' if rcfg.enabled }}> {{ _("Enviar para servidor externo") }}</label></div>
+  <div><label>{{ _("Protocolo") }}</label><select name="protocol" id="bk-proto">{% for k, v in protocols.items() %}<option value="{{ k }}"{{ ' selected' if rcfg.protocol == k }}>{{ _s(v) }}</option>{% endfor %}</select></div>
+  <div class="bkp" data-proto="ftp sftp scp"><label>{{ _("Servidor") }}</label><input name="host" value="{{ rcfg.host or '' }}" placeholder="backup.exemplo.net"></div>
+  <div class="bkp" data-proto="ftp sftp scp"><label>{{ _("Porta (vazio = padrão)") }}</label><input type="number" name="port" min="0" max="65535" value="{{ rport }}"></div>
+  <div class="bkp" data-proto="ftp sftp scp"><label>{{ _("Usuário") }}</label><input name="username" value="{{ rcfg.username or '' }}"></div>
+  <div class="bkp" data-proto="ftp sftp scp"><label>{{ _("Senha") }} {% if has_pw %}{{ _("<span class=\"pill ok\">gravada</span>") }}{% endif %}</label><input type="password" name="password" autocomplete="new-password" placeholder="{{ _s('manter a gravada') if has_pw else '' }}">{% if has_pw %}<label class="small"><input type="checkbox" name="password_clear" value="1"> {{ _("remover a senha") }}</label>{% endif %}</div>
+  <div class="bkp" data-proto="sftp scp"><label>{{ _("Chave SSH (caminho absoluto, opcional)") }}</label><input name="key_file" class="mono" value="{{ rcfg.key_file or '' }}" placeholder="/opt/noc-toolkit/state/ssh_keys/backup_ed25519"></div>
+  <div class="bkp" data-proto="sftp scp"><label>{{ _("Senha da chave") }} {% if has_kp %}{{ _("<span class=\"pill ok\">gravada</span>") }}{% endif %}</label><input type="password" name="key_passphrase" autocomplete="new-password">{% if has_kp %}<label class="small"><input type="checkbox" name="key_passphrase_clear" value="1"> {{ _("remover") }}</label>{% endif %}</div>
+  <div><label>{{ _("<span class=\"bkp\" data-proto=\"ftp sftp scp\">Pasta no servidor</span><span class=\"bkp\" data-proto=\"s3\">Prefixo no bucket</span>") }}</label><input name="path" value="{{ rcfg.path or '' }}" placeholder="backups/noc-toolkit"></div>
+  <div class="bkp" data-proto="ftp"><label><input type="checkbox" name="tls" value="1"{{ ' checked' if rcfg.tls }}> {{ _("FTP com TLS (FTPS explícito)") }}</label>
+    <label><input type="hidden" name="passive" value="0"><input type="checkbox" name="passive" value="1"{{ ' checked' if rcfg.passive }}> {{ _("modo passivo") }}</label>
+    <label><input type="checkbox" name="tls_verify" value="1"{{ ' checked' if rcfg.tls_verify }}> {{ _("Conferir o certificado (CAs e nome do servidor)") }}</label></div>
+  <div class="bkp" data-proto="ftp"><label>{{ _("Fingerprint SHA-256 do certificado (autoassinado; opcional)") }}</label><input name="tls_fingerprint" class="mono" value="{{ rtls_fp }}" placeholder='{{ _s("SHA256:AB:CD:…") }}'>{{ _("<span class=\"small muted\">Preenchida, vale só este certificado (a cadeia de CAs não é usada).</span>") }}</div>
+  <div class="bkp" data-proto="ftp"><label>{{ _("Arquivo de CA (PEM, caminho absoluto; vazio = CAs do sistema)") }}</label><input name="ca_file" class="mono" value="{{ rcfg.ca_file or '' }}" placeholder="/etc/ssl/certs/ca-interna.pem"></div>
+  <div class="bkp" data-proto="s3"><label>{{ _("Bucket") }}</label><input name="bucket" value="{{ rcfg.bucket or '' }}"></div>
+  <div class="bkp" data-proto="s3"><label>{{ _("Região") }}</label><input name="region" value="{{ rcfg.region or 'us-east-1' }}" placeholder='{{ _s("sa-east-1") }}'></div>
+  <div class="bkp" data-proto="s3"><label>{{ _("Endpoint (S3 compatível; vazio = AWS)") }}</label><input name="endpoint" value="{{ rcfg.endpoint or '' }}" placeholder="https://s3.exemplo.net">
+    <label class="small"><input type="checkbox" name="allow_http" value="1"{{ ' checked' if rcfg.allow_http }}> {{ _("Permitir endpoint http:// (só laboratório: sem TLS, as chaves assinadas e o arquivo passam abertos)") }}</label></div>
+  <div class="bkp" data-proto="s3"><label>{{ _("Access key") }} {% if has_s3 %}{{ _("<span class=\"pill ok\">gravadas</span>") }}{% endif %}</label><input type="password" name="s3_access" autocomplete="new-password"></div>
+  <div class="bkp" data-proto="s3"><label>{{ _("Secret key") }}</label><input type="password" name="s3_secret" autocomplete="new-password">{% if has_s3 %}<label class="small"><input type="checkbox" name="s3_clear" value="1"> {{ _("remover as chaves") }}</label>{% endif %}</div>
+  <div><label><input type="checkbox" name="encrypt" value="1"{{ ' checked' if rcfg.encrypt }}> {{ _("Cifrar antes de enviar (AES-256-GCM)") }}</label>
+    <span class="small muted">{% if has_enc %}{{ _("<span class=\"pill ok\">senha de criptografia gravada</span>") }}{% else %}{{ _("grave a senha de criptografia abaixo") }}{% endif %}</span></div>
+  <div><label>{{ _("Manter no destino (automáticos; 0 = não apaga)") }}</label><input type="number" name="keep" min="0" max="365" value="{{ rcfg.keep }}">{{ _("<span class=\"small muted bkp\" data-proto=\"scp\">SCP não apaga arquivos antigos.</span>") }}</div>
 </div>
-<p class="bkst"><button>Gravar</button></p>
+<p class="bkst"><button>{{ _("Gravar") }}</button></p>
 </form>
-<details class="card" style="margin:10px 0"{{ ' open' if newpw or (rcfg.encrypt and not has_enc) }}><summary><b>Senha de criptografia dos backups enviados</b> <span class="small muted">{{ '(gravada no .env)' if has_enc else '(não definida)' }}</span></summary>
-{% if newpw %}<div class="flash info" style="margin-top:8px"><b>Senha gerada (aparece só agora):</b> <span class="mono" style="user-select:all">{{ newpw }}</span><br><span class="small">Guarde fora deste servidor (cofre de senhas da equipe). Sem ela os backups cifrados não podem ser restaurados, inclusive num servidor novo.</span></div>{% endif %}
-<p class="small muted">O backup sai do servidor cifrado (<span class="mono">.tar.gz.enc</span>, AES-256-GCM com chave derivada por scrypt). A senha fica no <span class="mono">.env</span> (<span class="mono">NOC_BACKUP_ENCRYPTION_PASSWORD</span>) e nunca aparece de novo no painel. Trocar a senha não recifra os backups antigos: eles continuam abrindo só com a senha anterior.</p>
-<form method="post" action="{{ url_for('backup_encryption_password') }}" class="row" data-confirm="Gerar uma senha nova de criptografia? Ela será mostrada uma vez.">{{ csrf_field() }}<input type="hidden" name="action" value="gerar">
-  <div><label>Sua senha do painel</label><input type="password" name="password" autocomplete="current-password" required></div>
-  <div style="flex:0 0 auto"><button class="sec">Gerar senha forte</button></div></form>
+<details class="card" style="margin:10px 0"{{ ' open' if newpw or (rcfg.encrypt and not has_enc) }}><summary>{{ _("<b>Senha de criptografia dos backups enviados</b> <span class=\"small muted\">{definida}</span>", definida=_s('(gravada no .env)') if has_enc else _s('(não definida)')) }}</summary>
+{% if newpw %}<div class="flash info" style="margin-top:8px">{{ _("<b>Senha gerada (aparece só agora):</b> <span class=\"mono\" style=\"user-select:all\">{newpw}</span><br><span class=\"small\">Guarde fora deste servidor (cofre de senhas da equipe). Sem ela os backups cifrados não podem ser restaurados, inclusive num servidor novo.</span>", newpw=newpw) }}</div>{% endif %}
+<p class="small muted">{{ _("O backup sai do servidor cifrado (<span class=\"mono\">.tar.gz.enc</span>, AES-256-GCM com chave derivada por scrypt). A senha fica no <span class=\"mono\">.env</span> (<span class=\"mono\">NOC_BACKUP_ENCRYPTION_PASSWORD</span>) e nunca aparece de novo no painel. Trocar a senha não recifra os backups antigos: eles continuam abrindo só com a senha anterior.") }}</p>
+<form method="post" action="{{ url_for('backup_encryption_password') }}" class="row" data-confirm='{{ _s("Gerar uma senha nova de criptografia? Ela será mostrada uma vez.") }}'>{{ csrf_field() }}<input type="hidden" name="action" value="gerar">
+  <div><label>{{ _("Sua senha do painel") }}</label><input type="password" name="password" autocomplete="current-password" required></div>
+  <div style="flex:0 0 auto"><button class="sec">{{ _("Gerar senha forte") }}</button></div></form>
 <form method="post" action="{{ url_for('backup_encryption_password') }}" class="row">{{ csrf_field() }}<input type="hidden" name="action" value="definir">
-  <div><label>Ou defina a sua (mín. 12)</label><input type="password" name="enc_password" autocomplete="new-password" minlength="12"></div>
-  <div><label>Confirme</label><input type="password" name="enc_confirm" autocomplete="new-password"></div>
-  <div><label>Sua senha do painel</label><input type="password" name="password" autocomplete="current-password" required></div>
-  <div style="flex:0 0 auto"><button class="sec">Gravar</button></div></form>
+  <div><label>{{ _("Ou defina a sua (mín. 12)") }}</label><input type="password" name="enc_password" autocomplete="new-password" minlength="12"></div>
+  <div><label>{{ _("Confirme") }}</label><input type="password" name="enc_confirm" autocomplete="new-password"></div>
+  <div><label>{{ _("Sua senha do painel") }}</label><input type="password" name="password" autocomplete="current-password" required></div>
+  <div style="flex:0 0 auto"><button class="sec">{{ _("Gravar") }}</button></div></form>
 </details>
-<form method="post" action="{{ url_for('backup_remote_test') }}" class="bkst">{{ csrf_field() }}<button class="sec">Testar envio</button><span class="small muted">envia e apaga um arquivo pequeno de teste, com o que está gravado</span></form>
+<form method="post" action="{{ url_for('backup_remote_test') }}" class="bkst">{{ csrf_field() }}<button class="sec">{{ _("Testar envio") }}</button>{{ _("<span class=\"small muted\">envia e apaga um arquivo pequeno de teste, com o que está gravado</span>") }}</form>
 </div>
 
-<h2>Backups no servidor</h2>
-{% if not rows %}<p class="muted">Nenhum backup ainda.</p>{% else %}
-<div class="tbl"><table><tr><th>Gerado em</th><th>Arquivo</th><th>Tamanho</th><th>Ações (pedem a sua senha)</th></tr>
-{% for b in rows %}<tr><td class="nw">{{ b.mtime.strftime('%d/%m/%Y %H:%M') }}</td><td class="mono small">{{ b.name }}{% if b.encrypted %} <span class="pill ok">cifrado</span>{% endif %}</td>
-<td class="nw">{{ '%.1f'|format(b.size / 1048576) }} MB</td>
-<td><details><summary>baixar / enviar / apagar</summary>
+<h2>{{ _("Backups no servidor") }}</h2>
+{% if not rows %}<p class="muted">{{ _("Nenhum backup ainda.") }}</p>{% else %}
+<div class="tbl"><table><tr><th>{{ _("Gerado em") }}</th><th>{{ _("Arquivo") }}</th><th>{{ _("Tamanho") }}</th><th>{{ _("Ações (pedem a sua senha)") }}</th></tr>
+{% for b in rows %}<tr><td class="nw">{{ b.mtime.strftime('%d/%m/%Y %H:%M') }}</td><td class="mono small">{{ b.name }}{% if b.encrypted %} {{ _("<span class=\"pill ok\">cifrado</span>") }}{% endif %}</td>
+<td class="nw">{{ _("{v} MB", v='%.1f'|format(b.size / 1048576)) }}</td>
+<td><details><summary>{{ _("baixar / enviar / apagar") }}</summary>
 <form method="post" action="{{ url_for('backup_download') }}" class="row">{{ csrf_field() }}<input type="hidden" name="name" value="{{ b.name }}">
-  <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
-  <div style="flex:0 0 auto"><button class="sec">Baixar</button></div></form>
-{% if rcfg.enabled %}<form method="post" action="{{ url_for('backup_send') }}" class="row" data-confirm="Enviar {{ b.name }} para {{ rdesc }}?">{{ csrf_field() }}<input type="hidden" name="name" value="{{ b.name }}">
-  <div style="flex:0 0 auto"><button class="sec">Enviar para o servidor externo</button></div></form>{% endif %}
-<form method="post" class="row" data-confirm="Apagar o arquivo de backup {{ b.name }}?">{{ csrf_field() }}
+  <div><label>{{ _("Sua senha") }}</label><input type="password" name="password" autocomplete="current-password" required></div>
+  <div style="flex:0 0 auto"><button class="sec">{{ _("Baixar") }}</button></div></form>
+{% if rcfg.enabled %}<form method="post" action="{{ url_for('backup_send') }}" class="row" data-confirm='{{ _s("Enviar {name} para {rdesc}?", name=b.name, rdesc=rdesc) }}'>{{ csrf_field() }}<input type="hidden" name="name" value="{{ b.name }}">
+  <div style="flex:0 0 auto"><button class="sec">{{ _("Enviar para o servidor externo") }}</button></div></form>{% endif %}
+<form method="post" class="row" data-confirm='{{ _s("Apagar o arquivo de backup {name}?", name=b.name) }}'>{{ csrf_field() }}
   <input type="hidden" name="action" value="apagar"><input type="hidden" name="name" value="{{ b.name }}">
-  <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
-  <div style="flex:0 0 auto"><button class="sec">Apagar backup</button></div></form>
+  <div><label>{{ _("Sua senha") }}</label><input type="password" name="password" autocomplete="current-password" required></div>
+  <div style="flex:0 0 auto"><button class="sec">{{ _("Apagar backup") }}</button></div></form>
 </details></td></tr>{% endfor %}
 </table></div>{% endif %}
 
 {% else %}
 <div class="card" id="teste">
-<h2 style="margin-top:0">Teste de restauração</h2>
-<p class="small muted">Confere se um backup realmente restauraria, sem restaurar: baixa o backup ({{ 'do servidor externo' if rcfg.enabled else 'local; o servidor externo está desligado' }}), decifra se for <span class="mono">.enc</span>, confere o manifesto e o SHA-256 de cada arquivo e apaga a cópia. Falha abre um alarme em vermelho para todos os administradores, que fica até alguém reconhecer; reconhecido, aguarda um teste com sucesso. Arquivo: <span class="mono">config/settings.yaml</span>, seção <span class="mono">backup.verify</span>.</p>
-{% if vlast %}<p class="small">Último teste ({{ vlast.origin }}{% if vlast.by %}, {{ vlast.by }}{% endif %}): {{ (vlast.finished or vlast.started or '').replace('T', ' ') }} —
-{% if vlast.ok %}<span class="pill ok">OK</span> <span class="mono">{{ vlast.file }}</span> ({{ vlast.source }}{{ ', decifrado' if vlast.decrypted }}): {{ vlast.summary.files }} arquivo(s) conferidos, backup de {{ (vlast.summary.created or '').replace('T', ' ') }}
-{% else %}<span class="pill critical">FALHOU</span>{% if vlast.file %} <span class="mono">{{ vlast.file }}</span>{% endif %}: {{ vlast.error }}{% endif %}</p>{% endif %}
-{% if vrunning %}<p class="small"><span class="pill info">teste em andamento</span> recarregue em alguns segundos.</p>{% endif %}
+<h2 style="margin-top:0">{{ _("Teste de restauração") }}</h2>
+<p class="small muted">{{ _("Confere se um backup realmente restauraria, sem restaurar: baixa o backup ({desligado}), decifra se for <span class=\"mono\">.enc</span>, confere o manifesto e o SHA-256 de cada arquivo e apaga a cópia. Falha abre um alarme em vermelho para todos os administradores, que fica até alguém reconhecer; reconhecido, aguarda um teste com sucesso. Arquivo: <span class=\"mono\">config/settings.yaml</span>, seção <span class=\"mono\">backup.verify</span>.", desligado=_s('do servidor externo') if rcfg.enabled else _s('local; o servidor externo está desligado')) }}</p>
+{% if vlast %}<p class="small">{{ _("Último teste ({origin}", origin=vlast.origin) }}{% if vlast.by %}, {{ vlast.by }}{% endif %}): {{ (vlast.finished or vlast.started or '').replace('T', ' ') }} —
+{% if vlast.ok %}{{ _("<span class=\"pill ok\">OK</span> <span class=\"mono\">{file}</span> ({source}{decrypted}): {files} arquivo(s) conferidos, backup de {v}", file=vlast.file, source=vlast.source, decrypted=', decifrado' if vlast.decrypted, files=vlast.summary.files, v=(vlast.summary.created or '').replace('T', ' ')) }}
+{% else %}{{ _("<span class=\"pill critical\">FALHOU</span>") }}{% if vlast.file %} <span class="mono">{{ vlast.file }}</span>{% endif %}: {{ vlast.error }}{% endif %}</p>{% endif %}
+{% if vrunning %}<p class="small">{{ _("<span class=\"pill info\">teste em andamento</span> recarregue em alguns segundos.") }}</p>{% endif %}
 <form method="post" action="{{ url_for('backup_verify_now') }}" class="bkst">{{ csrf_field() }}
-  <button>Testar agora o backup mais recente</button>
-  <select name="source"><option value="">{{ 'do servidor externo' if rcfg.enabled else 'local' }} (padrão)</option>{% if rcfg.enabled %}<option value="local">local (state/backups)</option>{% endif %}</select></form>
-<h3>Teste periódico</h3>
+  <button>{{ _("Testar agora o backup mais recente") }}</button>
+  <select name="source"><option value="">{{ _("{local} (padrão)", local=_s('do servidor externo') if rcfg.enabled else _s('local')) }}</option>{% if rcfg.enabled %}<option value="local">{{ _("local (state/backups)") }}</option>{% endif %}</select></form>
+<h3>{{ _("Teste periódico") }}</h3>
 <form method="post" action="{{ url_for('backup_verify_save') }}">{{ csrf_field() }}
 <div class="bkgrid">
-  <div><label><input type="checkbox" name="enabled" value="1"{{ ' checked' if vcfg.enabled }}> Ligar teste periódico</label></div>
-  <div><label>Frequência</label><select name="frequency"><option value="weekly"{{ ' selected' if vcfg.frequency == 'weekly' }}>Semanal</option><option value="daily"{{ ' selected' if vcfg.frequency == 'daily' }}>Diário</option></select></div>
-  <div><label>Dia da semana (semanal)</label><select name="weekday">{% for d in weekdays %}<option value="{{ loop.index0 }}"{{ ' selected' if vcfg.weekday == loop.index0 }}>{{ d }}</option>{% endfor %}</select></div>
-  <div><label>Horário (HH:MM)</label><input name="time" value="{{ vcfg.time }}" pattern="[0-2]?[0-9]:[0-5][0-9]" required></div>
+  <div><label><input type="checkbox" name="enabled" value="1"{{ ' checked' if vcfg.enabled }}> {{ _("Ligar teste periódico") }}</label></div>
+  <div><label>{{ _("Frequência") }}</label><select name="frequency"><option value="weekly"{{ ' selected' if vcfg.frequency == 'weekly' }}>{{ _("Semanal") }}</option><option value="daily"{{ ' selected' if vcfg.frequency == 'daily' }}>{{ _("Diário") }}</option></select></div>
+  <div><label>{{ _("Dia da semana (semanal)") }}</label><select name="weekday">{% for d in weekdays %}<option value="{{ loop.index0 }}"{{ ' selected' if vcfg.weekday == loop.index0 }}>{{ _s(d) }}</option>{% endfor %}</select></div>
+  <div><label>{{ _("Horário (HH:MM)") }}</label><input name="time" value="{{ vcfg.time }}" pattern="[0-2]?[0-9]:[0-5][0-9]" required></div>
 </div>
-<p class="bkst"><button class="sec">Gravar e instalar no cron</button>{% if vcfg.enabled %}<span class="small muted">{{ vwhen }}; saída em logs/backup.log</span>{% endif %}</p>
+<p class="bkst"><button class="sec">{{ _("Gravar e instalar no cron") }}</button>{% if vcfg.enabled %}{{ _("<span class=\"small muted\">{vwhen}; saída em logs/backup.log</span>", vwhen=vwhen) }}{% endif %}</p>
 </form>
-{% if vhist %}<details><summary class="small">Histórico dos testes ({{ vhist|length }})</summary>
-<div class="tbl"><table><tr><th>Quando</th><th>Origem</th><th>Backup</th><th>Resultado</th></tr>
+{% if vhist %}<details><summary class="small">{{ _("Histórico dos testes ({vhist})", vhist=vhist|length) }}</summary>
+<div class="tbl"><table><tr><th>{{ _("Quando") }}</th><th>{{ _("Origem") }}</th><th>{{ _("Backup") }}</th><th>{{ _("Resultado") }}</th></tr>
 {% for h in vhist %}<tr><td class="nw small">{{ (h.finished or '').replace('T', ' ') }}</td><td class="small">{{ h.origin }}{% if h.by %} ({{ h.by }}){% endif %} · {{ h.source }}</td><td class="mono small">{{ h.file }}</td>
-<td class="small">{% if h.ok %}<span class="pill ok">OK</span> {{ h.summary.files }} arquivo(s){% else %}<span class="pill critical">FALHOU</span> {{ h.error }}{% endif %}</td></tr>{% endfor %}
+<td class="small">{% if h.ok %}{{ _("<span class=\"pill ok\">OK</span> {files} arquivo(s)", files=h.summary.files) }}{% else %}{{ _("<span class=\"pill critical\">FALHOU</span> {error}", error=h.error) }}{% endif %}</td></tr>{% endfor %}
 </table></div></details>{% endif %}
-{% if vlast_alarm %}<p class="small muted">Último alarme: aberto em {{ (vlast_alarm.since or '').replace('T', ' ') }} ({{ vlast_alarm.fails }} falha(s)){% if vlast_alarm.ack_by %}, reconhecido por {{ vlast_alarm.ack_by }}{% endif %}, encerrado em {{ (vlast_alarm.closed_at or '').replace('T', ' ') }} pelo teste de {{ vlast_alarm.closed_file }}.</p>{% endif %}
+{% if vlast_alarm %}<p class="small muted">{{ _("Último alarme: aberto em {v} ({fails} falha(s))", v=(vlast_alarm.since or '').replace('T', ' '), fails=vlast_alarm.fails) }}{% if vlast_alarm.ack_by %}{{ _(", reconhecido por {ack_by}", ack_by=vlast_alarm.ack_by) }}{% endif %}{{ _(", encerrado em {v} pelo teste de {closed_file}.", v=(vlast_alarm.closed_at or '').replace('T', ' '), closed_file=vlast_alarm.closed_file) }}</p>{% endif %}
 </div>
-<h2>Restaurar um backup do servidor</h2>
-{% if not rows %}<p class="muted">Nenhum backup no servidor.</p>{% else %}
-<div class="tbl"><table><tr><th>Gerado em</th><th>Arquivo</th><th>Tamanho</th><th>Testar / restaurar (pede a sua senha)</th></tr>
-{% for b in rows %}<tr><td class="nw">{{ b.mtime.strftime('%d/%m/%Y %H:%M') }}</td><td class="mono small">{{ b.name }}{% if b.encrypted %} <span class="pill ok">cifrado</span>{% endif %}</td>
-<td class="nw">{{ '%.1f'|format(b.size / 1048576) }} MB</td>
-<td><form method="post" action="{{ url_for('backup_verify_now') }}" style="display:inline">{{ csrf_field() }}<input type="hidden" name="source" value="local"><input type="hidden" name="name" value="{{ b.name }}"><button class="sec">Testar</button></form>
-<details><summary>restaurar</summary>
-<form method="post" class="row" data-confirm="Restaurar {{ b.name }}? A configuração, o inventário, as senhas, os usuários e o histórico atuais serão substituídos (uma cópia do estado atual é feita antes).">{{ csrf_field() }}
+<h2>{{ _("Restaurar um backup do servidor") }}</h2>
+{% if not rows %}<p class="muted">{{ _("Nenhum backup no servidor.") }}</p>{% else %}
+<div class="tbl"><table><tr><th>{{ _("Gerado em") }}</th><th>{{ _("Arquivo") }}</th><th>{{ _("Tamanho") }}</th><th>{{ _("Testar / restaurar (pede a sua senha)") }}</th></tr>
+{% for b in rows %}<tr><td class="nw">{{ b.mtime.strftime('%d/%m/%Y %H:%M') }}</td><td class="mono small">{{ b.name }}{% if b.encrypted %} {{ _("<span class=\"pill ok\">cifrado</span>") }}{% endif %}</td>
+<td class="nw">{{ _("{v} MB", v='%.1f'|format(b.size / 1048576)) }}</td>
+<td><form method="post" action="{{ url_for('backup_verify_now') }}" style="display:inline">{{ csrf_field() }}<input type="hidden" name="source" value="local"><input type="hidden" name="name" value="{{ b.name }}"><button class="sec">{{ _("Testar") }}</button></form>
+<details><summary>{{ _("restaurar") }}</summary>
+<form method="post" class="row" data-confirm='{{ _s("Restaurar {name}? A configuração, o inventário, as senhas, os usuários e o histórico atuais serão substituídos (uma cópia do estado atual é feita antes).", name=b.name) }}'>{{ csrf_field() }}
   <input type="hidden" name="action" value="restaurar"><input type="hidden" name="aba" value="restaurar"><input type="hidden" name="name" value="{{ b.name }}">
-  <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
-  {% if b.encrypted and not has_enc %}<div><label>Senha de criptografia</label><input type="password" name="enc_password" autocomplete="off" required></div>{% endif %}
-  <div><label>Digite RESTAURAR</label><input name="confirm" required pattern="[Rr][Ee][Ss][Tt][Aa][Uu][Rr][Aa][Rr]"></div>
-  <div><label class="small"><input type="checkbox" name="php_config" value="1"> Restaurar também web/config.php (código PHP do painel PHP: só se você conferiu o arquivo)</label></div>
-  <div style="flex:0 0 auto"><button class="danger">Restaurar</button></div></form>
+  <div><label>{{ _("Sua senha") }}</label><input type="password" name="password" autocomplete="current-password" required></div>
+  {% if b.encrypted and not has_enc %}<div><label>{{ _("Senha de criptografia") }}</label><input type="password" name="enc_password" autocomplete="off" required></div>{% endif %}
+  <div><label>{{ _("Digite RESTAURAR") }}</label><input name="confirm" required pattern="[Rr][Ee][Ss][Tt][Aa][Uu][Rr][Aa][Rr]"></div>
+  <div><label class="small"><input type="checkbox" name="php_config" value="1"> {{ _("Restaurar também web/config.php (código PHP do painel PHP: só se você conferiu o arquivo)") }}</label></div>
+  <div style="flex:0 0 auto"><button class="danger">{{ _("Restaurar") }}</button></div></form>
 </details></td></tr>{% endfor %}
 </table></div>{% endif %}
-<h2>Restaurar do servidor externo</h2>
-{% if not rcfg.get('host') and not rcfg.get('bucket') %}<p class="muted">Nenhum servidor externo configurado (aba Backup).</p>
-{% else %}<p class="small muted">{{ rdesc }}{% if rcfg.protocol == 'scp' %} — SCP não lista nem baixa arquivos; para restaurar de lá, configure o mesmo servidor por SFTP.{% endif %}</p>
-{% if remote_list is none %}{% if remote_err %}<div class="flash error">Não consegui listar: {{ remote_err }}</div>{% endif %}
-<p><a class="btn sec" href="{{ url_for('backup_page', aba='restaurar', remoto=1) }}#externo-lista">Listar backups do servidor externo</a></p>
-{% elif not remote_list %}<p class="muted" id="externo-lista">Nenhum backup do toolkit no destino.</p>
-{% else %}<div class="tbl" id="externo-lista"><table><tr><th>Arquivo</th><th>Tamanho</th><th>Restaurar (baixa, {{ 'decifra, ' if remote_list|selectattr('encrypted')|list }}confere e restaura)</th></tr>
-{% for b in remote_list %}<tr><td class="mono small">{{ b.name }}{% if b.encrypted %} <span class="pill info">cifrado</span>{% elif has_enc %} <span class="pill warning">sem criptografia: recusado</span>{% endif %}</td><td class="nw">{{ '%.1f'|format(b.size / 1048576) }} MB</td>
-<td><form method="post" action="{{ url_for('backup_verify_now') }}" style="display:inline">{{ csrf_field() }}<input type="hidden" name="source" value="remoto"><input type="hidden" name="name" value="{{ b.name }}"><button class="sec">Testar</button></form>
-<details><summary>restaurar</summary>
-<form method="post" action="{{ url_for('backup_remote_restore') }}" class="row" data-confirm="Baixar {{ b.name }} e restaurar? O estado atual será substituído (uma cópia dele é feita antes).">{{ csrf_field() }}
+<h2>{{ _("Restaurar do servidor externo") }}</h2>
+{% if not rcfg.get('host') and not rcfg.get('bucket') %}<p class="muted">{{ _("Nenhum servidor externo configurado (aba Backup).") }}</p>
+{% else %}<p class="small muted">{{ rdesc }}{% if rcfg.protocol == 'scp' %} {{ _("— SCP não lista nem baixa arquivos; para restaurar de lá, configure o mesmo servidor por SFTP.") }}{% endif %}</p>
+{% if remote_list is none %}{% if remote_err %}<div class="flash error">{{ _("Não consegui listar: {remote_err}", remote_err=remote_err) }}</div>{% endif %}
+<p>{{ _("<a class=\"btn sec\" href=\"{remoto}#externo-lista\">Listar backups do servidor externo</a>", remoto=url_for('backup_page', aba='restaurar', remoto=1)) }}</p>
+{% elif not remote_list %}<p class="muted" id="externo-lista">{{ _("Nenhum backup do toolkit no destino.") }}</p>
+{% else %}<div class="tbl" id="externo-lista"><table><tr><th>{{ _("Arquivo") }}</th><th>{{ _("Tamanho") }}</th><th>{{ _("Restaurar (baixa, {remote_list}confere e restaura)", remote_list='decifra, ' if remote_list|selectattr('encrypted')|list) }}</th></tr>
+{% for b in remote_list %}<tr><td class="mono small">{{ b.name }}{% if b.encrypted %} {{ _("<span class=\"pill info\">cifrado</span>") }}{% elif has_enc %} {{ _("<span class=\"pill warning\">sem criptografia: recusado</span>") }}{% endif %}</td><td class="nw">{{ _("{v} MB", v='%.1f'|format(b.size / 1048576)) }}</td>
+<td><form method="post" action="{{ url_for('backup_verify_now') }}" style="display:inline">{{ csrf_field() }}<input type="hidden" name="source" value="remoto"><input type="hidden" name="name" value="{{ b.name }}"><button class="sec">{{ _("Testar") }}</button></form>
+<details><summary>{{ _("restaurar") }}</summary>
+<form method="post" action="{{ url_for('backup_remote_restore') }}" class="row" data-confirm='{{ _s("Baixar {name} e restaurar? O estado atual será substituído (uma cópia dele é feita antes).", name=b.name) }}'>{{ csrf_field() }}
   <input type="hidden" name="name" value="{{ b.name }}"><input type="hidden" name="aba" value="restaurar">
-  {% if b.encrypted and not has_enc %}<div><label>Senha de criptografia</label><input type="password" name="enc_password" autocomplete="off" required></div>{% endif %}
-  <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
-  {% if not b.encrypted and not has_enc %}<div><label class="small"><input type="checkbox" name="plain_ok" value="1" required> Restaurar mesmo sem criptografia (não dá para provar a origem do arquivo)</label></div>{% endif %}
-  <div><label>Digite RESTAURAR</label><input name="confirm" required pattern="[Rr][Ee][Ss][Tt][Aa][Uu][Rr][Aa][Rr]"></div>
-  <div style="flex:0 0 auto"><button class="danger">Baixar e restaurar</button></div></form>
+  {% if b.encrypted and not has_enc %}<div><label>{{ _("Senha de criptografia") }}</label><input type="password" name="enc_password" autocomplete="off" required></div>{% endif %}
+  <div><label>{{ _("Sua senha") }}</label><input type="password" name="password" autocomplete="current-password" required></div>
+  {% if not b.encrypted and not has_enc %}<div><label class="small"><input type="checkbox" name="plain_ok" value="1" required> {{ _("Restaurar mesmo sem criptografia (não dá para provar a origem do arquivo)") }}</label></div>{% endif %}
+  <div><label>{{ _("Digite RESTAURAR") }}</label><input name="confirm" required pattern="[Rr][Ee][Ss][Tt][Aa][Uu][Rr][Aa][Rr]"></div>
+  <div style="flex:0 0 auto"><button class="danger">{{ _("Baixar e restaurar") }}</button></div></form>
 </details></td></tr>{% endfor %}
 </table></div>{% endif %}{% endif %}
-<h2>Restaurar de um arquivo</h2>
-<form class="card" method="post" enctype="multipart/form-data" data-confirm="Restaurar o backup enviado? O estado atual será substituído (uma cópia dele é feita antes).">{{ csrf_field() }}
+<h2>{{ _("Restaurar de um arquivo") }}</h2>
+<form class="card" method="post" enctype="multipart/form-data" data-confirm='{{ _s("Restaurar o backup enviado? O estado atual será substituído (uma cópia dele é feita antes).") }}'>{{ csrf_field() }}
   <input type="hidden" name="action" value="restaurar"><input type="hidden" name="aba" value="restaurar">
   <div class="row">
-    <div><label>Arquivo .tar.gz (ou .tar.gz.enc cifrado) gerado pelo noc-toolkit</label><input type="file" name="file" accept=".gz,.tgz,.enc,application/gzip" required></div>
-    <div><label>Senha de criptografia (só .enc; vazio = a do .env)</label><input type="password" name="enc_password" autocomplete="off"></div>
-    <div><label>Sua senha</label><input type="password" name="password" autocomplete="current-password" required></div>
-    <div><label>Digite RESTAURAR</label><input name="confirm" required></div>
-    <div style="flex:0 0 auto"><button class="danger">Restaurar</button></div>
+    <div><label>{{ _("Arquivo .tar.gz (ou .tar.gz.enc cifrado) gerado pelo noc-toolkit") }}</label><input type="file" name="file" accept=".gz,.tgz,.enc,application/gzip" required></div>
+    <div><label>{{ _("Senha de criptografia (só .enc; vazio = a do .env)") }}</label><input type="password" name="enc_password" autocomplete="off"></div>
+    <div><label>{{ _("Sua senha") }}</label><input type="password" name="password" autocomplete="current-password" required></div>
+    <div><label>{{ _("Digite RESTAURAR") }}</label><input name="confirm" required></div>
+    <div style="flex:0 0 auto"><button class="danger">{{ _("Restaurar") }}</button></div>
   </div>
-  <div class="row"><div><label class="small"><input type="checkbox" name="php_config" value="1"> Restaurar também web/config.php (código PHP do painel PHP: só se você conferiu o arquivo)</label></div></div>
+  <div class="row"><div><label class="small"><input type="checkbox" name="php_config" value="1"> {{ _("Restaurar também web/config.php (código PHP do painel PHP: só se você conferiu o arquivo)") }}</label></div></div>
 
-  <p class="small muted">O arquivo é conferido antes (manifesto e SHA-256 de cada arquivo; caminhos estranhos são recusados). Antes de gravar, o painel gera um backup do estado atual ("antes-da-restauracao"). <b>O log de auditoria nunca é substituído nem apagado</b>: a restauração só acrescenta o registro dela. Host keys: entram só as de equipamentos que este servidor ainda não conhece, e depois todos são conferidos (trocas viram alerta em Host keys). O <span class="mono">web/config.php</span> do backup (código PHP) só volta se você marcar a opção; do servidor externo, nunca. Depois, reinicie o serviço: <span class="mono">sudo systemctl restart noc-toolkit-web</span>.</p>
+  <p class="small muted">{{ _("O arquivo é conferido antes (manifesto e SHA-256 de cada arquivo; caminhos estranhos são recusados). Antes de gravar, o painel gera um backup do estado atual (\"antes-da-restauracao\"). <b>O log de auditoria nunca é substituído nem apagado</b>: a restauração só acrescenta o registro dela. Host keys: entram só as de equipamentos que este servidor ainda não conhece, e depois todos são conferidos (trocas viram alerta em Host keys). O <span class=\"mono\">web/config.php</span> do backup (código PHP) só volta se você marcar a opção; do servidor externo, nunca. Depois, reinicie o serviço: <span class=\"mono\">sudo systemctl restart noc-toolkit-web</span>.") }}</p>
 </form>
 {% endif %}
 {% endblock %}

@@ -1,32 +1,32 @@
-{% extends "base.html" %}{% from "_m.html" import chips, status_pill with context %}{% block title %}Modo TV{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import chips, status_pill with context %}{% block title %}{{ _("Modo TV") }}{% endblock %}
 {% block head %}<meta http-equiv="refresh" content="{{ refresh }}">{% endblock %}
 {% block header %}
 <header class="top">
   <div class="brand">
     {% if ident.logo %}<img class="logo{{ ' lg-light' if ident.logo_dark }}" src="{{ ident.logo }}" alt="">{% if ident.logo_dark %}<img class="logo lg-dark" src="{{ ident.logo_dark }}" alt="">{% endif %}{% endif %}
-    <div><div class="org">{{ ident.header }}</div><div class="app" style="font-size:22px">NOC Automation Toolkit — relatórios</div></div>
+    <div><div class="org">{{ ident.header }}</div><div class="app" style="font-size:22px">{{ _("NOC Automation Toolkit — relatórios") }}</div></div>
   </div>
   <div style="text-align:right">
     <div class="clock">{{ now.strftime('%H:%M') }}</div>
-    <div class="muted small">{{ now.strftime('%d/%m/%Y') }} · atualiza a cada {{ refresh }} s · <a href="{{ url_for('index') }}">sair do modo TV</a></div>
+    <div class="muted small">{{ _("{v} · atualiza a cada {refresh} s · <a href=\"{index}\">sair do modo TV</a>", v=now.strftime('%d/%m/%Y'), refresh=refresh, index=url_for('index')) }}</div>
   </div>
 </header>
 {% endblock %}
 {% block body %}
 <div class="grid kpis">
-  <div class="card kpi"><div class="v">{{ real|length or rows|length }}</div><div class="l">Relatórios disponíveis</div></div>
-  <div class="card kpi"><div class="v">{{ count24 }}</div><div class="l">Gerados nas últimas 24h</div></div>
-  <div class="card kpi"><div class="v {{ 'crit' if crit else 'okv' }}">{{ crit }}</div><div class="l">Módulos em CRÍTICO</div></div>
-  <div class="card kpi"><div class="v {{ 'warn' if warn else 'okv' }}">{{ warn }}</div><div class="l">Módulos em ALERTA</div></div>
-  <div class="card kpi"><div class="v">{{ running }}</div><div class="l">Coletas rodando agora</div></div>
+  <div class="card kpi"><div class="v">{{ real|length or rows|length }}</div><div class="l">{{ _("Relatórios disponíveis") }}</div></div>
+  <div class="card kpi"><div class="v">{{ count24 }}</div><div class="l">{{ _("Gerados nas últimas 24h") }}</div></div>
+  <div class="card kpi"><div class="v {{ 'crit' if crit else 'okv' }}">{{ crit }}</div><div class="l">{{ _("Módulos em CRÍTICO") }}</div></div>
+  <div class="card kpi"><div class="v {{ 'warn' if warn else 'okv' }}">{{ warn }}</div><div class="l">{{ _("Módulos em ALERTA") }}</div></div>
+  <div class="card kpi"><div class="v">{{ running }}</div><div class="l">{{ _("Coletas rodando agora") }}</div></div>
 </div>
 {% if last %}
-<h2>Última execução de cada módulo</h2>
+<h2>{{ _("Última execução de cada módulo") }}</h2>
 <div class="mods">
 {% for mod, r in last.items() %}
   <div class="mod {{ r.status }}{{ ' stale' if r.stale }}">
     <div class="t"><span>{{ REPORT_MODULES.get(mod, r.title) }}</span>{{ status_pill(r.status) }}</div>
-    <div class="when"><b>{{ r.ts.strftime('%d/%m %H:%M') }}</b> · {{ r.ago }}{% if r.stale %} · sem execução nas últimas 24h{% endif %}</div>
+    <div class="when"><b>{{ r.ts.strftime('%d/%m %H:%M') }}</b> · {{ r.ago }}{% if r.stale %} {{ _("· sem execução nas últimas 24h") }}{% endif %}</div>
     <div class="sum">{{ ('Período ' ~ r.period ~ (' · ' ~ r.summary if r.summary else '')) if r.period else r.summary }}{{ chips(r) }}</div>
   </div>
 {% endfor %}
@@ -39,8 +39,8 @@
 {% endfor %}
 </div>
 {% endif %}
-<h2>Últimos relatórios</h2>
-<div class="tbl"><table><tr><th>Status</th><th>Gerado em</th><th>Módulo</th><th>Resumo</th></tr>
+<h2>{{ _("Últimos relatórios") }}</h2>
+<div class="tbl"><table><tr><th>{{ _("Status") }}</th><th>{{ _("Gerado em") }}</th><th>{{ _("Módulo") }}</th><th>{{ _("Resumo") }}</th></tr>
 {% for r in recent %}<tr><td>{{ status_pill(r.status) }}</td><td class="nw"><b>{{ r.ts.strftime('%H:%M') }}</b> <span class="muted">{{ r.ts.strftime('%d/%m') }} · {{ r.ago }}</span></td>
 <td class="nw">{{ REPORT_MODULES.get(r.module, r.module) }}</td><td>{{ ('Período ' ~ r.period ~ (' · ' ~ r.summary if r.summary else '')) if r.period else r.summary }}{{ chips(r) }}</td></tr>{% endfor %}
 </table></div>

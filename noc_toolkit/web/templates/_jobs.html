@@ -1,5 +1,5 @@
-{% if not jobs %}<p class="muted">Nenhuma coleta disparada pelo painel.</p>{% else %}
-<div class="tbl"><table><tr><th>Início</th><th>Coleta</th><th>Usuário</th><th>Status</th><th>Fim</th></tr>
+{% if not jobs %}<p class="muted">{{ _("Nenhuma coleta disparada pelo painel.") }}</p>{% else %}
+<div class="tbl"><table><tr><th>{{ _("Início") }}</th><th>{{ _("Coleta") }}</th><th>{{ _("Usuário") }}</th><th>{{ _("Status") }}</th><th>{{ _("Fim") }}</th></tr>
 {% for j in jobs %}<tr><td class="nw">{{ j.started.replace('T', ' ') }}</td><td><a href="{{ url_for('run_view', jid=j.id) }}">{{ j.label }}</a></td>
 <td>{{ j.user }}</td><td><span class="pill {{ j.status }}">{{ j.status }}</span></td><td class="small muted">{{ (j.finished or '').replace('T', ' ') }}</td></tr>{% endfor %}
 </table></div>{% endif %}

@@ -7,6 +7,8 @@ A retenção local só apaga backups automáticos (``*_automatico.tar.gz``); os 
 """
 from __future__ import annotations
 
+from .i18n import N_
+
 import fcntl
 import json
 import os
@@ -21,7 +23,7 @@ from . import backup_remote as remote
 
 LABEL = "automatico"
 STATUS_FILE = "backup_auto.json"
-WEEKDAYS = ("domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado")   # cron: 0 = domingo
+WEEKDAYS = (N_("domingo"), N_("segunda"), N_("terça"), N_("quarta"), N_("quinta"), N_("sexta"), N_("sábado"))   # cron: 0 = domingo
 AUTO_DEFAULTS: dict[str, Any] = {"enabled": False, "frequency": "daily", "weekday": 0, "time": "02:30", "keep": 7,
                                  "with_reports": False}
 _TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")

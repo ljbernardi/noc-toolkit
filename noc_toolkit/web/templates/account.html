@@ -1,45 +1,57 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, theme_cards with context %}{% block title %}Minha conta{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, theme_cards with context %}{% block title %}{{ _("Minha conta") }}{% endblock %}
 {% block body %}
-<h1>Minha conta</h1>
+<h1>{{ _("Minha conta") }}</h1>
 <div class="card" style="max-width:460px">
-  <p>Usuário <b>{{ me.name }}</b> · perfil {{ ROLES[me.role] }}{% if me.last_login %} · último acesso {{ me.last_login.replace('T', ' ') }}{% endif %}</p>
+  <p>{{ _("Usuário <b>{name}</b> · perfil {role}", name=me.name, role=ROLES[me.role]) }}{% if me.last_login %} {{ _("· último acesso {v}", v=me.last_login.replace('T', ' ')) }}{% endif %}</p>
   <form method="post">{{ csrf_field() }}
-    <label>Senha atual</label><input type="password" name="current" autocomplete="current-password" required style="width:100%">
-    <label>Senha nova (mínimo 10 caracteres)</label><input type="password" name="new" autocomplete="new-password" required minlength="10" style="width:100%">
-    <label>Confirme a senha nova</label><input type="password" name="confirm" autocomplete="new-password" required style="width:100%">
-    <p><button>Trocar senha</button></p>
+    <label>{{ _("Senha atual") }}</label><input type="password" name="current" autocomplete="current-password" required style="width:100%">
+    <label>{{ _("Senha nova (mínimo 10 caracteres)") }}</label><input type="password" name="new" autocomplete="new-password" required minlength="10" style="width:100%">
+    <label>{{ _("Confirme a senha nova") }}</label><input type="password" name="confirm" autocomplete="new-password" required style="width:100%">
+    <p><button>{{ _("Trocar senha") }}</button></p>
   </form>
 </div>
-<h2>Tema de cores</h2>
+<h2>{{ _("Idioma") }}</h2>
+<div class="card" style="max-width:460px" id="idioma">
+  <form method="post" action="{{ url_for('language_pref') }}">{{ csrf_field() }}
+    <label>{{ _("Idioma do painel (só para você)") }}</label>
+    <select name="language" style="width:100%">
+      <option value=""{{ ' selected' if not my_lang }}>{{ _("Padrão do sistema ({lang})", lang=sys_lang) }}</option>
+      {% for code, name in LANGS().items() %}<option value="{{ code }}"{{ ' selected' if my_lang == code }}>{{ name }}</option>{% endfor %}
+    </select>
+    <p class="small muted">{{ _("Relatórios, PDFs e a linha de comando seguem o padrão do sistema (<span class=\"mono\">general.language</span> no <span class=\"mono\">config/settings.yaml</span>).") }}</p>
+    <p><button>{{ _("Gravar idioma") }}</button></p>
+  </form>
+</div>
+<h2>{{ _("Tema de cores") }}</h2>
 <div class="card" style="max-width:640px">
-  <p class="small muted">Só para você: vale no painel e nos relatórios abertos por ele. Os arquivos dos relatórios e os PDFs continuam com o tema da empresa. Claro/escuro continua no botão do menu.</p>
+  <p class="small muted">{{ _("Só para você: vale no painel e nos relatórios abertos por ele. Os arquivos dos relatórios e os PDFs continuam com o tema da empresa. Claro/escuro continua no botão do menu.") }}</p>
   <form method="post" action="{{ url_for('color_pref') }}">{{ csrf_field() }}
     {{ theme_cards('color_theme', THEMES, THEME_CSS, my_theme, empresa=org_theme) }}
-    <p><button>Gravar tema</button></p>
+    <p><button>{{ _("Gravar tema") }}</button></p>
   </form>
 </div>
-<h2>Verificação em duas etapas (aplicativo autenticador)</h2>
+<h2>{{ _("Verificação em duas etapas (aplicativo autenticador)") }}</h2>
 <div class="card" style="max-width:460px">
   {% if me.totp_enabled %}
-  <p><span class="pill ok">ativa</span> desde {{ (me.totp_since or '').replace('T', ' ') }} · códigos de recuperação restantes: <b>{{ me.recovery_left }}</b></p>
-  {% if (me.role == 'admin' and require_2fa_admin) or me.mfa_required %}<p class="small muted">{% if me.mfa_required %}Ativada por um administrador para a sua conta{% else %}Obrigatória para quem tem acesso total{% endif %}. Trocou de celular? Peça a um administrador para redefinir o 2FA em Usuários.</p>
+  <p>{{ _("<span class=\"pill ok\">ativa</span> desde {v} · códigos de recuperação restantes: <b>{recovery_left}</b>", v=(me.totp_since or '').replace('T', ' '), recovery_left=me.recovery_left) }}</p>
+  {% if (me.role == 'admin' and require_2fa_admin) or me.mfa_required %}<p class="small muted">{% if me.mfa_required %}{{ _("Ativada por um administrador para a sua conta") }}{% else %}{{ _("Obrigatória para quem tem acesso total") }}{% endif %}{{ _(". Trocou de celular? Peça a um administrador para redefinir o 2FA em Usuários.") }}</p>
   {% else %}
-  <form method="post" action="{{ url_for('mfa_disable') }}" data-confirm="Desativar a verificação em duas etapas?">{{ csrf_field() }}
-    <label>Senha</label><input type="password" name="password" autocomplete="current-password" required style="width:100%">
-    <label>Código do aplicativo</label><input name="code" inputmode="numeric" autocomplete="one-time-code" required style="width:100%">
-    <p><button class="danger">Desativar</button></p>
+  <form method="post" action="{{ url_for('mfa_disable') }}" data-confirm='{{ _s("Desativar a verificação em duas etapas?") }}'>{{ csrf_field() }}
+    <label>{{ _("Senha") }}</label><input type="password" name="password" autocomplete="current-password" required style="width:100%">
+    <label>{{ _("Código do aplicativo") }}</label><input name="code" inputmode="numeric" autocomplete="one-time-code" required style="width:100%">
+    <p><button class="danger">{{ _("Desativar") }}</button></p>
   </form>{% endif %}
   {% else %}
-  <p><span class="pill warning">desativada</span>{% if me.role == 'admin' and require_2fa_admin %} — obrigatória para acesso total{% endif %}</p>
-  <p><a class="btn" href="{{ url_for('mfa_setup') }}">Ativar</a></p>
+  <p>{{ _("<span class=\"pill warning\">desativada</span>") }}{% if me.role == 'admin' and require_2fa_admin %} {{ _("— obrigatória para acesso total") }}{% endif %}</p>
+  <p>{{ _("<a class=\"btn\" href=\"{mfa_setup}\">Ativar</a>", mfa_setup=url_for('mfa_setup')) }}</p>
   {% endif %}
 </div>
-<h2 id="sessoes">Sessões abertas</h2>
+<h2 id="sessoes">{{ _("Sessões abertas") }}</h2>
 <div class="card">
-<p class="small muted">Onde a sua conta está conectada agora. "Sair" encerra a sessão deste navegador no servidor (um cookie copiado deixa de valer na hora). Trocar a senha encerra todas.</p>
-<div class="tbl"><table><tr><th>Início</th><th>Último acesso</th><th>IP</th><th>Navegador</th><th></th></tr>
-{% for s in my_sessions %}<tr><td class="nw small">{{ fromts(s.created) }}</td><td class="nw small">{{ fromts(s.last) }}</td><td class="mono small">{{ s.ip }}</td><td class="small">{{ s.agent }}</td><td>{% if s.sid == my_sid %}<span class="pill ok">esta</span>{% endif %}</td></tr>{% endfor %}
+<p class="small muted">{{ _("Onde a sua conta está conectada agora. \"Sair\" encerra a sessão deste navegador no servidor (um cookie copiado deixa de valer na hora). Trocar a senha encerra todas.") }}</p>
+<div class="tbl"><table><tr><th>{{ _("Início") }}</th><th>{{ _("Último acesso") }}</th><th>{{ _("IP") }}</th><th>{{ _("Navegador") }}</th><th></th></tr>
+{% for s in my_sessions %}<tr><td class="nw small">{{ fromts(s.created) }}</td><td class="nw small">{{ fromts(s.last) }}</td><td class="mono small">{{ s.ip }}</td><td class="small">{{ s.agent }}</td><td>{% if s.sid == my_sid %}{{ _("<span class=\"pill ok\">esta</span>") }}{% endif %}</td></tr>{% endfor %}
 </table></div>
-{% if my_sessions|length > 1 %}<form method="post" style="margin-top:8px" data-confirm="Encerrar todas as outras sessões da sua conta?">{{ csrf_field() }}<input type="hidden" name="action" value="encerrar-outras"><button class="sec">Encerrar as outras sessões</button></form>{% endif %}
+{% if my_sessions|length > 1 %}<form method="post" style="margin-top:8px" data-confirm='{{ _s("Encerrar todas as outras sessões da sua conta?") }}'>{{ csrf_field() }}<input type="hidden" name="action" value="encerrar-outras"><button class="sec">{{ _("Encerrar as outras sessões") }}</button></form>{% endif %}
 </div>
 {% endblock %}

@@ -22,10 +22,13 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Callable
 
+from markupsafe import Markup
 from flask import (Flask, Response, abort, flash, g, redirect, render_template, request, send_file, session,
                    url_for)
 
 from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inventory, normalize_tag
+from ..core import i18n
+from ..core.i18n import N_, gettext as _
 from ..core.settings import (DEFAULTS, COLOR_THEMES, color_theme, theme_css, with_user_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
                              identity_mutator, load_settings, logo_check, logo_path)
 from ..core.yamledit import edit_inventory
@@ -51,22 +54,27 @@ REPORT_CSP_PANEL = (f"default-src 'none'; style-src 'unsafe-inline'; script-src 
                     "connect-src 'self'; img-src data:; form-action 'self'; base-uri 'none'")
 TOTAL_PERIODS = (7, 15, 30, 45, 60, 90)
 SERIES_COLORS = ("#2f6fdf", "#e3832a", "#1f9a6b", "#c23b5a", "#7d5bd6", "#1597a8", "#b2861d")
-MARK_COMMENTS = ("Manutenção programada", "Falso positivo", "Equipamento em desativação",
-                 "Chamado aberto com a operadora", "Corrigido em campo", "Aguardando janela de manutenção")
+MARK_COMMENTS = (N_("Manutenção programada"), N_("Falso positivo"), N_("Equipamento em desativação"),
+                 N_("Chamado aberto com a operadora"), N_("Corrigido em campo"), N_("Aguardando janela de manutenção"))
 MARK_MODULES = ("bgp", "ospf-mpls", "system", "environment", "gpon", "bng", "cgnat")
 MODULE_LABELS = {"bgp": "BGP", "ospf-mpls": "IGP & MPLS", "system": "System", "environment": "Environment",
-                 "gpon": "GPON", "bng": "BNG", "cgnat": "CGNAT", "executivo": "Executivo",
-                 "config-nao-salva": "Configuração não salva"}
+                 "gpon": "GPON", "bng": "BNG", "cgnat": "CGNAT", "executivo": N_("Executivo"),
+                 "config-nao-salva": N_("Configuração não salva")}
 
 REPORT_MODULES = {"bgp": "BGP Health Check", "ospf-mpls": "IGP & MPLS Health Check", "system": "System Health Check",
                   "environment": "Environment Health Check", "gpon": "GPON Health Check", "bng": "BNG Health Check",
-                  "cgnat": "CGNAT Health Check", "config-nao-salva": "Configuração não salva (Huawei)",
-                  "executivo": "Relatório Executivo"}
-DESC_CARDS = {"bgp_nodesc": ("bgp", "Peers BGP sem descrição", "info", "INFO"),
-              "if_nodesc": ("environment", "Interfaces ativas sem descrição", "warning", "ALERTA")}
-STATUS_LABEL = {"critical": "CRÍTICO", "warning": "ALERTA", "ok": "OK", "info": "RELATÓRIO"}
-FILTER_LABELS = {"tag": "#", "credential": "senha ", "site": "site ", "role": "função ", "platform": "", "device": ""}
-WEEKDAYS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]       # datetime.weekday()
+                  "cgnat": "CGNAT Health Check", "config-nao-salva": N_("Configuração não salva (Huawei)"),
+                  "executivo": N_("Relatório Executivo")}
+DESC_CARDS = {"bgp_nodesc": ("bgp", N_("Peers BGP sem descrição"), "info", "INFO"),
+              "if_nodesc": ("environment", N_("Interfaces ativas sem descrição"), "warning", N_("ALERTA"))}
+STATUS_LABEL = {"critical": N_("CRÍTICO"), "warning": N_("ALERTA"), "ok": "OK", "info": N_("RELATÓRIO")}
+FILTER_LABELS = {"tag": "#", "credential": N_("senha "), "site": "site ", "role": N_("função "), "platform": "",
+                 "device": ""}
+WEEKDAYS = [N_("seg"), N_("ter"), N_("qua"), N_("qui"), N_("sex"), N_("sáb"), N_("dom")]       # datetime.weekday()
+# textos de dados mostrados com _s() nas telas (marcados aqui para o catálogo de traduções)
+DATA_LABELS = (N_("ok"), N_("alerta"), N_("crítico"), N_("erro"), N_("interrompida"), N_("rodando"), N_("pulada"),
+               N_("nenhum"), N_("ver"), N_("executar"), N_("Tema da empresa"), N_("Filtros e busca"), N_("Filtros"),
+               N_("Busca"), N_("Filtrar execuções"))
 # permissões por módulo (grupos): o relatório "config-nao-salva" segue o system
 PERM_MODULES = ["bgp", "ospf-mpls", "system", "environment", "gpon", "bng", "cgnat", "executivo"]
 PERM_ALIAS = {"config-nao-salva": "system", "executive-report": "executivo"}
@@ -286,7 +294,7 @@ document.addEventListener('click', function (e) {
       s.hidden = !ok;
       if (ok && words.length) { mark(s, words); shown++; }
     });
-    if (info) { info.textContent = words.length ? (shown ? shown + ' seção(ões) com o termo' : 'nada encontrado') : ''; }
+    if (info) { info.textContent = words.length ? (shown ? shown + _t(' seção(ões) com o termo') : _t('nada encontrado')) : ''; }
   }
   inp.addEventListener('input', run);
   inp.addEventListener('keydown', function (e) {
@@ -337,20 +345,23 @@ def _blocked_page(ip: str, until: str, left: str, manual: bool,
                   countries: list[str] | None = None) -> tuple[str, int, dict[str, str]]:
     """Página do IP bloqueado: sem menus, sem dados do painel."""
     from html import escape
-    why = ("Este endereço foi bloqueado pelo administrador." if manual else
-           "Muitas tentativas de login com senha ou código errados a partir deste endereço.")
+    why = (_("Este endereço foi bloqueado pelo administrador.") if manual else
+           _("Muitas tentativas de login com senha ou código errados a partir deste endereço."))
     if countries:
-        why = f"O painel só aceita acessos de: {', '.join(countries)}. Este endereço não pertence a esse(s) país(es)."
-    body = f"""<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Acesso bloqueado</title>
+        why = _("O painel só aceita acessos de: {countries}. Este endereço não pertence a esse(s) país(es).",
+                countries=", ".join(countries))
+    until_html = "" if countries else "<br>" + escape(_("Liberado em:")) + f" <b>{escape(until)}</b>"
+    left_html = " " + escape(_("(daqui a {left})", left=left)) if left else ""
+    body = f"""<!DOCTYPE html><html lang="{i18n.html_lang()}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{escape(_("Acesso bloqueado"))}</title>
 <style>body{{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f4f6f9;color:#1d2430;display:flex;min-height:100vh;
 align-items:center;justify-content:center;padding:16px;box-sizing:border-box}}div{{background:#fff;border:1px solid #e1e6ee;
 border-radius:12px;padding:24px;max-width:440px}}h1{{font-size:19px;margin:0 0 10px;color:#c5221f}}
 @media (prefers-color-scheme:dark){{body{{background:#0f141b;color:#e4e9f0}}div{{background:#171e27;border-color:#263140}}}}</style>
-</head><body><div><h1>Acesso bloqueado pelo firewall da aplicação</h1><p>{escape(why)}</p>
-<p>Endereço: <b>{escape(ip)}</b>{"" if countries else f"<br>Liberado em: <b>{escape(until)}</b>"}{f" (daqui a {escape(left)})" if left else ""}</p>
-<p style="font-size:13px;opacity:.75">Se for você, aguarde ou peça a um administrador para desbloquear em
-Configurações → Firewall da aplicação.</p></div></body></html>"""
+</head><body><div><h1>{escape(_("Acesso bloqueado pelo firewall da aplicação"))}</h1><p>{escape(why)}</p>
+<p>{escape(_("Endereço:"))} <b>{escape(ip)}</b>{until_html}{left_html}</p>
+<p style="font-size:13px;opacity:.75">{escape(_("Se for você, aguarde ou peça a um administrador para desbloquear em "
+                                                 "Configurações → Firewall da aplicação."))}</p></div></body></html>"""
     return body, 403, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}
 
 
@@ -461,7 +472,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             _rl_state[key] = time.time() + wait
             audit("limite-requisicoes", ep or "", who=session.get("user") or f"ip {request.remote_addr}",
                   regra=rule, metodo=request.method)
-        msg = f"muitos pedidos para esta função ({rule}): tente de novo em {wait} s"
+        msg = _("muitos pedidos para esta função ({rule}): tente de novo em {wait} s", rule=rule, wait=wait)
         wants_json = "application/json" in request.headers.get("Accept", "") or \
             (ep or "").startswith("marks_") or request.path.endswith((".json", ".csv"))
         if wants_json:
@@ -557,7 +568,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             return jobs.start(args, g.user["name"], label)
         except RuntimeError as exc:
-            flash(f"Verificação de host keys não iniciada: {exc}. Rode depois em Host keys.", "error")
+            flash(_("Verificação de host keys não iniciada: {exc}. Rode depois em Host keys.", exc=exc), "error")
             return None
 
     def _fw_fail(ip: str, name: str, kind: str) -> bool:
@@ -581,7 +592,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         key, gkey = f"re:{name}|{request.remote_addr or '?'}", f"reg:{name}"
         wait = throttle.locked(key) or throttle.locked(gkey, limit=USER_MAX_FAILS)
         if wait:
-            abort(429, f"muitas confirmações de senha erradas: tente de novo em {wait // 60 + 1} min")
+            abort(429, _("muitas confirmações de senha erradas: tente de novo em {wait} min", wait=wait // 60 + 1))
         if users.verify(name, password or "") and (code is None or users.totp_check(name, code or "")):
             throttle.ok(key)
             return True
@@ -591,8 +602,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             audit("reautenticacao-bloqueada", name, endpoint=request.endpoint or "")
             sessions_reg.drop(session.get("sid"))
             session.clear()
-            flash("Muitas confirmações de senha erradas: a sessão foi encerrada por segurança. Entre de novo "
-                  "daqui a 15 minutos.", "error")
+            flash(_("Muitas confirmações de senha erradas: a sessão foi encerrada por segurança. Entre de novo daqui a 15 minutos."), "error")
             abort(redirect(url_for("login")))
         return False
 
@@ -611,7 +621,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def yaml_edit(path: Path, mutate: Callable[[Any], Any], validate: Callable[[Path], Any] | None,
                   pre_text: Callable[[str], str] | None = None) -> Any:
         """Prévia → valida uma cópia → grava no próprio arquivo (com backup). Erro de validação não grava nada."""
-        result, _, text = edit_inventory(path, mutate, dry_run=True, pre_text=pre_text)
+        result, _unused, text = edit_inventory(path, mutate, dry_run=True, pre_text=pre_text)
         g._last_backup = None
         if validate is not None:
             fd, tmp = tempfile.mkstemp(prefix=".web-check-", suffix=".yaml", dir=path.parent)
@@ -621,7 +631,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 validate(Path(tmp))
             finally:
                 os.unlink(tmp)
-        _, bak, _ = edit_inventory(path, mutate, backup=True, in_place=True, pre_text=pre_text)
+        _unused, bak, _unused = edit_inventory(path, mutate, backup=True, in_place=True, pre_text=pre_text)
         g._last_backup = bak
         return result
 
@@ -699,6 +709,32 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                       dias=web_cfg.get("session_key_rotation_days", 30))
         except OSError as exc:                     # state sem gravação: segue com a chave atual
             logging.getLogger("noc_toolkit.web").warning("rotação da chave de sessão falhou: %s", exc)
+        i18n.configure(settings())
+        i18n.set_lang(_pick_lang())
+        res = _auth_inner()
+        if g.get("user"):
+            i18n.set_lang(_pick_lang())
+        return res
+
+    @app.teardown_request
+    def _lang_reset(exc: BaseException | None = None) -> None:
+        i18n.reset()       # o idioma do usuário não vaza para o que roda depois na mesma thread
+
+    @app.get("/idioma/<lang>")
+    def set_language(lang: str):
+        """Troca de idioma pela tela de login (fica na sessão) ou, logado, grava na conta."""
+        code = i18n.normalize(lang)
+        if not code:
+            abort(404)
+        if (g.get("user") or {}).get("role"):
+            try:
+                users.set_pref(g.user["name"], "language", code)
+            except UserError:
+                abort(400)
+        session["lang"] = code
+        return redirect(local_path(request.args.get("next", ""), url_for("index")))
+
+    def _auth_inner():
         if (request.content_length or 0) > 2 * 1024 * 1024 and request.path != "/backup":
             abort(413)
         if request.method in ("POST", "PUT", "PATCH") and request.content_length is None \
@@ -706,7 +742,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             abort(411)              # corpo sem tamanho declarado escaparia do limite de 2 MB acima
         blk = fw.blocked(request.remote_addr or "")
         if blk and request.endpoint not in ("health", "favicon"):
-            until = "sem prazo (bloqueio manual)" if blk["until"] is None else \
+            until = _("sem prazo (bloqueio manual)") if blk["until"] is None else \
                 datetime.fromtimestamp(blk["until"]).strftime("%d/%m/%Y %H:%M")
             return _blocked_page(request.remote_addr or "?", until,
                                  human(blk["until"] - time.time()) if blk["until"] else "", blk["kind"] == "manual")
@@ -717,7 +753,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         limited = _rate_limit()
         if limited is not None:
             return limited
-        if request.endpoint in ("login", "app_js", "health", "mfa", "favicon"):
+        if request.endpoint in ("login", "app_js", "health", "mfa", "favicon", "set_language"):
+            if request.endpoint == "set_language":
+                name = session.get("user")
+                u = users.get(name) if name else None
+                if u and u.get("rev") == session.get("rev") and (not u.get("totp_enabled") or session.get("mfa")) \
+                        and sessions_reg.valid(session.get("sid"), name, request.remote_addr or ""):
+                    g.user = u
+                return None
             if request.method == "POST" and not _csrf_ok():
                 # página de login aberta antes de reiniciar o serviço, ou o cookie não voltou: renova e explica
                 session.clear()
@@ -745,7 +788,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if need_enroll(g.user) and request.endpoint not in ("mfa_setup", "logout"):
             if request.method == "GET":
                 return redirect(url_for("mfa_setup"))
-            abort(403, "ative o login em dois fatores antes de continuar")
+            abort(403, _("ative o login em dois fatores antes de continuar"))
         return None
 
     def _csrf_ok() -> bool:
@@ -755,16 +798,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     def _cookie_hint() -> str:
         if app.config["SESSION_COOKIE_SECURE"] and request.scheme != "https":
-            return ("O navegador não guardou o cookie da sessão: web.cookie_secure está ligado e o acesso é por "
-                    "HTTP. Use HTTPS ou ponha web.cookie_secure: false no config/settings.yaml e reinicie o serviço.")
+            return (_("O navegador não guardou o cookie da sessão: web.cookie_secure está ligado e o acesso é por HTTP. Use HTTPS ou ponha web.cookie_secure: false no config/settings.yaml e reinicie o serviço."))
         if not request.cookies.get(app.config["SESSION_COOKIE_NAME"]):
-            return ("Sessão renovada: entre de novo. Se repetir, o navegador está bloqueando o cookie deste "
-                    "endereço — libere cookies para ele.")
-        return "A página estava aberta havia muito tempo (ou o serviço reiniciou): entre de novo."
+            return (_("Sessão renovada: entre de novo. Se repetir, o navegador está bloqueando o cookie deste endereço — libere cookies para ele."))
+        return _("A página estava aberta havia muito tempo (ou o serviço reiniciou): entre de novo.")
 
     def _check_csrf() -> None:
         if not _csrf_ok():
-            abort(400, "sessão expirada ou formulário inválido — recarregue a página")
+            abort(400, _("sessão expirada ou formulário inválido — recarregue a página"))
 
     @app.after_request
     def _headers(resp: Response) -> Response:
@@ -809,6 +850,33 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return request.path + ("?" + urlencode(args) if args else "")
 
     app.jinja_env.globals["page_url"] = page_url
+
+    # ------------------------------------------------------------------ idiomas (core/i18n.py)
+    def _tpl_gettext(text: str, /, **kw: Any) -> Markup:
+        """Texto da tela traduzido. O texto e a tradução são do próprio sistema (podem ter <b>, <span>...); os
+        valores dos placeholders vêm de fora e são escapados, como no {{ }} normal."""
+        t = Markup(i18n.gettext(text))  # texto do próprio sistema (telas/catálogo); valores escapados no format  # nosec B704
+        if not kw:
+            return t
+        try:
+            return t.format(**kw)
+        except (KeyError, IndexError, ValueError):
+            return Markup(text).format(**kw)  # texto-fonte das telas; valores escapados pelo format  # nosec B704
+
+    def _tpl_gettext_s(text: str, /, **kw: Any) -> str:
+        """Para atributos (title, data-confirm...): texto simples, escapado pelo Jinja."""
+        return i18n.gettext(text, **kw)
+
+    app.jinja_env.globals.update(_=_tpl_gettext, _s=_tpl_gettext_s, html_lang=i18n.html_lang,
+                                 LANGS=i18n.available)
+
+    def _pick_lang() -> str:
+        """Idioma desta requisição: o do usuário (Minha conta) → o escolhido na tela de login → o do navegador →
+        general.language."""
+        u = g.get("user") or {}
+        pref = (u.get("prefs") or {}).get("language", "") if u.get("role") else ""
+        return (i18n.normalize(pref) or i18n.normalize(session.get("lang"))
+                or i18n.best_match(request.headers.get("Accept-Language")) or i18n.default())
 
     def _http_note() -> bool:
         """Aviso para administradores: painel acessado sem HTTPS (fora do próprio servidor)."""
@@ -868,10 +936,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 "ip_warn": ip_warn, "mfa_note": _mfa_note(me),
                 "install_root": str(root),
                 "hk_alerts": hk_alerts, "auth_fails": auth_fails, "bk_alarm": _bk_alarm(), "http_note": _http_note(),
-                "REPORT_MODULES": REPORT_MODULES, "STATUS_LABEL": STATUS_LABEL, "FILTER_LABELS": FILTER_LABELS,
+                "REPORT_MODULES": i18n.lazy_dict(REPORT_MODULES), "STATUS_LABEL": i18n.lazy_dict(STATUS_LABEL),
+                "FILTER_LABELS": i18n.lazy_dict(FILTER_LABELS),
                 "require_2fa_admin": require_2fa_admin, "can_view": can_view, "can_exec": can_exec,
                 "PERM_MODULES": PERM_MODULES,
-                "version": __version__, "ROLES": ROLES, "MODULE_LABELS": MODULE_LABELS}
+                "version": __version__, "ROLES": i18n.lazy_dict(ROLES), "MODULE_LABELS": i18n.lazy_dict(MODULE_LABELS),
+                "WEEKDAYS": [_(d) for d in WEEKDAYS]}
 
     def _mfa_note(me: dict[str, Any] | None) -> dict[str, Any] | None:
         """Aviso no topo: a própria conta sem 2FA (e, para acesso total, quantos usuários estão sem)."""
@@ -889,7 +959,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         @wraps(fn)
         def wrapper(*a, **kw):
             if not is_admin():
-                abort(403, "somente usuários com acesso total")
+                abort(403, _("somente usuários com acesso total"))
             return fn(*a, **kw)
         return wrapper
 
@@ -904,12 +974,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         code = getattr(exc, "code", 500)
         msg = getattr(exc, "description", "") or "erro"
         if code == 413:
-            msg = "arquivo grande demais (limite 2 MB)"
+            msg = _("arquivo grande demais (limite 2 MB)")
         return render_template("error.html", code=code, msg=msg), code
 
     @app.get("/static/app.js")
     def app_js():
-        return Response(APP_JS, mimetype="application/javascript")
+        lang = i18n.normalize(request.args.get("l")) or i18n.get()
+        return Response(i18n.js_prelude(APP_JS, lang) + APP_JS, mimetype="application/javascript")
 
     @app.get("/favicon.ico")
     def favicon():
@@ -947,7 +1018,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             # inteiro só trava com muitas falhas somadas de todos os IPs (ataque distribuído)
             wait = throttle.locked(f"u:{name}|{ip}") or throttle.locked(f"ug:{name}", limit=USER_MAX_FAILS)
             if wait:
-                flash(f"Muitas tentativas. Tente de novo em {wait // 60 + 1} min.", "error")
+                flash(_("Muitas tentativas. Tente de novo em {wait} min.", wait=wait // 60 + 1), "error")
                 return render_template("login.html", first=first), 429
             u = users.verify(name, pw)
             if not u:
@@ -955,7 +1026,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 audit("login-falhou", name, who=name)
                 if _fw_fail(ip, name, "senha"):
                     return redirect(url_for("login"))
-                flash("Usuário ou senha inválidos.", "error")
+                flash(_("Usuário ou senha inválidos."), "error")
                 return render_template("login.html", first=first), 401
             throttle.ok(f"u:{name}|{ip}")
             nxt = local_path(request.args.get("next", ""), url_for("index"))
@@ -978,13 +1049,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         name = session.get("pending")
         if not name or time.time() - session.get("pts", 0) > PENDING_TTL:
             session.clear()
-            flash("Tempo esgotado: entre de novo.", "error")
+            flash(_("Tempo esgotado: entre de novo."), "error")
             return redirect(url_for("login"))
         if request.method == "POST":
             ip = request.remote_addr or "?"
             wait = throttle.locked(f"2fa:{name}")
             if wait:
-                flash(f"Muitas tentativas. Tente de novo em {wait // 60 + 1} min.", "error")
+                flash(_("Muitas tentativas. Tente de novo em {wait} min.", wait=wait // 60 + 1), "error")
                 return render_template("mfa.html"), 429
             u = users.get(name)
             how = users.totp_check(name, request.form.get("code", "")) if u and u["rev"] == session.get("prev") \
@@ -995,7 +1066,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if _fw_fail(ip, name, "2fa"):
                     session.clear()
                     return redirect(url_for("login"))
-                flash("Código inválido ou já usado.", "error")
+                flash(_("Código inválido ou já usado."), "error")
                 return render_template("mfa.html"), 401
             throttle.ok(f"2fa:{name}")
             fw.ok(ip)
@@ -1008,8 +1079,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             audit("login", metodo="senha+2fa" if how == "totp" else "senha+recuperacao")
             if how == "recuperacao":
                 left = users.get(name)["recovery_left"]
-                flash(f"Você entrou com um código de recuperação (restam {left}). Se perdeu o celular, "
-                      "peça a um administrador para redefinir o 2FA e cadastre de novo.", "error")
+                flash(_("Você entrou com um código de recuperação (restam {left}). Se perdeu o celular, peça a um administrador para redefinir o 2FA e cadastre de novo.", left=left), "error")
             return redirect(nxt)
         return render_template("mfa.html")
 
@@ -1018,14 +1088,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from .totp import qr_data_uri, uri
         name = g.user["name"]
         if g.user.get("totp_enabled"):
-            flash("O login em dois fatores já está ativo.", "ok")
+            flash(_("O login em dois fatores já está ativo."), "ok")
             return redirect(url_for("account"))
         secret = users.totp_begin(name)
         if request.method == "POST":
             try:
                 codes = users.totp_confirm(name, request.form.get("code", ""))
             except UserError as exc:
-                flash(f"Não ativado: {exc}.", "error")
+                flash(_("Não ativado: {exc}.", exc=exc), "error")
             else:
                 session["mfa"] = True
                 audit("2fa-ativado", name)
@@ -1039,15 +1109,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.post("/2fa/desativar")
     def mfa_disable():
         if need_enroll({**g.user, "totp_enabled": False}):
-            abort(403, "o 2FA da sua conta é obrigatório (definido por um administrador, por um grupo seu ou "
-                       "web.require_2fa_admin)")
+            abort(403, _("o 2FA da sua conta é obrigatório (definido por um administrador, por um grupo seu ou web.require_2fa_admin)"))
         if not reauth(request.form.get("password", ""), request.form.get("code", "")):
-            flash("Senha ou código incorreto.", "error")
+            flash(_("Senha ou código incorreto."), "error")
             return redirect(url_for("account"))
         users.totp_reset(g.user["name"])
         audit("2fa-desativado", g.user["name"])
         session.clear()
-        flash("Login em dois fatores desativado. Entre de novo.", "ok")
+        flash(_("Login em dois fatores desativado. Entre de novo."), "ok")
         return redirect(url_for("login"))
 
     @app.post("/logout")
@@ -1065,7 +1134,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             body, heads = _manual.load()
         except OSError as exc:
             from markupsafe import Markup, escape
-            body, heads = Markup(f"<div class=\"flash error\">Manual não encontrado: {escape(str(exc))}</div>"), []  # texto escapado  # nosec B704
+            body, heads = Markup(_("<div class=\"flash error\">Manual não encontrado: {exc}</div>", exc=escape(str(exc)))), []  # texto escapado  # nosec B704
         return render_template("manual.html", body=body, heads=[h for h in heads if h[0] == 2])
 
     @app.get("/manual.pdf")
@@ -1079,7 +1148,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             body, heads = _manual.load()
         except OSError as exc:
-            flash(f"Manual não encontrado: {exc}", "error")
+            flash(_("Manual não encontrado: {exc}", exc=exc), "error")
             return redirect(url_for("manual_page"))
         html = render_template("manual_export.html", body=body, org=identity(s, with_logo=True), now=datetime.now(),
                                version=__version__, theme_default=report_theme(s))
@@ -1087,7 +1156,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             try:
                 data = html_to_pdf(html, Path(td) / "manual.pdf", s, portrait=True).read_bytes()
             except PdfError as exc:
-                flash(f"PDF não gerado: {exc}", "error")
+                flash(_("PDF não gerado: {exc}", exc=exc), "error")
                 return redirect(url_for("manual_page"))
         audit("manual-pdf", "manual de operação")
         name = f"manual-noc-toolkit-v{__version__}.pdf"
@@ -1099,24 +1168,25 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if request.method == "POST" and request.form.get("action") == "encerrar-outras":
             n = sessions_reg.drop_user(g.user["name"], keep=session.get("sid"))
             audit("sessoes-encerradas", g.user["name"], quantas=n)
-            flash(f"{n} outra(s) sessão(ões) encerrada(s)." if n else "Nenhuma outra sessão aberta.", "ok")
+            flash(_("{n} outra(s) sessão(ões) encerrada(s).", n=n) if n else _("Nenhuma outra sessão aberta."), "ok")
             return redirect(url_for("account") + "#sessoes")
         if request.method == "POST":
             if not reauth(request.form.get("current", "")):
-                flash("Senha atual incorreta.", "error")
+                flash(_("Senha atual incorreta."), "error")
             elif request.form.get("new") != request.form.get("confirm"):
-                flash("A confirmação não confere com a senha nova.", "error")
+                flash(_("A confirmação não confere com a senha nova."), "error")
             else:
                 try:
                     users.set_password(g.user["name"], request.form.get("new", ""))
                 except UserError as exc:
-                    flash(f"Senha não alterada: {exc}.", "error")
+                    flash(_("Senha não alterada: {exc}.", exc=exc), "error")
                 else:
                     audit("senha-propria")
                     session["rev"] = users.get(g.user["name"])["rev"]
-                    flash("Senha alterada.", "ok")
+                    flash(_("Senha alterada."), "ok")
                     return redirect(url_for("account"))
-        return render_template("account.html", THEMES=COLOR_THEMES, org_theme=color_theme(settings())[0],
+        return render_template("account.html", my_lang=(g.user.get("prefs") or {}).get("language", ""),
+                               sys_lang=i18n.available().get(i18n.default(), i18n.default()), THEMES=COLOR_THEMES, org_theme=color_theme(settings())[0],
                                THEME_CSS={k: theme_css(k, "panel") for k in COLOR_THEMES},
                                my_theme=(g.user.get("prefs") or {}).get("color_theme", ""),
                                my_sessions=sessions_reg.of_user(g.user["name"]), my_sid=session.get("sid"),
@@ -1139,7 +1209,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         fm = re.search(r'<meta name="noc-filters" content="([^"]*)">', head)
         if fm:
             for part in _html.unescape(fm.group(1)).split(";"):
-                k, _, v = part.partition("=")
+                k, _unused, v = part.partition("=")
                 if re.fullmatch(r"[a-z]+", k) and v:
                     filters[k] = [x.strip() for x in v.split(",") if x.strip()]
         counts: dict[str, int] = {}
@@ -1208,13 +1278,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def _ago(ts: datetime, now: datetime) -> str:
         s = max(0, int((now - ts).total_seconds()))
         if s < 60:
-            return "agora"
+            return _("agora")
         if s < 3600:
-            return f"há {s // 60} min"
+            return _("há {n} min", n=s // 60)
         if s < 86400:
-            return f"há {s // 3600}h{(s % 3600) // 60:02d}"
+            return _("há {h}h{m:02d}", h=s // 3600, m=(s % 3600) // 60)
         d = s // 86400
-        return f"há {d} dia" + ("" if d == 1 else "s")
+        return _("há {n} dia", n=d) if d == 1 else _("há {n} dias", n=d)
 
     # ------------------------------------------------------------------ totais do servidor (Início)
     from ..core import archive as _archive
@@ -1311,7 +1381,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 _totals.prune(x.name for x in rdir.glob("*.html"))
             except OSError:
                 pass
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         since = datetime.combine(datetime.now().date() - timedelta(days=tp["days"] - 1), datetime.min.time()) \
             if tp["days"] else None
         workers = _totals.effective_workers((settings().get("web") or {}).get("totals_workers"))
@@ -1344,7 +1414,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                key=lambda m: -max(e["by_module"].get(m, 0) for e in evo))[:7]
                 for i_, m in enumerate(mods_):
                     vals = [e["by_module"].get(m, 0) for e in evo]
-                    series.append({"module": m, "label": MODULE_LABELS.get(m, REPORT_MODULES.get(m, m)),
+                    series.append({"module": m, "label": _(MODULE_LABELS.get(m, _(REPORT_MODULES.get(m, m)))),
                                    "color": SERIES_COLORS[i_ % len(SERIES_COLORS)], "last": vals[-1],
                                    "first": vals[0], "line": " ".join(f"{x},{y}" for x, y in
                                                                       (pt(i, v) for i, v in enumerate(vals)))})
@@ -1366,7 +1436,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         real = [r for r in allrows if not r["demo"]]
         t, tp = _totals_data(allrows, real)
         if t.get("warming"):
-            flash("Os totais ainda estão sendo calculados (leitura dos relatórios) — baixe o CSV em instantes.",
+            flash(_("Os totais ainda estão sendo calculados (leitura dos relatórios) — baixe o CSV em instantes."),
                   "error")
             return redirect(url_for("index", view="totais"))
         items = [p for p in t["problems"] if not tp["dev"] or p["device"] == tp["dev"]]
@@ -1378,7 +1448,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         for p in items:
             w.writerow(csv_row(["aberto" if p["open"] else "resolvido",
                                 "CRÍTICO" if p["severity"] == "critical" else "ALERTA",
-                                REPORT_MODULES.get(p["module"], p["module"]), p["device"], " ".join(p["tags"]),
+                                _(REPORT_MODULES.get(p["module"], p["module"])), p["device"], " ".join(p["tags"]),
                                 p["subject"], p["message"], p["count"], p["first"].strftime("%d/%m/%Y %H:%M"),
                                 p["last"].strftime("%d/%m/%Y %H:%M"), p["report"]]))
         audit("exportar-totais", f"{len(items)} problema(s)", tags=",".join(tp["tags"]), dias=tp["days"],
@@ -1405,17 +1475,17 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             r["stale"] = (now - r["ts"]).total_seconds() > 86400 and r["module"] != "executivo"
         desc = []
         for key, (dmod, dtitle, dsev, dpill) in DESC_CARDS.items():
+            dtitle, dpill = _(dtitle), _(dpill)
             r = last.get(dmod)
             if not r or key not in r["counts"]:
                 continue
             n, c = r["counts"][key], r["counts"]
             if key == "bgp_nodesc":
-                sub = (f"{n} peer(s) sem descrição — IPv4 {c.get('bgp_nodesc_v4', 0)} · IPv6 "
-                       f"{c.get('bgp_nodesc_v6', 0)} · em {c.get('bgp_nodesc_devices', 0)} equipamento(s).") if n \
-                    else "todos os peers verificados têm descrição."
+                sub = (_("{n} peer(s) sem descrição — IPv4 {bgp_nodesc_v4} · IPv6 {bgp_nodesc_v6} · em {bgp_nodesc_devices} equipamento(s).", n=n, bgp_nodesc_v4=c.get('bgp_nodesc_v4', 0), bgp_nodesc_v6=c.get('bgp_nodesc_v6', 0), bgp_nodesc_devices=c.get('bgp_nodesc_devices', 0))) if n \
+                    else _("todos os peers verificados têm descrição.")
             else:
-                sub = (f"{n} interface(s) ativa(s) sem descrição em {c.get('if_nodesc_devices', 0)} equipamento(s).") \
-                    if n else "todas as interfaces ativas verificadas têm descrição."
+                sub = (_("{n} interface(s) ativa(s) sem descrição em {if_nodesc_devices} equipamento(s).", n=n, if_nodesc_devices=c.get('if_nodesc_devices', 0))) \
+                    if n else _("todas as interfaces ativas verificadas têm descrição.")
             desc.append({"key": key, "title": dtitle, "cls": dsev if n else "ok", "pill": dpill if n else "OK", "n": n,
                          "sub": sub, "r": r, "mod": dmod})
         # relatórios por dia (14 dias)
@@ -1464,19 +1534,19 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         tpage, TP = [], None
         if totals:
             items = [p for p in totals["problems"] if not tp["dev"] or p["device"] == tp["dev"]]
-            tpage, TP = paginate(items, "problema(s)")
+            tpage, TP = paginate(items, _("problema(s)"))
         sched_alerts = schedule_alerts() if is_admin() else None
         from ..core import backup_auto as _bauto
         bk_health = _bauto.health(settings(), state_dir) if is_admin() else None
         return render_template("index.html", sched_alerts=sched_alerts, bk_health=bk_health, rows=rows, real=real, last=last, desc=desc,
                                chart=chart,
                                view=view, totals=totals, sel_tags=tp["tags"], op=tp["op"], tp=tp, meta=inv_meta(),
-                               PERIODS=TOTAL_PERIODS, tpage=tpage, TP=TP, MODULE_LABELS=MODULE_LABELS,
-                               dev=request.args.get("dev", ""), REPORT_MODULES=REPORT_MODULES,
+                               PERIODS=TOTAL_PERIODS, tpage=tpage, TP=TP, MODULE_LABELS=i18n.lazy_dict(MODULE_LABELS),
+                               dev=request.args.get("dev", ""), REPORT_MODULES=i18n.lazy_dict(REPORT_MODULES),
                                count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
                                crit=sum(1 for r in last.values() if r["status"] == "critical"),
                                warn=sum(1 for r in last.values() if r["status"] == "warning"),
-                               jobs=visible_jobs(5), running=jobs.running(), WEEKDAYS=WEEKDAYS,
+                               jobs=visible_jobs(5), running=jobs.running(),
                                fwsum=fw_summary() if is_admin() else None)
 
     @app.post("/preferencias/tema")
@@ -1490,6 +1560,23 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             abort(400)
         return redirect(local_path(request.form.get("back", ""), url_for("index")))
 
+    @app.post("/preferencias/idioma")
+    def language_pref():
+        """Idioma do painel só deste usuário ("" = o padrão do sistema, general.language)."""
+        v = request.form.get("language", "")
+        code = i18n.normalize(v) if v else ""
+        if v and not code:
+            abort(400)
+        try:
+            users.set_pref(g.user["name"], "language", code)
+        except UserError:
+            abort(400)
+        session.pop("lang", None)
+        i18n.set_lang(code or i18n.default())
+        audit("idioma-usuario", code or "padrão")
+        flash(_("Idioma atualizado."), "ok")
+        return redirect(url_for("account"))
+
     @app.post("/preferencias/cores")
     def color_pref():
         """Tema de cores só deste usuário no painel e nos relatórios abertos por ele ("" = o da empresa)."""
@@ -1499,12 +1586,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except UserError:
             abort(400)
         audit("tema-usuario", v or "empresa")
-        flash("Tema de cores atualizado (só para você)." if v else "Voltou a usar o tema da empresa.", "ok")
+        flash(_("Tema de cores atualizado (só para você).") if v else _("Voltou a usar o tema da empresa."), "ok")
         return redirect(url_for("account"))
 
     REPORT_FILTER_KEYS = ("q", "t", "tag", "op", "h", "modulo", "periodo", "de", "ate")
-    PERIODS_REP = {"24h": ("Últimas 24 h", timedelta(hours=24)), "7d": ("Últimos 7 dias", timedelta(days=7)),
-                   "30d": ("Últimos 30 dias", timedelta(days=30))}
+    PERIODS_REP = {"24h": (N_("Últimas 24 h"), timedelta(hours=24)), "7d": (N_("Últimos 7 dias"), timedelta(days=7)),
+                   "30d": (N_("Últimos 30 dias"), timedelta(days=30))}
 
     def module_order() -> list[str]:
         """Ordem de prioridade dos módulos (web.module_priority): decide onde o problema repetido fica listado."""
@@ -1548,7 +1635,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         else:
             periodo = ""
         allrows = list_reports()
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         dev_tags = {d.name: [t.lower() for t in d.tags] for d in devs}
         rdir = reports_dir()
         exact = q.startswith("#") and len(q) > 1
@@ -1600,7 +1687,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if periodo == "":
             query = [(k, v) for k, v in query if k != "periodo"]
         from urllib.parse import urlencode
-        per_txt = (PERIODS_REP[periodo][0] if periodo in PERIODS_REP else
+        per_txt = (_(PERIODS_REP[periodo][0]) if periodo in PERIODS_REP else
                    f"de {de.strftime('%d/%m/%Y') if de else '…'} até {ate.strftime('%d/%m/%Y') if ate else 'hoje'}"
                    if periodo == "datas" else "")
         return dict(qs_pairs=query, rows=rows, total=len(rows), q=q, mods=mods, mods_sel=mods_sel, tags=tags, tags_sel=tags_sel,
@@ -1609,17 +1696,17 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     ate=request.args.get("ate", "") if periodo == "datas" else "", per_txt=per_txt,
                     filtered=bool(q or mods_sel or tags_sel or hosts_sel or periodo), order=order,
                     qs=urlencode(query), tag_counts=inv_meta()["tag_counts"],
-                    mod_labels={m: REPORT_MODULES.get(m, m) for m in set(mods) | set(order)})
+                    mod_labels={m: _(REPORT_MODULES.get(m, m)) for m in set(mods) | set(order)})
 
     @app.get("/relatorios")
     def reports():
         """Lista de relatórios com filtros de seleção múltipla: tags (OU/E), equipamentos (OU), módulos (OU), período."""
         ctx = _reports_ctx()
-        ctx["rows"], ctx["LP"] = paginate(ctx["rows"], "relatório(s)")
+        ctx["rows"], ctx["LP"] = paginate(ctx["rows"], _("relatório(s)"))
         saved = ((g.user.get("prefs") or {}).get("filters") or {})
         months = _archive.months(reports_dir())
         return render_template("reports.html", saved=sorted(saved.items(), key=lambda kv: kv[0].lower()),
-                               PERIODS_REP=PERIODS_REP, archive_months=months, can_all=_can_view_all(),
+                               PERIODS_REP={k: (_(v[0]), v[1]) for k, v in PERIODS_REP.items()}, archive_months=months, can_all=_can_view_all(),
                                archive_days=int((settings().get("general") or {}).get("archive_after_days") or 0),
                                **ctx)
 
@@ -1629,16 +1716,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         label = request.form.get("label", "")
         if request.form.get("delete") == "1":
             if users.delete_filter(g.user["name"], label):
-                flash(f"Filtro \"{label}\" apagado.", "ok")
+                flash(_("Filtro \"{label}\" apagado.", label=label), "ok")
             return redirect(url_for("reports"))
         pairs = [(k, v) for k, v in parse_qsl(request.form.get("qs", ""), keep_blank_values=False)
                  if k in REPORT_FILTER_KEYS][:200]
         try:
             users.save_filter(g.user["name"], label, urlencode(pairs))
         except UserError as exc:
-            flash(f"Filtro não salvo: {exc}.", "error")
+            flash(_("Filtro não salvo: {exc}.", exc=exc), "error")
             return redirect(url_for("reports") + ("?" + urlencode(pairs) if pairs else ""))
-        flash(f"Filtro \"{' '.join(label.split())[:40]}\" salvo.", "ok")
+        flash(_("Filtro \"{label}\" salvo.", label=' '.join(label.split())[:40]), "ok")
         return redirect(url_for("reports") + ("?" + urlencode(pairs) if pairs else ""))
 
     def _problems_flat(ctx: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1662,7 +1749,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             out.append("módulos: " + " OU ".join(ctx["mod_labels"].get(m, m) for m in ctx["mods_sel"]))
         if ctx["per_txt"]:
             out.append(f"período: {ctx['per_txt']}")
-        return out or ["sem filtro (todos os relatórios)"]
+        return out or [_("sem filtro (todos os relatórios)")]
 
     @app.get("/relatorios/problemas.csv")
     def report_problems_csv():
@@ -1693,7 +1780,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             title = safe_pdf_name(title) if title else ""
         except PdfError as exc:
-            flash(f"PDF não gerado: {exc}", "error")
+            flash(_("PDF não gerado: {exc}", exc=exc), "error")
             return redirect(url_for("reports") + ("?" + ctx["qs"] if ctx["qs"] else "") + "#problemas")
         s = settings()
         org = identity(s, with_logo=True)
@@ -1706,7 +1793,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 pdf = html_to_pdf(html, Path(td) / "problemas.pdf", s, title=title or None)
                 data = pdf.read_bytes()
             except PdfError as exc:
-                flash(f"PDF não gerado: {exc}", "error")
+                flash(_("PDF não gerado: {exc}", exc=exc), "error")
                 return redirect(url_for("reports") + ("?" + ctx["qs"] if ctx["qs"] else "") + "#problemas")
         audit("exportar-problemas", f"{ctx['probs']['total']} problema(s)", formato="pdf", titulo=title,
               filtro="; ".join(_filter_summary(ctx)))
@@ -1726,7 +1813,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if not _archive.MONTH_RE.match(month):
             abort(404)
         if not _can_view_all():
-            abort(403, "o arquivo mensal tem relatórios de todos os módulos")
+            abort(403, _("o arquivo mensal tem relatórios de todos os módulos"))
         p = _archive.archive_dir(reports_dir()) / f"{month}.tar.gz"
         if not p.is_file():
             abort(404)
@@ -1739,7 +1826,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if not REPORT_NAME.match(name) or name.startswith("."):
             abort(404)
         if not can_view(_report_module(name)):
-            abort(403, "seu grupo não tem acesso a este módulo")
+            abort(403, _("seu grupo não tem acesso a este módulo"))
         p = reports_dir() / name
         if not p.is_file():
             abort(404)
@@ -1750,7 +1837,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if ext == "html" and mod in MARK_MODULES and request.args.get("baixar") != "1":
             # relatório aberto no painel: acrescenta o botão "Tratar" (o arquivo em disco não muda)
             doc = p.read_text(encoding="utf-8", errors="replace")
-            tag = (f'<script src="{url_for("marks_js")}" data-base="{url_for("marks_page")}" '
+            tag = (f'<script src="{url_for("marks_js", l=i18n.get())}" data-base="{url_for("marks_page")}" '
                    f'data-list="{url_for("marks_page")}" data-report="{_html.escape(name)}" '
                    f'data-csrf="{_html.escape(session.get("csrf", ""))}" '
                    f'data-can="{1 if (is_admin() or can_exec(mod)) else 0}" '
@@ -1784,7 +1871,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if not REPORT_NAME.match(name) or not name.endswith(".html") or name.startswith("."):
             abort(404)
         if not can_view(_report_module(name)):
-            abort(403, "seu grupo não tem acesso a este módulo")
+            abort(403, _("seu grupo não tem acesso a este módulo"))
         src = reports_dir() / name
         if not src.is_file():
             abort(404)
@@ -1794,12 +1881,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             pdf = html_to_pdf(src.read_text(encoding="utf-8"), src.with_suffix(".pdf"), settings(),
                               only_problems=request.form.get("only_problems") == "1", title=title or None)
         except PdfError as exc:
-            flash(f"PDF não gerado: {exc}", "error")
+            flash(_("PDF não gerado: {exc}", exc=exc), "error")
             return redirect(same_origin(request.referrer, request.host_url, url_for("reports")))
         audit("pdf", name, titulo=title, so_problemas=request.form.get("only_problems") == "1")
         if request.form.get("open", "1") == "1":       # o formulário abre em nova aba: vai direto ao PDF
             return redirect(url_for("report_file", name=pdf.name))
-        flash(f"PDF gerado: {pdf.name}.", "ok")
+        flash(_("PDF gerado: {pdf}.", pdf=pdf.name), "ok")
         return redirect(local_path(request.form.get("back", ""), url_for("reports")))
 
     # ------------------------------------------------------------------ tratativas (resolvido / ignorar / criticidade)
@@ -1825,7 +1912,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         """Comentários prontos da janela "Tratar" (web.marks_comments no settings.yaml; [] desliga)."""
         raw = (settings().get("web") or {}).get("marks_comments", MARK_COMMENTS)
         if not isinstance(raw, list):
-            return list(MARK_COMMENTS)
+            return [_(c) for c in MARK_COMMENTS]
         return [" ".join(str(c).split())[:80] for c in raw if str(c).strip()][:12]
 
     def _wants_json() -> bool:
@@ -1836,13 +1923,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if _wants_json():
             return Response(json.dumps({"ok": ok, "error": error, "mark": mark}, ensure_ascii=False),
                             status=code if not ok else 200, mimetype="application/json")
-        flash(error if not ok else "Tratativa registrada.", "error" if not ok else "ok")
+        flash(error if not ok else _("Tratativa registrada."), "error" if not ok else "ok")
         return redirect(url_for("marks_page"))
 
     @app.get("/static/tratativas.js")
     def marks_js():
         from .marks_js import MARKS_JS
-        return Response(MARKS_JS, mimetype="application/javascript")
+        lang = i18n.normalize(request.args.get("l")) or i18n.get()
+        # o script dos relatórios roda numa função isolada: a tabela vai dentro dela
+        return Response("(function () {\n" + i18n.js_prelude(MARKS_JS, lang) + MARKS_JS + "\n})();",
+                        mimetype="application/javascript")
 
     @app.get("/tratativas")
     def marks_page():
@@ -1852,10 +1942,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             rows = [r for r in rows if r["active"] or r["status"] == "nao_validado"]
         rows.sort(key=lambda r: r["at_iso"], reverse=True)
         rows.sort(key=lambda r: (0 if r["status"] == "nao_validado" else 1 if r["active"] else 2))
-        rows, P = paginate(rows, "tratativa(s)")
+        rows, P = paginate(rows, _("tratativa(s)"))
         return render_template("marks.html", rows=rows, P=P, show=show, ACTIONS=MARK_ACTIONS, MSTATUS=MARK_STATUS,
                                LV={"critical": "CRÍTICO", "warning": "ALERTA", "info": "INFO"},
-                               MODLAB=MODULE_LABELS, can_mark=lambda m: is_admin() or can_exec(m))
+                               MODLAB=i18n.lazy_dict(MODULE_LABELS), can_mark=lambda m: is_admin() or can_exec(m))
 
     @app.get("/tratativas/estado")
     def marks_state():
@@ -1877,18 +1967,18 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def marks_set():
         name = request.form.get("report", "")
         if not REPORT_NAME.match(name) or _report_module(name) not in MARK_MODULES:
-            return _mark_reply(False, "relatório inválido", code=400)
+            return _mark_reply(False, _("relatório inválido"), code=400)
         mod = _report_module(name)
         if not (is_admin() or can_exec(mod)):
-            return _mark_reply(False, "seu perfil não pode tratar problemas deste módulo", code=403)
+            return _mark_reply(False, _("seu perfil não pode tratar problemas deste módulo"), code=403)
         path = reports_dir() / name
         try:
             doc = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
-            return _mark_reply(False, "relatório não encontrado", code=404)
+            return _mark_reply(False, _("relatório não encontrado"), code=404)
         f = {k: " ".join(request.form.get(k, "").split())[:500] for k in ("device", "subject", "message")}
         if not f["device"] or f'data-jump="{_html.escape(f["device"], quote=True)}"' not in doc:
-            return _mark_reply(False, "equipamento não encontrado no relatório", code=400)
+            return _mark_reply(False, _("equipamento não encontrado no relatório"), code=400)
         k = request.form.get("k", "")
         if not (re.fullmatch(r"[0-9a-f]{20}", k) and f'data-k="{k}"' in doc):
             k = issue_key(mod, f["device"], f["subject"], f["message"])
@@ -1899,7 +1989,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except ValueError as exc:
             return _mark_reply(False, str(exc), code=400)
         except OSError as exc:
-            return _mark_reply(False, f"não foi possível gravar state/tratativas.json: {exc.strerror or exc}", code=500)
+            return _mark_reply(False, _("não foi possível gravar state/tratativas.json: {exc}", exc=exc.strerror or exc), code=500)
         audit("tratativa", f'{f["device"]} · {f["subject"]}', modulo=mod, acao=m["action"], nivel=m["level"],
               relatorio=name, comentario=m["comment"])
         return _mark_reply(True, mark=_mark_view(m))
@@ -1909,9 +1999,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         k = request.form.get("k", "")
         cur = marks_store.load().get(k) if re.fullmatch(r"[0-9a-f]{20}", k) else None
         if not cur:
-            return _mark_reply(False, "marcação não encontrada", code=404)
+            return _mark_reply(False, _("marcação não encontrada"), code=404)
         if not (is_admin() or can_exec(cur.get("module", ""))):
-            return _mark_reply(False, "seu perfil não pode tratar problemas deste módulo", code=403)
+            return _mark_reply(False, _("seu perfil não pode tratar problemas deste módulo"), code=403)
         m = marks_store.remove(k, g.user["name"])
         audit("tratativa-removida", f'{cur.get("device")} · {cur.get("subject")}', modulo=cur.get("module"),
               acao=cur.get("action"))
@@ -1923,10 +2013,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         """Relatório executivo de quedas a partir do histórico (sem acessar a rede) — qualquer perfil."""
         from ..modules import REGISTRY
         if not can_view("executivo"):
-            abort(403, "seu grupo não tem acesso ao relatório executivo")
+            abort(403, _("seu grupo não tem acesso ao relatório executivo"))
         if request.method == "POST":
             if not can_exec("executivo"):
-                abort(403, "seu grupo pode ver, mas não gerar o relatório executivo")
+                abort(403, _("seu grupo pode ver, mas não gerar o relatório executivo"))
             f = request.form
             args = ["executive-report"]
             if f.get("mode") == "dates":
@@ -1934,16 +2024,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     v = f.get(key, "").strip()
                     if v:
                         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
-                            flash("Data inválida (use o calendário).", "error")
+                            flash(_("Data inválida (use o calendário)."), "error")
                             return redirect(url_for("executive"))
                         args += [opt, v]
                 if "--since" not in args:
-                    flash("Informe a data de início.", "error")
+                    flash(_("Informe a data de início."), "error")
                     return redirect(url_for("executive"))
             else:
                 days = f.get("days", "7").strip()
                 if not days.isdigit() or not 1 <= int(days) <= 366:
-                    flash("Período: 1 a 366 dias.", "error")
+                    flash(_("Período: 1 a 366 dias."), "error")
                     return redirect(url_for("executive"))
                 args += ["--days", days]
             for m in f.getlist("modules"):
@@ -1962,14 +2052,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             elif f.get("pdf") == "1":
                 args.append("--pdf")
             try:
-                jid = jobs.start(args, g.user["name"], "Relatório executivo (" + " ".join(args[1:]) + ")")
+                jid = jobs.start(args, g.user["name"], _("Relatório executivo (") + " ".join(args[1:]) + ")")
             except RuntimeError as exc:
                 flash(str(exc), "error")
                 return redirect(url_for("executive"))
             audit("executivo", " ".join(args[1:]), job=jid)
             return redirect(url_for("run_view", jid=jid))
         rows = [r for r in list_reports() if r["module"] == "executivo"][:50]
-        return render_template("executive.html", rows=rows, modules=[(k, MODULE_LABELS.get(k, k)) for k in REGISTRY],
+        return render_template("executive.html", rows=rows, modules=[(k, _(MODULE_LABELS.get(k, k))) for k in REGISTRY],
                                today=datetime.now().strftime("%Y-%m-%d"))
 
     # ------------------------------------------------------------------ equipamentos
@@ -2011,7 +2101,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                                               *d.tags]).lower())
                 and (not want or want & {t.lower() for t in d.tags})]
         raw = {str(x.get("name")): x for x in (raw_inventory().get("devices") or []) if isinstance(x, dict)}
-        rows, P = paginate(rows, "equipamento(s)")
+        rows, P = paginate(rows, _("equipamento(s)"))
         return render_template("hosts.html", rows=rows, P=P, total=len(devs), q=q, tag=tag, inv_err=inv_err, raw=raw,
                                meta=inv_meta(), inv_path=inventory_path)
 
@@ -2020,24 +2110,24 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         name = f.get("name", "").strip()
         host = f.get("host", "").strip()
         if not DEVICE_NAME_RE.match(name):
-            raise ValueError("nome: letras, números, ponto, -, _ ou : (até 64)")
+            raise ValueError(_("nome: letras, números, ponto, -, _ ou : (até 64)"))
         if not HOST_RE.match(host):
-            raise ValueError("host: IP ou nome DNS válido")
+            raise ValueError(_("host: IP ou nome DNS válido"))
         plat = f.get("platform", "").strip()
         if plat not in PLATFORMS and plat not in SERIES_ALIASES:
-            raise ValueError("plataforma inválida")
+            raise ValueError(_("plataforma inválida"))
         port = f.get("port", "").strip() or "22"
         if not port.isdigit() or not 1 <= int(port) <= 65535:
-            raise ValueError("porta inválida")
+            raise ValueError(_("porta inválida"))
         out: dict[str, Any] = {"name": name, "host": host, "platform": plat, "port": int(port)}
         for k in ("group", "site", "role", "credential", "series", "jump_host"):
             v = f.get(k, "").strip()
             if v and not FIELD_RE.match(v):
-                raise ValueError(f"{k}: caracteres inválidos")
+                raise ValueError(_("{k}: caracteres inválidos", k=k))
             out[k] = v
         if out["jump_host"] and out["jump_host"] not in ("direto",) \
                 and out["jump_host"] not in (settings().get("jump_hosts") or {}):
-            raise ValueError(f"jump host '{out['jump_host']}' não existe (Configurações → Jump hosts)")
+            raise ValueError(_("jump host '{jump_host}' não existe (Configurações → Jump hosts)", jump_host=out['jump_host']))
         ov: dict[str, str] = {}
         from ..core.overrides import LEVELS
         for k, lv in zip(f.getlist("ov_key"), f.getlist("ov_level")):
@@ -2045,7 +2135,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if not k or not lv:
                 continue
             if not re.fullmatch(r"[\w .:/@\-]{1,64}", k) or lv not in LEVELS:
-                raise ValueError(f"ajuste de criticidade inválido: {k}")
+                raise ValueError(_("ajuste de criticidade inválido: {k}", k=k))
             ov[k] = lv
         out["overrides"] = ov
         tags = []
@@ -2092,7 +2182,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             try:
                 form = _device_form()
             except ValueError as exc:
-                flash(f"Não gravado: {exc}.", "error")
+                flash(_("Não gravado: {exc}.", exc=exc), "error")
                 return render_template("host_form.html", name=name, d=request.form, meta=inv_meta(),
                                        ov=dict(zip(request.form.getlist("ov_key"), request.form.getlist("ov_level")))), 400
 
@@ -2101,11 +2191,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if data.get("devices") is None:
                     data["devices"] = CommentedSeq()
                 if form["group"] and form["group"] not in (data.get("groups") or {}):
-                    raise InventoryError(f"grupo '{form['group']}' não existe no inventário")
+                    raise InventoryError(_("grupo '{group}' não existe no inventário", group=form['group']))
                 devs = data["devices"]
                 names = {str(d.get("name")).lower(): d for d in devs if isinstance(d, dict)}
                 if form["name"].lower() in names and (name is None or form["name"].lower() != name.lower()):
-                    raise InventoryError(f"já existe um equipamento '{form['name']}'")
+                    raise InventoryError(_("já existe um equipamento '{form}'", form=form['name']))
                 dport = int((data.get("defaults") or {}).get("port", 22) or 22)
                 if name is None:
                     node = CommentedMap()
@@ -2118,11 +2208,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             try:
                 inv_edit(mutate)
             except (InventoryError, ValueError) as exc:
-                flash(f"Não gravado: {exc}.", "error")
+                flash(_("Não gravado: {exc}.", exc=exc), "error")
                 return render_template("host_form.html", name=name, d=request.form, meta=inv_meta(),
                                        ov=dict(zip(request.form.getlist("ov_key"), request.form.getlist("ov_level")))), 400
             audit("equipamento-" + ("novo" if name is None else "editado"), form["name"])
-            flash(f"Equipamento {form['name']} gravado.", "ok")
+            flash(_("Equipamento {form} gravado.", form=form['name']), "ok")
             return redirect(url_for("hosts", q=form["name"]))
         d = dict(raw.get(name, {})) if name else {"port": 22}
         if isinstance(d.get("tags"), list):
@@ -2138,7 +2228,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         action = request.form.get("action", "")
         value = request.form.get("value", "").strip()
         if not sel:
-            flash("Selecione pelo menos um equipamento.", "error")
+            flash(_("Selecione pelo menos um equipamento."), "error")
             return redirect(url_for("hosts"))
         tagset: list[str] = []
         if action in ("add_tag", "remove_tag"):
@@ -2147,15 +2237,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if n_ and n_ not in tagset:
                     tagset.append(n_)
             if not tagset:
-                flash("Informe a tag.", "error")
+                flash(_("Informe a tag."), "error")
                 return redirect(url_for("hosts"))
         if action == "set_credential" and value not in (settings().get("credentials") or {}):
-            flash("Perfil de credencial inexistente.", "error")
+            flash(_("Perfil de credencial inexistente."), "error")
             return redirect(url_for("hosts"))
         if action == "set_jump":
             value = request.form.get("jump_value", "").strip()
             if value and value != "direto" and value not in (settings().get("jump_hosts") or {}):
-                flash("Jump host inexistente.", "error")
+                flash(_("Jump host inexistente."), "error")
                 return redirect(url_for("hosts"))
         wanted = {s.lower() for s in sel}
 
@@ -2196,15 +2286,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             n = inv_edit(mutate)
         except (InventoryError, ValueError) as exc:
-            flash(f"Não gravado: {exc}.", "error")
+            flash(_("Não gravado: {exc}.", exc=exc), "error")
             return redirect(url_for("hosts"))
         audit("equipamentos-lote", ",".join(sel)[:500], acao=action, valor=value)
         tl = ", ".join(tagset)
         labels = {"add_tag": f"tag(s) {tl} adicionada(s)", "remove_tag": f"tag(s) {tl} removida(s)",
                   "set_credential": f"credencial {value} aplicada", "delete": "apagados",
                   "set_jump": (f"jump host {value} vinculado" if value and value != "direto" else
-                               "acesso direto (sem jump host)" if value else "jump host removido (vale o do grupo/padrão)")}
-        flash(f"{n} equipamento(s): {labels[action]}. (tags herdadas do grupo continuam valendo)", "ok")
+                               _("acesso direto (sem jump host)") if value else _("jump host removido (vale o do grupo/padrão)"))}
+        flash(_("{n} equipamento(s): {action}. (tags herdadas do grupo continuam valendo)", n=n, action=labels[action]), "ok")
         return redirect(url_for("hosts"))
 
     @app.post("/equipamentos/<name>/apagar")
@@ -2219,7 +2309,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return False
         if inv_edit(mutate):
             audit("equipamento-apagado", name)
-            flash(f"Equipamento {name} apagado (há backup do devices.yaml).", "ok")
+            flash(_("Equipamento {v} apagado (há backup do devices.yaml).", v=name), "ok")
         return redirect(url_for("hosts"))
 
     @app.get("/equipamentos/modelo/<kind>")
@@ -2232,7 +2322,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if not f.is_file():
             f = Path(__file__).resolve().parents[2] / "inventory" / f.name
         if not f.is_file():
-            abort(404, "modelo não encontrado na instalação (inventory/devices.example.*)")
+            abort(404, _("modelo não encontrado na instalação (inventory/devices.example.*)"))
         return send_file(f, mimetype="text/csv" if kind == "csv" else "text/plain", as_attachment=True,
                          download_name=f"modelo-equipamentos.{kind}", max_age=0)
 
@@ -2253,7 +2343,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 try:
                     text = decode_upload(data, up.filename)
                 except ImportFileError as exc:
-                    flash(f"Arquivo não aceito: {exc}.", "error")
+                    flash(_("Arquivo não aceito: {exc}.", exc=exc), "error")
                     return redirect(url_for("hosts_import"))
                 token = secrets.token_hex(16)
                 fd = os.open(imp_dir / f"{token}.txt", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -2264,14 +2354,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 text = (imp_dir / f"{token}.txt").read_text(encoding="utf-8")
                 fname = request.form.get("fname", "")[:200]
             else:
-                flash("Escolha o arquivo TXT, CSV ou XLSX.", "error")
+                flash(_("Escolha o arquivo TXT, CSV ou XLSX."), "error")
                 return redirect(url_for("hosts_import"))
             sug = suggest_columns(text)
             jump_names = sorted((settings().get("jump_hosts") or {}).keys())
             jump_bad = _jump.chain_errors(settings())
             def_jump = request.form.get("jump_default", "").strip().lower()
             if def_jump and def_jump != "direto" and def_jump not in jump_names:
-                flash(f"Jump host '{def_jump}' não existe — importação sem jump host padrão.", "error")
+                flash(_("Jump host '{def_jump}' não existe — importação sem jump host padrão.", def_jump=def_jump), "error")
                 def_jump = ""
             cols = request.form.getlist("col")
             mapped = bool(cols) and len(cols) == sug["ncols"]
@@ -2285,10 +2375,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     res = parse_txt(text, jump_hosts=jump_names, default_jump=def_jump, jump_problems=jump_bad)
                     mapped = False
                 else:
-                    flash(f"Arquivo não aceito: {exc}.", "error")
+                    flash(_("Arquivo não aceito: {exc}.", exc=exc), "error")
                     return redirect(url_for("hosts_import"))
             except Exception as exc:  # noqa: BLE001
-                flash(f"Arquivo não aceito: {exc}.", "error")
+                flash(_("Arquivo não aceito: {exc}.", exc=exc), "error")
                 return redirect(url_for("hosts_import"))
             order = cols if mapped else (res.order if res.header else sug["order"])
             try:
@@ -2305,14 +2395,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 tagmap = {}
             bad = [f"{a} → {b}" for a, b in tagmap.items() if b not in existing]
             if bad:                                   # só troca por tag que já existe no inventário
-                flash(f"Troca ignorada (a tag de destino não existe no inventário): {', '.join(bad)}.", "error")
+                flash(_("Troca ignorada (a tag de destino não existe no inventário): {bad}.", bad=', '.join(bad)), "error")
                 tagmap = {a: b for a, b in tagmap.items() if b in existing}
             tag_used = apply_tag_map(res.entries, tagmap)
             only_new = request.form.get("only_new") == "1"
             replace = request.form.get("replace_tags") == "1"
             preview = request.form.get("apply") != "1"
             if preview:
-                rep, _, _ = edit_inventory(inventory_path, lambda d: apply_entries(d, res.entries, only_new, replace),
+                rep, _unused, _unused = edit_inventory(inventory_path, lambda d: apply_entries(d, res.entries, only_new, replace),
                                            dry_run=True) if inventory_path.exists() else (None, None, None)
                 return render_template("import.html", tagmap=tagmap, tag_used=tag_used, res=res, rep=rep, only_new=only_new, replace=replace,
                                        jump_names=jump_names, def_jump=def_jump,
@@ -2323,20 +2413,18 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             try:
                 rep = inv_edit(lambda d: apply_entries(d, res.entries, only_new, replace))
             except (InventoryError, ValueError) as exc:
-                flash(f"Não importado: {exc}.", "error")
+                flash(_("Não importado: {exc}.", exc=exc), "error")
                 return redirect(url_for("hosts_import"))
             (imp_dir / f"{token}.txt").unlink(missing_ok=True)
             audit("importacao", fname, added=len(rep.added), updated=len(rep.updated),
                   colunas=",".join(COLUMN_LABELS.get(c, c) for c in order) if mapped else "detectadas",
                   **({"jump_host": def_jump} if def_jump else {}),
                   **({"tags_trocadas": ", ".join(f"{a}->{b}" for a, b in tagmap.items())} if tagmap else {}))
-            flash(f"Importado: {len(rep.added)} novo(s), {len(rep.updated)} atualizado(s), "
-                  f"{len(rep.unchanged)} sem mudança.", "ok")
-            names = [*rep.added, *[n for n, _ in rep.updated]]
+            flash(_("Importado: {n} novo(s), {n2} atualizado(s), {n3} sem mudança.", n=len(rep.added), n2=len(rep.updated), n3=len(rep.unchanged)), "ok")
+            names = [*rep.added, *[n for n, _unused in rep.updated]]
             jid = start_hostkeys(names, "importação") if names else None
             if jid:
-                flash("Buscando as host keys SSH dos equipamentos importados (grava as novas e alerta se alguma "
-                      "mudou) — acompanhe em Coletas.", "ok")
+                flash(_("Buscando as host keys SSH dos equipamentos importados (grava as novas e alerta se alguma mudou) — acompanhe em Coletas."), "ok")
                 return redirect(url_for("run_view", jid=jid))
             return redirect(url_for("hosts"))
         return render_template("import.html", preview=False,
@@ -2365,7 +2453,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         new = request.form.get("new", "").strip()
         if action == "renomear":
             if not old or not normalize_tag(new):
-                flash("Informe a tag atual e a nova.", "error")
+                flash(_("Informe a tag atual e a nova."), "error")
                 return redirect(url_for("tags"))
             ch = inv_edit(lambda d: rename_tag(d, old, normalize_tag(new)))
         elif action == "remover":
@@ -2377,7 +2465,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         else:
             abort(404)
         audit("tags-" + action, old, new=new)
-        flash(f"{len(ch)} lugar(es) alterado(s) no inventário.", "ok")
+        flash(_("{n} lugar(es) alterado(s) no inventário.", n=len(ch)), "ok")
         return redirect(url_for("tags"))
 
     # ------------------------------------------------------------------ jump hosts (gateway SSH)
@@ -2385,7 +2473,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     def _jump_rows() -> list[dict[str, Any]]:
         s = settings()
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         rows = []
         for name, sp in sorted(_jump.specs(s).items()):
             rows.append({"name": name, "host": sp.host, "port": sp.port, "credential": sp.credential,
@@ -2406,22 +2494,22 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         port = f.get("port", "22").strip() or "22"
         cred = f.get("credential", "").strip()
         if not _jump.NAME_RE.match(name):
-            raise ValueError("nome: minúsculas, números, - ou _ (até 32)")
+            raise ValueError(_("nome: minúsculas, números, - ou _ (até 32)"))
         if not _jump.HOST_RE.match(host):
-            raise ValueError("host: IP ou nome DNS válido")
+            raise ValueError(_("host: IP ou nome DNS válido"))
         if not port.isdigit() or not 1 <= int(port) <= 65535:
-            raise ValueError("porta inválida")
+            raise ValueError(_("porta inválida"))
         if cred not in (settings().get("credentials") or {}):
-            raise ValueError("escolha um perfil de credencial (Configurações → Credenciais)")
+            raise ValueError(_("escolha um perfil de credencial (Configurações → Credenciais)"))
         desc = " ".join(f.get("description", "").split())[:120]
         via = f.get("via", "").strip()
         if via:
             s = settings()
             sp = _jump.specs(s)
             if via not in sp:
-                raise ValueError(f"o jump host anterior '{via}' não existe")
+                raise ValueError(_("o jump host anterior '{via}' não existe", via=via))
             if via == name or via == f.get("old", ""):
-                raise ValueError("o jump host não pode passar por ele mesmo")
+                raise ValueError(_("o jump host não pode passar por ele mesmo"))
             # cadeia simulada com a alteração: laço ou mais de MAX_HOPS são recusados antes de gravar
             sim = {k: v for k, v in sp.items() if k != f.get("old", "")}
             sim[name] = _jump.JumpSpec(name, host, int(port), cred, via=via)
@@ -2449,7 +2537,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             jf = _jump_form()
         except ValueError as exc:
-            flash(f"Não gravado: {exc}.", "error")
+            flash(_("Não gravado: {exc}.", exc=exc), "error")
             return redirect(url_for("jump_hosts"))
 
         def mutate(data):
@@ -2458,7 +2546,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 data["jump_hosts"] = CommentedMap()
             jh = data["jump_hosts"]
             if jf["name"] in jh and jf["name"] != old:
-                raise ValueError(f"já existe o jump host '{jf['name']}'")
+                raise ValueError(_("já existe o jump host '{jf}'", jf=jf['name']))
             node = CommentedMap([("host", jf["host"]), ("port", jf["port"]), ("credential", jf["credential"]),
                                  ("learn_host_keys", jf["learn_host_keys"])])
             if jf["via"]:
@@ -2472,44 +2560,44 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                         other["via"] = jf["name"]
             jh[jf["name"]] = node
         if old and old != jf["name"]:
-            devs, _ = devices_safe()
+            devs, _unused = devices_safe()
             if any(d.jump_host == old for d in devs):
-                flash(f"O jump host {old} está em uso: troque nos equipamentos antes de renomear.", "error")
+                flash(_("O jump host {old} está em uso: troque nos equipamentos antes de renomear.", old=old), "error")
                 return redirect(url_for("jump_hosts"))
         try:
             settings_edit(mutate)
         except Exception as exc:  # noqa: BLE001
-            flash(f"Não gravado: {exc}.", "error")
+            flash(_("Não gravado: {exc}.", exc=exc), "error")
             return redirect(url_for("jump_hosts"))
         audit("jump-host-" + ("editado" if old else "novo"), jf["name"], host=f"{jf['host']}:{jf['port']}",
               credencial=jf["credential"], aprende_chaves=jf["learn_host_keys"], via=jf["via"] or "-")
-        flash(f"Jump host {jf['name']} gravado.", "ok")
+        flash(_("Jump host {jf} gravado.", jf=jf['name']), "ok")
         return redirect(url_for("jump_hosts"))
 
     @app.post("/jump-hosts/<name>/apagar")
     @admin_required
     def jump_delete(name: str):
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         used = [d.name for d in devs if d.jump_host == name]
         if used:
-            flash(f"O jump host {name} é usado por {len(used)} equipamento(s); desvincule antes.", "error")
+            flash(_("O jump host {v} é usado por {n} equipamento(s); desvincule antes.", v=name, n=len(used)), "error")
             return redirect(url_for("jump_hosts"))
         feeds = _jump.users_of(name, settings())
         if feeds:
-            flash(f"Os jump hosts {', '.join(feeds)} passam por {name}; troque o 'via' deles antes.", "error")
+            flash(_("Os jump hosts {feeds} passam por {v}; troque o 'via' deles antes.", feeds=', '.join(feeds), v=name), "error")
             return redirect(url_for("jump_hosts"))
 
         def mutate(data):
             if name not in (data.get("jump_hosts") or {}):
-                raise ValueError("não existe")
+                raise ValueError(_("não existe"))
             del data["jump_hosts"][name]
         try:
             settings_edit(mutate)
         except Exception as exc:  # noqa: BLE001
-            flash(f"Não apagado: {exc}.", "error")
+            flash(_("Não apagado: {exc}.", exc=exc), "error")
             return redirect(url_for("jump_hosts"))
         audit("jump-host-apagado", name)
-        flash(f"Jump host {name} apagado.", "ok")
+        flash(_("Jump host {v} apagado.", v=name), "ok")
         return redirect(url_for("jump_hosts"))
 
     @app.post("/jump-hosts/<name>/testar")
@@ -2523,7 +2611,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         ssh_cfg = s.get("ssh") or {}
         res: dict[str, Any] = {"name": name, "steps": []}
         if sp.via:
-            res["steps"].append(("ok", f"Caminho: {_jump.chain_text(name, s)} (alcançado por {sp.via})."))
+            res["steps"].append(("ok", _("Caminho: {s} (alcançado por {via}).", s=_jump.chain_text(name, s), via=sp.via)))
             _jump.close_all()
         try:
             key = _jump.hop_key(name, dict(s, _env=_dotenv()), timeout=float(ssh_cfg.get("conn_timeout", 15)))
@@ -2531,48 +2619,42 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             known = _jump._host_keys(ssh_cfg).lookup(_jump.hostspec(sp.host, sp.port))
             res["known"] = bool(known) and any(k.asbytes() == key.asbytes() for k in known.values())
             res["mismatch"] = bool(known) and not res["known"]
-            res["steps"].append(("ok", f"Jump host respondeu: chave {key.get_name()} {res['fp']}"))
+            res["steps"].append(("ok", _("Jump host respondeu: chave {get_name} {fp}", get_name=key.get_name(), fp=res['fp'])))
         except Exception as exc:  # noqa: BLE001
             _jump.close_all()
-            res["steps"].append(("erro", f"Não consegui conectar em {sp.host}:{sp.port}"
-                                         + (f" (por {sp.via})" if sp.via else "") + f": {exc}"))
+            res["steps"].append(("erro", _("Não consegui conectar em {host}:{port}", host=sp.host, port=sp.port)
+                                         + (_(" (por {via})", via=sp.via) if sp.via else "") + f": {exc}"))
             return render_template("jump_hosts.html", max_hops=_jump.MAX_HOPS, rows=_jump_rows(), creds=sorted((s.get("credentials") or {})),
                                    test=res, strict=ssh_cfg.get("strict_host_key_checking", True))
         if res["mismatch"]:
-            res["steps"].append(("erro", "A chave é DIFERENTE da gravada no known_hosts (troca de servidor ou "
-                                         "ataque) — confira antes de qualquer coisa."))
+            res["steps"].append(("erro", _("A chave é DIFERENTE da gravada no known_hosts (troca de servidor ou ataque) — confira antes de qualquer coisa.")))
         elif not res["known"] and ssh_cfg.get("strict_host_key_checking", True):
-            res["steps"].append(("alerta", "Chave ainda não está no known_hosts: confira a fingerprint com quem "
-                                           "administra o jump host e clique em Confiar."))
+            res["steps"].append(("alerta", _("Chave ainda não está no known_hosts: confira a fingerprint com quem administra o jump host e clique em Confiar.")))
         elif _profile_issue(sp.credential, s):
-            res["steps"].append(("erro", f"Login não testado: {_profile_issue(sp.credential, s)}."))
+            res["steps"].append(("erro", _("Login não testado: {s}.", s=_profile_issue(sp.credential, s))))
         else:
             _jump.close_all()
             try:
                 c = _jump.client(name, s, env=_dotenv())
                 kf = ((s.get("credentials") or {}).get(sp.credential) or {}).get("key_file")
-                res["steps"].append(("ok", f"Login com o perfil {sp.credential} aceito"
-                                           + (" (chave SSH)." if kf else ".")))
+                res["steps"].append(("ok", _("Login com o perfil {credential} aceito", credential=sp.credential)
+                                           + (_(" (chave SSH).") if kf else ".")))
                 try:
                     _i, out, _e = c.exec_command("command -v ssh-keygen || echo SEM", timeout=10)
                     has = "SEM" not in out.read(4096).decode("utf-8", "replace")
                 except Exception:  # noqa: BLE001 — sem exec (só encaminhamento ou só SFTP)
                     has = None
                 if has:
-                    res["steps"].append(("ok", "ssh-keygen disponível: dá para aprender as chaves que o jump host "
-                                               "já conhece."))
+                    res["steps"].append(("ok", _("ssh-keygen disponível: dá para aprender as chaves que o jump host já conhece.")))
                 else:
                     try:
                         c.open_sftp().close()
                         sftp_ok = True
                     except Exception:  # noqa: BLE001
                         sftp_ok = False
-                    why = "Sem ssh-keygen no jump host" if has is False else "O jump host não aceita comandos"
-                    res["steps"].append(("ok", f"{why}: o toolkit lê o known_hosts dele por SFTP (fallback) para "
-                                               "aprender as chaves.") if sftp_ok else
-                                        ("alerta", f"{why} e não tem SFTP: as chaves dos equipamentos precisam estar "
-                                                   "no known_hosts deste servidor (Host keys → Buscar). Instale o "
-                                                   "openssh-client no jump host para o aprendizado funcionar."))
+                    why = _("Sem ssh-keygen no jump host") if has is False else _("O jump host não aceita comandos")
+                    res["steps"].append(("ok", _("{why}: o toolkit lê o known_hosts dele por SFTP (fallback) para aprender as chaves.", why=why)) if sftp_ok else
+                                        ("alerta", _("{why} e não tem SFTP: as chaves dos equipamentos precisam estar no known_hosts deste servidor (Host keys → Buscar). Instale o openssh-client no jump host para o aprendizado funcionar.", why=why)))
             except Exception as exc:  # noqa: BLE001
                 res["steps"].append(("erro", str(exc)))
             finally:
@@ -2592,13 +2674,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         r = _jump.test_chain(name, s, env=_dotenv(), timeout=float(ssh_cfg.get("conn_timeout", 15)))
         res: dict[str, Any] = {"name": name, "steps": [], "chain": r}
         if r.get("error"):
-            res["steps"].append(("erro", f"Caminho inválido: {r['error']}"))
+            res["steps"].append(("erro", _("Caminho inválido: {error}", error=r['error'])))
         elif r["ok"]:
-            res["steps"].append(("ok", f"Caminho completo: {' → '.join(r['path'])} ({len(r['path'])} saltos)."))
+            res["steps"].append(("ok", _("Caminho completo: {path} ({n} saltos).", path=' → '.join(r['path']), n=len(r['path']))))
         else:
             h = r["hops"][-1]
-            res["steps"].append(("erro", f"Parou no salto {h['n']} de {len(r['path'])} ({h['name']}), etapa "
-                                         f"{h['etapa']}: {h['msg']}."))
+            res["steps"].append(("erro", _("Parou no salto {n} de {n2} ({h}), etapa {etapa}: {msg}.", n=h['n'], n2=len(r['path']), h=h['name'], etapa=h['etapa'], msg=h['msg'])))
         audit("jump-host-teste-caminho", name, caminho=" > ".join(r.get("path") or []),
               resultado="ok" if r["ok"] else f"parou em {r.get('stopped') or name}")
         return render_template("jump_hosts.html", max_hops=_jump.MAX_HOPS, rows=_jump_rows(),
@@ -2617,23 +2698,22 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             key = _jump.hop_key(name, dict(s, _env=_dotenv()), timeout=float(ssh_cfg.get("conn_timeout", 15)))
         except Exception as exc:  # noqa: BLE001
-            flash(f"Não consegui conectar em {sp.host}:{sp.port}: {exc}", "error")
+            flash(_("Não consegui conectar em {host}:{port}: {exc}", host=sp.host, port=sp.port, exc=exc), "error")
             return redirect(url_for("jump_hosts"))
         finally:
             _jump.close_all()
         fp = _jump.fingerprint(key)
         if fp != want:
-            flash("A chave mudou entre o teste e a confirmação — nada foi gravado. Teste de novo.", "error")
+            flash(_("A chave mudou entre o teste e a confirmação — nada foi gravado. Teste de novo."), "error")
             return redirect(url_for("jump_hosts"))
         known = _jump._host_keys(ssh_cfg).lookup(_jump.hostspec(sp.host, sp.port))
         if known:
-            flash("Já existe outra chave gravada para este jump host no known_hosts — remova a antiga "
-                  "(Host keys) antes de confiar numa nova.", "error")
+            flash(_("Já existe outra chave gravada para este jump host no known_hosts — remova a antiga (Host keys) antes de confiar numa nova."), "error")
             return redirect(url_for("jump_hosts"))
         path = _jump.save_known_host(ssh_cfg, sp.host, sp.port, key, note=f"jump host {name} confirmado no painel "
                                      f"por {g.user['name']} ({fp})")
         audit("jump-host-confiar", name, chave=f"{key.get_name()} {fp}", arquivo=str(path))
-        flash(f"Chave {fp} do jump host {name} gravada em {path}.", "ok")
+        flash(_("Chave {fp} do jump host {v} gravada em {path}.", fp=fp, v=name, path=path), "ok")
         return redirect(url_for("jump_hosts"))
 
     # ------------------------------------------------------------------ credenciais
@@ -2641,7 +2721,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @admin_required
     def credentials(ctest: dict[str, Any] | None = None):
         s = settings()
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         have = envfile.defined(env_path)
         rows = []
         for name, cfg in sorted((s.get("credentials") or {}).items()):
@@ -2731,28 +2811,26 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         s = s or settings()
         cfg = (s.get("credentials") or {}).get(profile)
         if cfg is None:
-            return f"o perfil '{profile}' não existe (Configurações → Credenciais)"
+            return _("o perfil '{profile}' não existe (Configurações → Credenciais)", profile=profile)
         cfg = cfg or {}
         env = _dotenv()
         unreadable = env_path.exists() and not os.access(env_path, os.R_OK)
-        where = (f"o painel não consegue ler {env_path} (dono/permissão: o arquivo precisa ser do usuário do "
-                 f"serviço, chmod 600)") if unreadable else ""
+        where = (_("o painel não consegue ler {env_path} (dono/permissão: o arquivo precisa ser do usuário do serviço, chmod 600)", env_path=env_path)) if unreadable else ""
 
         def has(var: Any) -> bool:
             return bool(var) and bool(env.get(str(var)) or os.environ.get(str(var)))
         if not cfg.get("username") and not has(cfg.get("username_env")):
-            return where or (f"o perfil '{profile}' está sem usuário — Credenciais → {profile} → Gravar usuário")
+            return where or (_("o perfil '{profile}' está sem usuário — Credenciais → {profile} → Gravar usuário", profile=profile))
         kf = cfg.get("key_file")
         if kf:
             k = Path(str(kf)).expanduser()
             if not k.is_file() or not os.access(k, os.R_OK):
-                return f"a chave {k} do perfil '{profile}' não existe ou o serviço não consegue ler"
+                return _("a chave {k} do perfil '{profile}' não existe ou o serviço não consegue ler", k=k, profile=profile)
             if cfg.get("key_passphrase_env") and not has(cfg["key_passphrase_env"]):
-                return where or f"a senha da chave do perfil '{profile}' ({cfg['key_passphrase_env']}) não está no .env"
+                return where or _("a senha da chave do perfil '{profile}' ({key_passphrase_env}) não está no .env", profile=profile, key_passphrase_env=cfg['key_passphrase_env'])
             return ""
         if not has(cfg.get("password_env")):
-            return where or (f"o perfil '{profile}' está sem senha — Credenciais → {profile} → senha / chave → "
-                             f"Gravar senha (ou Gerar chave ed25519)")
+            return where or (_("o perfil '{profile}' está sem senha — Credenciais → {profile} → senha / chave → Gravar senha (ou Gerar chave ed25519)", profile=profile))
         return ""
 
     def _login_test(dev: Any, profile: str, s: dict[str, Any]) -> dict[str, Any]:
@@ -2766,12 +2844,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                "platform": dev.platform_label, "via": dev.jump_host, "steps": [], "ok": False}
         issue = _profile_issue(profile, s)
         jspec = _jump.specs(s).get(dev.jump_host) if dev.jump_host else None
-        jissue = (f"o jump host '{dev.jump_host}' não existe (Configurações → Jump hosts)" if dev.jump_host and
+        jissue = (_("o jump host '{jump_host}' não existe (Configurações → Jump hosts)", jump_host=dev.jump_host) if dev.jump_host and
                   jspec is None else _profile_issue(jspec.credential, s) if jspec else "")
         if issue:
-            res["steps"].append(("erro", f"Login não testado: {issue}."))
+            res["steps"].append(("erro", _("Login não testado: {issue}.", issue=issue)))
         elif jissue:
-            res["steps"].append(("erro", f"Login não testado: jump host {dev.jump_host}: {jissue}."))
+            res["steps"].append(("erro", _("Login não testado: jump host {jump_host}: {jissue}.", jump_host=dev.jump_host, jissue=jissue)))
         else:
             env = _dotenv()
             run_s = dict(s, _env=env)
@@ -2780,15 +2858,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 cred = resolve_credential(profile, run_s, interactive=False, env=env)
                 res["method"] = "chave SSH" if cred.key_file else "senha"
                 if dev.jump_host:
-                    res["steps"].append(("ok", f"Acesso pelo jump host {dev.jump_host}."))
+                    res["steps"].append(("ok", _("Acesso pelo jump host {jump_host}.", jump_host=dev.jump_host)))
                 with SSHSession(dev, cred, s["ssh"], settings=run_s) as sess:
                     res["elapsed"] = _time.monotonic() - t0
                     if sess.jump_key == "aprendida":
-                        res["steps"].append(("ok", "Host key do equipamento aceita: o jump host já a conhecia "
-                                                   "(gravada no known_hosts)."))
+                        res["steps"].append(("ok", _("Host key do equipamento aceita: o jump host já a conhecia (gravada no known_hosts).")))
                     prompt = (getattr(sess.conn, "base_prompt", "") or "").strip()
-                    res["steps"].append(("ok", f"Login aceito com o perfil {profile} ({res['method']}) em "
-                                               f"{res['elapsed']:.1f}s" + (f" — prompt {prompt}" if prompt else "")
+                    res["steps"].append(("ok", _("Login aceito com o perfil {profile} ({method}) em {elapsed:.1f}s", profile=profile, method=res['method'], elapsed=res['elapsed']) + (_(" — prompt {prompt}", prompt=prompt) if prompt else "")
                                          + "."))
                     try:
                         info = sess.ssh_info() or {}
@@ -2800,7 +2876,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 res["elapsed"] = _time.monotonic() - t0
                 msg = classify_error(exc)
                 if "Host key desconhecida" in msg:
-                    msg += " Busque a chave em Equipamentos → Host keys → Buscar as que faltam e teste de novo."
+                    msg += _(" Busque a chave em Equipamentos → Host keys → Buscar as que faltam e teste de novo.")
                 res["steps"].append(("erro", msg))
             finally:
                 if dev.jump_host:
@@ -2819,7 +2895,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def _ssh_rows() -> dict[str, Any]:
         from ..core.sshlegacy import SshAlgos
         data = SshAlgos(state_dir).load()
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         raw = {str(x.get("name")): x for x in (raw_inventory().get("devices") or []) if isinstance(x, dict)}
         glob = bool((settings().get("ssh") or {}).get("legacy_algorithms", True))
         rows, modern = [], 0
@@ -2848,7 +2924,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             names = [n for n in request.form.getlist("name") if DEVICE_NAME_RE.match(n)][:2000]
             if action in ("liberar", "remover"):
                 if not names:
-                    flash("Marque ao menos um equipamento.", "error")
+                    flash(_("Marque ao menos um equipamento."), "error")
                     return redirect(url_for("ssh_sha1_page"))
                 want = set(names)
 
@@ -2864,16 +2940,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     return n
                 inv_edit(mutate)
                 audit("ssh-sha1-" + action, f"{len(names)} equipamento(s)", equipamentos=",".join(names)[:500])
-                flash(("SHA-1 liberado (legacy_ssh: true) em " if action == "liberar" else
-                       "Exceção legacy_ssh removida de ") + f"{len(names)} equipamento(s).", "ok")
+                flash((_("SHA-1 liberado (legacy_ssh: true) em ") if action == "liberar" else
+                       _("Exceção legacy_ssh removida de ")) + _("{n} equipamento(s).", n=len(names)), "ok")
                 return redirect(url_for("ssh_sha1_page"))
             if action == "verificar":
-                devs, _ = devices_safe()
+                devs, _unused = devices_safe()
                 if not devs:
-                    flash("Nenhum equipamento no inventário.", "error")
+                    flash(_("Nenhum equipamento no inventário."), "error")
                     return redirect(url_for("ssh_sha1_page"))
                 if not _sha1_lock.acquire(blocking=False):
-                    flash("Já há uma verificação rodando.", "error")
+                    flash(_("Já há uma verificação rodando."), "error")
                     return redirect(url_for("ssh_sha1_page"))
                 s, who, ip = settings(), g.user["name"], request.remote_addr or ""
                 workers = int((s.get("general") or {}).get("workers") or 10)
@@ -2903,15 +2979,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 th.start()
                 th.join(timeout=8.0)
                 if th.is_alive():
-                    flash(f"Verificação iniciada em {len(devs)} equipamento(s) (só a troca de chaves SSH, sem "
-                          "login). A página atualiza sozinha até terminar.", "ok")
+                    flash(_("Verificação iniciada em {n} equipamento(s) (só a troca de chaves SSH, sem login). A página atualiza sozinha até terminar.", n=len(devs)), "ok")
                 return redirect(url_for("ssh_sha1_page"))
             if action in ("desligar-global", "ligar-global"):
                 st = _ssh_rows()
                 if action == "desligar-global" and st["missing"] and request.form.get("forcar") != "1":
-                    flash(f"{len(st['missing'])} equipamento(s) ainda negociam SHA-1 sem a exceção legacy_ssh: "
-                          f"{', '.join(st['missing'][:10])}{'…' if len(st['missing']) > 10 else ''}. Libere neles "
-                          "primeiro (senão deixam de conectar) ou confirme marcando 'desligar mesmo assim'.", "error")
+                    flash(_("{n} equipamento(s) ainda negociam SHA-1 sem a exceção legacy_ssh: {missing}{v}. Libere neles primeiro (senão deixam de conectar) ou confirme marcando 'desligar mesmo assim'.", n=len(st['missing']), missing=', '.join(st['missing'][:10]), v='…' if len(st['missing']) > 10 else ''), "error")
                     return redirect(url_for("ssh_sha1_page"))
                 val = action == "ligar-global"
 
@@ -2922,12 +2995,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     data["ssh"]["legacy_algorithms"] = val
                 settings_edit(mutate_s, origin="Equipamentos → SSH com SHA-1")
                 audit("ssh-sha1-global", "ligado" if val else "desligado")
-                flash("SHA-1 " + ("liberado para todos os equipamentos (ssh.legacy_algorithms: true)." if val else
-                                  "desligado; continua só nos equipamentos com legacy_ssh: true."), "ok")
+                flash(_("SHA-1 ") + (_("liberado para todos os equipamentos (ssh.legacy_algorithms: true).") if val else
+                                  _("desligado; continua só nos equipamentos com legacy_ssh: true.")), "ok")
                 return redirect(url_for("ssh_sha1_page"))
             abort(400)
         st = _ssh_rows()
-        page, P = paginate(st["rows"], "equipamento(s)")
+        page, P = paginate(st["rows"], _("equipamento(s)"))
         return render_template("ssh_sha1.html", rows=page, P=P, **{k: v for k, v in st.items() if k != "rows"},
                                nlegacy=len(st["rows"]), scan=dict(_sha1_scan))
 
@@ -2939,7 +3012,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         (acesso total). Perfil de credencial e jump host aparecem só para quem tem acesso total."""
         st = _authfails()
         items = st.load()
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         by = {d.name: d for d in devs}
         if devs:                                # saiu do inventário: fora da tela
             items = {k: v for k, v in items.items() if k in by}
@@ -2953,11 +3026,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 for k in ("credential", "credential_now", "jump_host", "jump_now"):
                     row[k] = ""
             rows.append(row)
-        page, P = paginate(rows, "equipamento(s)")
+        page, P = paginate(rows, _("equipamento(s)"))
         return render_template("auth_failures.html", rows=page, P=P, total=len(rows), last=g.pop("_af_last", None))
 
     def _af_test(name: str, st: AuthFailures, s: dict[str, Any]) -> dict[str, Any] | None:
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         dev = next((d for d in devs if d.name == name), None)
         if dev is None:
             st.remove(name)
@@ -2980,7 +3053,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def auth_failures_test():
         s = settings()
         st = _authfails()
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         if devs:                                # limpa quem saiu do inventário (a tela só esconde)
             gone = [n for n in st.load() if n not in {d.name for d in devs}]
             if gone:
@@ -2990,7 +3063,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         names = list(st.load()) if request.form.get("all") == "1" else [request.form.get("name", "")]
         names = [n for n in names if n in st.load()][:50]
         if not names:
-            flash("Equipamento não está na lista.", "error")
+            flash(_("Equipamento não está na lista."), "error")
             return redirect(url_for("auth_failures_page"))
         ok, fail = [], []
         for n in names:
@@ -3001,16 +3074,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if len(names) == 1 and (ok or fail):
             n, res = (ok or fail)[0]
             if ok:
-                flash(f"{n}: login aceito com o perfil {res['profile']} ({res.get('method', '')}) — saiu da lista.",
+                flash(_("{n}: login aceito com o perfil {profile} ({method}) — saiu da lista.", n=n, profile=res['profile'], method=res.get('method', '')),
                       "ok")
             else:
-                flash(f"{n}: continua falhando — {res['steps'][-1][1]}", "error")
+                flash(_("{n}: continua falhando — {steps}", n=n, steps=res['steps'][-1][1]), "error")
         else:
             if ok:
-                flash(f"Login aceito em {len(ok)} equipamento(s), que saíram da lista: "
-                      f"{', '.join(n for n, _ in ok)}.", "ok")
+                flash(_("Login aceito em {n} equipamento(s), que saíram da lista: {ok}.", n=len(ok), ok=', '.join(n for n, _unused in ok)), "ok")
             if fail:
-                flash(f"{len(fail)} equipamento(s) continuam falhando: {', '.join(n for n, _ in fail)}.", "error")
+                flash(_("{n} equipamento(s) continuam falhando: {fail}.", n=len(fail), fail=', '.join(n for n, _unused in fail)), "error")
         return redirect(url_for("auth_failures_page"))
 
     @app.post("/credenciais/<name>/testar")
@@ -3020,12 +3092,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         import dataclasses
         s = settings()
         _profile(name)
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         dname = request.form.get("device", "").strip()
         dev = next((d for d in devs if d.name == dname), None) or \
             next((d for d in devs if d.name.lower() == dname.lower()), None)
         if dev is None:
-            flash(f"Equipamento '{dname}' não está no inventário — escolha um da lista.", "error")
+            flash(_("Equipamento '{dname}' não está no inventário — escolha um da lista.", dname=dname), "error")
             return redirect(url_for("credentials") + f"#perfil-{name}")
         res = _login_test(dataclasses.replace(dev, credential=name), name, s)
         audit("credencial-teste", name, equipamento=dev.name, resultado="ok" if res["ok"] else "falha",
@@ -3041,36 +3113,35 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         kd = _keys_dir()
         if action == "gerar":
             if cfg.get("key_file"):
-                flash(f"O perfil {name} já usa a chave {cfg['key_file']}: remova antes de gerar outra.", "error")
+                flash(_("O perfil {v} já usa a chave {key_file}: remova antes de gerar outra.", v=name, key_file=cfg['key_file']), "error")
                 return redirect(url_for("credentials"))
             try:
                 key_path, kp = str(_gen_key(name)), None
             except FileExistsError as exc:
-                flash(f"Já existe {exc}: apague o arquivo no servidor ou use-o em 'Usar chave do servidor'.", "error")
+                flash(_("Já existe {exc}: apague o arquivo no servidor ou use-o em 'Usar chave do servidor'.", exc=exc), "error")
                 return redirect(url_for("credentials"))
         elif action == "usar":
             key_path = request.form.get("key_file", "").strip()
             kp = request.form.get("passphrase", "")
             kf = Path(key_path).expanduser()
             if not key_path or not kf.is_absolute() or ".." in kf.parts:
-                flash("Informe o caminho completo da chave privada no servidor (ex.: /opt/sistemas/noc-toolkit/"
-                      "state/ssh_keys/bastiao_ed25519).", "error")
+                flash(_("Informe o caminho completo da chave privada no servidor (ex.: /opt/sistemas/noc-toolkit/state/ssh_keys/bastiao_ed25519)."), "error")
                 return redirect(url_for("credentials"))
             if not kf.is_file():
-                flash(f"Arquivo não encontrado (ou sem permissão para o serviço ler): {kf}.", "error")
+                flash(_("Arquivo não encontrado (ou sem permissão para o serviço ler): {kf}.", kf=kf), "error")
                 return redirect(url_for("credentials"))
             if kf.stat().st_mode & 0o077:
-                flash(f"{kf} pode ser lida por outros usuários: rode chmod 600 {kf} (o SSH recusa chave aberta).",
+                flash(_("{kf} pode ser lida por outros usuários: rode chmod 600 {kf} (o SSH recusa chave aberta).", kf=kf),
                       "error")
                 return redirect(url_for("credentials"))
             try:
                 import paramiko
                 paramiko.PKey.from_path(str(kf), passphrase=(kp.encode() if kp else None))
             except paramiko.PasswordRequiredException:
-                flash("A chave é protegida por senha: informe a senha da chave.", "error")
+                flash(_("A chave é protegida por senha: informe a senha da chave."), "error")
                 return redirect(url_for("credentials"))
             except Exception:  # noqa: BLE001 — não mostra nada do conteúdo
-                flash("O arquivo não é uma chave privada SSH válida (ou a senha da chave está errada).", "error")
+                flash(_("O arquivo não é uma chave privada SSH válida (ou a senha da chave está errada)."), "error")
                 return redirect(url_for("credentials"))
             key_path = str(kf)
         elif action == "remover":
@@ -3089,8 +3160,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     f.unlink(missing_ok=True)
                 removed = True
             audit("credencial-chave-removida", name, arquivo=old, apagada=removed)
-            flash(f"Chave SSH tirada do perfil {name}" + (" (e apagada do servidor)." if removed else
-                                                          f"; o arquivo {old} foi mantido."), "ok")
+            flash(_("Chave SSH tirada do perfil {v}", v=name) + (_(" (e apagada do servidor).") if removed else
+                                                          _("; o arquivo {old} foi mantido.", old=old)), "ok")
             return redirect(url_for("credentials"))
         else:
             abort(400)
@@ -3106,14 +3177,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             settings_edit(mutate)
         except Exception as exc:  # noqa: BLE001
-            flash(f"Não gravado: {exc}.", "error")
+            flash(_("Não gravado: {exc}.", exc=exc), "error")
             return redirect(url_for("credentials"))
         if kp:
             envfile.set_var(env_path, var, kp)
         audit("credencial-chave-" + ("gerada" if action == "gerar" else "definida"), name, arquivo=key_path,
               senha_da_chave=bool(kp))
-        flash(f"Perfil {name} passa a entrar com a chave {key_path}" + (
-            ". Copie a chave pública abaixo para o ~/.ssh/authorized_keys do usuário no jump host/equipamento."
+        flash(_("Perfil {v} passa a entrar com a chave {key_path}", v=name, key_path=key_path) + (
+            _(". Copie a chave pública abaixo para o ~/.ssh/authorized_keys do usuário no jump host/equipamento.")
             if action == "gerar" else "."), "ok")
         return redirect(url_for("credentials") + f"#perfil-{name}")
 
@@ -3153,15 +3224,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if auth not in ("senha", "chave", "depois"):
             abort(400)
         if auth == "senha" and (not pw or pw != request.form.get("confirm", pw)):
-            flash("Informe a senha (e a mesma na confirmação) — ou escolha entrar por chave SSH.", "error")
+            flash(_("Informe a senha (e a mesma na confirmação) — ou escolha entrar por chave SSH."), "error")
             return redirect(url_for("credentials"))
         if auth != "senha":
             pw = ""
         if not PROFILE_RE.match(name):
-            flash("Nome do perfil: letras minúsculas, números, - ou _ (até 32).", "error")
+            flash(_("Nome do perfil: letras minúsculas, números, - ou _ (até 32)."), "error")
             return redirect(url_for("credentials"))
         if not user or len(user) > 64 or any(c in user for c in " \r\n\t:"):
-            flash("Usuário SSH inválido.", "error")
+            flash(_("Usuário SSH inválido."), "error")
             return redirect(url_for("credentials"))
         var = "NOC_" + re.sub(r"[^A-Z0-9]", "_", name.upper()) + "_PASSWORD"
 
@@ -3170,20 +3241,19 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if data.get("credentials") is None:
                 data["credentials"] = CommentedMap()
             if name in data["credentials"]:
-                raise ValueError(f"o perfil '{name}' já existe")
+                raise ValueError(_("o perfil '{v}' já existe", v=name))
             data["credentials"][name] = CommentedMap([("username", user), ("password_env", var)])
             return name
         try:
             settings_edit(mutate)
         except (ValueError, Exception) as exc:  # noqa: BLE001
-            flash(f"Não gravado: {exc}.", "error")
+            flash(_("Não gravado: {exc}.", exc=exc), "error")
             return redirect(url_for("credentials"))
         if pw:
             try:
                 envfile.set_var(env_path, var, pw)
             except (OSError, ValueError) as exc:
-                flash(f"Perfil {name} criado, mas a senha NÃO foi gravada no {env_path}: {exc}. Confira dono e "
-                      "permissão do arquivo (do usuário do serviço, chmod 600) e grave a senha de novo.", "error")
+                flash(_("Perfil {v} criado, mas a senha NÃO foi gravada no {env_path}: {exc}. Confira dono e permissão do arquivo (do usuário do serviço, chmod 600) e grave a senha de novo.", v=name, env_path=env_path, exc=exc), "error")
                 return redirect(url_for("credentials") + f"#perfil-{name}")
         key = None
         if auth == "chave":
@@ -3192,7 +3262,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             except FileExistsError as exc:
                 key = Path(str(exc))           # sobrou de um perfil apagado com o mesmo nome: reaproveita
             except OSError as exc:
-                flash(f"Perfil {name} criado, mas a chave não foi gerada: {exc}.", "error")
+                flash(_("Perfil {v} criado, mas a chave não foi gerada: {exc}.", v=name, exc=exc), "error")
                 return redirect(url_for("credentials") + f"#perfil-{name}")
 
             def mutate_key(data):
@@ -3203,12 +3273,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         audit("credencial-nova", name, senha=bool(pw), chave=bool(key))
         issue = _profile_issue(name)
         if key is not None:
-            flash(f"Perfil {name} criado com chave SSH. Copie a chave pública (abaixo, em \"chave pública\") para o "
-                  f"~/.ssh/authorized_keys do usuário {user} no jump host/equipamento.", "ok")
+            flash(_("Perfil {v} criado com chave SSH. Copie a chave pública (abaixo, em \"chave pública\") para o ~/.ssh/authorized_keys do usuário {user} no jump host/equipamento.", v=name, user=user), "ok")
         elif issue:
-            flash(f"Perfil {name} criado, mas ainda não dá para usar: {issue}.", "error")
+            flash(_("Perfil {v} criado, mas ainda não dá para usar: {issue}.", v=name, issue=issue), "error")
         else:
-            flash(f"Perfil {name} criado e pronto: senha gravada no .env (as coletas, o cron e o painel já usam).",
+            flash(_("Perfil {v} criado e pronto: senha gravada no .env (as coletas, o cron e o painel já usam).", v=name),
                   "ok")
         return redirect(url_for("credentials") + f"#perfil-{name}")
 
@@ -3227,18 +3296,18 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if request.form.get("clear") == "1":
             envfile.set_var(env_path, var, None)
             audit("credencial-senha-removida", name)
-            flash(f"Senha do perfil {name} removida do .env.", "ok")
+            flash(_("Senha do perfil {v} removida do .env.", v=name), "ok")
         elif not pw or pw != request.form.get("confirm", ""):
-            flash("Senha vazia ou a confirmação não confere.", "error")
+            flash(_("Senha vazia ou a confirmação não confere."), "error")
         else:
             try:
                 envfile.set_var(env_path, var, pw)
             except (ValueError, OSError) as exc:
-                flash(f"Não gravado no {env_path}: {exc}. Confira dono e permissão (usuário do serviço, chmod 600).",
+                flash(_("Não gravado no {env_path}: {exc}. Confira dono e permissão (usuário do serviço, chmod 600).", env_path=env_path, exc=exc),
                       "error")
                 return redirect(url_for("credentials"))
             audit("credencial-senha", name)
-            flash(f"Senha do perfil {name} gravada no .env (vale para as próximas coletas).", "ok")
+            flash(_("Senha do perfil {v} gravada no .env (vale para as próximas coletas).", v=name), "ok")
         return redirect(url_for("credentials"))
 
     @app.post("/credenciais/<name>/usuario")
@@ -3247,7 +3316,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         _profile(name)
         user = request.form.get("username", "").strip()
         if not user or len(user) > 64 or any(c in user for c in " \r\n\t:"):
-            flash("Usuário SSH inválido.", "error")
+            flash(_("Usuário SSH inválido."), "error")
             return redirect(url_for("credentials"))
 
         def mutate(data):
@@ -3256,22 +3325,21 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             _cred_drop(p, name, "username_env")
         settings_edit(mutate)
         audit("credencial-usuario", name)
-        flash(f"Usuário do perfil {name} alterado.", "ok")
+        flash(_("Usuário do perfil {v} alterado.", v=name), "ok")
         return redirect(url_for("credentials"))
 
     @app.post("/credenciais/<name>/apagar")
     @admin_required
     def credential_delete(name: str):
         cfg = _profile(name)
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         used = [d.name for d in devs if d.credential == name]
         if used:
-            flash(f"O perfil {name} é usado por {len(used)} equipamento(s); troque a credencial deles antes.", "error")
+            flash(_("O perfil {v} é usado por {n} equipamento(s); troque a credencial deles antes.", v=name, n=len(used)), "error")
             return redirect(url_for("credentials"))
 
         if name in (DEFAULTS.get("credentials") or {}):
-            flash(f"O perfil {name} é o padrão interno do toolkit e não pode ser apagado (ele volta a valer sozinho). "
-                  f"Para não usar, troque a credencial dos equipamentos; para mudar, edite usuário, senha ou chave.",
+            flash(_("O perfil {v} é o padrão interno do toolkit e não pode ser apagado (ele volta a valer sozinho). Para não usar, troque a credencial dos equipamentos; para mudar, edite usuário, senha ou chave.", v=name),
                   "error")
             return redirect(url_for("credentials"))
 
@@ -3283,7 +3351,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if cfg.get("password_env"):
             envfile.set_var(env_path, cfg["password_env"], None)
         audit("credencial-apagada", name)
-        flash(f"Perfil {name} apagado (e a senha removida do .env).", "ok")
+        flash(_("Perfil {v} apagado (e a senha removida do .env).", v=name), "ok")
         return redirect(url_for("credentials"))
 
     def tv_color_theme(s: dict[str, Any]) -> str:
@@ -3301,8 +3369,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         reps = [r for r in reps if not r["demo"]] or reps
         if not reps:
             return render_template("error.html", code=404,
-                                   msg="Nenhum relatório ainda: rode uma coleta (ou uma demonstração) para ver a "
-                                       "prévia do tema."), 404
+                                   msg=_("Nenhum relatório ainda: rode uma coleta (ou uma demonstração) para ver a prévia do tema.")), 404
         try:
             doc = (reports_dir() / reps[0]["name"]).read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -3313,10 +3380,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         j = doc.find("</head>")
         if css and j >= 0:
             doc = doc[:j] + f'<style id="theme-preview">{css}</style>' + doc[j:]
-        bar = (f'<div style="position:sticky;top:0;z-index:99;background:#202124;color:#fff;padding:8px 14px;'
-               f'font:13px system-ui,sans-serif">Prévia do tema <b>{_html.escape(COLOR_THEMES[tema]["label"])}</b> '
-               f'em {_html.escape(reps[0]["name"])} — nada foi gravado. Use o botão ◐ do relatório para ver claro e '
-               f'escuro.</div>')
+        bar = ('<div style="position:sticky;top:0;z-index:99;background:#202124;color:#fff;padding:8px 14px;'
+               'font:13px system-ui,sans-serif">'
+               + _("Prévia do tema <b>{label}</b> em {reps} — nada foi gravado. Use o botão ◐ do relatório para ver "
+                   "claro e escuro.", label=_html.escape(COLOR_THEMES[tema]["label"]),
+                   reps=_html.escape(reps[0]["name"])) + "</div>")
         k = doc.find(">", doc.find("<body")) + 1 if "<body" in doc else 0
         doc = doc[:k] + bar + doc[k:]
         resp = Response(doc, mimetype="text/html")
@@ -3371,10 +3439,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     elif not has_new and has_old and old not in (None, [], ""):
                         unsets.append(f.path)        # vazio no arquivo ([] / nada) já equivale ao campo em branco
             except ValueError as exc:
-                flash(f"Nada gravado: {exc}.", "error")
+                flash(_("Nada gravado: {exc}.", exc=exc), "error")
                 return redirect(url_for("system_settings_page", s=sid) + f"#{sid}")
             if not sets and not unsets:
-                flash("Nada mudou.", "ok")
+                flash(_("Nada mudou."), "ok")
                 return redirect(url_for("system_settings_page", s=sid) + f"#{sid}")
             if request.form.get("confirm") != "1":
                 # prévia: o que muda (antigo → novo / padrão) antes de gravar
@@ -3385,7 +3453,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     _h, old = _ss.get_path(raw, pth)
                     hd, dv = _ss.code_default(pth, mods)
                     new = (_ss.show(f, sets[pth]) if pth in sets else
-                           f"padrão ({_ss.show(f, dv)})" if hd else "padrão")
+                           _("padrão ({dv})", dv=_ss.show(f, dv)) if hd else _("padrão"))
                     changes.append({"name": ".".join(pth), "old": _ss.show(f, old), "new": new,
                                     "unset": pth not in sets, "restart": pth in _ss.RESTART})
                 keep = [(f.name, request.form.get(f.name, "")) for f in sec["fields"]]
@@ -3409,17 +3477,17 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 settings_edit(mutate, pre_text=(lambda t: _ss.comment_out(t, unsets)) if unsets else None,
                               origin=f"Sistema → {sec['label']}")
             except Exception as exc:  # noqa: BLE001 — validação do settings.yaml: nada é gravado
-                flash(f"Nada gravado: {exc}.", "error")
+                flash(_("Nada gravado: {exc}.", exc=exc), "error")
                 return redirect(url_for("system_settings_page", s=sid) + f"#{sid}")
             changed = [".".join(p) for p in [*sets, *unsets]]
             audit("configuracoes-sistema", sec["label"],
                   alterado="; ".join(f"{'.'.join(p)}={str(v)[:60]}" for p, v in sets.items())[:900],
                   padrao=", ".join(".".join(p) for p in unsets)[:600])
-            msg = f"Gravado ({len(changed)} opção(ões))."
+            msg = _("Gravado ({n} opção(ões)).", n=len(changed))
             if unsets:
-                msg += f" {len(unsets)} em branco: comentada(s) no arquivo, vale o padrão."
+                msg += _(" {n} em branco: comentada(s) no arquivo, vale o padrão.", n=len(unsets))
             if any(p in _ss.RESTART for p in [*sets, *unsets]):
-                msg += " Algumas só valem depois de reiniciar: sudo systemctl restart noc-toolkit-web."
+                msg += _(" Algumas só valem depois de reiniciar: sudo systemctl restart noc-toolkit-web.")
             flash(msg, "ok")
             return redirect(url_for("system_settings_page", s=sid) + f"#{sid}")
         return _system_settings_view(open_id=request.args.get("s", ""))
@@ -3473,7 +3541,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             load_settings(p)                      # cópia inválida não volta
         except Exception as exc:  # noqa: BLE001
-            flash(f"Não restaurado: a cópia {name} não é uma configuração válida ({exc}).", "error")
+            flash(_("Não restaurado: a cópia {v} não é uma configuração válida ({exc}).", v=name, exc=exc), "error")
             return redirect(url_for("system_settings_page") + "#versoes")
         text = p.read_text(encoding="utf-8")
         import shutil
@@ -3487,9 +3555,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             fh.truncate()
         _backup_meta(bak, f"antes de restaurar {name}")
         audit("configuracoes-restaurar", name, copia_do_atual=bak.name)
-        flash(f"settings.yaml restaurado da versão de {name[-15:-7][6:8]}/{name[-15:-7][4:6]} "
-              f"{name[-6:-4]}:{name[-4:-2]}. A configuração anterior ficou em {bak.name}. Algumas opções só "
-              "valem depois de reiniciar o serviço.", "ok")
+        flash(_("settings.yaml restaurado da versão de {v}/{v2} {v3}:{v4}. A configuração anterior ficou em {bak}. Algumas opções só valem depois de reiniciar o serviço.", v=name[-15:-7][6:8], v2=name[-15:-7][4:6], v3=name[-6:-4], v4=name[-4:-2], bak=bak.name), "ok")
         return redirect(url_for("system_settings_page") + "#versoes")
 
     def _system_settings_view(open_id: str = "", preview: dict[str, Any] | None = None):
@@ -3511,7 +3577,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     dtxt, etxt = dtxt.replace("\n", ", "), etxt.replace("\n", ", ")
                 if f.kind in ("bool", "choice"):
                     dtxt = {"true": "sim", "false": "não"}.get(dtxt, dtxt)
-                ph = (f"padrão: {dtxt}" if dtxt else "padrão: vazio" if hd else
+                ph = (_("padrão: {dtxt}", dtxt=dtxt) if dtxt else _("padrão: vazio") if hd else
                       f"exemplo: {etxt}" if etxt else "vazio")
                 value = _ss.fmt(f, cur) if has else ""
                 if preview and sec["id"] == preview["sid"]:
@@ -3564,10 +3630,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     elif not has_new and f.key in cur:
                         unsets.append(f.key)
             except ValueError as exc:
-                flash(f"Nada gravado: {exc}.", "error")
+                flash(_("Nada gravado: {exc}.", exc=exc), "error")
                 return redirect(url_for("host_limits", name=name, m=module))
             if not sets and not unsets:
-                flash("Nada mudou.", "ok")
+                flash(_("Nada mudou."), "ok")
                 return redirect(url_for("host_limits", name=name, m=module))
 
             def mutate(data):
@@ -3584,17 +3650,17 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     if not d[module]:
                         del d[module]
                     return
-                raise ValueError("equipamento não encontrado")
+                raise ValueError(_("equipamento não encontrado"))
             try:
                 inv_edit(mutate)
             except Exception as exc:  # noqa: BLE001
-                flash(f"Nada gravado: {exc}.", "error")
+                flash(_("Nada gravado: {exc}.", exc=exc), "error")
                 return redirect(url_for("host_limits", name=name, m=module))
             audit("equipamento-limites", name, modulo=module,
                   alterado="; ".join(f"{k}={str(v)[:60]}" for k, v in sets.items())[:900],
                   global_=", ".join(unsets)[:600])
-            flash(f"{name}: {len(sets)} limite(s) próprio(s) gravado(s)"
-                  + (f", {len(unsets)} voltaram ao valor global" if unsets else "") + ".", "ok")
+            flash(_("{v}: {n} limite(s) próprio(s) gravado(s)", v=name, n=len(sets))
+                  + (_(", {n} voltaram ao valor global", n=len(unsets)) if unsets else "") + ".", "ok")
             return redirect(url_for("host_limits", name=name, m=module))
         cur = node.get(module) if isinstance(node.get(module), dict) else {}
         gl = ((s.get("modules") or {}).get(module) or {})
@@ -3626,15 +3692,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     n = _totals.clear_cache()
                     audit("totais-cache-limpo", f"{n} arquivo(s)")
                 _totals.warm_start(reps, _totals.effective_workers(w.get("totals_workers")))
-                flash("Leitura dos relatórios iniciada em segundo plano — acompanhe abaixo.", "ok")
+                flash(_("Leitura dos relatórios iniciada em segundo plano — acompanhe abaixo."), "ok")
                 return redirect(url_for("performance_page"))
             vals: dict[str, int] = {}
-            for key, lo, hi, label in (("workers", 1, 200, "Coletas: conexões SSH simultâneas"),
+            for key, lo, hi, label in (("workers", 1, 200, _("Coletas: conexões SSH simultâneas")),
                                        ("threads", 2, 64, "Painel: threads"),
                                        ("totals_workers", 0, 64, "Totais: processos")):
                 raw = request.form.get(key, "").strip()
                 if not raw.isdigit() or not lo <= int(raw) <= hi:
-                    flash(f"{label}: use um número de {lo} a {hi}.", "error")
+                    flash(_("{label}: use um número de {lo} a {hi}.", label=label, lo=lo, hi=hi), "error")
                     return redirect(url_for("performance_page"))
                 vals[key] = int(raw)
 
@@ -3649,7 +3715,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             try:
                 settings_edit(mutate)
             except Exception as exc:  # noqa: BLE001
-                flash(f"Não gravado: {exc}.", "error")
+                flash(_("Não gravado: {exc}.", exc=exc), "error")
                 return redirect(url_for("performance_page"))
             changed = {k: v for k, v in vals.items()
                        if v != {"workers": g.get("workers", 10), "threads": w.get("threads", 8),
@@ -3657,8 +3723,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             audit("desempenho", "configuração gravada", **{k: str(v) for k, v in vals.items()})
             msg = "Gravado."
             if "threads" in changed:
-                msg += " As threads do painel valem depois de reiniciar o serviço (sudo systemctl restart " \
-                       "noc-toolkit-web)."
+                msg += _(" As threads do painel valem depois de reiniciar o serviço (sudo systemctl restart noc-toolkit-web).")
             flash(msg, "ok")
             return redirect(url_for("performance_page"))
         reps = _totals_reports()
@@ -3682,13 +3747,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             dept = request.form.get("department", "").strip()
             for k, v in (("organization", org), ("department", dept)):
                 if len(v) > 120 or any(c in v for c in "\r\n"):
-                    flash(f"{k}: até 120 caracteres, sem quebra de linha.", "error")
+                    flash(_("{k}: até 120 caracteres, sem quebra de linha.", k=k), "error")
                     return redirect(url_for("identity_page"))
                 want[k] = v or None
             theme = request.form.get("color_theme", "")
             if theme:
                 if theme not in COLOR_THEMES:
-                    flash("Tema de cores inválido.", "error")
+                    flash(_("Tema de cores inválido."), "error")
                     return redirect(url_for("identity_page"))
                 cur_t = str((s.get("general") or {}).get("color_theme") or "padrao").lower()
                 if theme != cur_t:
@@ -3697,22 +3762,22 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if "tv_color_theme" in request.form:
                 tvt = request.form.get("tv_color_theme", "")
                 if tvt and tvt not in COLOR_THEMES:
-                    flash("Tema do modo TV inválido.", "error")
+                    flash(_("Tema do modo TV inválido."), "error")
                     return redirect(url_for("identity_page"))
                 if tvt != str((s.get("general") or {}).get("tv_color_theme") or ""):
                     want["tv_color_theme"] = tvt or None
             for key, label, types, limit in (("logo", "Logotipo", LOGO_TYPES, LOGO_MAX_BYTES),
                                              ("logo_dark", "Logotipo do modo escuro", LOGO_TYPES, LOGO_MAX_BYTES),
-                                             ("favicon", "Ícone da aba", FAVICON_TYPES, FAVICON_MAX_BYTES)):
+                                             ("favicon", _("Ícone da aba"), FAVICON_TYPES, FAVICON_MAX_BYTES)):
                 up = request.files.get(key)
                 if up and up.filename:
                     ext = Path(up.filename).suffix.lower()
                     data = up.read()
                     if ext not in types:
-                        flash(f"{label}: use {', '.join(t[1:].upper() for t in types)}.", "error")
+                        flash(_("{label}: use {types}.", label=label, types=', '.join(t[1:].upper() for t in types)), "error")
                         return redirect(url_for("identity_page"))
                     if len(data) > limit:
-                        flash(f"{label}: até {limit // 1024} KB.", "error")
+                        flash(_("{label}: até {limit} KB.", label=label, limit=limit // 1024), "error")
                         return redirect(url_for("identity_page"))
                     for old in settings_path.parent.glob(f"{key}.*"):     # troca de formato: não deixa sobra
                         if old.suffix.lower() in types and old.suffix.lower() != ext:
@@ -3729,12 +3794,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             audit("identificacao", org, department=dept, logo="logo" in want, favicon="favicon" in want,
                   logo_escuro="logo_dark" in want,
                   tema=want.get("color_theme", "padrao") if "color_theme" in want else "")
-            flash("Identificação gravada (vale para os próximos relatórios)." if ch else "Nada a alterar.", "ok")
+            flash(_("Identificação gravada (vale para os próximos relatórios).") if ch else _("Nada a alterar."), "ok")
             return redirect(url_for("identity_page"))
         lp, fp, dp = logo_path(s), logo_path(s, "favicon"), logo_path(s, "logo_dark")
-        dwarn = (logo_check(dp, "logo_dark") if dp.is_file() else f"{dp} não existe") if dp else None
-        warn = (logo_check(lp) if lp.is_file() else f"{lp} não existe") if lp else None
-        fwarn = (logo_check(fp, "favicon") if fp.is_file() else f"{fp} não existe") if fp else None
+        dwarn = (logo_check(dp, "logo_dark") if dp.is_file() else _("{dp} não existe", dp=dp)) if dp else None
+        warn = (logo_check(lp) if lp.is_file() else _("{lp} não existe", lp=lp)) if lp else None
+        fwarn = (logo_check(fp, "favicon") if fp.is_file() else _("{fp} não existe", fp=fp)) if fp else None
         g_ = s.get("general") or {}
         return render_template("identity.html", org=g_.get("organization") or "",
                                dept=g_.get("department") or g_.get("report_header") or "", logo=lp, warn=warn,
@@ -3759,7 +3824,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if request.form.get("only_missing") == "1":
                     names = [d.name for d in missing_host_keys(devs, s["ssh"])[0]]
                     if not names:
-                        flash("Todos os equipamentos já têm host key gravada.", "ok")
+                        flash(_("Todos os equipamentos já têm host key gravada."), "ok")
                         return redirect(url_for("ssh_keys"))
                 jid = start_hostkeys(names or None, "manual")
                 audit("hostkeys-verificacao", ",".join(names)[:300] or "todos")
@@ -3771,19 +3836,18 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     abort(404)
                 if not reauth(request.form.get("password", "")):
                     audit("hostkey-senha-incorreta", name)
-                    flash("Senha incorreta: nada foi trocado.", "error")
+                    flash(_("Senha incorreta: nada foi trocado."), "error")
                     return redirect(url_for("ssh_keys"))
                 try:
                     res = hk.replace(dev, s["ssh"], state_dir, request.form.get("b64", ""),
                                      timeout=float(s["ssh"].get("conn_timeout", 15)), settings=s)
                 except hk.HostKeyError as exc:
                     audit("hostkey-troca-recusada", name, motivo=str(exc)[:200])
-                    flash(f"Não trocada: {exc}", "error")
+                    flash(_("Não trocada: {exc}", exc=exc), "error")
                     return redirect(url_for("ssh_keys"))
                 audit("hostkey-trocada", name, host=res["name"], nova=res["new"]["sha256"],
                       antiga=",".join(o["sha256"] for o in res["old"]))
-                flash(f"{name}: host key trocada para {res['new']['sha256']} ({res['removed']} entrada(s) antiga(s) "
-                      "removida(s); cópia known_hosts.bak-* criada). As próximas coletas já usam a chave nova.", "ok")
+                flash(_("{v}: host key trocada para {sha256} ({removed} entrada(s) antiga(s) removida(s); cópia known_hosts.bak-* criada). As próximas coletas já usam a chave nova.", v=name, sha256=res['new']['sha256'], removed=res['removed']), "ok")
                 return redirect(url_for("ssh_keys"))
             abort(400)
         valid = {d.name for d in devs}
@@ -3823,13 +3887,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     in_server = key in fw.server_bans()
                     if fw.unblock(key):
                         audit("firewall-desbloqueio", key)
-                        flash(f"{key} desbloqueado.", "ok")
+                        flash(_("{key} desbloqueado.", key=key), "ok")
                         meth = fw.policy["server"]["method"]
                         if in_server and meth == "fail2ban":
-                            flash(f"{key} também estava bloqueado no fail2ban, que não lê desbloqueios: no servidor, "
-                                  f"sudo fail2ban-client set noc-toolkit unbanip {key}", "error")
+                            flash(_("{key} também estava bloqueado no fail2ban, que não lê desbloqueios: no servidor, sudo fail2ban-client set noc-toolkit unbanip {key}", key=key), "error")
                         elif in_server and meth == "nftables":
-                            flash("No nftables sai na próxima sincronização (até 1 min).", "ok")
+                            flash(_("No nftables sai na próxima sincronização (até 1 min)."), "ok")
                 elif action == "bloquear":
                     dur = request.form.get("duration", "1h")
                     if dur not in MANUAL_CHOICES:
@@ -3837,12 +3900,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     k = fw.block(key, MANUAL_CHOICES[dur], g.user["name"], request.form.get("note", ""),
                                  protect=me_ip)
                     audit("firewall-bloqueio-manual", k, duracao=dur, nota=request.form.get("note", "")[:200])
-                    flash(f"{k} bloqueado" + (" sem prazo." if MANUAL_CHOICES[dur] is None
-                                             else f" por {human(MANUAL_CHOICES[dur])}."), "ok")
+                    flash(_("{k} bloqueado", k=k) + (_(" sem prazo.") if MANUAL_CHOICES[dur] is None
+                                             else _(" por {dur}.", dur=human(MANUAL_CHOICES[dur]))), "ok")
                 elif action == "liberar":
                     k = fw.allow(key, g.user["name"], request.form.get("note", ""))
                     audit("firewall-lista-branca-add", k, nota=request.form.get("note", "")[:200])
-                    flash(f"{k} na lista branca: nunca é bloqueado (as falhas continuam na auditoria).", "ok")
+                    flash(_("{k} na lista branca: nunca é bloqueado (as falhas continuam na auditoria).", k=k), "ok")
                 elif action == "geo-update":
                     pol = fw_policy()
                     notes: list[str] = []
@@ -3853,14 +3916,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                              pol["geo"]["source_v4"] or GEO_V4, pol["geo"]["source_v6"] or GEO_V6)
                             audit("firewall-paises-atualizado", ",".join(res["countries"]), ipv4=res["total_v4"],
                                   ipv6=res["total_v6"])
-                            flash(f"Redes de {', '.join(res['countries'])} atualizadas: {res['total_v4']} IPv4 e "
-                                  f"{res['total_v6']} IPv6.", "ok")
+                            flash(_("Redes de {countries} atualizadas: {total_v4} IPv4 e {total_v6} IPv6.", countries=', '.join(res['countries']), total_v4=res['total_v4'], total_v6=res['total_v6']), "ok")
                             notes.append(f"redes de {', '.join(res['countries'])}: {res['total_v4']} IPv4, "
                                          f"{res['total_v6']} IPv6")
                         except GeoError as exc:
                             audit("firewall-paises-falhou", ",".join(pol["geo"]["countries"]), erro=str(exc)[:200])
-                            flash(f"Lista de redes não atualizada: {exc}.", "error")
-                            notes.append(f"ERRO nas redes: {exc}")
+                            flash(_("Lista de redes não atualizada: {exc}.", exc=exc), "error")
+                            notes.append(_("ERRO nas redes: {exc}", exc=exc))
                             ok_all = False
                     if pol["geo"]["lookup"]:
                         try:
@@ -3868,14 +3930,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                                   force=request.form.get("force") == "1")
                             if m:
                                 audit("firewall-base-paises", m["source"], ipv4=m["v4"], ipv6=m["v6"])
-                                flash(f"Base de países atualizada: {m['v4']} faixas IPv4 e {m['v6']} IPv6.", "ok")
-                                notes.append(f"base de países: {m['v4']} faixas IPv4, {m['v6']} IPv6")
+                                flash(_("Base de países atualizada: {v4} faixas IPv4 e {v6} IPv6.", v4=m['v4'], v6=m['v6']), "ok")
+                                notes.append(_("base de países: {v4} faixas IPv4, {v6} IPv6", v4=m['v4'], v6=m['v6']))
                             else:
-                                flash("Base de países já é deste mês.", "ok")
-                                notes.append("base de países já era deste mês")
+                                flash(_("Base de países já é deste mês."), "ok")
+                                notes.append(_("base de países já era deste mês"))
                         except GeoError as exc:
-                            flash(f"Base de países não atualizada: {exc}.", "error")
-                            notes.append(f"ERRO na base de países: {exc}")
+                            flash(_("Base de países não atualizada: {exc}.", exc=exc), "error")
+                            notes.append(_("ERRO na base de países: {exc}", exc=exc))
                             ok_all = False
                     try:
                         geo_record_run(state_dir / "geoip", f"painel ({g.user['name']})", ok_all,
@@ -3885,7 +3947,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 elif action == "remover":
                     if fw.disallow(key):
                         audit("firewall-lista-branca-remove", key)
-                        flash(f"{key} saiu da lista branca.", "ok")
+                        flash(_("{key} saiu da lista branca.", key=key), "ok")
                 else:
                     abort(400)
             except FirewallError as exc:
@@ -3910,15 +3972,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if mod not in REGISTRY and mod != "executive-report":
                 abort(400)
             if not can_exec(mod):
-                abort(403, "seu grupo não pode executar este módulo")
+                abort(403, _("seu grupo não pode executar este módulo"))
             args = [mod]
-            label = MODULE_LABELS.get(mod, mod)
+            label = _(MODULE_LABELS.get(mod, mod))
             if mod != "executive-report":
                 for field_, opt in (("device", "-d"), ("site", "-s"), ("role", "-r"), ("tag", "-t"),
                                     ("platform", "-p"), ("credential", "-c")):
                     for v in _split_list(request.form.get(field_, "")):
                         if not FIELD_RE.match(v) or " " in v:
-                            flash(f"Filtro inválido: {v}", "error")
+                            flash(_("Filtro inválido: {v}", v=v), "error")
                             return redirect(url_for("runs"))
                         args += [opt, v]
                 for flag in ("json", "pdf"):
@@ -3938,7 +4000,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 return redirect(url_for("runs"))
             audit("coleta", " ".join(args), job=jid)
             return redirect(url_for("run_view", jid=jid))
-        return render_template("runs.html", modules=[(k, MODULE_LABELS.get(k, k)) for k in REGISTRY if can_exec(k)],
+        return render_template("runs.html", modules=[(k, _(MODULE_LABELS.get(k, k))) for k in REGISTRY if can_exec(k)],
                                jobs=visible_jobs(50),
                                meta=inv_meta(), running=jobs.running(), exec_exec=can_exec("executivo"))
 
@@ -3959,7 +4021,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if meta is None:
             abort(404)
         if not job_visible(meta):
-            abort(403, "seu grupo não tem acesso a este módulo")
+            abort(403, _("seu grupo não tem acesso a este módulo"))
         files = []
         for m in re.finditer(r"^(Relatório|PDF|JSON|Comandos de descrição sugeridos)[^:]*:\s*(\S+)\s*$", log, re.M):
             fname = Path(m.group(2)).name
@@ -4053,7 +4115,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         sel_job, sel_res = request.args.get("agenda", ""), request.args.get("resultado", "")
         dur_chart = _duration_chart(runs, sel_job)
         shown = [r for r in runs if (not sel_job or r.get("job") == sel_job) and (not sel_res or r["status"] == sel_res)]
-        runs_page, runs_P = paginate(shown, "execução(ões)")
+        runs_page, runs_P = paginate(shown, _("execução(ões)"))
         return render_template("schedules.html", jobs=jl, err=err, installed=installed, cron_err=cron_err,
                                in_sync=(installed or "") == expected, expected=expected, path=schedule_path,
                                runs=runs_page, P=runs_P,
@@ -4076,7 +4138,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         """Execuções simultâneas das agendas (general.schedule_max_parallel / schedule_queue_minutes)."""
         mx, qm = request.form.get("max_parallel", "").strip(), request.form.get("queue_minutes", "").strip()
         if not mx.isdigit() or int(mx) > 64 or not qm.isdigit() or int(qm) > 1440:
-            flash("Use de 0 a 64 execuções simultâneas (0 = sem limite) e de 0 a 1440 minutos de fila.", "error")
+            flash(_("Use de 0 a 64 execuções simultâneas (0 = sem limite) e de 0 a 1440 minutos de fila."), "error")
             return redirect(url_for("schedules") + "#limite")
 
         def mutate(data):
@@ -4088,13 +4150,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             settings_edit(mutate, origin="Agendamentos → execuções simultâneas")
         except Exception as exc:  # noqa: BLE001
-            flash(f"Não gravado: {exc}.", "error")
+            flash(_("Não gravado: {exc}.", exc=exc), "error")
             return redirect(url_for("schedules") + "#limite")
         audit("agendas-limite", f"{mx} simultânea(s)", fila_minutos=qm)
-        flash(("Sem limite de agendas simultâneas." if int(mx) == 0 else
-               f"Até {mx} agenda(s) ao mesmo tempo; as outras esperam até {qm} min na fila e, depois disso, são "
-               "puladas (aparecem como PULADA no log).") + " Vale a partir da próxima execução — não precisa "
-              "reinstalar o cron.", "ok")
+        flash((_("Sem limite de agendas simultâneas.") if int(mx) == 0 else
+               _("Até {mx} agenda(s) ao mesmo tempo; as outras esperam até {qm} min na fila e, depois disso, são puladas (aparecem como PULADA no log).", mx=mx, qm=qm)) + _(" Vale a partir da próxima execução — não precisa reinstalar o cron."), "ok")
         return redirect(url_for("schedules") + "#limite")
 
     DUR_COLORS = ("#2f6fdf", "#e3832a", "#1f9a6b", "#c23b5a", "#7d5bd6", "#1597a8", "#b2861d", "#6b7280")
@@ -4128,9 +4188,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         for i, j in enumerate(sorted(jobs_)):
             ps = sorted(pts[j])
             series.append({"job": j, "color": DUR_COLORS[i % len(DUR_COLORS)],
-                           "line": " ".join(f"{X(t)},{Y(v)}" for t, v, _ in ps),
+                           "line": " ".join(f"{X(t)},{Y(v)}" for t, v, _unused in ps),
                            "pts": [{"x": X(t), "y": Y(v), "t": t, "v": fmt(v), "st": st} for t, v, st in ps],
-                           "avg": fmt(sum(v for _, v, _ in ps) / len(ps)), "max": fmt(max(v for _, v, _ in ps)),
+                           "avg": fmt(sum(v for _unused, v, _unused in ps) / len(ps)), "max": fmt(max(v for _unused, v, _unused in ps)),
                            "last": fmt(ps[-1][1]), "n": len(ps)})
         ticks = [{"y": Y(v), "label": fmt(v)} for v in range(0, int(top) + 1, int(step))]
         nx = 6
@@ -4152,7 +4212,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 fh.seek(max(0, size - 256 * 1024))
                 text = fh.read().decode("utf-8", "replace")
         except OSError as exc:
-            text = f"(não foi possível ler {p}: {exc.strerror or exc})"
+            text = _("(não foi possível ler {p}: {exc})", p=p, exc=exc.strerror or exc)
         lines = text.splitlines()[-1500:]
         return render_template("schedule_log.html", text="\n".join(lines), path=p)
 
@@ -4166,7 +4226,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             job["description"] = desc
         mods = [m for m in f.getlist("modules") if m in REGISTRY]
         if not mods:
-            raise ValueError("escolha pelo menos um módulo")
+            raise ValueError(_("escolha pelo menos um módulo"))
         job["modules"] = mods
         for k in ("tags", "credential", "site", "role", "platform", "device"):
             vals = _split_list(f.get(k, ""))
@@ -4199,7 +4259,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             try:
                 job = _sched_form()
             except ValueError as exc:
-                flash(f"Não gravado: {exc}.", "error")
+                flash(_("Não gravado: {exc}.", exc=exc), "error")
                 return redirect(request.path)
             if not schedule_path.exists():
                 schedule_path.parent.mkdir(parents=True, exist_ok=True)
@@ -4213,7 +4273,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 items = data["jobs"]
                 names = [str(j.get("name")) if isinstance(j, dict) else "" for j in items]
                 if job["name"] in names and job["name"] != name:
-                    raise ValueError(f"já existe a agenda '{job['name']}'")
+                    raise ValueError(_("já existe a agenda '{job}'", job=job['name']))
                 from ruamel.yaml.scalarstring import DoubleQuotedScalarString as Q
                 node = CommentedMap()
                 for k, v in job.items():
@@ -4235,10 +4295,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             try:
                 yaml_edit(schedule_path, mutate, sched_validate)
             except Exception as exc:  # noqa: BLE001 — ScheduleError, ValueError: mostra e não grava
-                flash(f"Não gravado: {exc}.", "error")
+                flash(_("Não gravado: {exc}.", exc=exc), "error")
                 return redirect(request.path)
             audit("agenda-" + ("nova" if name is None else "editada"), job["name"])
-            flash(f"Agenda {job['name']} gravada. Instale no cron para valer.", "ok")
+            flash(_("Agenda {job} gravada. Instale no cron para valer.", job=job['name']), "ok")
             return redirect(url_for("schedules"))
         def lst(v):
             return [] if v is None else [str(x) for x in v] if isinstance(v, list) else [str(v)]
@@ -4255,7 +4315,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     items.remove(j)
         yaml_edit(schedule_path, mutate, sched_validate)
         audit("agenda-apagada", name)
-        flash(f"Agenda {name} apagada. Reinstale no cron para remover a linha.", "ok")
+        flash(_("Agenda {v} apagada. Reinstale no cron para remover a linha.", v=name), "ok")
         return redirect(url_for("schedules"))
 
     @app.post("/agendas/instalar")
@@ -4263,21 +4323,21 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def schedule_install():
         jl, err = sched_load()
         if err:
-            flash(f"schedule.yaml com erro: {err}", "error")
+            flash(_("schedule.yaml com erro: {err}", err=err), "error")
             return redirect(url_for("schedules"))
         try:
             cronblock.install(cron_text(jl) if jl else None)
         except (RuntimeError, OSError) as exc:
-            flash(f"crontab não atualizado: {exc}", "error")
+            flash(_("crontab não atualizado: {exc}", exc=exc), "error")
             return redirect(url_for("schedules"))
         audit("cron-instalado", f"{len(jl)} agenda(s)")
-        flash(f"Crontab atualizado com {len(jl)} agenda(s).", "ok")
+        flash(_("Crontab atualizado com {n} agenda(s).", n=len(jl)), "ok")
         return redirect(url_for("schedules"))
 
     @app.post("/agendas/<name>/rodar")
     @admin_required
     def schedule_run(name: str):
-        jl, _ = sched_load()
+        jl, _unused = sched_load()
         if name not in [j.name for j in jl]:
             abort(404)
         try:
@@ -4305,14 +4365,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             if action == "novo":
                 if request.form.get("password") != request.form.get("confirm"):
-                    raise UserError("a confirmação não confere com a senha")
+                    raise UserError(_("a confirmação não confere com a senha"))
                 users.add(name, request.form.get("password", ""), request.form.get("role", "leitura"))
                 msg = f"Usuário {name} criado."
             elif action == "senha":
                 if request.form.get("password") != request.form.get("confirm"):
-                    raise UserError("a confirmação não confere com a senha")
+                    raise UserError(_("a confirmação não confere com a senha"))
                 users.set_password(name, request.form.get("password", ""))
-                msg = f"Senha de {name} redefinida (sessões abertas dele foram encerradas)."
+                msg = _("Senha de {v} redefinida (sessões abertas dele foram encerradas).", v=name)
             elif action == "perfil":
                 users.set_role(name, request.form.get("role", ""))
                 msg = f"Perfil de {name} alterado."
@@ -4321,26 +4381,24 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 msg = f"Grupos de {name} atualizados."
             elif action == "2fa":
                 users.totp_reset(name)
-                msg = (f"2FA de {name} redefinido: no próximo login ele cadastra o aplicativo de novo "
-                       "(sessões abertas encerradas).")
+                msg = (_("2FA de {v} redefinido: no próximo login ele cadastra o aplicativo de novo (sessões abertas encerradas).", v=name))
             elif action == "2fa-ativar":
                 users.set_mfa_required(name, True)
-                msg = (f"2FA ativado para {name}: no próximo acesso ele cadastra o aplicativo autenticador "
-                       "(sessões abertas encerradas).")
+                msg = (_("2FA ativado para {v}: no próximo acesso ele cadastra o aplicativo autenticador (sessões abertas encerradas).", v=name))
             elif action == "2fa-desativar":
                 if require_2fa_admin and (users.get(name) or {}).get("role") == "admin":
-                    raise UserError("web.require_2fa_admin está ligado: acesso total sempre exige 2FA")
+                    raise UserError(_("web.require_2fa_admin está ligado: acesso total sempre exige 2FA"))
                 users.set_mfa_required(name, False)
-                msg = f"2FA desativado para {name}: entra só com a senha (sessões abertas encerradas)."
+                msg = _("2FA desativado para {v}: entra só com a senha (sessões abertas encerradas).", v=name)
             elif action == "apagar":
                 if name == g.user["name"]:
-                    raise UserError("você não pode apagar o próprio usuário")
+                    raise UserError(_("você não pode apagar o próprio usuário"))
                 users.delete(name)
                 msg = f"Usuário {name} apagado."
             else:
                 abort(404)
         except UserError as exc:
-            flash(f"Não alterado: {exc}.", "error")
+            flash(_("Não alterado: {exc}.", exc=exc), "error")
             return redirect(url_for("users_page"))
         audit("usuario-" + action, name, role=request.form.get("role"))
         if name == g.user["name"]:
@@ -4349,7 +4407,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 session["rev"] = u["rev"]
                 if action in ("2fa", "2fa-ativar", "2fa-desativar"):
                     session.clear()
-                    flash(msg + " Entre de novo.", "ok")
+                    flash(msg + _(" Entre de novo."), "ok")
                     return redirect(url_for("login"))
         flash(msg, "ok")
         return redirect(url_for("users_page"))
@@ -4372,10 +4430,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     if mfa_on:
                         pend = [u["name"] for u in users.list()
                                 if name in (u.get("groups") or []) and not u.get("totp_enabled")]
-                        msg += (f" 2FA exigido dos membros: {', '.join(pend)} cadastra(m) o aplicativo no próximo "
-                                "acesso." if pend else " 2FA exigido dos membros (todos já têm).")
+                        msg += (_(" 2FA exigido dos membros: {pend} cadastra(m) o aplicativo no próximo acesso.", pend=', '.join(pend)) if pend else _(" 2FA exigido dos membros (todos já têm)."))
             except UserError as exc:
-                flash(f"Não alterado: {exc}.", "error")
+                flash(_("Não alterado: {exc}.", exc=exc), "error")
                 return redirect(url_for("groups_page"))
             audit("grupo-" + action, name, perms={m: request.form.get(f"perm_{m}") for m in PERM_MODULES
                                                   if request.form.get(f"perm_{m}") not in (None, "nenhum")},
@@ -4390,7 +4447,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if not u.get("totp_enabled"):
                     no_mfa.setdefault(gname, []).append(u["name"])
         return render_template("groups.html", groups=users.groups(), members=members, no_mfa=no_mfa,
-                               labels={**REPORT_MODULES, "executivo": "Relatório executivo"})
+                               labels={**i18n.lazy_dict(REPORT_MODULES), "executivo": _("Relatório executivo")})
 
     @app.get("/auditoria")
     @admin_required
@@ -4421,7 +4478,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         lvl = a.get("nivel", "")
         if lvl not in toollogs.LEVELS:
             lvl = ""
-        devs, _ = devices_safe()
+        devs, _unused = devices_safe()
         tag_targets = None
         if tags_sel:
             want = {t.lower() for t in tags_sel}
@@ -4437,7 +4494,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         """Auditoria → Logs de execução: noc-toolkit.log / schedule.log com filtros de tag, host, IP e palavras."""
         from . import toollogs
         Q = _tool_logs_query()
-        page, P = paginate(Q["shown"], "registro(s)")
+        page, P = paginate(Q["shown"], _("registro(s)"))
         tag_counts: dict[str, int] = {}
         for d in Q["devs"]:
             for t in d.tags:
@@ -4445,7 +4502,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         files = [(p.name, p.stat().st_size) for p in toollogs._files(log_dir, Q["src"])]
         qs = request.query_string.decode("utf-8", "replace")
         return render_template("audit.html", aba="logs", logs=page, P=P, total=len(Q["entries"]),
-                               matched=len(Q["shown"]), src=Q["src"], sources=toollogs.SOURCES, q=Q["q"], ip=Q["ip"],
+                               matched=len(Q["shown"]), src=Q["src"], sources={k: (v[0], _(v[1])) for k, v in toollogs.SOURCES.items()}, q=Q["q"], ip=Q["ip"],
                                lvl=Q["lvl"], levels=toollogs.LEVELS, hosts=sorted(d.name for d in Q["devs"]),
                                hosts_sel=Q["hosts_sel"], tags=sorted(tag_counts, key=str.lower), tags_sel=Q["tags_sel"],
                                tag_counts=tag_counts, filtered=Q["filtered"], files=files, log_dir=log_dir,
@@ -4471,7 +4528,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             src = "toolkit"
         data, names = toollogs.zip_files(log_dir, src)
         if not names:
-            flash("Nenhum arquivo de log para baixar ainda.", "error")
+            flash(_("Nenhum arquivo de log para baixar ainda."), "error")
             return redirect(url_for("audit_page", aba="logs", fonte=src))
         audit("logs-baixar", ", ".join(names), fonte=src, bytes=len(data))
         stamp = datetime.now().strftime("%Y%m%d_%H%M")
@@ -4525,7 +4582,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         try:
             data = path.read_bytes()
         except OSError:
-            flash("Log de auditoria ainda não existe.", "error")
+            flash(_("Log de auditoria ainda não existe."), "error")
             return redirect(url_for("audit_page"))
         audit("auditoria-baixar", _audit.FILE, bytes=len(data))
         return _download(data, f"web-audit_{stamp}.log", "text/plain; charset=utf-8")
@@ -4549,15 +4606,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                      encrypt_password=bk.local_password(settings(), _dotenv()))
                 except (OSError, bk.BackupError) as exc:
                     audit("backup-falhou", "", erro=str(exc)[:200])
-                    flash(f"Backup não gerado: {exc}", "error")
+                    flash(_("Backup não gerado: {exc}", exc=exc), "error")
                     return redirect(_bk_back())
                 audit("backup-gerado", dest.name, tamanho=dest.stat().st_size,
                       relatorios=request.form.get("reports") == "1", cifrado=dest.name.endswith(".enc"))
-                flash(f"Backup gerado: {dest.name}.", "ok")
+                flash(_("Backup gerado: {dest}.", dest=dest.name), "ok")
                 return redirect(_bk_back())
             if not _confirm_password():
                 audit("backup-senha-incorreta", request.form.get("name", ""), acao=action)
-                flash("Senha incorreta — confirme com a sua senha do painel.", "error")
+                flash(_("Senha incorreta — confirme com a sua senha do painel."), "error")
                 return redirect(_bk_back())
             if action == "apagar":
                 name = request.form.get("name", "")
@@ -4566,11 +4623,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     abort(404)
                 f.unlink()
                 audit("backup-apagado", name)
-                flash(f"Backup {name} apagado.", "ok")
+                flash(_("Backup {v} apagado.", v=name), "ok")
                 return redirect(_bk_back())
             if action == "restaurar":
                 if request.form.get("confirm", "").strip().upper() != "RESTAURAR":
-                    flash("Digite RESTAURAR para confirmar.", "error")
+                    flash(_("Digite RESTAURAR para confirmar."), "error")
                     return redirect(_bk_back())
                 up = request.files.get("file")
                 if up and up.filename:
@@ -4606,8 +4663,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             except bk.BackupError:
                 pre_pw = request.form.get("enc_password") or None
                 if not pre_pw:
-                    flash("backup.encrypt_local está ligado, mas falta a senha de criptografia no .env: a cópia do "
-                          "estado anterior ficou em claro.", "error")
+                    flash(_("backup.encrypt_local está ligado, mas falta a senha de criptografia no .env: a cópia do estado anterior ficou em claro."), "error")
             pre = bk.create(root, state_dir, log_dir, reports_dir(), g.user["name"], known_hosts=_kh(),
                             with_reports=bool(man.get("with_reports")), label="antes-da-restauracao",
                             version=__version__, encrypt_password=pre_pw)
@@ -4615,7 +4671,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             res = bk.restore(src, root, state_dir, reports_dir(), known_hosts=_kh(), php_config=php_config)
         except (OSError, bk.BackupError, ValueError) as exc:
             audit("backup-restauracao-falhou", orig.name, erro=str(exc)[:300], origem=origin or "servidor")
-            flash(f"Restauração não feita: {exc}", "error")
+            flash(_("Restauração não feita: {exc}", exc=exc), "error")
             return redirect(_bk_back())
         finally:
             if src != orig and not keep_plain:  # cópia decifrada temporária: não fica em claro no disco
@@ -4626,17 +4682,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
               versao=res["manifest"].get("version"), copia_anterior=pre.name,
               known_hosts_acrescentadas=res.get("known_hosts_added", 0), origem=origin or "servidor",
               chave_sessao_trocada=res.get("session_key_rotated", False))
-        flash(f"Backup {src.name} restaurado: {len(res['restored'])} arquivo(s). Cópia do estado anterior: "
-              f"{pre.name}. O log de auditoria não foi alterado. Reinicie o serviço "
-              "(sudo systemctl restart noc-toolkit-web) para recarregar os usuários; a chave das sessões foi trocada "
-              "(a do backup nunca é restaurada), então todos entram de novo depois do reinício.", "ok")
+        flash(_("Backup {src} restaurado: {n} arquivo(s). Cópia do estado anterior: {pre}. O log de auditoria não foi alterado. Reinicie o serviço (sudo systemctl restart noc-toolkit-web) para recarregar os usuários; a chave das sessões foi trocada (a do backup nunca é restaurada), então todos entram de novo depois do reinício.", src=src.name, n=len(res['restored']), pre=pre.name), "ok")
         if bk.PHP_CONFIG in res.get("skipped", []):
-            flash(f"{bk.PHP_CONFIG} do backup não foi restaurado (é código PHP, executado pelo painel PHP): o atual "
-                  "ficou. Para trazê-lo, restaure de novo pelo servidor ou por arquivo marcando 'Restaurar também "
-                  "web/config.php'.", "info")
+            flash(_("{php_config} do backup não foi restaurado (é código PHP, executado pelo painel PHP): o atual ficou. Para trazê-lo, restaure de novo pelo servidor ou por arquivo marcando 'Restaurar também web/config.php'.", php_config=bk.PHP_CONFIG), "info")
         if start_hostkeys(None, "restauração de backup"):
-            flash("Conferindo as host keys SSH de todos os equipamentos restaurados (grava as que faltam e "
-                  "alerta as trocadas) — veja em Host keys.", "ok")
+            flash(_("Conferindo as host keys SSH de todos os equipamentos restaurados (grava as que faltam e alerta as trocadas) — veja em Host keys."), "ok")
         return redirect(_bk_back())
 
     @app.post("/backup/externo/restaurar")
@@ -4650,10 +4700,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             abort(400)
         if not _confirm_password():
             audit("backup-senha-incorreta", name, acao="restaurar-externo")
-            flash("Senha incorreta — confirme com a sua senha do painel.", "error")
+            flash(_("Senha incorreta — confirme com a sua senha do painel."), "error")
             return redirect(url_for("backup_page", aba="restaurar"))
         if request.form.get("confirm", "").strip().upper() != "RESTAURAR":
-            flash("Digite RESTAURAR para confirmar.", "error")
+            flash(_("Digite RESTAURAR para confirmar."), "error")
             return redirect(url_for("backup_page", aba="restaurar"))
         s = settings()
         rcfg = brem.config(s)
@@ -4663,7 +4713,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 local = brem.fetch(rcfg, _dotenv(), name, bk.backup_dir(state_dir), s.get("ssh") or {})
         except brem.RemoteError as exc:
             audit("backup-externo-baixar-falhou", name, origem=brem.describe(rcfg), erro=str(exc)[:300])
-            flash(f"Não consegui baixar {name} de {brem.describe(rcfg)}: {exc}", "error")
+            flash(_("Não consegui baixar {v} de {rcfg}: {exc}", v=name, rcfg=brem.describe(rcfg), exc=exc), "error")
             return redirect(url_for("backup_page", aba="restaurar"))
         audit("backup-externo-baixado", name, origem=brem.describe(rcfg), tamanho=local.stat().st_size)
         from ..core.backup_crypt import PASSWORD_ENV as ENC_ENV
@@ -4671,7 +4721,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                       plain_ok=request.form.get("plain_ok") == "1")
         if why:
             audit("backup-externo-recusado", name, origem=brem.describe(rcfg), motivo=why[:300])
-            flash(f"Restauração não feita: {why}", "error")
+            flash(_("Restauração não feita: {why}", why=why), "error")
             if name.endswith(".enc"):
                 local.unlink(missing_ok=True)      # arquivo trocado: não fica com nome de backup cifrado
             return redirect(url_for("backup_page", aba="restaurar"))
@@ -4696,7 +4746,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except ValueError:
             wd = -1
         if not bauto.valid_time(t) or not 0 <= wd <= 6:
-            flash("Horário (HH:MM) ou dia da semana inválido.", "error")
+            flash(_("Horário (HH:MM) ou dia da semana inválido."), "error")
             return redirect(url_for("backup_page", aba="restaurar") + "#teste")
         vals = {"enabled": f.get("enabled") == "1", "frequency": "daily" if f.get("frequency") == "daily" else "weekly",
                 "weekday": wd, "time": t}
@@ -4714,8 +4764,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         when = bver.when_text(bver.config({"backup": {"verify": vals}}))
         audit("backup-teste-restauracao-config", "ligado" if vals["enabled"] else "desligado", quando=when,
               crontab="ok" if not err else f"erro: {err[:150]}")
-        flash(("Teste periódico de restauração " + (f"ligado: {when}." if vals["enabled"] else "desligado."))
-              + (f" Crontab não atualizado: {err}" if err else " Crontab atualizado."), "error" if err else "ok")
+        flash((_("Teste periódico de restauração ") + (_("ligado: {when}.", when=when) if vals["enabled"] else _("desligado.")))
+              + (_(" Crontab não atualizado: {err}", err=err) if err else _(" Crontab atualizado.")), "error" if err else "ok")
         return redirect(url_for("backup_page", aba="restaurar") + "#teste")
 
     @app.post("/backup/verificacao/testar")
@@ -4728,7 +4778,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if source not in ("", "remoto", "local") or (name and not brem.REMOTE_NAME_RE.match(name)):
             abort(400)
         if not _verify_running.acquire(blocking=False):
-            flash("Já há um teste de restauração rodando.", "error")
+            flash(_("Já há um teste de restauração rodando."), "error")
             return redirect(url_for("backup_page", aba="restaurar") + "#teste")
         s, env, who, ip = settings(), _dotenv(), g.user["name"], request.remote_addr or ""
 
@@ -4743,17 +4793,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         th.start()
         th.join(timeout=8.0)                    # teste rápido: o resultado já sai na volta; senão, segue em 2º plano
         if th.is_alive():
-            flash("Teste de restauração iniciado (download, decifragem e conferência). Recarregue a página para ver "
-                  "o resultado.", "ok")
+            flash(_("Teste de restauração iniciado (download, decifragem e conferência). Recarregue a página para ver o resultado."), "ok")
         else:
             last = bver.load(state_dir).get("last") or {}
             if last.get("ok"):
-                flash(f"Teste de restauração OK: {last.get('file')} — {last['summary']['files']} arquivo(s) conferidos "
-                      "pelo manifesto e SHA-256." + (" Alarme encerrado." if not bver.alarm(state_dir) and
+                flash(_("Teste de restauração OK: {file} — {files} arquivo(s) conferidos pelo manifesto e SHA-256.", file=last.get('file'), files=last['summary']['files']) + (_(" Alarme encerrado.") if not bver.alarm(state_dir) and
                                                      (bver.load(state_dir).get("last_alarm") or {}).get("closed_at")
                                                      == last.get("finished") else ""), "ok")
             else:
-                flash(f"Teste de restauração FALHOU: {last.get('error')}", "error")
+                flash(_("Teste de restauração FALHOU: {error}", error=last.get('error')), "error")
         return redirect(url_for("backup_page", aba="restaurar") + "#teste")
 
     @app.post("/backup/verificacao/reconhecer")
@@ -4762,12 +4810,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from ..core import backup_verify as bver
         a = bver.acknowledge(state_dir, g.user["name"], request.form.get("note", ""))
         if a is None:
-            flash("Nenhum alarme ativo para reconhecer.", "error")
+            flash(_("Nenhum alarme ativo para reconhecer."), "error")
         else:
             audit("backup-alarme-reconhecido", a.get("last_fail", {}).get("file", ""), nota=a.get("ack_note", ""),
                   falhas=a.get("fails", 1))
-            flash("Alarme reconhecido. Ele continua registrado até um teste de restauração passar (manual ou o "
-                  "periódico).", "ok")
+            flash(_("Alarme reconhecido. Ele continua registrado até um teste de restauração passar (manual ou o periódico)."), "ok")
         return redirect(local_path(request.form.get("next", ""), url_for("index")))
 
     @app.post("/backup/externo/senha-cifra")
@@ -4775,20 +4822,20 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def backup_encryption_password():
         from ..core.backup_crypt import PASSWORD_ENV as ENC_ENV, new_password
         if not _confirm_password():
-            flash("Senha incorreta — confirme com a sua senha do painel.", "error")
+            flash(_("Senha incorreta — confirme com a sua senha do painel."), "error")
             return redirect(url_for("backup_page") + "#externo")
         if request.form.get("action") == "gerar":
             pw = new_password()
         else:
             pw = request.form.get("enc_password", "")
             if len(pw) < 12 or pw != request.form.get("enc_confirm", ""):
-                flash("A senha de criptografia precisa ter 12 caracteres ou mais e ser confirmada igual.", "error")
+                flash(_("A senha de criptografia precisa ter 12 caracteres ou mais e ser confirmada igual."), "error")
                 return redirect(url_for("backup_page") + "#externo")
         had = bool(_dotenv().get(ENC_ENV))
         try:
             envfile.set_var(env_path, ENC_ENV, pw)
         except ValueError as exc:
-            flash(f"Senha não gravada: {exc}", "error")
+            flash(_("Senha não gravada: {exc}", exc=exc), "error")
             return redirect(url_for("backup_page") + "#externo")
         audit("backup-cifra-senha", ENC_ENV, acao="gerada" if request.form.get("action") == "gerar" else "definida",
               substituiu=had)
@@ -4802,8 +4849,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     _onetime.pop(k, None)
                 _onetime[tok] = (pw, now + 120, g.user["name"])
             session["bk_newpw_tok"] = tok
-        flash("Senha de criptografia gravada no .env." + (" Backups já cifrados com a senha anterior só abrem com "
-                                                          "ela: guarde as duas." if had else ""), "ok")
+        flash(_("Senha de criptografia gravada no .env.") + (_(" Backups já cifrados com a senha anterior só abrem com ela: guarde as duas.") if had else ""), "ok")
         return redirect(url_for("backup_page") + "#externo")
 
     @app.post("/backup/cifrar-local")
@@ -4813,8 +4859,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from ..core.backup_crypt import PASSWORD_ENV as ENC_ENV
         on = request.form.get("on") == "1"
         if on and len(_dotenv().get(ENC_ENV) or "") < 12:
-            flash("Grave antes a senha de criptografia (Servidor externo → Senha de criptografia dos backups): é a "
-                  "mesma para os backups locais.", "error")
+            flash(_("Grave antes a senha de criptografia (Servidor externo → Senha de criptografia dos backups): é a mesma para os backups locais."), "error")
             return redirect(url_for("backup_page") + "#cifra-local")
 
         def mutate(data):
@@ -4824,9 +4869,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             data["backup"]["encrypt_local"] = on
         settings_edit(mutate, origin="Backup → Cifrar os backups locais")
         audit("backup-cifra-local", "ligada" if on else "desligada")
-        flash("Backups locais " + ("passam a ser gerados cifrados (.tar.gz.enc). Os antigos continuam como estão: "
-                                   "apague os em claro que não precisar mais." if on else
-                                   "voltam a ser gerados em claro (.tar.gz)."), "ok")
+        flash(_("Backups locais ") + (_("passam a ser gerados cifrados (.tar.gz.enc). Os antigos continuam como estão: apague os em claro que não precisar mais.") if on else
+                                   _("voltam a ser gerados em claro (.tar.gz).")), "ok")
         return redirect(url_for("backup_page") + "#cifra-local")
 
     def _bk_back() -> str:
@@ -4941,16 +4985,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         f = request.form
         t = f.get("time", "").strip()
         if not bauto.valid_time(t):
-            flash("Horário inválido (use HH:MM, ex.: 02:30).", "error")
+            flash(_("Horário inválido (use HH:MM, ex.: 02:30)."), "error")
             return redirect(url_for("backup_page") + "#automatico")
         try:
             keep = int(f.get("keep") or 7)
             wd = int(f.get("weekday") or 0)
         except ValueError:
-            flash("Retenção e dia da semana precisam ser números.", "error")
+            flash(_("Retenção e dia da semana precisam ser números."), "error")
             return redirect(url_for("backup_page") + "#automatico")
         if not 1 <= keep <= 365 or not 0 <= wd <= 6:
-            flash("Retenção entre 1 e 365 backups.", "error")
+            flash(_("Retenção entre 1 e 365 backups."), "error")
             return redirect(url_for("backup_page") + "#automatico")
         vals = {"enabled": f.get("enabled") == "1", "frequency": "weekly" if f.get("frequency") == "weekly" else "daily",
                 "weekday": wd, "time": t, "keep": keep, "with_reports": f.get("with_reports") == "1"}
@@ -4969,11 +5013,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
               quando=bauto.when_text(bauto.config({"backup": {"auto": vals}})), manter=keep,
               relatorios=vals["with_reports"], crontab="ok" if not err else f"erro: {err[:150]}")
         if err:
-            flash(f"Configuração gravada, mas o crontab não foi atualizado: {err}", "error")
+            flash(_("Configuração gravada, mas o crontab não foi atualizado: {err}", err=err), "error")
         else:
-            flash("Backup automático " + (f"ligado: {bauto.when_text(bauto.config({'backup': {'auto': vals}}))}, "
-                                          f"mantendo {keep} no servidor." if vals["enabled"] else "desligado.")
-                  + " Crontab atualizado.", "ok")
+            flash(_("Backup automático ") + (_("ligado: {vals}, mantendo {keep} no servidor.", vals=bauto.when_text(bauto.config({'backup': {'auto': vals}})), keep=keep) if vals["enabled"] else _("desligado."))
+                  + _(" Crontab atualizado."), "ok")
         return redirect(url_for("backup_page") + "#automatico")
 
     @app.post("/backup/externo")
@@ -4993,25 +5036,24 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         endpoint = f.get("endpoint", "").strip()
         bad = []
         if host and not re.match(r"^[A-Za-z0-9.\-:\[\]]{1,253}$", host):
-            bad.append("servidor inválido")
+            bad.append(_("servidor inválido"))
         if user and (len(user) > 64 or any(c in user for c in " \r\n\t:")):
-            bad.append("usuário inválido")
+            bad.append(_("usuário inválido"))
         if any(c in path_ for c in "\r\n\x00") or ".." in path_.split("/") or len(path_) > 200:
-            bad.append("pasta inválida")
+            bad.append(_("pasta inválida"))
         if bucket and not re.match(r"^[a-z0-9][a-z0-9.\-]{1,61}[a-z0-9]$", bucket):
-            bad.append("bucket inválido (minúsculas, números, ponto e hífen)")
+            bad.append(_("bucket inválido (minúsculas, números, ponto e hífen)"))
         if not re.match(r"^[a-z0-9-]{2,30}$", region):
-            bad.append("região inválida (ex.: sa-east-1)")
+            bad.append(_("região inválida (ex.: sa-east-1)"))
         if endpoint and not re.match(r"^https?://[A-Za-z0-9.\-:\[\]]+/?$", endpoint):
-            bad.append("endpoint inválido (ex.: https://s3.exemplo.net)")
+            bad.append(_("endpoint inválido (ex.: https://s3.exemplo.net)"))
         if proto == "s3" and endpoint.lower().startswith("http://") and f.get("allow_http") != "1":
-            bad.append("endpoint por http:// bloqueado (sem TLS): use https://, ou marque 'Permitir endpoint "
-                       "http://' só em laboratório")
+            bad.append(_("endpoint por http:// bloqueado (sem TLS): use https://, ou marque 'Permitir endpoint http://' só em laboratório"))
         if keyf and not Path(keyf).is_absolute():
             bad.append("a chave SSH precisa de caminho absoluto")
         ca_file = f.get("ca_file", "").strip()
         if ca_file and (not Path(ca_file).is_absolute() or any(c in ca_file for c in "\r\n\x00")):
-            bad.append("o arquivo de CA precisa de caminho absoluto")
+            bad.append(_("o arquivo de CA precisa de caminho absoluto"))
         try:
             tls_fp = brem.norm_fingerprint(f.get("tls_fingerprint", ""))
         except ValueError as exc:
@@ -5023,9 +5065,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except ValueError:
             port, keep = -1, -1
         if not 0 <= port <= 65535 or not 0 <= keep <= 365:
-            bad.append("porta ou retenção inválida")
+            bad.append(_("porta ou retenção inválida"))
         if bad:
-            flash("Não gravado: " + "; ".join(bad) + ".", "error")
+            flash(_("Não gravado: ") + "; ".join(bad) + ".", "error")
             return redirect(url_for("backup_page") + "#externo")
         vals = {"enabled": f.get("enabled") == "1", "protocol": proto, "host": host, "port": port or None,
                 "username": user, "path": path_, "key_file": keyf, "tls": f.get("tls") == "1",
@@ -5060,15 +5102,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 try:
                     envfile.set_var(env_path, var, v)
                 except ValueError as exc:
-                    flash(f"{var} não gravada: {exc}", "error")
+                    flash(_("{var} não gravada: {exc}", var=var, exc=exc), "error")
                     continue
                 changed.append(f"{var} gravada")
         err = _backup_cron_install()            # o comentário da linha do cron mostra o destino
         audit("backup-externo-config", brem.describe(brem.config(settings())),
               ligado=vals["enabled"], segredos=", ".join(changed) or "sem alteração")
-        flash("Servidor externo gravado" + (" e ligado" if vals["enabled"] else " (desligado)")
-              + (f"; {', '.join(changed)} no .env" if changed else "") + "."
-              + (f" Crontab não atualizado: {err}" if err else ""), "error" if err else "ok")
+        flash(_("Servidor externo gravado") + (_(" e ligado") if vals["enabled"] else _(" (desligado)"))
+              + (_("; {changed} no .env", changed=', '.join(changed)) if changed else "") + "."
+              + (_(" Crontab não atualizado: {err}", err=err) if err else ""), "error" if err else "ok")
         return redirect(url_for("backup_page") + "#externo")
 
     @app.post("/backup/externo/testar")
@@ -5083,17 +5125,17 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             session["bk_trust"] = {"host": exc.host, "port": exc.port, "type": exc.key.get_name(),
                                    "fp": exc.fingerprint}
             audit("backup-externo-teste", brem.describe(rcfg), resultado="host key desconhecida")
-            flash(f"Teste: {exc}", "error")
+            flash(_("Teste: {exc}", exc=exc), "error")
             return redirect(url_for("backup_page") + "#externo")
         except brem.RemoteError as exc:
             _remember_cert(exc)
             audit("backup-externo-teste", brem.describe(rcfg), resultado=f"erro: {str(exc)[:200]}")
-            flash(f"Teste de envio para {brem.describe(rcfg)} falhou: {exc}", "error")
+            flash(_("Teste de envio para {rcfg} falhou: {exc}", rcfg=brem.describe(rcfg), exc=exc), "error")
             return redirect(url_for("backup_page") + "#externo")
         session.pop("bk_trust", None)
         session.pop("bk_cert", None)
         audit("backup-externo-teste", brem.describe(rcfg), resultado="ok")
-        flash(f"Teste: {msg}.", "ok")
+        flash(_("Teste: {msg}.", msg=msg), "ok")
         return redirect(url_for("backup_page") + "#externo")
 
     @app.post("/backup/externo/confiar")
@@ -5104,27 +5146,27 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         s = settings()
         ssh_cfg = s.get("ssh") or {}
         if not pend or request.form.get("fp") != pend.get("fp"):
-            flash("Nada para confirmar — teste de novo.", "error")
+            flash(_("Nada para confirmar — teste de novo."), "error")
             return redirect(url_for("backup_page") + "#externo")
         try:
             key = _jump.server_key(pend["host"], int(pend["port"]), timeout=15.0, ssh_cfg=ssh_cfg)
         except Exception as exc:  # noqa: BLE001
-            flash(f"Não consegui conectar em {pend['host']}:{pend['port']}: {exc}", "error")
+            flash(_("Não consegui conectar em {host}:{port}: {exc}", host=pend['host'], port=pend['port'], exc=exc), "error")
             return redirect(url_for("backup_page") + "#externo")
         fp = _jump.fingerprint(key)
         if fp != pend["fp"]:
             session.pop("bk_trust", None)
-            flash("A chave mudou entre o teste e a confirmação — nada foi gravado. Teste de novo.", "error")
+            flash(_("A chave mudou entre o teste e a confirmação — nada foi gravado. Teste de novo."), "error")
             return redirect(url_for("backup_page") + "#externo")
         if _jump._host_keys(ssh_cfg).lookup(_jump.hostspec(pend["host"], int(pend["port"]))):
-            flash("Já existe outra chave gravada para este servidor no known_hosts — remova a antiga antes.", "error")
+            flash(_("Já existe outra chave gravada para este servidor no known_hosts — remova a antiga antes."), "error")
             return redirect(url_for("backup_page") + "#externo")
         path = _jump.save_known_host(ssh_cfg, pend["host"], int(pend["port"]), key,
                                      note=f"servidor de backup confirmado no painel por {g.user['name']} ({fp})")
         session.pop("bk_trust", None)
         audit("backup-externo-confiar", f"{pend['host']}:{pend['port']}", chave=f"{key.get_name()} {fp}",
               arquivo=str(path))
-        flash(f"Chave {fp} do servidor de backup gravada em {path}. Teste o envio de novo.", "ok")
+        flash(_("Chave {fp} do servidor de backup gravada em {path}. Teste o envio de novo.", fp=fp, path=path), "ok")
         return redirect(url_for("backup_page") + "#externo")
 
     @app.post("/backup/externo/confiar-certificado")
@@ -5134,21 +5176,21 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from ..core import backup_remote as brem
         pend = session.get("bk_cert") or {}
         if not pend or request.form.get("fp") != pend.get("fp"):
-            flash("Nada para confirmar — teste de novo.", "error")
+            flash(_("Nada para confirmar — teste de novo."), "error")
             return redirect(url_for("backup_page") + "#externo")
         rcfg = brem.config(settings())
         if rcfg["protocol"] != "ftp" or str(rcfg.get("host")) != pend["host"] or int(rcfg["port"]) != int(pend["port"]):
             session.pop("bk_cert", None)
-            flash("O servidor externo mudou desde o teste — nada foi gravado. Teste de novo.", "error")
+            flash(_("O servidor externo mudou desde o teste — nada foi gravado. Teste de novo."), "error")
             return redirect(url_for("backup_page") + "#externo")
         try:
             fp = brem.show_fingerprint(brem.probe_cert(pend["host"], int(pend["port"]), float(rcfg["timeout"])))
         except Exception as exc:  # noqa: BLE001
-            flash(f"Não consegui conectar em {pend['host']}:{pend['port']}: {exc}", "error")
+            flash(_("Não consegui conectar em {host}:{port}: {exc}", host=pend['host'], port=pend['port'], exc=exc), "error")
             return redirect(url_for("backup_page") + "#externo")
         if fp != pend["fp"]:
             session.pop("bk_cert", None)
-            flash("O certificado mudou entre o teste e a confirmação — nada foi gravado. Teste de novo.", "error")
+            flash(_("O certificado mudou entre o teste e a confirmação — nada foi gravado. Teste de novo."), "error")
             return redirect(url_for("backup_page") + "#externo")
 
         def mutate(data):
@@ -5161,8 +5203,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         settings_edit(mutate, origin="Backup → confiar no certificado FTPS")
         session.pop("bk_cert", None)
         audit("backup-externo-confiar-certificado", f"{pend['host']}:{pend['port']}", certificado=fp)
-        flash(f"Certificado {fp} fixado para {pend['host']}:{pend['port']} (backup.remote.tls_fingerprint). "
-              "Teste o envio de novo.", "ok")
+        flash(_("Certificado {fp} fixado para {host}:{port} (backup.remote.tls_fingerprint). Teste o envio de novo.", fp=fp, host=pend['host'], port=pend['port']), "ok")
         return redirect(url_for("backup_page") + "#externo")
 
     _bk_running = threading.Lock()
@@ -5173,7 +5214,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from .. import __version__
         from ..core import backup_auto as bauto
         if not _bk_running.acquire(blocking=False):
-            flash("Já há um backup automático rodando.", "error")
+            flash(_("Já há um backup automático rodando."), "error")
             return redirect(url_for("backup_page") + "#automatico")
         s, env, who = settings(), _dotenv(), g.user["name"]
         ip = request.remote_addr or ""
@@ -5187,8 +5228,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             finally:
                 _bk_running.release()
         threading.Thread(target=job, name="noc-backup-auto", daemon=True).start()
-        flash("Backup automático iniciado agora (gera, aplica a retenção e envia, se configurado). "
-              "Recarregue a página em alguns segundos para ver o resultado.", "ok")
+        flash(_("Backup automático iniciado agora (gera, aplica a retenção e envia, se configurado). Recarregue a página em alguns segundos para ver o resultado."), "ok")
         return redirect(url_for("backup_page") + "#automatico")
 
     @app.post("/backup/enviar")
@@ -5207,15 +5247,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except brem.UnknownHostKey as exc:
             session["bk_trust"] = {"host": exc.host, "port": exc.port, "type": exc.key.get_name(),
                                    "fp": exc.fingerprint}
-            flash(f"Não enviado: {exc}", "error")
+            flash(_("Não enviado: {exc}", exc=exc), "error")
             return redirect(url_for("backup_page") + "#externo")
         except brem.RemoteError as exc:
             _remember_cert(exc)
             audit("backup-envio-externo-falhou", name, destino=brem.describe(rcfg), erro=str(exc)[:300])
-            flash(f"Não enviado para {brem.describe(rcfg)}: {exc}", "error")
+            flash(_("Não enviado para {rcfg}: {exc}", rcfg=brem.describe(rcfg), exc=exc), "error")
             return redirect(url_for("backup_page"))
         audit("backup-enviado-externo", name, destino=res.location, apagados=len(res.pruned))
-        flash(f"Backup {name} enviado: {res.location}." + (f" Apagados no destino (retenção): {', '.join(res.pruned)}."
+        flash(_("Backup {v} enviado: {location}.", v=name, location=res.location) + (_(" Apagados no destino (retenção): {pruned}.", pruned=', '.join(res.pruned))
                                                            if res.pruned else "")
               + (f" {res.prune_note}." if res.prune_note else ""), "ok")
         return redirect(url_for("backup_page"))
@@ -5230,7 +5270,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             abort(404)
         if not _confirm_password():
             audit("backup-senha-incorreta", name, acao="baixar")
-            flash("Senha incorreta — confirme com a sua senha do painel.", "error")
+            flash(_("Senha incorreta — confirme com a sua senha do painel."), "error")
             return redirect(url_for("backup_page"))
         audit("backup-baixado", name)
         return send_file(f, mimetype="application/octet-stream" if name.endswith(".enc") else "application/gzip",

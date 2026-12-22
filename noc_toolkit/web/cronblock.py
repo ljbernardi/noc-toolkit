@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+from ..core.i18n import gettext as _
 
 BEGIN = "# >>> noc-toolkit (painel web) — não edite entre estes marcadores >>>"
 END = "# <<< noc-toolkit (painel web) <<<"
@@ -20,7 +21,7 @@ def check_block(block: str) -> None:
     """Recusa o bloco se alguma linha não for comentário, vazia ou uma entrada gerada pelo toolkit. Última barreira
     contra texto do usuário (descrição de agenda, destino de backup) virar comando no cron."""
     if _CTRL.search(block):
-        raise RuntimeError("bloco do crontab recusado: caractere de controle no texto (\\r, tabulação vertical...)")
+        raise RuntimeError(_("bloco do crontab recusado: caractere de controle no texto (\\r, tabulação vertical...)"))
     for line in block.split("\n"):
         s = line.strip()
         if not s or s.startswith("#"):

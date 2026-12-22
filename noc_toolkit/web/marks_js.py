@@ -11,9 +11,9 @@ MARKS_JS = r"""
   var csrf = me.getAttribute('data-csrf'), can = me.getAttribute('data-can') === '1', list = me.getAttribute('data-list');
   var presets = [];
   try { presets = JSON.parse(me.getAttribute('data-comments') || '[]'); } catch (x) { presets = []; }
-  var LV = {critical: 'CRÍTICO', warning: 'ALERTA', info: 'INFO'};
-  var ST = {pendente: 'Resolvido — aguardando validação na próxima execução', validado: 'Resolvido — validado',
-            nao_validado: 'Solução não validada', ativo: 'Ativo'};
+  var LV = {critical: _t('CRÍTICO'), warning: _t('ALERTA'), info: 'INFO'};
+  var ST = {pendente: _t('Resolvido — aguardando validação na próxima execução'), validado: _t('Resolvido — validado'),
+            nao_validado: _t('Solução não validada'), ativo: _t('Ativo')};
   var css = document.createElement('style');
   css.textContent = [
     '.mk-btn{float:right;margin-left:8px;font:12px/1.2 inherit;padding:2px 8px;border-radius:6px;cursor:pointer;',
@@ -64,11 +64,11 @@ MARKS_JS = r"""
   function badge(tr, m) {
     var old = tr.querySelector('.mk-badge'); if (old) { old.remove(); }
     if (!m) { return; }
-    var t = m.action === 'resolved' ? '✔ ' + (ST[m.status] || 'Resolvido') :
-            m.action === 'ignore' ? '⦸ Ignorado a partir da próxima execução' :
-            '↕ Criticidade → ' + (LV[m.level] || m.level) + ' a partir da próxima execução';
+    var t = m.action === 'resolved' ? '✔ ' + (ST[m.status] || _t('Resolvido')) :
+            m.action === 'ignore' ? _t('⦸ Ignorado a partir da próxima execução') :
+            _t('↕ Criticidade → ') + (LV[m.level] || m.level) + _t(' a partir da próxima execução');
     var b = document.createElement('span'); b.className = 'mk-badge';
-    b.textContent = t + ' — ' + m.by + ' em ' + m.at_fmt + (m.note ? '. ' + m.note : '');
+    b.textContent = t + ' — ' + m.by + _t(' em ') + m.at_fmt + (m.note ? '. ' + m.note : '');
     tr.cells[3].appendChild(b);
   }
   function post(url, data) {
@@ -85,28 +85,28 @@ MARKS_JS = r"""
               t.setAttribute('aria-live', 'polite'); document.body.appendChild(t); }
     t.textContent = msg; t.classList.toggle('err', !!bad); t.classList.remove('out');
     if (undo) {
-      var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Desfazer';
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = _t('Desfazer');
       b.onclick = function () { b.disabled = true; clearTimeout(toastT); undo(); };
       t.appendChild(b);
     }
     clearTimeout(toastT); toastT = setTimeout(function () { t.classList.add('out'); }, undo ? 8000 : 3500);
   }
   function what(h) {
-    var a = h.action === 'resolved' ? 'Resolvido' : h.action === 'ignore' ? 'Ignorar' :
-            'Criticidade → ' + (LV[h.level] || h.level || '?');
-    var st = h.status === 'removido' ? 'removida' : h.status === 'validado' ? 'validado' :
-             h.status === 'nao_validado' ? 'solução não validada' : h.status === 'pendente' ? 'aguardando validação' : 'ativa';
+    var a = h.action === 'resolved' ? _t('Resolvido') : h.action === 'ignore' ? _t('Ignorar') :
+            _t('Criticidade → ') + (LV[h.level] || h.level || '?');
+    var st = h.status === 'removido' ? _t('removida') : h.status === 'validado' ? _t('validado') :
+             h.status === 'nao_validado' ? _t('solução não validada') : h.status === 'pendente' ? _t('aguardando validação') : _t('ativa');
     return a + ' — ' + st;
   }
   function history(m) {
     var items = m ? [m].concat((m.history || []).slice().reverse()) : [];
     if (!items.length) { return null; }
     var box = document.createElement('div'); box.className = 'mk-hist';
-    var h = document.createElement('h5'); h.textContent = 'Histórico deste problema'; box.appendChild(h);
+    var h = document.createElement('h5'); h.textContent = _t('Histórico deste problema'); box.appendChild(h);
     items.slice(0, 8).forEach(function (x) {
       var row = document.createElement('div'), b = document.createElement('b');
       b.textContent = what(x); row.appendChild(b);
-      row.appendChild(document.createTextNode(' · ' + (x.by || '?') + ' em ' + (x.at_fmt || '')));
+      row.appendChild(document.createTextNode(' · ' + (x.by || '?') + _t(' em ') + (x.at_fmt || '')));
       [x.comment ? '“' + x.comment + '”' : '', x.note || ''].forEach(function (t) {
         if (t) { var n = document.createElement('div'); n.className = 'n'; n.textContent = t; row.appendChild(n); }
       });
@@ -120,21 +120,21 @@ MARKS_JS = r"""
     pop = document.createElement('div'); pop.className = 'mk-pop';
     var opts = Object.keys(LV).filter(function (l) { return l !== d.severity; })
       .map(function (l) { return '<option value="' + l + '">' + LV[l] + '</option>'; }).join('');
-    pop.innerHTML = '<h4>Tratar problema</h4><div class="muted small"></div>' +
+    pop.innerHTML = _t('<h4>Tratar problema</h4><div class="muted small"></div>') +
       (m && m.active ? '<p class="cur"></p>' : '') +
-      '<label><input type="radio" name="mk-a" value="resolved"> <b>Resolvido</b> <span class="muted">— confere na próxima execução</span></label>' +
-      '<label><input type="radio" name="mk-a" value="ignore"> <b>Ignorar</b> <span class="muted">— vai para "Suprimidos/Ignorados"</span></label>' +
-      '<label><input type="radio" name="mk-a" value="severity"> <b>Alterar criticidade</b> para <select name="mk-l">' + opts + '</select></label>' +
-      '<input type="text" name="mk-c" maxlength="300" placeholder="Comentário (opcional)">' +
+      _t('<label><input type="radio" name="mk-a" value="resolved"> <b>Resolvido</b> <span class="muted">— confere na próxima execução</span></label>') +
+      _t('<label><input type="radio" name="mk-a" value="ignore"> <b>Ignorar</b> <span class="muted">— vai para "Suprimidos/Ignorados"</span></label>') +
+      _t('<label><input type="radio" name="mk-a" value="severity"> <b>Alterar criticidade</b> para <select name="mk-l">') + opts + '</select></label>' +
+      _t('<input type="text" name="mk-c" maxlength="300" placeholder="Comentário (opcional)">') +
       (presets.length ? '<div class="mk-chips"></div>' : '') +
       '<div class="muted small" style="margin-top:4px">Enter salva · Esc cancela</div>' +
       '<div class="err" hidden></div><div class="act">' +
-      (m && m.active ? '<button type="button" class="sec rm">Remover marcação</button>' : '') +
-      '<button type="button" class="sec cancel">Cancelar</button><button type="button" class="ok save">Salvar</button></div>';
+      (m && m.active ? _t('<button type="button" class="sec rm">Remover marcação</button>') : '') +
+      _t('<button type="button" class="sec cancel">Cancelar</button><button type="button" class="ok save">Salvar</button></div>');
     pop.querySelector('.muted.small').textContent = d.device + ' · ' + d.subject;
     if (m && m.active) {
-      pop.querySelector('.cur').textContent = 'Marcação atual: ' + (m.action === 'resolved' ? 'resolvido' :
-        m.action === 'ignore' ? 'ignorar' : 'criticidade ' + (LV[m.level] || m.level)) + ' (' + m.by + ')';
+      pop.querySelector('.cur').textContent = _t('Marcação atual: ') + (m.action === 'resolved' ? _t('resolvido') :
+        m.action === 'ignore' ? _t('ignorar') : _t('criticidade ') + (LV[m.level] || m.level)) + ' (' + m.by + ')';
     }
     var chips = pop.querySelector('.mk-chips');
     if (chips) {
@@ -163,16 +163,16 @@ MARKS_JS = r"""
                                 severity: d.severity, action: prev.action, level: prev.level, comment: prev.comment}) :
         post(base + '/remover', {k: d.k});
       req.then(function (r) {
-        if (!r.ok) { toast('Não foi possível desfazer: ' + (r.error || 'erro'), true); return; }
+        if (!r.ok) { toast(_t('Não foi possível desfazer: ') + (r.error || _t('erro')), true); return; }
         apply(r.mark); toast('Desfeito — ' + d.device + ' · ' + d.subject + '.');
-      }, function () { toast('Não foi possível desfazer: sem conexão com o painel', true); });
+      }, function () { toast(_t('Não foi possível desfazer: sem conexão com o painel'), true); });
     }
     function done(res) {
-      if (!res.ok) { err.hidden = false; err.textContent = res.error || 'não foi possível salvar'; return; }
+      if (!res.ok) { err.hidden = false; err.textContent = res.error || _t('não foi possível salvar'); return; }
       var mk = res.mark;
       apply(mk); close();
-      toast(!mk || !mk.active ? 'Marcação removida — ' + d.device + ' · ' + d.subject + '.' :
-            'Tratativa salva: ' + what(mk).split(' — ')[0] + ' em ' + d.device + '. Vale a partir da próxima execução.',
+      toast(!mk || !mk.active ? _t('Marcação removida — ') + d.device + ' · ' + d.subject + '.' :
+            _t('Tratativa salva: ') + what(mk).split(' — ')[0] + _t(' em ') + d.device + _t('. Vale a partir da próxima execução.'),
             false, undo);
     }
     pop.querySelector('.cancel').onclick = close;
@@ -181,11 +181,11 @@ MARKS_JS = r"""
     });
     function save() {
       var a = pop.querySelector('input[name=mk-a]:checked');
-      if (!a) { err.hidden = false; err.textContent = 'escolha uma opção'; return; }
+      if (!a) { err.hidden = false; err.textContent = _t('escolha uma opção'); return; }
       post(base + '/marcar', {report: rep, k: d.k, device: d.device, subject: d.subject, message: d.message,
                               severity: d.severity, action: a.value, level: pop.querySelector('select').value,
                               comment: pop.querySelector('input[name=mk-c]').value}).then(done, function () {
-        err.hidden = false; err.textContent = 'sem conexão com o painel';
+        err.hidden = false; err.textContent = _t('sem conexão com o painel');
       });
     }
     pop.querySelector('.save').onclick = save;
@@ -205,8 +205,8 @@ MARKS_JS = r"""
         var k = tr.getAttribute('data-k'), m = k && state[k];
         if (m && m.active && !(m.action === 'ignore' && tr.classList.contains('sup')) && m.at_iso > (st.generated || '')) { badge(tr, m); }
         if (!can) { return; }
-        var b = document.createElement('button'); b.type = 'button'; b.className = 'mk-btn'; b.textContent = 'Tratar ▾';
-        b.title = 'Marcar como resolvido, ignorar ou alterar a criticidade';
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'mk-btn'; b.textContent = _t('Tratar ▾');
+        b.title = _t('Marcar como resolvido, ignorar ou alterar a criticidade');
         b.onclick = function (e) { e.stopPropagation(); open(b, tr, state); };
         tr.cells[3].insertBefore(b, tr.cells[3].firstChild);
       });

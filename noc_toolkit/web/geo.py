@@ -18,6 +18,7 @@ import re
 import time
 from pathlib import Path
 from typing import Any, Iterable
+from ..core.i18n import gettext as _
 
 LOOKUP_SOURCE = "https://download.db-ip.com/free/dbip-country-lite-{ym}.csv.gz"   # CC BY 4.0: "IP Geolocation by DB-IP"
 LOOKUP_FILE = "countries.bin"
@@ -44,7 +45,7 @@ def countries(value: Any) -> list[str]:
         if not c:
             continue
         if not re.fullmatch(r"[A-Z]{2}", c):
-            raise GeoError(f"país '{c}' inválido (use o código de 2 letras: BR, PT, US...)")
+            raise GeoError(_("país '{c}' inválido (use o código de 2 letras: BR, PT, US...)", c=c))
         if c not in out:
             out.append(c)
     return out
@@ -71,7 +72,7 @@ def parse_nets(text: str) -> tuple[list[str], list[str], int]:
 def _fetch(url: str, timeout: float) -> str:
     from urllib.request import Request, urlopen
     if not url.startswith("https://"):
-        raise GeoError(f"{url}: só https")
+        raise GeoError(_("{url}: só https", url=url))
     with urlopen(Request(url, headers={"User-Agent": "noc-toolkit"}), timeout=timeout) as r:   # noqa: S310  # URL conferida: só https://  # nosec B310
         data = r.read(20 * 1024 * 1024)
     return data.decode("utf-8", "replace")
@@ -82,7 +83,7 @@ def update(geo_dir: Path, ccs: list[str], source_v4: str = SOURCE_V4, source_v6:
     """Baixa (ou lê de ``files`` {país: texto}) as redes dos países e grava allow.json de uma vez.
     Qualquer país que falhar → erro e nada muda (o arquivo anterior continua valendo)."""
     if not ccs:
-        raise GeoError("nenhum país em web.firewall.geo.allow_countries")
+        raise GeoError(_("nenhum país em web.firewall.geo.allow_countries"))
     fetch = fetch or _fetch
     per: dict[str, dict[str, Any]] = {}
     all4: list[str] = []
@@ -97,18 +98,18 @@ def update(geo_dir: Path, ccs: list[str], source_v4: str = SOURCE_V4, source_v6:
                 a4, a6, b4 = parse_nets(fetch(source_v4.format(cc=cc.lower(), CC=cc), timeout))
                 v4, bad = a4 + a6, b4
             except Exception as exc:  # noqa: BLE001
-                raise GeoError(f"{cc}: não consegui baixar a lista IPv4 ({exc})") from exc
+                raise GeoError(_("{cc}: não consegui baixar a lista IPv4 ({exc})", cc=cc, exc=exc)) from exc
             try:
                 a4, a6, b6 = parse_nets(fetch(source_v6.format(cc=cc.lower(), CC=cc), timeout))
                 v6, bad = a6 + a4, bad + b6
             except Exception as exc:  # noqa: BLE001
-                raise GeoError(f"{cc}: não consegui baixar a lista IPv6 ({exc})") from exc
+                raise GeoError(_("{cc}: não consegui baixar a lista IPv6 ({exc})", cc=cc, exc=exc)) from exc
             v4, v6 = [n for n in v4 if ":" not in n], [n for n in v6 if ":" in n]
             src = source_v4.split("/")[2]
         if len(v4) + len(v6) < MIN_NETS and not (files and cc in files):
-            raise GeoError(f"{cc}: lista com só {len(v4) + len(v6)} rede(s) — parece quebrada; nada mudou")
+            raise GeoError(_("{cc}: lista com só {n} rede(s) — parece quebrada; nada mudou", cc=cc, n=len(v4) + len(v6)))
         if not v4 and not v6:
-            raise GeoError(f"{cc}: nenhuma rede válida")
+            raise GeoError(_("{cc}: nenhuma rede válida", cc=cc))
         per[cc] = {"v4": len(v4), "v6": len(v6), "invalid": bad, "source": src}
         all4 += v4
         all6 += v6
@@ -195,7 +196,7 @@ class GeoAllow:
 def _fetch_bytes(url: str, timeout: float) -> bytes:
     from urllib.request import Request, urlopen
     if not url.startswith("https://"):
-        raise GeoError(f"{url}: só https")
+        raise GeoError(_("{url}: só https", url=url))
     with urlopen(Request(url, headers={"User-Agent": "noc-toolkit"}), timeout=timeout) as r:   # noqa: S310  # URL conferida: só https://  # nosec B310
         return r.read(80 * 1024 * 1024)
 
@@ -231,7 +232,7 @@ def build_lookup(csv_bytes: bytes, dest: Path, source: str) -> dict[str, Any]:
         else:
             r6.append((a.packed, b.packed, cc.encode()))
     if len(r4) + len(r6) < 1000:
-        raise GeoError(f"base de países com só {len(r4) + len(r6)} faixa(s) — parece quebrada; nada mudou")
+        raise GeoError(_("base de países com só {n} faixa(s) — parece quebrada; nada mudou", n=len(r4) + len(r6)))
     r4.sort()
     r6.sort()
     meta = {"updated": time.time(), "source": source, "v4": len(r4), "v6": len(r6), "invalid": bad}
@@ -271,7 +272,7 @@ def update_lookup(geo_dir: Path, source: str = LOOKUP_SOURCE, data: bytes | None
             raise
         except Exception as exc:  # noqa: BLE001
             errors.append(f"{url}: {exc}")
-    raise GeoError("não consegui baixar a base de países (" + "; ".join(errors) + ")")
+    raise GeoError(_("não consegui baixar a base de países (") + "; ".join(errors) + ")")
 
 
 class CountryLookup:
@@ -390,14 +391,12 @@ def runs_status(geo_dir: Path, now: float | None = None) -> dict[str, Any]:
     auto = [r for r in runs if r.get("origin") == "agendamento"]
     last_auto = auto[-1] if auto else None
     if not last_auto:
-        state, text = "none", ("o agendamento semanal ainda não rodou — instale com "
-                               "sudo scripts/install_server_ban.sh geo")
+        state, text = "none", (_("o agendamento semanal ainda não rodou — instale com sudo scripts/install_server_ban.sh geo"))
     elif now - last_auto["ts"] > AUTO_STALE:
-        state, text = "stale", ("o agendamento não roda há mais de 8 dias — confira "
-                                "systemctl list-timers noc-toolkit-geo-update.timer")
+        state, text = "stale", (_("o agendamento não roda há mais de 8 dias — confira systemctl list-timers noc-toolkit-geo-update.timer"))
     elif not last_auto["ok"]:
-        state, text = "error", "a última atualização automática falhou"
+        state, text = "error", _("a última atualização automática falhou")
     else:
-        state, text = "ok", "o agendamento semanal está rodando"
+        state, text = "ok", _("o agendamento semanal está rodando")
     return {"state": state, "text": text, "last": runs[-1] if runs else None, "last_auto": last_auto,
             "recent": list(reversed(runs[-5:]))}

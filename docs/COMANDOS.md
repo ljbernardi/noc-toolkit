@@ -2211,6 +2211,13 @@ echo 'senha-longa-aqui' | noc-toolkit web-user add bot --password-stdin
 noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd (abaixo)
 ```
 
+**Idiomas (desde a 1.12.0):** o painel está em português (Brasil) e inglês. Ordem de escolha: a preferência do
+usuário (**Minha conta → Idioma**), o idioma escolhido nos links da tela de login (fica na sessão), o idioma do navegador
+(`Accept-Language`) e, por fim, `general.language` no `config/settings.yaml` (`pt_BR`, padrão, ou `en`). O manual do
+painel abre no idioma do usuário (`noc_toolkit/web/MANUAL.en.md`). Relatórios, PDFs, a linha de comando e as mensagens
+vindas dos equipamentos e do núcleo do toolkit continuam em português nesta versão (próximas fases). Traduções ficam em
+`noc_toolkit/i18n/<código>.json`; para conferir ou acrescentar um idioma, veja a seção 24 ou o README, "Traduções".
+
 **Menus do painel:** **Início**; **Equipamentos** (Coletas, Gestão de equipamentos, Relatório, Relatório
 executivo, Tags, Host Keys); **Configurações** (Agendamentos, Credenciais, Jump hosts, Identificação da Empresa e, com acesso
 total, Usuários, Grupos, Backup, Firewall da aplicação e Auditoria). Os menus abrem ao passar o mouse ou com Tab/toque. Ao lado de Configurações fica o **Manual** (`/manual`), o manual de operação para qualquer usuário logado; o texto fica em `noc_toolkit/web/MANUAL.md`. Cada tela tem um **?** ao lado do título que abre a seção do manual sobre ela; o manual tem busca (só as seções com todas as palavras, com destaque) e **Exportar PDF** (`/manual.pdf`, A4 retrato, gerado pelo mesmo Chromium dos relatórios).
@@ -2878,6 +2885,19 @@ seguem o fuso do servidor; rode o `crontab` de dentro da pasta do toolkit e com 
 ---
 
 ## 24. Manutenção desta documentação
+
+### Traduções (`scripts/i18n_check.py`)
+
+Textos de tela passam por `_("texto em português")` (Python e telas), `_s(...)` (atributos e textos simples nas
+telas), `N_("...")` (constantes traduzidas na hora de exibir) e `_t('...')` (scripts do painel). O catálogo de cada
+idioma (`noc_toolkit/i18n/<código>.json`) mapeia o texto em português para a tradução.
+
+```bash
+python3 scripts/i18n_check.py                 # textos marcados e o que falta em cada idioma
+python3 scripts/i18n_check.py --missing en    # lista o que falta em inglês (com o arquivo de origem)
+python3 scripts/i18n_check.py --template es   # cria es.json com todos os textos vazios
+python3 scripts/i18n_check.py --strict        # código 1 se faltar tradução ou houver placeholder diferente (teste)
+```
 
 ### Checagem de segurança (`scripts/security_check.sh`)
 

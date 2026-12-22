@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Iterable
+from ..core.i18n import gettext as _
 
 SOURCES = {"toolkit": ("noc-toolkit.log", "Coletas e comandos (noc-toolkit.log)"),
            "cron": ("schedule.log", "Saída das agendas (schedule.log)")}

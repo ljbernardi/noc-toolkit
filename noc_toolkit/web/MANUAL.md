@@ -33,7 +33,9 @@ Há dois perfis:
 
 Grupos (Configurações → Grupos) liberam módulos específicos para usuários de leitura, inclusive a permissão de executar coletas.
 
-Em **Minha conta** (clique no seu nome, no topo) você troca a senha, ativa o 2FA, escolhe o tema de cores e vê as **sessões abertas** da sua conta, com **Encerrar as outras sessões** (use se esqueceu o painel aberto em outro computador). **Sair** encerra a sessão no servidor na hora. Cada função do painel tem um limite de pedidos por minuto: a mensagem "muitos pedidos para esta função" diz quantos segundos esperar (ajuste em `web.rate_limit`). O botão Automático/Claro/Escuro troca o modo de cor e **modo TV** abre a visão para a tela de parede do NOC.
+Em **Minha conta** (clique no seu nome, no topo) você troca a senha, ativa o 2FA, escolhe o **idioma** e o tema de cores e vê as **sessões abertas** da sua conta, com **Encerrar as outras sessões** (use se esqueceu o painel aberto em outro computador). **Sair** encerra a sessão no servidor na hora. Cada função do painel tem um limite de pedidos por minuto: a mensagem "muitos pedidos para esta função" diz quantos segundos esperar (ajuste em `web.rate_limit`). O botão Automático/Claro/Escuro troca o modo de cor e **modo TV** abre a visão para a tela de parede do NOC.
+
+Idioma: o painel está em português (Brasil) e inglês. Cada usuário escolhe o seu em **Minha conta → Idioma**; na tela de login, os links no rodapé trocam o idioma e, sem escolha, vale o do navegador. Quem não escolheu usa o padrão do sistema (`general.language` no `config/settings.yaml`).
 
 Ajuda no painel: o botão **?** ao lado do título de cada tela abre a seção deste manual sobre ela. No menu **Manual**, o campo de busca mostra só as seções com todas as palavras digitadas (Enter vai para a primeira ocorrência, Esc limpa) e **Exportar PDF** baixa o manual inteiro para impressão ou treinamento.
 
@@ -110,7 +112,7 @@ Menu **Equipamentos → Gestão de equipamentos**.
 
 Para cadastrar um equipamento, clique em **+ Novo** e preencha Nome, Host (IP ou DNS) e Plataforma. Os demais campos são opcionais: porta, grupo, função (role), site/POP, credencial, jump host, tags e criticidade por item. A função define quais checagens cada módulo aplica (borda, core, pe, olt, bng, cgnat).
 
-Para importar em lote, use **Importar TXT/CSV**. O arquivo pode ser TXT, CSV ou planilha .xlsx (só a primeira aba). Baixe o modelo em **Modelos: TXT · CSV**, preencha, envie e confira a **prévia** antes de **Importar agora**. A importação aceita a coluna `jump_host`; as linhas sem ela recebem o jump host escolhido na tela. O painel sugere a grafia de tags parecidas com as já existentes. A importação pode ser desfeita.
+Para importar em lote, use **Importar TXT/CSV**. O arquivo pode ser TXT, CSV ou planilha .xlsx (só a primeira aba). Baixe o modelo em **Modelos: TXT · CSV**, preencha, envie e confira a **prévia** antes de **Importar agora**. A importação aceita a coluna `jump_host`; as linhas sem ela recebem o jump host escolhido na tela. Se o jump host tiver caminho inválido (`via` inexistente, laço ou mais de 5 saltos), a prévia avisa quais linhas são afetadas. O painel sugere a grafia de tags parecidas com as já existentes. A importação pode ser desfeita.
 
 Ações em lote: marque os equipamentos na lista e use **Ação com os selecionados** (adicionar tag, remover tag, trocar credencial, vincular jump host ou apagar).
 
@@ -255,3 +257,4 @@ Caminhos relativos à pasta de instalação (ex.: `/opt/sistemas/noc-toolkit`).
 | `logs/schedule.log` | Saída das agendas do cron |
 | `logs/web-audit.log` | Auditoria do painel (só recebe registros novos) |
 | `state/` | Estado interno: histórico, falhas de autenticação, filas e caches |
+| `noc_toolkit/i18n/` | Catálogos de tradução (`en.json`; idioma novo = arquivo novo) |

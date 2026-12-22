@@ -1,39 +1,39 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, theme_cards with context %}{% block title %}Identificação da Empresa{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, theme_cards with context %}{% block title %}{{ _("Identificação da Empresa") }}{% endblock %}
 {% block body %}
-<h1>Identificação da Empresa</h1>
+<h1>{{ _("Identificação da Empresa") }}</h1>
 {{ readonly_note() }}
 <div class="card" style="max-width:640px">
 <form method="post" enctype="multipart/form-data">{{ csrf_field() }}
 <fieldset {{ 'disabled' if not is_admin }} style="border:0;padding:0;margin:0">
-  <label>Provedor / empresa</label><input name="organization" value="{{ org }}" maxlength="120" style="width:100%">
-  <label>Setor</label><input name="department" value="{{ dept }}" maxlength="120" placeholder="CGR — Centro de Gerência de Rede" style="width:100%">
-  <label>Logotipo (PNG, JPG, SVG, WEBP ou GIF até 256 KB; vai embutido nos relatórios)</label>
+  <label>{{ _("Provedor / empresa") }}</label><input name="organization" value="{{ org }}" maxlength="120" style="width:100%">
+  <label>{{ _("Setor") }}</label><input name="department" value="{{ dept }}" maxlength="120" placeholder='{{ _s("CGR — Centro de Gerência de Rede") }}' style="width:100%">
+  <label>{{ _("Logotipo (PNG, JPG, SVG, WEBP ou GIF até 256 KB; vai embutido nos relatórios)") }}</label>
   {% if ident.logo %}<p><img src="{{ ident.logo }}" alt="" style="max-height:60px;max-width:220px"></p>{% endif %}
   {% if warn %}<p class="flash error">{{ warn }}</p>{% endif %}
   <input type="file" name="logo" accept=".png,.jpg,.jpeg,.svg,.webp,.gif">
-  {% if logo %}<label><input type="checkbox" name="remove_logo" value="1"> Remover o logotipo</label>{% endif %}
-  <label>Logotipo para o modo escuro (opcional — versão clara do logotipo, para fundo escuro; mesmo formato e limite)</label>
+  {% if logo %}<label><input type="checkbox" name="remove_logo" value="1"> {{ _("Remover o logotipo") }}</label>{% endif %}
+  <label>{{ _("Logotipo para o modo escuro (opcional — versão clara do logotipo, para fundo escuro; mesmo formato e limite)") }}</label>
   {% if ident.logo_dark %}<p style="background:#0f141b;display:inline-block;padding:8px;border-radius:8px"><img src="{{ ident.logo_dark }}" alt="" style="max-height:60px;max-width:220px"></p>{% endif %}
   {% if dwarn %}<p class="flash error">{{ dwarn }}</p>{% endif %}
-  {% if not ident.logo %}<p class="small muted">Precisa do logotipo normal acima.</p>{% endif %}
+  {% if not ident.logo %}<p class="small muted">{{ _("Precisa do logotipo normal acima.") }}</p>{% endif %}
   <input type="file" name="logo_dark" accept=".png,.jpg,.jpeg,.svg,.webp,.gif">
-  {% if logo_dark %}<label><input type="checkbox" name="remove_logo_dark" value="1"> Remover o logotipo do modo escuro (usa o normal nos dois)</label>{% endif %}
-  <label>Ícone da aba do navegador (favicon: PNG, ICO, SVG, JPG, WEBP ou GIF até 64 KB; de preferência quadrado, 32×32 a 256×256)</label>
+  {% if logo_dark %}<label><input type="checkbox" name="remove_logo_dark" value="1"> {{ _("Remover o logotipo do modo escuro (usa o normal nos dois)") }}</label>{% endif %}
+  <label>{{ _("Ícone da aba do navegador (favicon: PNG, ICO, SVG, JPG, WEBP ou GIF até 64 KB; de preferência quadrado, 32×32 a 256×256)") }}</label>
   {% if ident.favicon %}<p><img src="{{ ident.favicon }}" alt="" style="width:32px;height:32px;object-fit:contain;vertical-align:middle">
-    <span class="small muted">{{ 'imagem própria' if favicon else 'usando o logotipo (nenhum ícone próprio)' }}</span></p>{% endif %}
+    <span class="small muted">{{ _s('imagem própria') if favicon else _s('usando o logotipo (nenhum ícone próprio)') }}</span></p>{% endif %}
   {% if fwarn %}<p class="flash error">{{ fwarn }}</p>{% endif %}
   <input type="file" name="favicon" accept=".png,.ico,.svg,.jpg,.jpeg,.webp,.gif">
-  {% if favicon %}<label><input type="checkbox" name="remove_favicon" value="1"> Remover o ícone próprio (volta a usar o logotipo)</label>{% endif %}
-  <label>Tema de cores (painel e relatórios; cada tema tem a versão clara e a escura — o botão Automático/Claro/Escuro continua valendo)</label>
+  {% if favicon %}<label><input type="checkbox" name="remove_favicon" value="1"> {{ _("Remover o ícone próprio (volta a usar o logotipo)") }}</label>{% endif %}
+  <label>{{ _("Tema de cores (painel e relatórios; cada tema tem a versão clara e a escura — o botão Automático/Claro/Escuro continua valendo)") }}</label>
   {{ theme_cards('color_theme', THEMES, THEME_CSS, org_theme, disabled=not is_admin, preview=url_for('identity_preview')) }}
-  <label>Tema do modo TV (tela de parede do NOC)</label>
+  <label>{{ _("Tema do modo TV (tela de parede do NOC)") }}</label>
   {{ theme_cards('tv_color_theme', THEMES, THEME_CSS, tv_theme, disabled=not is_admin, empresa=org_theme, live=False, empresa_label='Igual ao da empresa') }}
-  <p class="small muted">Vale só no 📺 modo TV, para qualquer usuário (o tema pessoal de quem está logado não muda a TV).</p>
+  <p class="small muted">{{ _("Vale só no 📺 modo TV, para qualquer usuário (o tema pessoal de quem está logado não muda a TV).") }}</p>
   {% if twarn %}<p class="flash error">{{ twarn }}</p>{% endif %}
-  {% if org_theme == 'padrao' and ident.color %}<p class="small muted">Hoje vale a cor avulsa <span class="mono">{{ ident.color }}</span> (<span class="mono">general.brand_color</span>). Escolher um tema a substitui.</p>{% endif %}
-  {% if is_admin %}<p><button>Gravar</button></p>{% endif %}
+  {% if org_theme == 'padrao' and ident.color %}<p class="small muted">{{ _("Hoje vale a cor avulsa <span class=\"mono\">{color}</span> (<span class=\"mono\">general.brand_color</span>). Escolher um tema a substitui.", color=ident.color) }}</p>{% endif %}
+  {% if is_admin %}<p><button>{{ _("Gravar") }}</button></p>{% endif %}
 </fieldset>
 </form>
-<p class="muted small">Cabeçalho atual: <b>{{ ident.header }}</b>. Vale para os próximos relatórios, PDFs e este painel.</p>
+<p class="muted small">{{ _("Cabeçalho atual: <b>{header}</b>. Vale para os próximos relatórios, PDFs e este painel.", header=ident.header) }}</p>
 </div>
 {% endblock %}

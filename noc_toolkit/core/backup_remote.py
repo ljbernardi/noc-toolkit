@@ -9,6 +9,8 @@ um backup completo. Retenção remota (``keep``) só apaga backups automáticos 
 """
 from __future__ import annotations
 
+from .i18n import N_
+
 import datetime as _dt
 import hashlib
 import os
@@ -22,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-PROTOCOLS = {"ftp": "FTP", "sftp": "SFTP", "scp": "SCP", "s3": "Amazon S3 (ou compatível)"}
+PROTOCOLS = {"ftp": "FTP", "sftp": "SFTP", "scp": "SCP", "s3": N_("Amazon S3 (ou compatível)")}
 DEFAULT_PORT = {"ftp": 21, "sftp": 22, "scp": 22, "s3": 443}
 AUTO_RE = re.compile(r"^noc-toolkit-backup_\d{8}_\d{6}_automatico\.tar\.gz(?:\.enc)?$")
 # qualquer backup do toolkit no destino (para listar e restaurar), cifrado ou não

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8">
-<title>Manual de operação{% if org.organization %} - {{ org.organization }}{% endif %}</title>
+<html lang="{{ html_lang() }}"><head><meta charset="utf-8">
+<title>{{ _("Manual de operação") }}{% if org.organization %} - {{ org.organization }}{% endif %}</title>
 <style>
 :root{--text:#1b2230;--muted:#5e6a7b;--border:#dfe4eb;--head:#f8f9fb;--accent:#1d4e89}
 {% if org.css_report %}{{ org.css_report|safe }}{% endif %}
@@ -21,9 +21,9 @@ footer{margin-top:14px;font-size:10.5px;color:var(--muted);border-top:1px solid 
 <body>
 <header>
   <div style="display:flex;align-items:center;gap:12px">{% if org.logo %}<img class="logo" src="{{ org.logo }}" alt="">{% endif %}
-    <div><div class="org">{{ org.header }}</div><h1>Manual de operação</h1></div></div>
-  <div class="meta">NOC Automation Toolkit v{{ version }}<br>Gerado em {{ now.strftime('%d/%m/%Y %H:%M') }}</div>
+    <div><div class="org">{{ org.header }}</div><h1>{{ _("Manual de operação") }}</h1></div></div>
+  <div class="meta">{{ _("NOC Automation Toolkit v{version}<br>Gerado em {v}", version=version, v=now.strftime('%d/%m/%Y %H:%M')) }}</div>
 </header>
 <main class="doc">{{ body }}</main>
-<footer>{{ org.header }} · NOC Automation Toolkit v{{ version }} · bernardi.inf.br</footer>
+<footer>{{ _("{header} · NOC Automation Toolkit v{version} · bernardi.inf.br", header=org.header, version=version) }}</footer>
 </body></html>

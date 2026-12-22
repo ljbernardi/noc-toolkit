@@ -1,29 +1,29 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, tag_picker with context %}{% block title %}Coletas{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, tag_picker with context %}{% block title %}{{ _("Coletas") }}{% endblock %}
 {% block body %}
-<h1>Coletas</h1>
-{% if not modules and not exec_exec %}<p class="muted small">Seu perfil não executa coletas: execuções ficam com quem tem acesso total ou com um grupo com permissão "executar".</p>{% endif %}
+<h1>{{ _("Coletas") }}</h1>
+{% if not modules and not exec_exec %}<p class="muted small">{{ _("Seu perfil não executa coletas: execuções ficam com quem tem acesso total ou com um grupo com permissão \"executar\".") }}</p>{% endif %}
 {% if modules or exec_exec %}
 <div class="card">
 <form method="post">{{ csrf_field() }}
 <div class="row">
-  <div><label>Módulo</label><select name="module" style="width:100%">{% for k, l in modules %}<option value="{{ k }}">{{ l }} ({{ k }})</option>{% endfor %}{% if exec_exec %}<option value="executive-report">Relatório executivo</option>{% endif %}</select></div>
-  <div><label>Tags (várias: qualquer uma)</label>{{ tag_picker('tag', '', meta, 'ex.: regiao-sul, olt') }}</div>
-  <div><label>Credencial</label><input name="credential" list="dl-creds" style="width:100%"></div>
+  <div><label>{{ _("Módulo") }}</label><select name="module" style="width:100%">{% for k, l in modules %}<option value="{{ k }}">{{ l }} ({{ k }})</option>{% endfor %}{% if exec_exec %}<option value="executive-report">{{ _("Relatório executivo") }}</option>{% endif %}</select></div>
+  <div><label>{{ _("Tags (várias: qualquer uma)") }}</label>{{ tag_picker('tag', '', meta, 'ex.: regiao-sul, olt') }}</div>
+  <div><label>{{ _("Credencial") }}</label><input name="credential" list="dl-creds" style="width:100%"></div>
 </div>
 <div class="row">
-  <div><label>Equipamentos (nomes)</label><input name="device" style="width:100%"></div>
-  <div><label>Site</label><input name="site" style="width:100%"></div>
-  <div><label>Função</label><input name="role" style="width:100%"></div>
-  <div><label>Plataforma</label><input name="platform" style="width:100%"></div>
-  <div style="max-width:120px"><label>Dias (executivo)</label><input name="days" value="7" style="width:100%"></div>
+  <div><label>{{ _("Equipamentos (nomes)") }}</label><input name="device" style="width:100%"></div>
+  <div><label>{{ _("Site") }}</label><input name="site" style="width:100%"></div>
+  <div><label>{{ _("Função") }}</label><input name="role" style="width:100%"></div>
+  <div><label>{{ _("Plataforma") }}</label><input name="platform" style="width:100%"></div>
+  <div style="max-width:120px"><label>{{ _("Dias (executivo)") }}</label><input name="days" value="7" style="width:100%"></div>
 </div>
-<label><input type="checkbox" name="json" value="1"> Gerar JSON</label>
-<label><input type="checkbox" name="pdf" value="1"> Gerar PDF</label>
-<p><button>Executar</button> <span class="muted small">{{ running }} rodando agora (máximo 2). Sem filtro = inventário inteiro. Só leitura nos equipamentos.</span></p>
+<label><input type="checkbox" name="json" value="1"> {{ _("Gerar JSON") }}</label>
+<label><input type="checkbox" name="pdf" value="1"> {{ _("Gerar PDF") }}</label>
+<p><button>{{ _("Executar") }}</button> {{ _("<span class=\"muted small\">{running} rodando agora (máximo 2). Sem filtro = inventário inteiro. Só leitura nos equipamentos.</span>", running=running) }}</p>
 <datalist id="dl-creds">{% for c in meta.credentials %}<option value="{{ c }}">{% endfor %}</datalist>
 </form>
 </div>
 {% endif %}
-<h2>Histórico</h2>
+<h2>{{ _("Histórico") }}</h2>
 {% include "_jobs.html" %}
 {% endblock %}

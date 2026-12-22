@@ -1,6 +1,8 @@
 """Carga de configurações (settings.yaml) com valores padrão."""
 from __future__ import annotations
 
+from .i18n import N_
+
 import copy
 import os
 from pathlib import Path
@@ -17,6 +19,7 @@ class ConfigError(Exception):
 
 DEFAULTS: dict[str, Any] = {
     "general": {
+        "language": "pt_BR",         # idioma padrão: painel sem preferência, relatórios, CLI (pt_BR | en)
         "organization": "",          # nome do provedor/empresa (topo dos relatórios, painel, PDFs, arquivos gerados)
         "department": "",            # setor que roda o toolkit (padrão: DEFAULT_DEPARTMENT)
         "report_header": "",         # legado: vale como "department" quando este não está preenchido
@@ -187,23 +190,23 @@ def brand_colors(settings: dict[str, Any]) -> tuple[dict[str, str], str | None]:
 # Cada tema tem a versão clara e a escura (o botão Automático/Claro/Escuro continua valendo). Chaves neutras,
 # traduzidas para as variáveis do painel (--card, --fg, --line) e dos relatórios (--panel, --text, --border).
 COLOR_THEMES: dict[str, dict[str, Any]] = {
-    "padrao": {"label": "Padrão", "hint": "azul do NOC Toolkit", "light": {}, "dark": {},
+    "padrao": {"label": N_("Padrão"), "hint": N_("azul do NOC Toolkit"), "light": {}, "dark": {},
                "swatch": ("#f4f6f9", "#ffffff", "#1a73e8", "#0f141b", "#171e27", "#6ea8fe")},
-    "rosa": {"label": "Rosa", "hint": "tons de rosa/magenta",
+    "rosa": {"label": N_("Rosa"), "hint": N_("tons de rosa/magenta"),
              "light": {"bg": "#fbf6f9", "surface": "#ffffff", "text": "#2a1a22", "muted": "#7a5d6b",
                        "line": "#f0dbe5", "head": "#fdf0f6", "accent": "#c2185b", "info": "#ad1457",
                        "info_bg": "#fce4ef"},
              "dark": {"bg": "#160d12", "surface": "#21131b", "text": "#f3e6ec", "muted": "#b394a3",
                       "line": "#3d2533", "head": "#2a1823", "accent": "#f472b6", "info": "#f9a8d4",
                       "info_bg": "#3d1a2d"}},
-    "roxo": {"label": "Roxo", "hint": "tons de roxo",
+    "roxo": {"label": N_("Roxo"), "hint": N_("tons de roxo"),
              "light": {"bg": "#f8f5fb", "surface": "#ffffff", "text": "#231a2b", "muted": "#6d6078",
                        "line": "#e7dcf0", "head": "#f6effb", "accent": "#660099", "info": "#6a1b9a",
                        "info_bg": "#f2e7fa"},
              "dark": {"bg": "#120d18", "surface": "#1b1424", "text": "#ece6f3", "muted": "#a99bb8",
                       "line": "#33264a", "head": "#22192f", "accent": "#c084fc", "info": "#d8b4fe",
                       "info_bg": "#2e1a45"}},
-    "azul": {"label": "Azul", "hint": "tons de azul-marinho",
+    "azul": {"label": N_("Azul"), "hint": N_("tons de azul-marinho"),
              "light": {"bg": "#f3f6fa", "surface": "#ffffff", "text": "#142033", "muted": "#5a6b82",
                        "line": "#d8e2ee", "head": "#eef3f9", "accent": "#0050a0", "info": "#004691",
                        "info_bg": "#e3edf9"},

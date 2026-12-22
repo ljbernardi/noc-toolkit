@@ -33,6 +33,7 @@ OWN_PAGES = {"Identificação": "identity_page", "Credenciais": "credentials", "
 
 CHOICES: dict[tuple[str, ...], list[Any]] = {
     ("general", "log_level"): ["DEBUG", "INFO", "WARNING", "ERROR"],
+    ("general", "language"): ["pt_BR", "en"],
     ("general", "report_theme"): ["auto", "light", "dark"],
     ("ssh", "keyboard_interactive"): [True, "first", False],
     ("modules", "system", "log_reference"): ["now", "latest"],

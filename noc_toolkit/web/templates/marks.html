@@ -1,28 +1,28 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, pager with context %}{% block title %}Tratativas{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pager with context %}{% block title %}{{ _("Tratativas") }}{% endblock %}
 {% block body %}
-<h1>Tratativas</h1>
-<p class="muted">Problemas marcados nos relatórios (botão <b>Tratar ▾</b> em cada ocorrência, com o relatório aberto pelo painel). Valem para o mesmo problema no mesmo equipamento e passam a valer na <b>próxima execução</b> do módulo:</p>
+<h1>{{ _("Tratativas") }}</h1>
+<p class="muted">{{ _("Problemas marcados nos relatórios (botão <b>Tratar ▾</b> em cada ocorrência, com o relatório aberto pelo painel). Valem para o mesmo problema no mesmo equipamento e passam a valer na <b>próxima execução</b> do módulo:") }}</p>
 <ul class="small muted">
-<li><b>Resolvido</b> — a próxima execução confere: se o problema sumiu, vira <i>validado</i>; se continua, volta no relatório e vira <i>Solução não validada</i>, com o link do relatório.</li>
-<li><b>Ignorar</b> — sai das ocorrências e da contagem; aparece no fim do relatório em <i>Problemas Suprimidos/Ignorados</i> até a marcação ser removida.</li>
-<li><b>Alterar criticidade</b> — só naquele equipamento; o relatório mostra ▲ (aumentou) ou ▼ (reduziu) com quem alterou ao passar o mouse.</li>
+<li>{{ _("<b>Resolvido</b> — a próxima execução confere: se o problema sumiu, vira <i>validado</i>; se continua, volta no relatório e vira <i>Solução não validada</i>, com o link do relatório.") }}</li>
+<li>{{ _("<b>Ignorar</b> — sai das ocorrências e da contagem; aparece no fim do relatório em <i>Problemas Suprimidos/Ignorados</i> até a marcação ser removida.") }}</li>
+<li>{{ _("<b>Alterar criticidade</b> — só naquele equipamento; o relatório mostra ▲ (aumentou) ou ▼ (reduziu) com quem alterou ao passar o mouse.") }}</li>
 </ul>
-<p><a class="btn{{ '' if show == 'ativas' else ' sec' }}" href="{{ url_for('marks_page') }}">Ativas e não validadas</a> <a class="btn{{ '' if show == 'todas' else ' sec' }}" href="{{ url_for('marks_page', ver='todas') }}">Todas (histórico)</a></p>
+<p>{{ _("<a class=\"btn{sec}\" href=\"{marks_page}\">Ativas e não validadas</a> <a class=\"btn{sec2}\" href=\"{todas}\">Todas (histórico)</a>", sec='' if show == 'ativas' else ' sec', marks_page=url_for('marks_page'), sec2='' if show == 'todas' else ' sec', todas=url_for('marks_page', ver='todas')) }}</p>
 {{ pager(P) }}
 <div class="tbl"><table class="marks">
-<tr><th>Situação</th><th>Tratativa</th><th>Problema</th><th>Observação</th><th></th></tr>
+<tr><th>{{ _("Situação") }}</th><th>{{ _("Tratativa") }}</th><th>{{ _("Problema") }}</th><th>{{ _("Observação") }}</th><th></th></tr>
 {% for r in rows %}
 <tr class="{{ 'sev-warning' if r.status == 'nao_validado' else '' }}">
-<td class="nw">{% if r.status == 'nao_validado' %}<span class="pill warning">NÃO VALIDADO</span>{% elif r.status == 'validado' %}<span class="pill ok">VALIDADO</span>{% elif r.status == 'pendente' %}<span class="pill info">AGUARDANDO</span>{% elif r.status == 'removido' %}<span class="pill neutral">REMOVIDO</span>{% else %}<span class="pill info">ATIVA</span>{% endif %}</td>
+<td class="nw">{% if r.status == 'nao_validado' %}{{ _("<span class=\"pill warning\">NÃO VALIDADO</span>") }}{% elif r.status == 'validado' %}{{ _("<span class=\"pill ok\">VALIDADO</span>") }}{% elif r.status == 'pendente' %}{{ _("<span class=\"pill info\">AGUARDANDO</span>") }}{% elif r.status == 'removido' %}{{ _("<span class=\"pill neutral\">REMOVIDO</span>") }}{% else %}{{ _("<span class=\"pill info\">ATIVA</span>") }}{% endif %}</td>
 <td class="nw"><b>{{ ACTIONS.get(r.action, r.action) }}</b>{% if r.action == 'severity' %}<br>{{ LV.get(r.severity_orig) }} {{ '▲' if (r.level == 'critical' or (r.level == 'warning' and r.severity_orig == 'info')) else '▼' }} {{ LV.get(r.level) }}{% endif %}
 <div class="small muted">{{ r.by }} · {{ r.at_fmt }}</div></td>
 <td style="min-width:280px"><b>{{ r.device }}</b> <span class="muted small">· {{ MODLAB.get(r.module, r.module) }}</span><div class="mono small">{{ r.subject }}</div><div class="small">{{ r.message }}</div>{% if r.comment %}<div class="small muted">“{{ r.comment }}”</div>{% endif %}
-{% if r.history %}<details class="mhist"><summary class="small">Histórico ({{ r.history|length }} anterior{{ 'es' if r.history|length > 1 }})</summary>
-<ul class="small">{% for h in r.history|reverse %}<li><b>{{ ACTIONS.get(h.action, h.action) }}{% if h.action == 'severity' %} → {{ LV.get(h.level, h.level) }}{% endif %}</b> — {{ MSTATUS.get(h.status, h.status) }} · {{ h.by }} em {{ h.at_fmt }}{% if h.comment %} · “{{ h.comment }}”{% endif %}{% if h.note %}<div class="muted">{{ h.note }}</div>{% endif %}</li>{% endfor %}</ul></details>{% endif %}</td>
-<td class="small" style="min-width:220px">{% if r.status == 'nao_validado' %}Solução não validada, verifique o relatório <a href="{{ url_for('report_file', name=r.checked_report) }}" target="_blank" rel="noopener">{{ r.checked_report }}</a>.{% elif r.status == 'validado' %}Solução validada: o problema não apareceu no relatório <a href="{{ url_for('report_file', name=r.checked_report) }}" target="_blank" rel="noopener">{{ r.checked_report }}</a>.{% elif r.note %}{{ r.note }}{% endif %}<div class="muted">marcado em <a href="{{ url_for('report_file', name=r.report) }}" target="_blank" rel="noopener">{{ r.report }}</a></div></td>
-<td>{% if r.active and can_mark(r.module) %}<form method="post" action="{{ url_for('marks_remove') }}">{{ csrf_field() }}<input type="hidden" name="k" value="{{ r.key }}"><button class="sec">Remover</button></form>{% endif %}</td>
+{% if r.history %}<details class="mhist"><summary class="small">{{ _("Histórico ({history} anterior{history2})", history=r.history|length, history2='es' if r.history|length > 1) }}</summary>
+<ul class="small">{% for h in r.history|reverse %}<li><b>{{ ACTIONS.get(h.action, h.action) }}{% if h.action == 'severity' %} → {{ LV.get(h.level, h.level) }}{% endif %}{{ _("</b> — {status} · {by} em {at_fmt}", status=MSTATUS.get(h.status, h.status), by=h.by, at_fmt=h.at_fmt) }}{% if h.comment %} · “{{ h.comment }}”{% endif %}{% if h.note %}<div class="muted">{{ h.note }}</div>{% endif %}</li>{% endfor %}</ul></details>{% endif %}</td>
+<td class="small" style="min-width:220px">{% if r.status == 'nao_validado' %}{{ _("Solução não validada, verifique o relatório <a href=\"{checked_report}\" target=\"_blank\" rel=\"noopener\">{checked_report2}</a>.", checked_report=url_for('report_file', name=r.checked_report), checked_report2=r.checked_report) }}{% elif r.status == 'validado' %}{{ _("Solução validada: o problema não apareceu no relatório <a href=\"{checked_report}\" target=\"_blank\" rel=\"noopener\">{checked_report2}</a>.", checked_report=url_for('report_file', name=r.checked_report), checked_report2=r.checked_report) }}{% elif r.note %}{{ r.note }}{% endif %}<div class="muted">{{ _("marcado em <a href=\"{report}\" target=\"_blank\" rel=\"noopener\">{report2}</a>", report=url_for('report_file', name=r.report), report2=r.report) }}</div></td>
+<td>{% if r.active and can_mark(r.module) %}<form method="post" action="{{ url_for('marks_remove') }}">{{ csrf_field() }}<input type="hidden" name="k" value="{{ r.key }}"><button class="sec">{{ _("Remover") }}</button></form>{% endif %}</td>
 </tr>
-{% else %}<tr><td colspan="5" class="muted">Nenhuma tratativa {{ 'ativa' if show == 'ativas' else 'registrada' }}. Abra um relatório e use <b>Tratar ▾</b> numa ocorrência.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="5" class="muted">{{ _("Nenhuma tratativa {registrada}. Abra um relatório e use <b>Tratar ▾</b> numa ocorrência.", registrada=_s('ativa') if show == 'ativas' else _s('registrada')) }}</td></tr>{% endfor %}
 </table></div>
 {{ pager(P) }}
 {% endblock %}

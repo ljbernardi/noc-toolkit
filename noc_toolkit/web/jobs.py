@@ -10,6 +10,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from ..core.i18n import gettext as _
 
 MAX_RUNNING = 2
 KEEP = 200
@@ -48,7 +49,7 @@ class JobManager:
 
     def start(self, args: list[str], user: str, label: str) -> str:
         if self.running() >= MAX_RUNNING:
-            raise RuntimeError(f"já há {MAX_RUNNING} coletas rodando; aguarde uma terminar")
+            raise RuntimeError(_("já há {max_running} coletas rodando; aguarde uma terminar", max_running=MAX_RUNNING))
         jid = datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3)
         cmd = [sys.executable, "-m", "noc_toolkit", *self.base_args, *args]
         meta = {"id": jid, "label": label, "args": args, "user": user, "status": "rodando",

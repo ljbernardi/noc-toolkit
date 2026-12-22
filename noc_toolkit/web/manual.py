@@ -156,10 +156,22 @@ def help_anchor(endpoint: str | None) -> str | None:
     return None
 
 
-@lru_cache(maxsize=2)
-def _load(mtime: float) -> tuple[Markup, list[tuple[int, str, str]]]:
-    return render(PATH.read_text(encoding="utf-8"))
+def path_for(lang: str | None = None) -> Path:
+    """Manual no idioma (MANUAL.<código>.md, ex.: MANUAL.en.md); sem tradução, o original em português."""
+    from ..core import i18n
+    lang = lang or i18n.get()
+    if lang and lang != i18n.SOURCE:
+        p = PATH.with_name(f"MANUAL.{lang}.md")
+        if p.exists():
+            return p
+    return PATH
 
 
-def load() -> tuple[Markup, list[tuple[int, str, str]]]:
-    return _load(PATH.stat().st_mtime)
+@lru_cache(maxsize=8)
+def _load(path: str, mtime: float) -> tuple[Markup, list[tuple[int, str, str]]]:
+    return render(Path(path).read_text(encoding="utf-8"))
+
+
+def load(lang: str | None = None) -> tuple[Markup, list[tuple[int, str, str]]]:
+    p = path_for(lang)
+    return _load(str(p), p.stat().st_mtime)
