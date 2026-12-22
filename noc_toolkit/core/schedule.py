@@ -167,7 +167,7 @@ def parse_jobs(data: Any, modules: Iterable[str]) -> list[Job]:
         elif raw.get("days"):
             raise ScheduleError(f"{where}: 'days' precisa de 'at'")
         if not cron:
-            raise ScheduleError(f"{where}: informe 'at' (HH:MM) ou 'cron'")
+            raise ScheduleError(_("{where}: informe 'at' (HH:MM) ou 'cron'", where=where))
         jobs.append(Job(name, mods, filters, options, cron, raw.get("enabled", True) is not False,
                         one_line(raw.get("description", ""))))
     return jobs

@@ -10,14 +10,15 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Iterable
-from ..core.i18n import gettext as _
+from typing import Callable, Iterable
+from ..core.i18n import N_, gettext as _
 
-SOURCES = {"toolkit": ("noc-toolkit.log", "Coletas e comandos (noc-toolkit.log)"),
-           "cron": ("schedule.log", "Saída das agendas (schedule.log)")}
+SOURCES = {"toolkit": ("noc-toolkit.log", N_("Coletas e comandos (noc-toolkit.log)")),
+           "cron": ("schedule.log", N_("Saída das agendas (schedule.log)"))}
 LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 _LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:,\d+)? (DEBUG|INFO|WARNING|ERROR|CRITICAL)\s+([\w.\-]+): (.*)$")
-_CRON_HDR = re.compile(r"^=== (.+?) — (\d\d/\d\d/\d{4} \d\d:\d\d:\d\d)")
+# cabeçalho de cada módulo de uma agenda: data no formato do idioma da execução (pt_BR 31/12/2026, en 2026-12-31)
+_CRON_HDR = re.compile(r"^=== (.+?) — (\d\d/\d\d/\d{4} \d\d:\d\d:\d\d|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)")
 MAX_BYTES = 8_000_000           # por fonte (somando as rotações)
 
 
@@ -83,12 +84,14 @@ def read(log_dir: Path, source: str = "toolkit", max_bytes: int | None = MAX_BYT
                     continue
                 h = _CRON_HDR.match(ln)
                 if h:
-                    try:
-                        cur_ts = datetime.strptime(h.group(2), "%d/%m/%Y %H:%M:%S")
-                    except ValueError:
-                        pass
+                    for fmt in ("%d/%m/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+                        try:
+                            cur_ts = datetime.strptime(h.group(2), fmt)
+                            break
+                        except ValueError:
+                            continue
                 low = ln.lower()
-                lvl = "ERROR" if ("erro" in low or "pulada" in low or "traceback" in low) else \
+                lvl = "ERROR" if any(w in low for w in ("erro", "error", "pulada", "skipped", "traceback")) else \
                     "WARNING" if ("aviso" in low or "warning" in low) else "INFO"
                 entries.append(Entry(cur_ts, lvl, "cron", ln, path.name))
         out.extend(reversed(entries))
@@ -165,8 +168,11 @@ def _words(q: str) -> list[str]:
 
 
 def filter_entries(entries: Iterable[Entry], words: str = "", hosts: Iterable[str] = (), ips: Iterable[str] = (),
-                   tag_targets: Iterable[str] | None = None, min_level: str = "") -> list[Entry]:
-    """Todas as palavras-chave; qualquer um dos hosts; qualquer um dos IPs; tag = qualquer equipamento/IP da tag."""
+                   tag_targets: Iterable[str] | None = None, min_level: str = "",
+                   translate: Callable[[str], str] | None = None) -> list[Entry]:
+    """Todas as palavras-chave; qualquer um dos hosts; qualquer um dos IPs; tag = qualquer equipamento/IP da tag.
+
+    Com ``translate`` (painel em outro idioma), as palavras-chave valem também para a mensagem traduzida."""
     ws = _words(words)
     hs = [h.strip().lower() for h in hosts if h.strip()]
     ip_list = [i.strip() for i in ips if i.strip()]
@@ -182,7 +188,11 @@ def filter_entries(entries: Iterable[Entry], words: str = "", hosts: Iterable[st
             continue
         low = e.full.lower()
         if ws and not all(w in low for w in ws):
-            continue
+            if translate is None or e.logger == "cron":
+                continue
+            low2 = "\n".join([translate(e.text), *e.extra]).lower()
+            if not all(w in low or w in low2 for w in ws):
+                continue
         if hs and not any(has_token(low, h) for h in hs):
             continue
         if ip_list and not any(has_token(e.full, i) for i in ip_list):

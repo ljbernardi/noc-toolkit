@@ -150,7 +150,7 @@ class OspfMplsHealthModule(BaseModule):
     # ------------------------------------------------------------------ CLI
     def add_arguments(self, parser) -> None:
         parser.add_argument("-F", "--feature", action="append", choices=FEATURES,
-                            help="verifica só estas features (repetível): " + ", ".join(FEATURES))
+                            help=_("verifica só estas features (repetível): {items}", items=", ".join(FEATURES)))
 
     def configure(self, args, settings: dict[str, Any]) -> None:
         self._only = set(args.feature) if getattr(args, "feature", None) else None

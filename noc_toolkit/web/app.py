@@ -564,7 +564,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         args = ["hostkeys", "scan"]
         for n in names or []:
             args += ["-d", n]
-        label = f"Host keys SSH ({reason}" + (f", {len(names)} equipamento(s))" if names else ", todos)")
+        label = (_("Host keys SSH ({reason}, {n} equipamento(s))", reason=reason, n=len(names)) if names
+                 else _("Host keys SSH ({reason}, todos)", reason=reason))
         try:
             return jobs.start(args, g.user["name"], label)
         except RuntimeError as exc:
@@ -956,7 +957,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.errorhandler(429)
     def _err(exc):
         code = getattr(exc, "code", 500)
-        msg = getattr(exc, "description", "") or "erro"
+        msg = getattr(exc, "description", "") or _("erro")
         if code == 413:
             msg = _("arquivo grande demais (limite 2 MB)")
         return render_template("error.html", code=code, msg=msg), code
@@ -1726,15 +1727,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def _filter_summary(ctx: dict[str, Any]) -> list[str]:
         out = []
         if ctx["q"]:
-            out.append(f"texto: {ctx['q']}")
+            out.append(_("texto: {q}", q=ctx['q']))
         if ctx["tags_sel"]:
-            out.append("tags: " + f" {'E' if ctx['op'] == 'and' else 'OU'} ".join("#" + t for t in ctx["tags_sel"]))
+            out.append(_("tags: {tags}", tags=f" {_('E') if ctx['op'] == 'and' else _('OU')} ".join("#" + t for t in ctx["tags_sel"])))
         if ctx["hosts_sel"]:
-            out.append("equipamentos: " + " OU ".join(ctx["hosts_sel"]))
+            out.append(_("equipamentos: {hosts}", hosts=f" {_('OU')} ".join(ctx["hosts_sel"])))
         if ctx["mods_sel"]:
-            out.append("módulos: " + " OU ".join(ctx["mod_labels"].get(m, m) for m in ctx["mods_sel"]))
+            out.append(_("módulos: {mods}", mods=f" {_('OU')} ".join(ctx["mod_labels"].get(m, m) for m in ctx["mods_sel"])))
         if ctx["per_txt"]:
-            out.append(f"período: {ctx['per_txt']}")
+            out.append(_("período: {per}", per=ctx['per_txt']))
         return out or [_("sem filtro (todos os relatórios)")]
 
     @app.get("/relatorios/problemas.csv")
@@ -2276,9 +2277,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return redirect(url_for("hosts"))
         audit("equipamentos-lote", ",".join(sel)[:500], acao=action, valor=value)
         tl = ", ".join(tagset)
-        labels = {"add_tag": f"tag(s) {tl} adicionada(s)", "remove_tag": f"tag(s) {tl} removida(s)",
-                  "set_credential": f"credencial {value} aplicada", "delete": "apagados",
-                  "set_jump": (f"jump host {value} vinculado" if value and value != "direto" else
+        labels = {"add_tag": _("tag(s) {tl} adicionada(s)", tl=tl), "remove_tag": _("tag(s) {tl} removida(s)", tl=tl),
+                  "set_credential": _("credencial {value} aplicada", value=value), "delete": _("apagados"),
+                  "set_jump": (_("jump host {value} vinculado", value=value) if value and value != "direto" else
                                _("acesso direto (sem jump host)") if value else _("jump host removido (vale o do grupo/padrão)"))}
         flash(_("{n} equipamento(s): {action}. (tags herdadas do grupo continuam valendo)", n=n, action=labels[action]), "ok")
         return redirect(url_for("hosts"))
@@ -2408,7 +2409,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                   **({"tags_trocadas": ", ".join(f"{a}->{b}" for a, b in tagmap.items())} if tagmap else {}))
             flash(_("Importado: {n} novo(s), {n2} atualizado(s), {n3} sem mudança.", n=len(rep.added), n2=len(rep.updated), n3=len(rep.unchanged)), "ok")
             names = [*rep.added, *[n for n, _unused in rep.updated]]
-            jid = start_hostkeys(names, "importação") if names else None
+            jid = start_hostkeys(names, _("importação")) if names else None
             if jid:
                 flash(_("Buscando as host keys SSH dos equipamentos importados (grava as novas e alerta se alguma mudou) — acompanhe em Coletas."), "ok")
                 return redirect(url_for("run_view", jid=jid))
@@ -3562,7 +3563,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if f.kind == "list":
                     dtxt, etxt = dtxt.replace("\n", ", "), etxt.replace("\n", ", ")
                 if f.kind in ("bool", "choice"):
-                    dtxt = {"true": "sim", "false": "não"}.get(dtxt, dtxt)
+                    dtxt = {"true": _("sim"), "false": _("não")}.get(dtxt, dtxt)
                 ph = (_("padrão: {dtxt}", dtxt=dtxt) if dtxt else _("padrão: vazio") if hd else
                       f"exemplo: {etxt}" if etxt else "vazio")
                 value = _ss.fmt(f, cur) if has else ""
@@ -4356,7 +4357,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if request.form.get("password") != request.form.get("confirm"):
                     raise UserError(_("a confirmação não confere com a senha"))
                 users.add(name, request.form.get("password", ""), request.form.get("role", "leitura"))
-                msg = f"Usuário {name} criado."
+                msg = _("Usuário {name} criado.", name=name)
             elif action == "senha":
                 if request.form.get("password") != request.form.get("confirm"):
                     raise UserError(_("a confirmação não confere com a senha"))
@@ -4383,7 +4384,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if name == g.user["name"]:
                     raise UserError(_("você não pode apagar o próprio usuário"))
                 users.delete(name)
-                msg = f"Usuário {name} apagado."
+                msg = _("Usuário {name} apagado.", name=name)
             else:
                 abort(404)
         except UserError as exc:
@@ -4410,7 +4411,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             try:
                 if action == "apagar":
                     users.delete_group(name)
-                    msg = f"Grupo {name} apagado."
+                    msg = _("Grupo {name} apagado.", name=name)
                 else:
                     perms_ = {m: request.form.get(f"perm_{m}", "nenhum") for m in PERM_MODULES}
                     mfa_on = request.form.get("mfa") == "1"
@@ -4474,7 +4475,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             hit = [d for d in devs if want & {t.lower() for t in d.tags}]
             tag_targets = sorted({d.name for d in hit} | {d.host for d in hit}) or ["\x00nada"]
         entries = toollogs.read(log_dir, src) if max_bytes is None else toollogs.read(log_dir, src, max_bytes)
-        shown = toollogs.filter_entries(entries, q, hosts_sel, ips, tag_targets, lvl)
+        from ..core import logmsg
+        tr = logmsg.translate if i18n.get() != i18n.SOURCE else None
+        shown = toollogs.filter_entries(entries, q, hosts_sel, ips, tag_targets, lvl, translate=tr)
         return {"src": src, "q": q, "hosts_sel": hosts_sel, "tags_sel": tags_sel, "ip": ip, "ips": ips, "lvl": lvl,
                 "devs": devs, "tag_targets": tag_targets, "entries": entries, "shown": shown,
                 "filtered": bool(q or hosts_sel or tags_sel or ip or lvl)}
@@ -4482,6 +4485,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def _tool_logs_view():
         """Auditoria → Logs de execução: noc-toolkit.log / schedule.log com filtros de tag, host, IP e palavras."""
         from . import toollogs
+        from ..core import logmsg as _logmsg
         Q = _tool_logs_query()
         page, P = paginate(Q["shown"], _("registro(s)"))
         tag_counts: dict[str, int] = {}
@@ -4495,7 +4499,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                lvl=Q["lvl"], levels=toollogs.LEVELS, hosts=sorted(d.name for d in Q["devs"]),
                                hosts_sel=Q["hosts_sel"], tags=sorted(tag_counts, key=str.lower), tags_sel=Q["tags_sel"],
                                tag_counts=tag_counts, filtered=Q["filtered"], files=files, log_dir=log_dir,
-                               ntargets=len(Q["tag_targets"] or []), qs=qs,
+                               ntargets=len(Q["tag_targets"] or []), qs=qs, tr=_logmsg.translate,
                                files_total=sum(sz for _n, sz in files),
                                hl_text=lambda t, _w=[*Q["q"].split(), *Q["hosts_sel"], *Q["ips"]][:12]:
                                toollogs.highlight(t, _w))
@@ -4674,7 +4678,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         flash(_("Backup {src} restaurado: {n} arquivo(s). Cópia do estado anterior: {pre}. O log de auditoria não foi alterado. Reinicie o serviço (sudo systemctl restart noc-toolkit-web) para recarregar os usuários; a chave das sessões foi trocada (a do backup nunca é restaurada), então todos entram de novo depois do reinício.", src=src.name, n=len(res['restored']), pre=pre.name), "ok")
         if bk.PHP_CONFIG in res.get("skipped", []):
             flash(_("{php_config} do backup não foi restaurado (é código PHP, executado pelo painel PHP): o atual ficou. Para trazê-lo, restaure de novo pelo servidor ou por arquivo marcando 'Restaurar também web/config.php'.", php_config=bk.PHP_CONFIG), "info")
-        if start_hostkeys(None, "restauração de backup"):
+        if start_hostkeys(None, _("restauração de backup")):
             flash(_("Conferindo as host keys SSH de todos os equipamentos restaurados (grava as que faltam e alerta as trocadas) — veja em Host keys."), "ok")
         return redirect(_bk_back())
 

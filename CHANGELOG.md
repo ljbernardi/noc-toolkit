@@ -18,6 +18,26 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.15.0] - 2026-12-22
+
+### Adicionado
+- **Logs de execução traduzidos no painel** (Auditoria → Logs de execução): o `logs/noc-toolkit.log` continua gravado
+  em português, e cada mensagem do toolkit aparece no idioma do usuário. A chave de cada mensagem é o modelo da chamada
+  do logger (`"Conectando em %s (%s:%s)"`), traduzido na seção `"_log"` do catálogo; o mouse sobre a mensagem mostra o
+  texto gravado. A busca por palavras-chave vale para o texto gravado e para o traduzido. Mensagens de bibliotecas,
+  tracebacks e os arquivos baixados/exportados ficam como estão.
+- **`scripts/i18n_untranslated.py`** e um teste no CI: texto novo em português no código Python fora de `_()`/`N_()`
+  faz os testes falharem. Exceções de propósito ficam em `scripts/i18n_untranslated.txt` ou na linha com `# i18n: ok`.
+- `scripts/i18n_check.py` recolhe os modelos do logger e confere a seção `"_log"` (faltando e placeholders `%s`/`%d`).
+
+### Corrigido
+- Textos que ainda saíam em português com o painel ou a CLI em inglês: nomes das fontes dos logs, resultado das ações
+  em lote em Gestão de equipamentos, usuário/grupo criado ou apagado, filtro aplicado no PDF/CSV de problemas, rótulo
+  das tarefas de host keys em Coletas, "sim/não" em Configurações → Sistema, validações do backup externo e das agendas,
+  ajuda do `--check`/`--feature` dos módulos, aviso de partição do CGNAT, erros do crontab.
+- Saída das agendas em Auditoria → Logs: o cabeçalho de cada módulo é reconhecido também com a data no formato inglês
+  (agendas com `lang: en`), e "ERROR"/"SKIPPED" contam como erro.
+
 ## [1.14.0] - 2026-12-22
 
 ### Adicionado

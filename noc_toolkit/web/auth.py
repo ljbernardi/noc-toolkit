@@ -134,7 +134,7 @@ class UserStore(GroupMixin):
         except FileNotFoundError:
             return {"users": {}}
         if not isinstance(data, dict) or not isinstance(data.get("users"), dict):
-            raise UserError(f"{self.path} inválido")
+            raise UserError(_("{path} inválido", path=self.path))
         return data
 
     def _save(self, data: dict[str, Any]) -> None:

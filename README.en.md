@@ -1282,6 +1282,8 @@ The source text is Portuguese (Brazil). Each language is a JSON catalog in `noc_
 Portuguese text to the translation; the operation manual has one file per language (`noc_toolkit/web/MANUAL.<code>.md`).
 The catalog covers the web panel, the reports, the command line, the PHP panel and the help of the `settings.yaml` options. The
 command reference has its English version in `docs/COMANDOS.en.md` (a new language can get `docs/COMANDOS.<code>.md`).
+Run log messages live in the catalog's `"_log"` section (the file stays in Portuguese; the panel shows them translated),
+and `scripts/i18n_untranslated.py` points out Portuguese text in the code outside `_()` (see `docs/COMANDOS.en.md`, section 24).
 To add a language (e.g. Spanish):
 
 ```bash

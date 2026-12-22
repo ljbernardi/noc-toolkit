@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Procura textos em português no código Python que não passam pela tradução (_(), N_(), gettext(), msg()).
+
+    python3 scripts/i18n_untranslated.py              # lista os textos novos (fora da lista de exceções)
+    python3 scripts/i18n_untranslated.py --all        # lista todos, inclusive os da lista de exceções
+    python3 scripts/i18n_untranslated.py --update     # regrava a lista de exceções com o que existe hoje
+
+Saída 0 = nada novo; 1 = há texto novo sem tradução. O teste tests/test_i18n.py roda a mesma checagem no CI.
+
+O que não conta (não é texto de tela): docstrings, chaves de dicionário, comparações (== / in), índices, o modelo
+das chamadas do logger (traduzido pela seção "_log" do catálogo), os registros da auditoria (audit.write), expressões
+regulares (re.*), comandos e saídas de equipamento, nomes de arquivo e linhas marcadas com o comentário ``# i18n: ok``.
+
+A lista de exceções (scripts/i18n_untranslated.txt, uma linha "arquivo :: texto") guarda os textos em português que
+ficam assim de propósito (chaves gravadas no histórico, rótulos de métricas, comentários gerados em YAML...).
+Texto novo de interface deve ir por _(); exceção nova só com motivo, por --update e revisão do diff.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PKG = ROOT / "noc_toolkit"
+BASELINE = ROOT / "scripts" / "i18n_untranslated.txt"
+
+PT = re.compile(r"[ãõçáéíóúâêôà]|\b(não|sem|com|para|equipamentos?|arquivos?|relatórios?|senhas?|usuários?|erro|falhou|"
+                r"falha|nenhum|nenhuma|padrão|ativa|desligad[oa]|ligad[oa]|mantid[oa]s?|apagad[oa]s?|grava[dr]|"
+                r"verifique|confira|informe|inválid[oa])\b", re.I)
+WRAPPERS = {"_", "N_", "gettext", "msg", "translate", "_s", "mdt", "lazy_dict"}
+SKIP_CALLS = {"compile", "search", "match", "fullmatch", "sub", "subn", "findall", "finditer", "split",  # re.*
+              "get", "pop", "setdefault", "getenv", "startswith", "endswith", "replace", "strip", "rstrip", "lstrip",
+              "strftime", "strptime", "count", "index", "find", "rfind", "glob", "rglob", "joinpath",
+              "send_command", "send_command_timing"}
+AUDIT_CALLS = {"audit", "_audit", "audit_write", "_fw_fail"}
+LOG_LEVELS = {"debug", "info", "warning", "error", "exception", "critical"}
+MARK = "# i18n: ok"
+
+
+def _name(fn: ast.AST) -> str:
+    if isinstance(fn, ast.Name):
+        return fn.id
+    if isinstance(fn, ast.Attribute):
+        return fn.attr
+    return ""
+
+
+def _is_logger(node: ast.AST) -> bool:
+    if isinstance(node, ast.Name):
+        return "log" in node.id.lower()
+    if isinstance(node, ast.Attribute):
+        return "log" in node.attr.lower()
+    return isinstance(node, ast.Call) and _name(node.func) == "getLogger"
+
+
+def scan_file(path: Path) -> list[tuple[int, str]]:
+    src = path.read_text(encoding="utf-8")
+    lines = src.splitlines()
+    tree = ast.parse(src)
+    skip: set[int] = set()
+
+    def skip_all(node: ast.AST | None) -> None:
+        if node is not None:
+            for n in ast.walk(node):
+                skip.add(id(n))
+
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.body:
+            first = n.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                skip_all(first)
+        if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant):
+            skip_all(n)                                   # strings soltas (comentários em bloco)
+        elif isinstance(n, ast.Call):
+            fn = _name(n.func)
+            if fn in WRAPPERS:
+                skip_all(n)
+            elif fn in SKIP_CALLS:
+                for arg in n.args:
+                    skip_all(arg)
+            elif fn in LOG_LEVELS and isinstance(n.func, ast.Attribute) and _is_logger(n.func.value):
+                skip_all(n)
+            elif (fn == "write" and isinstance(n.func, ast.Attribute) and _name(n.func.value) in ("audit", "_audit")) \
+                    or fn in AUDIT_CALLS:
+                skip_all(n)                               # auditoria: gravada em português, de propósito
+            for kw in n.keywords:                          # metavar/dest/choices do argparse, nomes de campo
+                if kw.arg in ("dest", "choices", "metavar", "encoding", "errors", "mode", "prefix", "suffix",
+                              "origin"):
+                    skip_all(kw.value)
+        elif isinstance(n, ast.Dict):
+            for k in n.keys:
+                skip_all(k)
+        elif isinstance(n, ast.Compare):
+            for c in [n.left, *n.comparators]:
+                if isinstance(c, (ast.Constant, ast.Tuple, ast.List, ast.Set, ast.JoinedStr)):
+                    skip_all(c)
+        elif isinstance(n, ast.Subscript):
+            skip_all(n.slice)
+        elif isinstance(n, ast.FormattedValue) and n.format_spec is not None:
+            skip_all(n.format_spec)
+
+    out: list[tuple[int, str]] = []
+    seen: set[tuple[int, str]] = set()
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Constant) and isinstance(n.value, str)) or id(n) in skip:
+            continue
+        text = n.value
+        if not PT.search(text) or not re.search(r"[A-Za-zÀ-ÿ]{3}", text):
+            continue
+        if text.startswith(("/", "http://", "https://")) or re.fullmatch(r"[\w.]*[-_+<>/][\w\-+<>/.:]*", text):
+            continue                                      # rotas, ações da auditoria, chaves (kebab/snake)
+        line = lines[n.lineno - 1] if n.lineno <= len(lines) else ""
+        end = lines[(n.end_lineno or n.lineno) - 1] if (n.end_lineno or 0) <= len(lines) else ""
+        if MARK in line or MARK in end:
+            continue
+        key = (n.lineno, text)
+        if key not in seen:
+            seen.add(key)
+            out.append(key)
+    return sorted(out)
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.split())[:160]
+
+
+def scan() -> dict[str, list[tuple[int, str]]]:
+    res = {}
+    for f in sorted(PKG.rglob("*.py")):
+        found = scan_file(f)
+        if found:
+            res[str(f.relative_to(ROOT))] = found
+    return res
+
+
+def load_baseline() -> set[str]:
+    if not BASELINE.exists():
+        return set()
+    return {ln for ln in BASELINE.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")}
+
+
+def new_items() -> list[str]:
+    base = load_baseline()
+    out = []
+    for path, items in scan().items():
+        for lineno, text in items:
+            if f"{path} :: {_norm(text)}" not in base:
+                out.append(f"{path}:{lineno}: {_norm(text)!r}")
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--all", action="store_true")
+    ap.add_argument("--update", action="store_true")
+    a = ap.parse_args()
+    if a.update:
+        keys = sorted({f"{p} :: {_norm(t)}" for p, items in scan().items() for _l, t in items})
+        BASELINE.write_text("# Textos em português que ficam fora da tradução de propósito (scripts/i18n_untranslated.py).\n"
+                            "# Uma linha por texto: arquivo :: texto. Regrave com --update e revise o diff.\n"
+                            + "\n".join(keys) + "\n", encoding="utf-8")
+        print(f"{BASELINE.relative_to(ROOT)}: {len(keys)} exceção(ões)")
+        return 0
+    if a.all:
+        for path, items in scan().items():
+            for lineno, text in items:
+                print(f"{path}:{lineno}: {_norm(text)!r}")
+        return 0
+    items = new_items()
+    for it in items:
+        print(it)
+    if items:
+        print(f"\n{len(items)} texto(s) em português fora de _(): envolva com _() / N_() ou, se for de propósito, "
+              "marque a linha com '# i18n: ok' (ou rode --update e justifique no PR).", file=sys.stderr)
+        return 1
+    print("OK: nenhum texto novo em português fora da tradução.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

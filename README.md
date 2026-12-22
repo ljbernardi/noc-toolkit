@@ -1275,6 +1275,8 @@ O texto-fonte é o português (Brasil). Cada idioma é um catálogo JSON em `noc
 texto em português para a tradução; o manual de operação tem um arquivo por idioma (`noc_toolkit/web/MANUAL.<código>.md`).
 O catálogo cobre o painel web, os relatórios, a linha de comando, o painel PHP e a ajuda das opções do `settings.yaml`. A
 referência de comandos tem a versão em inglês em `docs/COMANDOS.en.md` (um idioma novo pode ganhar `docs/COMANDOS.<código>.md`).
+As mensagens do log de execução ficam na seção `"_log"` do catálogo (o arquivo continua em português; o painel mostra traduzido),
+e o `scripts/i18n_untranslated.py` aponta texto em português no código fora de `_()` (veja `docs/COMANDOS.md`, seção 24).
 Para acrescentar um idioma (ex.: espanhol):
 
 ```bash

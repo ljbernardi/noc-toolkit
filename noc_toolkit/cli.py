@@ -706,7 +706,7 @@ def cmd_backup(args) -> int:
         r = st.get("remote")
         if r:
             print(_("[{stamp}] envio para {target}: ", stamp=stamp, target=r['target']) + (_("OK {location}", location=r.get('location')) if r["ok"] else
-                                                               f"ERRO {r.get('error')}"))
+                                                               _("ERRO {error}", error=r.get('error'))))
         if st.get("error"):
             print(_("[{stamp}] ERRO: {error}", stamp=stamp, error=st['error']), file=sys.stderr)
         return EXIT_OK if st.get("ok") else EXIT_ERROR

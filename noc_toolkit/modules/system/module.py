@@ -74,7 +74,7 @@ class SystemHealthModule(BaseModule):
     # ------------------------------------------------------------------ CLI
     def add_arguments(self, parser) -> None:
         parser.add_argument("-C", "--check", action="append", choices=CHECKS,
-                            help="verifica só estes itens (repetível): " + ", ".join(CHECKS))
+                            help=_("verifica só estes itens (repetível): {items}", items=", ".join(CHECKS)))
         parser.add_argument("--hours", type=float, help=_("janela de análise dos logs em horas (padrão 24)"))
 
     def configure(self, args, settings: dict[str, Any]) -> None:

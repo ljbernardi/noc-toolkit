@@ -148,7 +148,7 @@ def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
         out.append(_("criptografia ligada sem senha (.env: {enc_env}, mínimo 12 caracteres)", enc_env=ENC_ENV))
     if p == "s3":
         if not cfg.get("bucket"):
-            out.append("informe o bucket")
+            out.append(_("informe o bucket"))
         if not env.get(str(cfg.get("access_key_env") or "")) or not env.get(str(cfg.get("secret_key_env") or "")):
             out.append(f"grave a access key e a secret key (.env: {cfg.get('access_key_env')}, "
                        f"{cfg.get('secret_key_env')})")
@@ -156,7 +156,7 @@ def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
             out.append(_(HTTP_BLOCKED_MSG))
         return out
     if not cfg.get("host"):
-        out.append("informe o servidor")
+        out.append(_("informe o servidor"))
     if not cfg.get("username"):
         out.append(_("informe o usuário"))
     has_pw = bool(env.get(str(cfg.get("password_env") or "")))
