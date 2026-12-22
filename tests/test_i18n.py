@@ -287,3 +287,84 @@ def test_cron_log_header_in_both_date_formats(tmp_path):
     es = toollogs.read(tmp_path, "cron")
     assert [str(e.ts) for e in es if e.text.startswith("===")] == ["2026-12-30 08:00:00", "2026-12-31 23:59:01"]
     assert {e.text: e.level for e in es}["ERROR: y"] == "ERROR"
+
+
+def _audit_actions_in_code():
+    """Ações gravadas na auditoria: constantes em audit()/audit.write() e as compostas ("usuario-" + ação)."""
+    import ast
+    found = set()
+    for f in (ROOT / "noc_toolkit").rglob("*.py"):
+        for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if not isinstance(n, ast.Call):
+                continue
+            fn = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+            recv = getattr(getattr(n.func, "value", None), "id", "")
+            idx = 3 if fn == "write" and recv in ("audit", "_audit") else 0 if fn == "audit" else None
+            if idx is None or len(n.args) <= idx:
+                continue
+            a = n.args[idx]
+            for c in ([a] if isinstance(a, ast.Constant) else [a.body, a.orelse] if isinstance(a, ast.IfExp) else []):
+                if isinstance(c, ast.Constant) and isinstance(c.value, str):
+                    found.add(c.value)
+    return found
+
+
+def test_every_audit_action_has_a_label():
+    from noc_toolkit.web.audit_labels import LABELS
+    actions = _audit_actions_in_code()
+    assert len(actions) > 60
+    # compostas: o sufixo vem do formulário
+    actions |= {f"usuario-{a}" for a in ("novo", "senha", "perfil", "grupos", "2fa", "2fa-ativar", "2fa-desativar",
+                                          "apagar")}
+    actions |= {"grupo-salvar", "grupo-apagar", "tags-renomear", "tags-remover", "tags-corrigir", "ssh-sha1-liberar",
+                "ssh-sha1-remover", "agenda-nova", "agenda-editada", "equipamento-novo", "equipamento-editado",
+                "jump-host-novo", "jump-host-editado", "credencial-chave-gerada", "credencial-chave-definida"}
+    assert not sorted(a for a in actions if a not in LABELS)
+
+
+def test_audit_tab_and_exports_follow_language(inst):
+    root, app = inst
+    c = login(app)
+    c.post("/preferencias/idioma", data={"csrf": tok(c.get("/conta")), "language": "en"})
+    html = c.get("/auditoria").get_data(as_text=True)
+    assert 'title="idioma-usuario">User language<' in html and 'title="login">Login<' in html
+    assert "idioma-usuario" in c.get("/auditoria?q=user+language").get_data(as_text=True)
+    csvt = c.get("/auditoria/baixar?formato=csv").get_data(as_text=True)
+    assert csvt.startswith("\ufeffWhen;User;IP;Action;Action description;Target;Details")
+    assert ";idioma-usuario;User language;" in csvt
+    # o arquivo segue com a chave gravada
+    assert '"action": "idioma-usuario"' in (root / "logs" / "web-audit.log").read_text()
+    c.post("/preferencias/idioma", data={"csrf": tok(c.get("/conta")), "language": "pt_BR"})
+    assert c.get("/auditoria/baixar?formato=csv").get_data(as_text=True).startswith(
+        "\ufeffQuando;Usuário;IP;Ação;Descrição da ação;Alvo;Detalhes")
+
+
+def test_problem_csvs_follow_language(inst):
+    root, app = inst
+    from noc_toolkit.cli import main
+    main(["system", "--demo", "-q", "-o", str(root / "reports")])
+    c = login(app)
+    c.post("/preferencias/idioma", data={"csrf": tok(c.get("/conta")), "language": "en"})
+    t = c.get("/relatorios/problemas.csv").get_data(as_text=True)
+    assert t.startswith("\ufeffSeverity;Module;Device;Object;Description;Also in;Reading date;Report")
+    assert "CRÍTICO" not in t and "ALERTA" not in t
+
+
+def test_firewall_reasons_and_notes_follow_language(tmp_path):
+    from noc_toolkit.core import i18n
+    from noc_toolkit.web import firewall as fw
+    pol = fw.parse_policy({"fails": 1, "stages": ["1d"], "server_ban": {"method": "nftables", "min_block": "1h"}})[0]
+    f = fw.Firewall(tmp_path / "fw.json", pol)
+    f.fail("198.51.100.7", "x")
+    why = f.load()["server"]["198.51.100.7"]["why"]
+    assert why == "auto 86400s"
+    f.allow("203.0.113.0/24", "admin", "liberado a partir das falhas")
+    tokn = i18n.set_lang("en")
+    try:
+        s = f.summary()
+        assert s["blocks"][0]["server_why"] == "automatic · 1 day"
+        assert s["allow"][0]["note"] == "allowed from the failure list"
+        assert fw.why_label("automático 1 dia") == "automático 1 dia"      # gravado por versão antiga
+    finally:
+        i18n.reset(tokn)
+    assert f.summary()["allow"][0]["note"] == "liberado a partir das falhas"

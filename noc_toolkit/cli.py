@@ -922,8 +922,8 @@ def cmd_web_firewall(args) -> int:
     from datetime import datetime as _dt
 
     from .core import audit
-    from .web.firewall import (MANUAL_CHOICES, Firewall, FirewallError, human, nft_script, parse_policy,
-                               policy_text, stage_label)
+    from .web.firewall import (MANUAL_CHOICES, Firewall, FirewallError, human, note_label, nft_script,
+                               parse_policy, policy_text, stage_label)
     settings_path, _unused = _paths(args)
     settings = load_settings(settings_path)
     g = settings["general"]
@@ -1071,12 +1071,12 @@ def cmd_web_firewall(args) -> int:
             for b in s["blocks"]:
                 until = i18n.fmt_dt(_dt.fromtimestamp(b["until"])) if b["until"] else _("sem prazo")
                 kind = _("automático ({stage})", stage=stage_label(pol, b['stage'])) if b["kind"] == "auto" else _("manual")
-                kind += " +servidor" if b.get("server") else ""
-                left = f", falta {human(b['left'])}" if b.get("left") else ""
+                kind += _(" +servidor") if b.get("server") else ""
+                left = _(", falta {left}", left=human(b['left'])) if b.get("left") else ""
                 print(_("  {key:<20} {kind:<22} até {until}{left}", key=b['key'], kind=kind, until=until, left=left))
             print(_("Lista branca ({n}):", n=len(s['allow'])))
             for a in s["allow"]:
-                print(f"  {a['key']:<20} {a.get('note', '')}")
+                print(f"  {a['key']:<20} {note_label(a.get('note'))}")
     except FirewallError as exc:
         print(_("ERRO: {exc}", exc=exc), file=sys.stderr)
         return EXIT_ERROR

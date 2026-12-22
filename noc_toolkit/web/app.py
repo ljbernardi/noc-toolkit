@@ -1429,11 +1429,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         buf = io.StringIO()
         buf.write("\ufeff")                                   # BOM: o Excel abre com acentos certos
         w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
-        w.writerow(["situacao", "severidade", "modulo", "equipamento", "tags", "objeto", "descricao", "vezes",
-                    "primeira", "ultima", "relatorio"])
+        w.writerow([_("Situação"), _("Severidade"), _("Módulo"), _("Equipamento"), _("Tags"), _("Objeto"),
+                    _("Descrição"), _("Vezes"), _("Primeira vez"), _("Última vez"), _("Relatório")])
         for p in items:
-            w.writerow(csv_row(["aberto" if p["open"] else "resolvido",
-                                "CRÍTICO" if p["severity"] == "critical" else "ALERTA",
+            w.writerow(csv_row([_("aberto") if p["open"] else _("resolvido"),
+                                _("CRÍTICO") if p["severity"] == "critical" else _("ALERTA"),
                                 _(REPORT_MODULES.get(p["module"], p["module"])), p["device"], " ".join(p["tags"]),
                                 p["subject"], p["message"], p["count"], i18n.fmt_dt(p["first"]),
                                 i18n.fmt_dt(p["last"]), p["report"]]))
@@ -1747,10 +1747,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         buf = io.StringIO()
         buf.write("\ufeff")
         w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
-        w.writerow(["severidade", "modulo", "equipamento", "objeto", "descricao", "tambem_em", "leitura",
-                    "relatorio"])
+        w.writerow([_("Severidade"), _("Módulo"), _("Equipamento"), _("Objeto"), _("Descrição"), _("Também em"),
+                    _("Data da leitura"), _("Relatório")])
         for p in items:
-            w.writerow(csv_row(["CRÍTICO" if p["severity"] == "critical" else "ALERTA", p["module_label"],
+            w.writerow(csv_row([_("CRÍTICO") if p["severity"] == "critical" else _("ALERTA"), p["module_label"],
                                 p["device"], p["subject"], p["message"], ", ".join(p["also_labels"]),
                                 i18n.fmt_dt(p["ts"]), p["report"]]))
         audit("exportar-problemas", f"{len(items)} problema(s)", formato="csv", filtro="; ".join(_filter_summary(ctx)))
@@ -4368,7 +4368,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 msg = f"Perfil de {name} alterado."
             elif action == "grupos":
                 users.set_user_groups(name, request.form.getlist("groups"))
-                msg = f"Grupos de {name} atualizados."
+                msg = _("Grupos de {name} atualizados.", name=name)
             elif action == "2fa":
                 users.totp_reset(name)
                 msg = (_("2FA de {v} redefinido: no próximo login ele cadastra o aplicativo de novo (sessões abertas encerradas).", v=name))
@@ -4445,12 +4445,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from ..core import audit as _audit
         if request.args.get("aba") == "logs":
             return _tool_logs_view()
+        from .audit_labels import label as audit_label
         rows, check = _audit.read(log_dir)
         q = request.args.get("q", "").strip().lower()
-        if q:
-            rows = [r for r in rows if q in json.dumps(r, ensure_ascii=False).lower()]
-        page, P = paginate(list(reversed(rows)), "registro(s)")
-        return render_template("audit.html", rows=page, P=P, check=check, q=q,
+        if q:   # a busca vale para o registro gravado e para o rótulo da ação no idioma de quem vê
+            rows = [r for r in rows if q in json.dumps(r, ensure_ascii=False).lower()
+                    or q in audit_label(r.get("action")).lower()]
+        page, P = paginate(list(reversed(rows)), _("registro(s)"))
+        return render_template("audit.html", rows=page, P=P, check=check, q=q, audit_label=audit_label,
                                total=len(rows), path=log_dir / _audit.FILE)
 
     def _tool_logs_query(max_bytes: int | None = None) -> dict[str, Any]:
@@ -4534,7 +4536,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         from . import toollogs
         Q = _tool_logs_query(max_bytes=None)
         fmt = "csv" if request.args.get("formato") == "csv" else "txt"
-        body = toollogs.to_csv(Q["shown"]) if fmt == "csv" else toollogs.to_text(Q["shown"])
+        from ..core import logmsg
+        body = (toollogs.to_csv(Q["shown"], logmsg.translate if i18n.get() != i18n.SOURCE else None) if fmt == "csv"
+                else toollogs.to_text(Q["shown"]))
         filtro = "; ".join(x for x in [f"palavras={Q['q']}" if Q["q"] else "",
                                        f"tags={','.join(Q['tags_sel'])}" if Q["tags_sel"] else "",
                                        f"hosts={','.join(Q['hosts_sel'])}" if Q["hosts_sel"] else "",
@@ -4556,18 +4560,23 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             import csv
             import io
             from .toollogs import _csv_safe
+            from .audit_labels import label as audit_label
             rows, _check = _audit.read(log_dir)
             if q:
-                rows = [r for r in rows if q in json.dumps(r, ensure_ascii=False).lower()]
+                rows = [r for r in rows if q in json.dumps(r, ensure_ascii=False).lower()
+                        or q in audit_label(r.get("action")).lower()]
             buf = io.StringIO()
             buf.write("\ufeff")
             w = csv.writer(buf, delimiter=";")
-            w.writerow(["quando", "usuario", "ip", "acao", "alvo", "detalhes"])
+            # títulos e rótulo da ação no idioma de quem exporta; a chave da ação segue como foi gravada
+            w.writerow([_("Quando"), _("Usuário"), _("IP"), _("Ação"), _("Descrição da ação"), _("Alvo"),
+                        _("Detalhes")])
             for r in rows:
                 det = " ".join(f"{k}={v}" for k, v in r.items() if k not in ("ts", "user", "ip", "action", "target",
                                                                               "prev", "hash"))
-                w.writerow([_csv_safe(str(r.get(k) or "")) for k in ("ts", "user", "ip", "action", "target")]
-                           + [_csv_safe(det)])
+                w.writerow([_csv_safe(str(r.get(k) or "")) for k in ("ts", "user", "ip", "action")]
+                           + [_csv_safe(audit_label(r.get("action"))), _csv_safe(str(r.get("target") or "")),
+                              _csv_safe(det)])
             audit("auditoria-exportar", f"{len(rows)} registro(s)", formato="csv", filtro=q or "nenhum")
             return _download(buf.getvalue(), f"auditoria_{'filtrada' if q else 'completa'}_{stamp}.csv",
                              "text/csv; charset=utf-8")

@@ -61,7 +61,7 @@
 <div class="tbl"><table><tr><th>{{ _("IP / rede") }}</th><th>{{ _("País") }}</th><th>{{ _("Tipo") }}</th><th>{{ _("Até") }}</th><th>{{ _("Detalhe") }}</th><th></th></tr>
 {% for b in s.blocks %}<tr>
 <td class="mono">{{ b.key }}</td><td>{{ cc(b.cc) }}</td>
-<td>{% if b.kind == 'auto' %}{{ _("automático · {stage}", stage=stage_label(b.stage)) }}{% else %}{{ _("manual") }}{% endif %}{% if b.server %} {{ _("<span class=\"pill critical\" title=\"Também bloqueado no firewall do servidor ({method})\">servidor</span>", method=pol.server.method) }}{% endif %}</td>
+<td>{% if b.kind == 'auto' %}{{ _("automático · {stage}", stage=stage_label(b.stage)) }}{% else %}{{ _("manual") }}{% endif %}{% if b.server %} {{ _("<span class=\"pill critical\" title=\"Também bloqueado no firewall do servidor ({method}): {why}\">servidor</span>", method=pol.server.method, why=b.server_why) }}{% endif %}</td>
 <td class="nw">{% if b.until %}{{ _("{until} <span class=\"muted small\">(falta {left})</span>", until=ts(b.until), left=human(b.left)) }}{% else %}{{ _("sem prazo") }}{% endif %}</td>
 <td class="small">{% if b.kind == 'auto' %}{{ _("último usuário tentado: <b>{v}</b> · {total} falha(s) no total", v=b.user or '—', total=b.total) }}{% else %}{{ _("por {by}", by=b.by) }}{% if b.note %} — {{ b.note }}{% endif %}{% endif %}</td>
 <td><form method="post" data-confirm='{{ _s("Desbloquear {key}?", key=b.key) }}'>{{ csrf_field() }}<input type="hidden" name="action" value="desbloquear"><input type="hidden" name="key" value="{{ b.key }}"><button class="sec">{{ _("Desbloquear") }}</button></form></td>

@@ -42,12 +42,12 @@
 
 {% macro pager(P, anchor='') -%}
 {%- if P and P.total -%}
-<nav class="pager" aria-label="Paginação{{ ' de ' ~ P.name if P.name }}">
-  {{ _("<span class=\"pg-count\">Mostrando <b>{start}–{end}</b> de <b>{total}</b>{name}</span>\n  <span class=\"pg-per\">Por página:", start=P.start, end=P.end, total='{:,}'.format(P.total)|replace(',', '.'), name=' ' ~ P.name if P.name) }} {% for v in ('20', '50', 'todos') %}{% if P.per == v %}<b>{{ v|capitalize if v == 'todos' else v }}</b>{% else %}<a href="{{ page_url(pp=v, pg=None) }}{{ anchor }}">{{ v|capitalize if v == 'todos' else v }}</a>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}</span>
+<nav class="pager" aria-label="{{ _s('Paginação de {name}', name=P.name) if P.name else _s('Paginação') }}">
+  {{ _("<span class=\"pg-count\">Mostrando <b>{start}–{end}</b> de <b>{total}</b>{name}</span>\n  <span class=\"pg-per\">Por página:", start=P.start, end=P.end, total='{:,}'.format(P.total)|replace(',', '.'), name=' ' ~ P.name if P.name) }} {% for v in ('20', '50', 'todos') %}{% if P.per == v %}<b>{{ _("Todos") if v == 'todos' else v }}</b>{% else %}<a href="{{ page_url(pp=v, pg=None) }}{{ anchor }}">{{ _("Todos") if v == 'todos' else v }}</a>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}</span>
   {% if P.pages > 1 %}<span class="pg-nav">
-    {% if P.page > 1 %}<a href="{{ page_url(pg=1) }}{{ anchor }}" title="primeira">«</a> <a href="{{ page_url(pg=P.page - 1) }}{{ anchor }}" title="anterior">‹</a>{% else %}<span class="muted">« ‹</span>{% endif %}
+    {% if P.page > 1 %}<a href="{{ page_url(pg=1) }}{{ anchor }}" title="{{ _s('primeira') }}">«</a> <a href="{{ page_url(pg=P.page - 1) }}{{ anchor }}" title="{{ _s('anterior') }}">‹</a>{% else %}<span class="muted">« ‹</span>{% endif %}
     {% for n in range(1, P.pages + 1) %}{% if n == 1 or n == P.pages or (n - P.page)|abs <= 2 %}{% if n == P.page %}<b class="pg-cur">{{ n }}</b>{% else %}<a href="{{ page_url(pg=n) }}{{ anchor }}">{{ n }}</a>{% endif %}{% elif (n - P.page)|abs == 3 %}<span class="muted">…</span>{% endif %}{% endfor %}
-    {% if P.page < P.pages %}<a href="{{ page_url(pg=P.page + 1) }}{{ anchor }}" title="próxima">›</a> <a href="{{ page_url(pg=P.pages) }}{{ anchor }}" title="última">»</a>{% else %}<span class="muted">› »</span>{% endif %}
+    {% if P.page < P.pages %}<a href="{{ page_url(pg=P.page + 1) }}{{ anchor }}" title="{{ _s('próxima') }}">›</a> <a href="{{ page_url(pg=P.pages) }}{{ anchor }}" title="{{ _s('última') }}">»</a>{% else %}<span class="muted">› »</span>{% endif %}
   </span>{% endif %}
 </nav>
 {%- elif P -%}<p class="small muted pager">{{ _("Nenhum item{name}.", name=' ' ~ P.name if P.name) }}</p>{%- endif -%}
