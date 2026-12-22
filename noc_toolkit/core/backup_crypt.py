@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import secrets
 from pathlib import Path
+from .i18n import gettext as _
 
 MAGIC = b"NOCTKENC1"
 PASSWORD_ENV = "NOC_BACKUP_ENCRYPTION_PASSWORD"
@@ -39,7 +40,7 @@ class CryptError(Exception):
 def _key(password: str, salt: bytes, n_log2: int, r: int, p: int) -> bytes:
     from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
     if not 10 <= n_log2 <= 22 or not 1 <= r <= 32 or not 1 <= p <= 16:
-        raise CryptError("cabeçalho do arquivo cifrado inválido")
+        raise CryptError(_("cabeçalho do arquivo cifrado inválido"))
     return Scrypt(salt=salt, length=32, n=1 << n_log2, r=r, p=p).derive(password.encode("utf-8"))
 
 
@@ -67,7 +68,7 @@ def params_of(path: Path) -> tuple[int, int, int]:
     with Path(path).open("rb") as fh:
         head = fh.read(len(MAGIC) + 3)
     if head[:len(MAGIC)] != MAGIC or len(head) < len(MAGIC) + 3:
-        raise CryptError("o arquivo não é um backup cifrado pelo noc-toolkit")
+        raise CryptError(_("o arquivo não é um backup cifrado pelo noc-toolkit"))
     return head[len(MAGIC)], head[len(MAGIC) + 1], head[len(MAGIC) + 2]
 
 
@@ -80,7 +81,7 @@ def outdated(path: Path, params: tuple[int, int, int] = CURRENT_PARAMS) -> bool:
 def _encryptor(password: str, params: tuple[int, int, int]):
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     if len(password or "") < 12:
-        raise CryptError("senha de criptografia curta (mínimo 12 caracteres)")
+        raise CryptError(_("senha de criptografia curta (mínimo 12 caracteres)"))
     n, r, p = params
     salt, nonce = os.urandom(16), os.urandom(12)
     enc = Cipher(algorithms.AES(_key(password, salt, n, r, p)), modes.GCM(nonce)).encryptor()
@@ -111,13 +112,13 @@ def decrypt_file(src: Path, dst: Path, password: str) -> Path:
     src = Path(src)
     size = src.stat().st_size
     if size < _HEADER + _TAG:
-        raise CryptError("arquivo cifrado incompleto")
+        raise CryptError(_("arquivo cifrado incompleto"))
     tmp, out = _open_out(dst)
     try:
         with out, src.open("rb") as fh:
             head = fh.read(_HEADER)
             if head[:len(MAGIC)] != MAGIC:
-                raise CryptError("o arquivo não é um backup cifrado pelo noc-toolkit")
+                raise CryptError(_("o arquivo não é um backup cifrado pelo noc-toolkit"))
             n_log2, r, p = head[len(MAGIC)], head[len(MAGIC) + 1], head[len(MAGIC) + 2]
             salt = head[len(MAGIC) + 3:len(MAGIC) + 19]
             nonce = head[len(MAGIC) + 19:_HEADER]
@@ -130,13 +131,13 @@ def decrypt_file(src: Path, dst: Path, password: str) -> Path:
             while left:
                 chunk = fh.read(min(_CHUNK, left))
                 if not chunk:
-                    raise CryptError("arquivo cifrado incompleto")
+                    raise CryptError(_("arquivo cifrado incompleto"))
                 left -= len(chunk)
                 out.write(dec.update(chunk))
             try:
                 out.write(dec.finalize())
             except InvalidTag as exc:
-                raise CryptError("senha de criptografia errada ou arquivo alterado/corrompido") from exc
+                raise CryptError(_("senha de criptografia errada ou arquivo alterado/corrompido")) from exc
         os.replace(tmp, dst)
     except BaseException:
         tmp.unlink(missing_ok=True)
@@ -156,7 +157,7 @@ def reencrypt_file(path: Path, password: str, new_password: str | None = None,
     path = Path(path)
     size = path.stat().st_size
     if size < _HEADER + _TAG:
-        raise CryptError("arquivo cifrado incompleto")
+        raise CryptError(_("arquivo cifrado incompleto"))
     st = path.stat()
     enc, header = _encryptor(new_password or password, params)
     tmp, out = _open_out(path)
@@ -164,7 +165,7 @@ def reencrypt_file(path: Path, password: str, new_password: str | None = None,
         with out, path.open("rb") as fh:
             head = fh.read(_HEADER)
             if head[:len(MAGIC)] != MAGIC:
-                raise CryptError("o arquivo não é um backup cifrado pelo noc-toolkit")
+                raise CryptError(_("o arquivo não é um backup cifrado pelo noc-toolkit"))
             n_log2, r, p = head[len(MAGIC)], head[len(MAGIC) + 1], head[len(MAGIC) + 2]
             salt = head[len(MAGIC) + 3:len(MAGIC) + 19]
             nonce = head[len(MAGIC) + 19:_HEADER]
@@ -178,13 +179,13 @@ def reencrypt_file(path: Path, password: str, new_password: str | None = None,
             while left:
                 chunk = fh.read(min(_CHUNK, left))
                 if not chunk:
-                    raise CryptError("arquivo cifrado incompleto")
+                    raise CryptError(_("arquivo cifrado incompleto"))
                 left -= len(chunk)
                 out.write(enc.update(dec.update(chunk)))
             try:
                 last = dec.finalize()
             except InvalidTag as exc:
-                raise CryptError("senha de criptografia errada ou arquivo alterado/corrompido") from exc
+                raise CryptError(_("senha de criptografia errada ou arquivo alterado/corrompido")) from exc
             out.write(enc.update(last) + enc.finalize() + enc.tag)
         os.utime(tmp, (st.st_atime, st.st_mtime))
         os.replace(tmp, path)

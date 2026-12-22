@@ -30,6 +30,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
+from .i18n import gettext as _
 
 MANIFEST = "MANIFEST.json"
 AUDIT_ARC = "logs/web-audit.log"
@@ -150,8 +151,7 @@ def local_password(settings: dict[str, Any], env: dict[str, str]) -> str | None:
         return None
     pw = (env or {}).get(PASSWORD_ENV) or os.environ.get(PASSWORD_ENV)
     if not pw:
-        raise BackupError(f"backup.encrypt_local está ligado, mas falta a senha de criptografia ({PASSWORD_ENV} no "
-                          ".env; gere em Backup → Servidor externo → Criptografia)")
+        raise BackupError(_("backup.encrypt_local está ligado, mas falta a senha de criptografia ({password_env} no .env; gere em Backup → Servidor externo → Criptografia)", password_env=PASSWORD_ENV))
     return pw
 
 
@@ -173,7 +173,7 @@ def list_backups(state_dir: Path) -> list[dict[str, Any]]:
 def _safe_name(name: str) -> str:
     p = PurePosixPath(name)
     if p.is_absolute() or ".." in p.parts or not p.parts or name.startswith(("/", "\\")) or "\\" in name:
-        raise BackupError(f"caminho recusado no backup: {name!r}")
+        raise BackupError(_("caminho recusado no backup: {v!r}", v=name))
     return p.as_posix()
 
 
@@ -182,28 +182,28 @@ def inspect(path: Path) -> dict[str, Any]:
     try:
         tar = tarfile.open(path, mode="r:gz")
     except (tarfile.TarError, OSError) as exc:
-        raise BackupError(f"não é um backup tar.gz válido ({exc})") from exc
+        raise BackupError(_("não é um backup tar.gz válido ({exc})", exc=exc)) from exc
     with tar:
         members = tar.getmembers()
         names = {m.name: m for m in members}
         if MANIFEST not in names:
-            raise BackupError("backup sem MANIFEST.json — não foi gerado pelo noc-toolkit")
+            raise BackupError(_("backup sem MANIFEST.json — não foi gerado pelo noc-toolkit"))
         man = json.loads(tar.extractfile(names[MANIFEST]).read().decode("utf-8"))  # type: ignore[union-attr]
         if man.get("app") != "noc-toolkit" or not isinstance(man.get("files"), dict):
-            raise BackupError("MANIFEST.json inválido")
+            raise BackupError(_("MANIFEST.json inválido"))
         for m in members:
             n = _safe_name(m.name)
             if m.name == MANIFEST:
                 continue
             if not m.isfile():
-                raise BackupError(f"tipo de arquivo recusado no backup: {m.name} (só arquivos comuns)")
+                raise BackupError(_("tipo de arquivo recusado no backup: {m} (só arquivos comuns)", m=m.name))
             if n not in (AUDIT_ARC, KH_ARC) and not n.startswith(RESTORABLE):
-                raise BackupError(f"caminho fora do que o backup restaura: {n}")
+                raise BackupError(_("caminho fora do que o backup restaura: {n}", n=n))
             if n not in man["files"]:
-                raise BackupError(f"arquivo fora do manifesto: {n}")
+                raise BackupError(_("arquivo fora do manifesto: {n}", n=n))
         missing = [n for n in man["files"] if n not in names]
         if missing:
-            raise BackupError(f"faltam arquivos do manifesto: {', '.join(missing[:5])}")
+            raise BackupError(_("faltam arquivos do manifesto: {missing}", missing=', '.join(missing[:5])))
     return man
 
 
@@ -267,7 +267,7 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
                 continue
             data = tar.extractfile(m).read()  # type: ignore[union-attr]
             if hashlib.sha256(data).hexdigest() != man["files"][n]["sha256"]:
-                raise BackupError(f"arquivo corrompido no backup (SHA-256 não confere): {n}")
+                raise BackupError(_("arquivo corrompido no backup (SHA-256 não confere): {n}", n=n))
             staged = Path(tmp) / n
             staged.parent.mkdir(parents=True, exist_ok=True)
             staged.write_bytes(data)
@@ -337,16 +337,11 @@ def remote_plain_problem(name: str, path: Path, password: str | None, plain_ok: 
     if is_encrypted(path):
         return ""
     if name.endswith(".enc"):
-        return (f"{name} tem nome de backup cifrado, mas o conteúdo não está cifrado — o arquivo no servidor "
-                "externo foi trocado. Restauração recusada.")
+        return (_("{v} tem nome de backup cifrado, mas o conteúdo não está cifrado — o arquivo no servidor externo foi trocado. Restauração recusada.", v=name))
     if len(password or "") >= 12:
-        return (f"{name} não está cifrado, e a senha de criptografia está configurada (os backups enviados saem "
-                "cifrados). Um backup sem criptografia vindo do servidor externo não tem como provar a origem: "
-                "restauração recusada. Se tiver certeza de que o arquivo é legítimo, baixe-o, confira e use "
-                "'Restaurar de um arquivo'.")
+        return (_("{v} não está cifrado, e a senha de criptografia está configurada (os backups enviados saem cifrados). Um backup sem criptografia vindo do servidor externo não tem como provar a origem: restauração recusada. Se tiver certeza de que o arquivo é legítimo, baixe-o, confira e use 'Restaurar de um arquivo'.", v=name))
     if not plain_ok:
-        return (f"{name} não está cifrado: não dá para provar que foi gerado por este toolkit. Confirme marcando "
-                "'Restaurar mesmo sem criptografia' (e configure a senha de criptografia dos backups).")
+        return (_("{v} não está cifrado: não dá para provar que foi gerado por este toolkit. Confirme marcando 'Restaurar mesmo sem criptografia' (e configure a senha de criptografia dos backups).", v=name))
     return ""
 
 
@@ -357,8 +352,7 @@ def decrypt_for_restore(src: Path, state_dir: Path, password: str | None) -> Pat
     if not is_encrypted(src):
         return src
     if not password:
-        raise BackupError("backup cifrado: informe a senha de criptografia (ou grave NOC_BACKUP_ENCRYPTION_PASSWORD "
-                          "no .env)")
+        raise BackupError(_("backup cifrado: informe a senha de criptografia (ou grave NOC_BACKUP_ENCRYPTION_PASSWORD no .env)"))
     name = plain_name(src.name)
     if not NAME_RE.match(name) or name == src.name or (backup_dir(state_dir) / name).exists():
         name = "noc-toolkit-backup_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_decifrado.tar.gz"

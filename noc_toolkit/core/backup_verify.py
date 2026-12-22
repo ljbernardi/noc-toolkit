@@ -21,6 +21,7 @@ from typing import Any, Callable
 
 from . import backup as bk
 from . import backup_remote as remote
+from .i18n import gettext as _
 
 STATE_FILE = "backup_verify.json"
 HISTORY = 30
@@ -58,7 +59,7 @@ def cron_line(cfg: dict[str, Any], root: Path, exe: str, log: str, global_args: 
     ld = shlex.quote(str(lock_dir or (Path(root) / "state" / "locks")))
     cmd = (f"cd {shlex.quote(str(root))} && mkdir -p {ld} && flock -n {ld}/backup-verify-cron.lock {shlex.quote(exe)}"
            f"{' ' + g if g else ''} backup --verify >> {shlex.quote(log)} 2>&1")
-    return f"# teste de restauração: {when_text(cfg)}\n{m} {h} * * {dow} {cmd}"
+    return _("# teste de restauração: {cfg}\n{m} {h} * * {dow} {cmd}", cfg=when_text(cfg), m=m, h=h, dow=dow, cmd=cmd)
 
 
 # ------------------------------------------------------------------------------------------------- conferência
@@ -74,19 +75,19 @@ def verify_archive(path: Path) -> dict[str, Any]:
             exp = files.get(m.name)
             fh = tar.extractfile(m)
             if exp is None or fh is None:
-                raise VerifyError(f"arquivo inesperado no backup: {m.name}")
+                raise VerifyError(_("arquivo inesperado no backup: {m}", m=m.name))
             h = hashlib.sha256()
             size = 0
             for chunk in iter(lambda: fh.read(1 << 20), b""):
                 h.update(chunk)
                 size += len(chunk)
             if h.hexdigest() != exp.get("sha256") or size != int(exp.get("size", -1)):
-                raise VerifyError(f"conteúdo diferente do manifesto (SHA-256/tamanho): {m.name}")
+                raise VerifyError(_("conteúdo diferente do manifesto (SHA-256/tamanho): {m}", m=m.name))
             checked += 1
             total += size
     missing = [e for e in ESSENTIAL if e not in files]
     if missing:
-        raise VerifyError(f"faltam arquivos essenciais no backup: {', '.join(missing)}")
+        raise VerifyError(_("faltam arquivos essenciais no backup: {missing}", missing=', '.join(missing)))
     return {"files": checked, "bytes": total, "created": man.get("created"), "version": man.get("version"),
             "by": man.get("user"), "with_reports": bool(man.get("with_reports"))}
 
@@ -188,7 +189,7 @@ def run(state_dir: Path, settings: dict[str, Any], env: dict[str, str], who: str
         fcntl.flock(lfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         os.close(lfd)
-        return dict(res, error="outro teste de restauração já está rodando", skipped=True)
+        return dict(res, error=_("outro teste de restauração já está rodando"), skipped=True)
     td = Path(tempfile.mkdtemp(prefix=".teste-restauracao-", dir=bk.backup_dir(state_dir)))
     try:
         if source == "remoto":
@@ -196,7 +197,7 @@ def run(state_dir: Path, settings: dict[str, Any], env: dict[str, str], who: str
             if not name:
                 items = remote.list_remote(rcfg, env, settings.get("ssh") or {})
                 if not items:
-                    raise VerifyError(f"nenhum backup do toolkit em {res['target']}")
+                    raise VerifyError(_("nenhum backup do toolkit em {target}", target=res['target']))
                 name = items[0]["name"]
                 res["file"] = name
             path = remote.fetch(rcfg, env, name, td, settings.get("ssh") or {})
@@ -205,11 +206,11 @@ def run(state_dir: Path, settings: dict[str, Any], env: dict[str, str], who: str
             if not name:
                 rows = bk.list_backups(state_dir)
                 if not rows:
-                    raise VerifyError("nenhum backup em state/backups")
+                    raise VerifyError(_("nenhum backup em state/backups"))
                 name = rows[0]["name"]
                 res["file"] = name
             if not bk.LOCAL_NAME_RE.match(name) or not (bk.backup_dir(state_dir) / name).is_file():
-                raise VerifyError(f"backup {name} não encontrado em state/backups")
+                raise VerifyError(_("backup {v} não encontrado em state/backups", v=name))
             path = bk.backup_dir(state_dir) / name
         if source != "local" and not is_encrypted(path) and \
                 (str(name).endswith(".enc") or len(env.get(ENC_ENV) or "") >= 12):
@@ -217,7 +218,7 @@ def run(state_dir: Path, settings: dict[str, Any], env: dict[str, str], who: str
         if is_encrypted(path):
             pw = env.get(ENC_ENV)
             if not pw:
-                raise VerifyError(f"backup cifrado e sem a senha de criptografia ({ENC_ENV} no .env)")
+                raise VerifyError(_("backup cifrado e sem a senha de criptografia ({enc_env} no .env)", enc_env=ENC_ENV))
             plain = td / "decifrado.tar.gz"
             decrypt_file(path, plain, pw)
             res["decrypted"] = True
@@ -236,7 +237,7 @@ def run(state_dir: Path, settings: dict[str, Any], env: dict[str, str], who: str
             change = _record(state_dir, res)
         except OSError as exc:
             change = {"alarm": ""}
-            res["error"] = (res.get("error", "") + f"; resultado não gravado: {exc}").lstrip("; ")
+            res["error"] = (res.get("error", "") + _("; resultado não gravado: {exc}", exc=exc)).lstrip("; ")
         fcntl.flock(lfd, fcntl.LOCK_UN)
         os.close(lfd)
     if audit is not None:

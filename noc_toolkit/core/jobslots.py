@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
+from .i18n import gettext as _
 
 LOCK_DIR = "locks"
 PREFIX = "agenda-vaga-"
@@ -80,8 +81,7 @@ def slot(state_dir: Path, lim: Limits, job: str, on_wait: Any = None, poll: floa
                 os.close(fd)                 # fecha = solta a trava
             return
         if time.monotonic() >= deadline:
-            raise NoSlot(f"as {lim.max_parallel} vaga(s) de execução simultânea ficaram ocupadas por "
-                         f"{lim.queue_minutes:g} min")
+            raise NoSlot(_("as {max_parallel} vaga(s) de execução simultânea ficaram ocupadas por {queue_minutes:g} min", max_parallel=lim.max_parallel, queue_minutes=lim.queue_minutes))
         if on_wait and not warned:
             on_wait(busy(state_dir, lim.max_parallel))
             warned = True

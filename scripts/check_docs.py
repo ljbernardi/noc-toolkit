@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Confere se a documentação de comandos está em dia com a CLI.
 
-Lê a CLI real (argparse) e verifica se docs/COMANDOS.md menciona:
+Lê a CLI real (argparse) e verifica se docs/COMANDOS.md e docs/COMANDOS.en.md mencionam:
   - cada comando, com uma seção própria (título com `comando`);
   - cada opção de cada comando, em todas as formas (ex.: -w e --workers);
   - cada valor aceito por opções com escolhas fixas (ex.: plataformas);
   - cada argumento posicional.
 
 Uso:
-    python scripts/check_docs.py                  # verifica docs/COMANDOS.md
+    python scripts/check_docs.py                  # verifica docs/COMANDOS.md e docs/COMANDOS.en.md
     python scripts/check_docs.py --doc outro.md   # outro arquivo
 Saída: 0 = documentação completa · 1 = itens faltando (listados)
 """
@@ -69,20 +69,26 @@ def check(doc_path: Path) -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--doc", type=Path, default=ROOT / "docs" / "COMANDOS.md")
+    ap.add_argument("--doc", type=Path, action="append",
+                    help="arquivo a conferir (repetível; padrão: docs/COMANDOS.md e docs/COMANDOS.en.md)")
     args = ap.parse_args()
-    if not args.doc.exists():
-        print(f"ERRO: {args.doc} não encontrado", file=sys.stderr)
-        return 1
-    missing = check(args.doc)
+    docs = args.doc or [ROOT / "docs" / "COMANDOS.md", ROOT / "docs" / "COMANDOS.en.md"]
     commands = len(_subcommands(build_parser()))
-    if missing:
-        print(f"{args.doc}: {len(missing)} item(ns) da CLI sem documentação:")
-        for item in missing:
-            print(f"  - {item}")
-        return 1
-    print(f"{args.doc}: OK — {commands} comandos e todas as opções documentados.")
-    return 0
+    status = 0
+    for doc in docs:
+        if not doc.exists():
+            print(f"ERRO: {doc} não encontrado", file=sys.stderr)
+            status = 1
+            continue
+        missing = check(doc)
+        if missing:
+            print(f"{doc}: {len(missing)} item(ns) da CLI sem documentação:")
+            for item in missing:
+                print(f"  - {item}")
+            status = 1
+            continue
+        print(f"{doc}: OK — {commands} comandos e todas as opções documentados.")
+    return status
 
 
 if __name__ == "__main__":

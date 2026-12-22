@@ -20,6 +20,7 @@ from typing import Any
 
 from . import backup as bk
 from . import backup_remote as remote
+from .i18n import gettext as _
 
 LABEL = "automatico"
 STATUS_FILE = "backup_auto.json"
@@ -61,8 +62,8 @@ def cron_block(cfg: dict[str, Any], root: Path, exe: str, log: str, global_args:
     cmd = (f"cd {shlex.quote(str(root))} && mkdir -p {ld} && flock -n {ld}/backup-auto-cron.lock {shlex.quote(exe)}"
            f"{' ' + g if g else ''} backup --auto >> {shlex.quote(log)} 2>&1")
     from .schedule import one_line
-    return "\n".join(["# " + one_line(f"backup automático: {when_text(cfg)}, mantém {cfg['keep']} no servidor"
-                                     + ("" if not cfg.get("_remote") else f", envia para {cfg['_remote']}"), 300),
+    return "\n".join(["# " + one_line(_("backup automático: {cfg}, mantém {keep} no servidor", cfg=when_text(cfg), keep=cfg['keep'])
+                                     + ("" if not cfg.get("_remote") else _(", envia para {remote}", remote=cfg['_remote'])), 300),
                       f"{m} {h} * * {dow} {cmd}"])
 
 
@@ -107,14 +108,14 @@ def run(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None, se
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            st["error"] = "outro backup automático já está rodando"
+            st["error"] = _("outro backup automático já está rodando")
             return st
         try:
             dest = bk.create(root, state_dir, log_dir, reports_dir, who, with_reports=cfg["with_reports"],
                              label=LABEL, version=version, known_hosts=known_hosts,
                              encrypt_password=bk.local_password(settings, env))
         except (OSError, bk.BackupError) as exc:
-            st["error"] = f"backup não gerado: {exc}"
+            st["error"] = _("backup não gerado: {exc}", exc=exc)
             _audit(audit, "backup-automatico-falhou", "", erro=st["error"][:200])
             return st
         st.update(file=dest.name, size=dest.stat().st_size)
@@ -139,7 +140,7 @@ def run(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None, se
             os.close(fd)
         except OSError:
             pass
-        if st.get("error") != "outro backup automático já está rodando":
+        if st.get("error") != _("outro backup automático já está rodando"):
             try:
                 save_status(state_dir, st)
             except OSError:
@@ -163,13 +164,12 @@ def health(settings: dict[str, Any], state_dir: Path, now: datetime | None = Non
     when = started.strftime("%d/%m/%Y %H:%M")
     if not st.get("ok"):
         r = st.get("remote") or {}
-        why = st.get("error") or (f"envio para {r.get('target')}: {r.get('error')}" if r and not r.get("ok") else "")
-        return {"level": "error", "text": f"O último backup automático ({when}) falhou" + (f": {why}" if why else "")}
+        why = st.get("error") or (_("envio para {target}: {error}", target=r.get('target'), error=r.get('error')) if r and not r.get("ok") else "")
+        return {"level": "error", "text": _("O último backup automático ({when}) falhou", when=when) + (f": {why}" if why else "")}
     period_h = 24 * (7 if cfg["frequency"] == "weekly" else 1)
     late = (now - started).total_seconds() / 3600 - period_h
     if late > 3:
-        return {"level": "warning", "text": f"Backup automático atrasado: o último rodou em {when} e o esperado é "
-                                            f"{when_text(cfg)} (confira o crontab do serviço)"}
+        return {"level": "warning", "text": _("Backup automático atrasado: o último rodou em {when} e o esperado é {cfg} (confira o crontab do serviço)", when=when, cfg=when_text(cfg))}
     return None
 
 

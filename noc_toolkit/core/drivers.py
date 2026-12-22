@@ -7,6 +7,7 @@ import time
 
 from netmiko.a10.a10_ssh import A10SSH
 from netmiko.cisco_base_connection import CiscoSSHConnection
+from .i18n import gettext as _
 
 log = logging.getLogger(__name__)
 
@@ -108,15 +109,15 @@ class A10AcosSSH(A10SSH):
                       "autorização recusada" if AUTHZ_FAILED.search(out) else out.strip()[-80:])
             time.sleep(1.0)
         if AUTHZ_FAILED.search(last):
-            reason = "autorização do comando recusada (TACACS)"
+            reason = _("autorização do comando recusada (TACACS)")
         elif asked_pw:
-            reason = ("senha do enable recusada" + ("" if self.secret else " (foi enviada em branco)"))
+            reason = (_("senha do enable recusada") + ("" if self.secret else _(" (foi enviada em branco)")))
         else:
-            reason = "prompt não mudou para #"
+            reason = _("prompt não mudou para #")
         raise ValueError(f"Failed to enter enable mode after {self.enable_attempts} attempts: {reason}")
 
     def a10_paging(self) -> None:
-        for _ in range(2):
+        for _unused in range(2):
             self.write_channel(self.normalize_cmd("terminal length 0"))
             out = self.read_until_pattern(pattern=self._prompt_or(r"$^"), read_timeout=self.enable_timeout,
                                           re_flags=re.M)

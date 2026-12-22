@@ -7,6 +7,7 @@ return [
     // 'title'     => 'Provedor — CGR',               // padrão: general.organization · general.department do settings.yaml
     // 'logo'      => 'config/logo.png',              // padrão: general.logo do settings.yaml (relativo à instalação)
     // 'favicon'   => 'config/favicon.png',           // ícone da aba; padrão: general.favicon, senão o logotipo
+    // 'language'  => 'en',                           // idioma do painel (pt_BR, en); padrão: general.language do settings.yaml
     'timezone'    => 'America/Sao_Paulo',
     'max_files'   => 3000,                           // relatórios listados (os mais recentes)
     'theme'       => 'auto',                         // tema padrão: auto (sistema) | light | dark — o botão prevalece

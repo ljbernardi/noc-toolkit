@@ -25,6 +25,7 @@ from typing import Any, Iterable, Iterator
 
 from .models import Device
 from .sshinfo import host_lookup_key, known_hosts_files
+from .i18n import gettext as _
 
 STATE_FILE = "hostkeys.json"
 # tipo gravado no known_hosts → algoritmos que o negociam (RSA: assinatura SHA-2 ou SHA-1)
@@ -72,7 +73,7 @@ def scan(host: str, port: int = 22, key_types: list[str] | None = None, timeout:
             sec = t.get_security_options()
             wanted = [k for k in key_types if k in sec.key_types]
             if not wanted:
-                raise HostKeyError(f"tipos de chave não suportados: {', '.join(key_types)}")
+                raise HostKeyError(_("tipos de chave não suportados: {key_types}", key_types=', '.join(key_types)))
             sec.key_types = wanted
         t.start_client(timeout=timeout)
         return t.get_remote_server_key()
@@ -280,8 +281,7 @@ def check_device(device: Device, ssh_cfg: dict[str, Any], known, timeout: float 
                 r["jump"] = "confere" if key.get_base64() in same_type else "desconhecida"
                 if same_type and r["jump"] != "confere":
                     return {"status": "fail", "name": name, "via": jh, "old": [],
-                            "error": f"o jump host {jh} conhece OUTRA chave {key.get_name()} para este equipamento "
-                                     f"(apresentada: {r['new']['sha256']}) — nada gravado; confira"}
+                            "error": _("o jump host {jh} conhece OUTRA chave {get_name} para este equipamento (apresentada: {sha256}) — nada gravado; confira", jh=jh, get_name=key.get_name(), sha256=r['new']['sha256'])}
             return r
         types = [a for o in old for a in FAMILY.get(o["type"], [o["type"]])]
         import paramiko
@@ -321,8 +321,7 @@ def verify(devices: Iterable[Device], ssh_cfg: dict[str, Any], state_dir: Path, 
                 note = ""
                 if r.get("via"):
                     note = (f"aprendida pelo jump host {r['via']} ({r['new']['sha256']})" if r.get("jump") == "confere"
-                            else f"gravada via jump host {r['via']}, sem confirmação do jump host "
-                                 f"({r['new']['sha256']})")
+                            else _("gravada via jump host {via}, sem confirmação do jump host ({sha256})", via=r['via'], sha256=r['new']['sha256']))
                 append_key(ssh_cfg, r["name"], r["new"]["type"], r["new"]["b64"], note=note)
                 r["status"] = "added"
         elif r["status"] == "changed":
@@ -340,21 +339,20 @@ def replace(device: Device, ssh_cfg: dict[str, Any], state_dir: Path, expected_b
     name = host_lookup_key(device)
     cur = (load_state(state_dir).get("changed") or {}).get(name)
     if not cur:
-        raise HostKeyError(f"{device.name}: não há troca de host key pendente")
+        raise HostKeyError(_("{device}: não há troca de host key pendente", device=device.name))
     if cur["new"]["b64"] != expected_b64:
-        raise HostKeyError(f"{device.name}: o alerta mudou desde que a página foi aberta — confira de novo")
+        raise HostKeyError(_("{device}: o alerta mudou desde que a página foi aberta — confira de novo", device=device.name))
     try:
         jset = dict(settings, ssh=ssh_cfg) if settings is not None else None
         from .connection import legacy_disabled
         key = _scan_dev(device, jset, timeout, legacy_disabled(ssh_cfg, device),
                         key_types=FAMILY.get(cur["new"]["type"], [cur["new"]["type"]]))
     except Exception as exc:  # noqa: BLE001
-        raise HostKeyError(f"{device.name}: sem resposta SSH para conferir a chave ({exc})") from exc
+        raise HostKeyError(_("{device}: sem resposta SSH para conferir a chave ({exc})", device=device.name, exc=exc)) from exc
     got = _key_dict(key)
     if got["b64"] != expected_b64:
-        _set_alert(state_dir, device, cur.get("old") or [], got, "conferência na troca")
-        raise HostKeyError(f"{device.name}: o equipamento apresentou OUTRA chave agora ({got['sha256']}) — "
-                           "nada foi trocado; confira o alerta atualizado")
+        _set_alert(state_dir, device, cur.get("old") or [], got, _("conferência na troca"))
+        raise HostKeyError(_("{device}: o equipamento apresentou OUTRA chave agora ({sha256}) — nada foi trocado; confira o alerta atualizado", device=device.name, sha256=got['sha256']))
     removed = 0
     for f in known_hosts_files(ssh_cfg):
         if f.is_file() and os.access(f, os.W_OK):

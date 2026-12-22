@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .inventory import PLATFORMS, SERIES, normalize_tag, resolve_platform
+from .i18n import gettext as _
 
 COLUMNS = ("name", "host", "platform", "group", "site", "port", "tags", "credential", "jump_host")
 HEADER_ALIASES = {
@@ -119,18 +120,17 @@ def xlsx_to_text(data: bytes) -> str:
     import zipfile
 
     if len(data) > XLSX_MAX_BYTES:
-        raise ImportFileError(f"planilha maior que {XLSX_MAX_BYTES // 1048576} MB")
+        raise ImportFileError(_("planilha maior que {xlsx_max_bytes} MB", xlsx_max_bytes=XLSX_MAX_BYTES // 1048576))
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
         if sum(i.file_size for i in zf.infolist()) > 50 * 1024 * 1024:      # zip bomb
-            raise ImportFileError("planilha descompactada grande demais")
+            raise ImportFileError(_("planilha descompactada grande demais"))
         from openpyxl import load_workbook
         wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except ImportFileError:
         raise
     except Exception as exc:  # noqa: BLE001 — arquivo corrompido, não é xlsx, xls antigo...
-        raise ImportFileError(f"não é uma planilha .xlsx válida ({type(exc).__name__}) — no Excel, "
-                              "Salvar como > Pasta de Trabalho do Excel (.xlsx) ou CSV") from exc
+        raise ImportFileError(_("não é uma planilha .xlsx válida ({exc}) — no Excel, Salvar como > Pasta de Trabalho do Excel (.xlsx) ou CSV", exc=type(exc).__name__)) from exc
     ws = wb.worksheets[0]
     out = io.StringIO()
     w = csv.writer(out, delimiter=";", lineterminator="\n")
@@ -156,7 +156,7 @@ def decode_upload(data: bytes, filename: str) -> str:
     if filename.lower().endswith((".xlsx", ".xlsm")) or data[:4] == b"PK\x03\x04":
         return xlsx_to_text(data)
     if filename.lower().endswith(".xls"):
-        raise ImportFileError("planilha .xls antiga não é aceita — no Excel, Salvar como > .xlsx ou CSV")
+        raise ImportFileError(_("planilha .xls antiga não é aceita — no Excel, Salvar como > .xlsx ou CSV"))
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -224,10 +224,10 @@ def parse_tag_map(items: Iterable[str]) -> dict[str, str]:
     out: dict[str, str] = {}
     for it in items:
         if "=" not in str(it):
-            raise ImportFileError(f"troca de tag '{it}': use velha=nova")
+            raise ImportFileError(_("troca de tag '{it}': use velha=nova", it=it))
         a, b = (normalize_tag(x.strip()) for x in str(it).split("=", 1))
         if not a or not b or not _TAG.match(a) or not _TAG.match(b):
-            raise ImportFileError(f"troca de tag '{it}' inválida")
+            raise ImportFileError(_("troca de tag '{it}' inválida", it=it))
         if a != b:
             out[a] = b
     return out
@@ -313,7 +313,7 @@ def read_source(path: Path) -> tuple[str, str]:
     if path.suffix.lower() in (".xlsx", ".xlsm"):
         return xlsx_to_text(raw), "planilha .xlsx"
     if path.suffix.lower() == ".xls":
-        raise ImportFileError("planilha .xls antiga não é aceita — no Excel, Salvar como > .xlsx ou CSV")
+        raise ImportFileError(_("planilha .xls antiga não é aceita — no Excel, Salvar como > .xlsx ou CSV"))
     try:
         return raw.decode("utf-8-sig"), "UTF-8"
     except UnicodeDecodeError:
@@ -335,7 +335,7 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
         default_jump = "direto"
     if default_jump and default_jump != "direto" and (
             not _JUMP.match(default_jump) or (known_jumps is not None and default_jump not in known_jumps)):
-        raise ImportFileError(f"jump host '{default_jump}' não existe (Configurações → Jump hosts)")
+        raise ImportFileError(_("jump host '{default_jump}' não existe (Configurações → Jump hosts)", default_jump=default_jump))
     lines = text.splitlines()
     bad_chain: dict[str, list[int]] = {}
     res = ParseResult(delimiter=delimiter or detect_delimiter(lines))
@@ -343,7 +343,7 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
         bad = [c for c in columns if c not in COLUMN_LABELS]
         keys = [c for c in columns if c]
         if bad or "name" not in keys or len(keys) != len(set(keys)):
-            raise ImportFileError("mapeamento de colunas inválido: precisa de 'nome' e cada campo uma vez só")
+            raise ImportFileError(_("mapeamento de colunas inválido: precisa de 'nome' e cada campo uma vez só"))
     order: list[str] = list(columns) if columns is not None else list(COLUMNS)
     seen_names: dict[str, int] = {}
     seen_addr: dict[tuple[str, int], int] = {}
@@ -384,68 +384,67 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
         name, host, plat = vals.get("name", ""), vals.get("host", ""), vals.get("platform", "")
         partial = bool(name) and not host and not plat
         if not name or (not partial and (not host or not plat)):
-            res.errors.append(f"{where}: nome, IP e plataforma são obrigatórios — ou só o nome (com IP e "
-                              f"plataforma vazios) para marcar um já cadastrado ({raw.strip()!r})")
+            res.errors.append(_("{where}: nome, IP e plataforma são obrigatórios — ou só o nome (com IP e plataforma vazios) para marcar um já cadastrado ({raw!r})", where=where, raw=raw.strip()))
             continue
         if not _NAME.match(name):
-            res.errors.append(f"{where}: nome '{name}' inválido (use letras, números, '-', '_' ou '.', sem espaços)")
+            res.errors.append(_("{where}: nome '{v}' inválido (use letras, números, '-', '_' ou '.', sem espaços)", where=where, v=name))
             continue
         if not partial and not _valid_host(host):
-            res.errors.append(f"{where}: IP/host '{host}' inválido")
+            res.errors.append(_("{where}: IP/host '{host}' inválido", where=where, host=host))
             continue
         if not partial:
             p, series = resolve_platform(plat)
             if p not in PLATFORMS or (series and series not in SERIES.get(p, set())):
-                res.errors.append(f"{where}: plataforma '{plat}' inválida")
+                res.errors.append(_("{where}: plataforma '{plat}' inválida", where=where, plat=plat))
                 continue
         tags = [t for t in re.split(r"[\s,;|+]+", vals.get("tags", "")) if t and t not in ("-", "--")]
         bad_tags = [t for t in tags if not _TAG.match(t)]
         if bad_tags:
-            res.errors.append(f"{where}: tag inválida: {', '.join(bad_tags)} (letras, números, '-', '_', '.', ':')")
+            res.errors.append(_("{where}: tag inválida: {bad_tags} (letras, números, '-', '_', '.', ':')", where=where, bad_tags=', '.join(bad_tags)))
             continue
         if normalize_tags:
             fixed = [(t, normalize_tag(t)) for t in tags]
             changed = [f"{a} → {b}" for a, b in fixed if a != b]
             if changed:
-                res.warnings.append(f"{where}: tag gravada na grafia padrão: {', '.join(changed)}")
-            tags = list(dict.fromkeys(b for _, b in fixed))
+                res.warnings.append(_("{where}: tag gravada na grafia padrão: {changed}", where=where, changed=', '.join(changed)))
+            tags = list(dict.fromkeys(b for _unused, b in fixed))
         cred = vals.get("credential", "")
         if cred and not _NAME.match(cred):
-            res.errors.append(f"{where}: perfil de credencial '{cred}' inválido")
+            res.errors.append(_("{where}: perfil de credencial '{cred}' inválido", where=where, cred=cred))
             continue
         jump = vals.get("jump_host", "").strip().lower()
         if jump in NO_JUMP:
             jump = "direto"
         if jump and jump != "direto":
             if not _JUMP.match(jump):
-                res.errors.append(f"{where}: jump host '{jump}' inválido")
+                res.errors.append(_("{where}: jump host '{jump}' inválido", where=where, jump=jump))
                 continue
             if known_jumps is not None and jump not in known_jumps:
-                res.errors.append(f"{where}: jump host '{jump}' não existe (cadastre em Configurações → Jump hosts)")
+                res.errors.append(_("{where}: jump host '{jump}' não existe (cadastre em Configurações → Jump hosts)", where=where, jump=jump))
                 continue
         if not jump and default_jump:
             jump = default_jump
         if partial and not (tags or cred or jump or any(vals.get(k) for k in ("group", "site", "port", "role"))):
-            res.errors.append(f"{where}: só o nome '{name}', sem nada para atualizar")
+            res.errors.append(_("{where}: só o nome '{v}', sem nada para atualizar", where=where, v=name))
             continue
         port_s = vals.get("port", "")
         if port_s:
             if not port_s.isdigit() or not 1 <= int(port_s) <= 65535:
-                hint = (" — parece tag: a coluna porta vem antes de tags (deixe vazia ou '-' para 22)"
+                hint = (_(" — parece tag: a coluna porta vem antes de tags (deixe vazia ou '-' para 22)")
                         if re.search(r"[A-Za-z]", port_s) else "")
-                res.errors.append(f"{where}: porta '{port_s}' inválida (1 a 65535){hint}")
+                res.errors.append(_("{where}: porta '{port_s}' inválida (1 a 65535){hint}", where=where, port_s=port_s, hint=hint))
                 continue
             port = int(port_s)
         else:
             port = None if partial else default_port
         key = name.lower()
         if key in seen_names:
-            res.errors.append(f"{where}: nome '{name}' repetido (já na linha {seen_names[key]})")
+            res.errors.append(_("{where}: nome '{v}' repetido (já na linha {key})", where=where, v=name, key=seen_names[key]))
             continue
         seen_names[key] = no
         if not partial:
             if (host, port) in seen_addr:
-                res.warnings.append(f"{where}: {host}:{port} também está na linha {seen_addr[(host, port)]}")
+                res.warnings.append(_("{where}: {host}:{port} também está na linha {port2}", where=where, host=host, port=port, port2=seen_addr[(host, port)]))
             seen_addr.setdefault((host, port), no)
         res.entries.append(Entry(no, name, host, plat.strip().lower(), vals.get("group", ""), vals.get("site", ""),
                                  port, vals.get("role", ""), tags, cred, jump))
@@ -454,14 +453,10 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
     res.order = order
     for jn, nos in bad_chain.items():
         lst = ", ".join(map(str, nos[:10])) + (f" e mais {len(nos) - 10}" if len(nos) > 10 else "")
-        res.warnings.append(f"jump host '{jn}' com caminho inválido ({(jump_problems or {})[jn]}): {len(nos)} "
-                            f"equipamento(s) não vão conectar até corrigir em Configurações → Jump hosts — "
-                            f"linha(s) {lst}")
+        res.warnings.append(_("jump host '{jn}' com caminho inválido ({jn2}): {n} equipamento(s) não vão conectar até corrigir em Configurações → Jump hosts — linha(s) {lst}", jn=jn, jn2=(jump_problems or {})[jn], n=len(nos), lst=lst))
     if no_port:
         lst = ", ".join(map(str, no_port[:10])) + (f" e mais {len(no_port) - 10}" if len(no_port) > 10 else "")
-        res.warnings.insert(0, f"{len(no_port)} linha(s) sem a coluna porta (nome ip plataforma grupo site tags "
-                               f"[credencial]): a 6ª coluna foi lida como tags e a porta ficou {default_port} — "
-                               f"linhas {lst}")
+        res.warnings.insert(0, _("{n} linha(s) sem a coluna porta (nome ip plataforma grupo site tags [credencial]): a 6ª coluna foi lida como tags e a porta ficou {default_port} — linhas {lst}", n=len(no_port), default_port=default_port, lst=lst))
     return res
 
 
@@ -475,15 +470,7 @@ class ImportReport:
     not_found: list[str] = field(default_factory=list)     # só-marcação de nome que não está no inventário
 
 
-NEW_INVENTORY = """\
-# Inventário de equipamentos do NOC Automation Toolkit (gerado por: noc-toolkit inventory-import)
-# Senhas NÃO são aceitas aqui.
-defaults:
-  credential: default
-  port: 22
-groups: {}
-devices: []
-"""
+NEW_INVENTORY = ("# Inventário de equipamentos do NOC Automation Toolkit (gerado por: noc-toolkit inventory-import)\n# Senhas NÃO são aceitas aqui.\ndefaults:\n  credential: default\n  port: 22\ngroups: {}\ndevices: []\n")
 
 
 def apply_entries(data: Any, entries: list[Entry], only_new: bool = False, replace_tags: bool = False) -> ImportReport:

@@ -19,12 +19,12 @@ Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Da
 
 **Quedas e flaps:** além do estado atual, o toolkit compara cada execução com a anterior e aponta o que caiu e voltou, o que sumiu e os contadores de queda que aumentaram (ver seção 6).
 
-**Idiomas:** o painel web, o manual de operação e este README estão em português (Brasil) e inglês. Cada usuário do painel escolhe o idioma em Minha conta; o padrão do sistema é `general.language` no `config/settings.yaml` (`pt_BR` ou `en`). Os relatórios (HTML, PDF e o executivo) e as mensagens das ocorrências saem no idioma do `general.language`; `--lang en` na linha de comando ou `lang: en` numa agenda troca só aquela execução. As datas seguem o idioma (31/12/2026 em português, 2026-12-31 em inglês). Trocar o idioma não perde tratativas: a identidade de cada problema é calculada sobre o texto em português. Para acrescentar um idioma, veja [Traduções](#traduções).
+**Idiomas:** o painel web, o manual de operação e este README estão em português (Brasil) e inglês. Cada usuário do painel escolhe o idioma em Minha conta; o padrão do sistema é `general.language` no `config/settings.yaml` (`pt_BR` ou `en`). Os relatórios (HTML, PDF e o executivo), as mensagens das ocorrências, a linha de comando (ajuda e saída), a ajuda das opções em Configurações → Sistema, o painel PHP e a referência de comandos ([docs/COMANDOS.en.md](docs/COMANDOS.en.md) em inglês) seguem o `general.language`; `--lang en` na linha de comando ou `lang: en` numa agenda troca só aquela execução. No painel PHP, `'language'` no `web/config.php` (env `NOC_LANG`) tem prioridade. Os arquivos de log (`logs/`) continuam em português. As datas seguem o idioma (31/12/2026 em português, 2026-12-31 em inglês). Trocar o idioma não perde tratativas: a identidade de cada problema é calculada sobre o texto em português. Para acrescentar um idioma, veja [Traduções](#traduções).
 
 Histórico de versões: [CHANGELOG.md](CHANGELOG.md).
 
 Detalhes de arquitetura e segurança: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
-Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/COMANDOS.md).
+Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/COMANDOS.md) (inglês: [docs/COMANDOS.en.md](docs/COMANDOS.en.md)).
 Dúvidas recorrentes da operação: [15. Perguntas frequentes](#15-perguntas-frequentes).
 
 Projeto de [bernardi.inf.br](https://bernardi.inf.br). O nome do provedor e do setor que usam o toolkit é
@@ -898,7 +898,7 @@ noc-toolkit/
 ├── config/settings.example.yaml
 ├── inventory/devices.example.yaml · devices.example.txt · devices.example.csv (modelos para inventory-import)
 ├── CHANGELOG.md
-├── docs/ARQUITETURA.md · docs/COMANDOS.md
+├── docs/ARQUITETURA.md · docs/COMANDOS.md · docs/COMANDOS.en.md
 ├── noc_toolkit/
 │   ├── cli.py
 │   ├── core/          settings, inventory, credentials, connection, drivers, runner, report, history,
@@ -914,7 +914,7 @@ noc-toolkit/
 │   │   └── cgnat/     module, parsers (A10, SRX, Hillstone, F5; NAT dinâmico e fixo), samples/
 │   └── templates/     base, bgp_health, ospf_mpls_health, system_health, environment_health, gpon_health, bng_health, cgnat_health, executive
 ├── web/                index.php (painel de relatórios), config.example.php, nginx.conf.example
-├── scripts/check_docs.py   confere se docs/COMANDOS.md cobre toda a CLI
+├── scripts/check_docs.py   confere se docs/COMANDOS.md e docs/COMANDOS.en.md cobrem toda a CLI
 └── tests/
 ```
 
@@ -1273,6 +1273,8 @@ atualização de software que regerou a chave — ou alguém no meio do caminho.
 
 O texto-fonte é o português (Brasil). Cada idioma é um catálogo JSON em `noc_toolkit/i18n/<código>.json`, que mapeia o
 texto em português para a tradução; o manual de operação tem um arquivo por idioma (`noc_toolkit/web/MANUAL.<código>.md`).
+O catálogo cobre o painel web, os relatórios, a linha de comando, o painel PHP e a ajuda das opções do `settings.yaml`. A
+referência de comandos tem a versão em inglês em `docs/COMANDOS.en.md` (um idioma novo pode ganhar `docs/COMANDOS.<código>.md`).
 Para acrescentar um idioma (ex.: espanhol):
 
 ```bash

@@ -17,6 +17,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from .i18n import gettext as _
 
 MAX_LINES = 5000
 EXIT_LABEL = {0: "ok", 1: "alerta", 2: "crítico", 3: "erro", 4: "pulada"}
@@ -165,7 +166,7 @@ class Cron:
     def __init__(self, expr: str) -> None:
         f = expr.split()
         if len(f) != 5:
-            raise ValueError(f"cron inválido: {expr}")
+            raise ValueError(_("cron inválido: {expr}", expr=expr))
         self.min, self.hour, self.dom, self.mon, dow = (_field(x, *r) for x, r in zip(f, _RANGES))
         self.dow = {d % 7 for d in dow}
         self.dom_any, self.dow_any = f[2] == "*", f[4] == "*"

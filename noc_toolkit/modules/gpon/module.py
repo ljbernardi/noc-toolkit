@@ -110,9 +110,9 @@ class GponHealthModule(BaseModule):
     # ------------------------------------------------------------------ CLI
     def add_arguments(self, parser) -> None:
         parser.add_argument("-C", "--check", action="append", choices=CHECKS,
-                            help="verifica só: status (ONUs offline) ou signal (sinal óptico); repetível")
+                            help=_("verifica só: status (ONUs offline) ou signal (sinal óptico); repetível"))
         parser.add_argument("--port", action="append", metavar="PON",
-                            help="consulta só estas PONs (repetível; aceita faixa, ex.: 0/1/0-7)")
+                            help=_("consulta só estas PONs (repetível; aceita faixa, ex.: 0/1/0-7)"))
 
     def configure(self, args, settings: dict[str, Any]) -> None:
         mod = settings.setdefault("modules", {}).setdefault(self.name, {}) or {}

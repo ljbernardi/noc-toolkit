@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .settings import ConfigError
+from .i18n import gettext as _
 
 KEYRING_SERVICE = "noc-toolkit"
 log = logging.getLogger(__name__)
@@ -65,7 +66,7 @@ def check_env_file_permissions(path: Path) -> str | None:
         return None
     mode = path.stat().st_mode
     if mode & (stat.S_IRWXG | stat.S_IRWXO):
-        return f"{path} está legível por outros usuários. Execute: chmod 600 {path}"
+        return _("{path} está legível por outros usuários. Execute: chmod 600 {path}", path=path)
     return None
 
 
@@ -85,7 +86,7 @@ def keyring_set(profile: str, username: str, password: str) -> None:
     try:
         import keyring  # type: ignore
     except ImportError as exc:
-        raise ConfigError("Pacote 'keyring' não instalado. Rode: pip install 'noc-toolkit[keyring]'") from exc
+        raise ConfigError(_("Pacote 'keyring' não instalado. Rode: pip install 'noc-toolkit[keyring]'")) from exc
     keyring.set_password(KEYRING_SERVICE, f"{profile}:{username}", password)
 
 
@@ -101,12 +102,11 @@ def _check_env_names(profile: str, cfg: dict[str, Any]) -> None:
                          ("enable_password_env", "NOC_A10_ENABLE_PASSWORD")):
         name = cfg.get(key)
         if name and not _ENV_NAME.match(str(name)):
-            hint = ("use 'username: seu_usuario' no perfil ou defina a variável no .env"
+            hint = (_("use 'username: seu_usuario' no perfil ou defina a variável no .env")
                     if key == "username_env" else
-                    "a senha vai no arquivo .env (chmod 600) ou no keyring: noc-toolkit keyring-set " + profile)
+                    _("a senha vai no arquivo .env (chmod 600) ou no keyring: noc-toolkit keyring-set ") + profile)
             raise ConfigError(
-                f"Perfil '{profile}': '{key}' deve conter o NOME de uma variável de ambiente (ex.: {example}), "
-                f"não o valor. Corrija config/settings.yaml — {hint}.")
+                _("Perfil '{profile}': '{key}' deve conter o NOME de uma variável de ambiente (ex.: {example}), não o valor. Corrija config/settings.yaml — {hint}.", profile=profile, key=key, example=example, hint=hint))
 
 
 def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool | None = None,
@@ -120,28 +120,27 @@ def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool
         interactive = sys.stdin.isatty()
     profiles = settings.get("credentials", {})
     if profile not in profiles:
-        raise ConfigError(f"Perfil de credencial '{profile}' não existe em settings.yaml (credentials)")
+        raise ConfigError(_("Perfil de credencial '{profile}' não existe em settings.yaml (credentials)", profile=profile))
     cfg = profiles[profile] or {}
     _check_env_names(profile, cfg)
 
     username = (_ev(cfg.get("username_env")) or str(cfg.get("username", "") or "")).strip()
     if not username:
         if not interactive:
-            raise ConfigError(f"Usuário do perfil '{profile}' não definido: use 'username:' no perfil ou a "
-                              f"variável {cfg.get('username_env') or 'indicada em username_env'} no .env")
-        for _ in range(3):
-            username = input(f"Usuário SSH [{profile}]: ").strip()
+            raise ConfigError(_("Usuário do perfil '{profile}' não definido: use 'username:' no perfil ou a variável {username_env} no .env", profile=profile, username_env=cfg.get('username_env') or 'indicada em username_env'))
+        for _unused in range(3):
+            username = input(_("Usuário SSH [{profile}]: ", profile=profile)).strip()
             if username:
                 break
-            print("  usuário vazio; digite o usuário SSH", file=sys.stderr)
+            print(_("  usuário vazio; digite o usuário SSH"), file=sys.stderr)
         if not username:
-            raise ConfigError(f"Usuário SSH do perfil '{profile}' não informado")
+            raise ConfigError(_("Usuário SSH do perfil '{profile}' não informado", profile=profile))
 
     key_file = cfg.get("key_file")
     if key_file:
         key_file = str(Path(key_file).expanduser())
         if not Path(key_file).exists():
-            raise ConfigError(f"Chave SSH do perfil '{profile}' não encontrada: {key_file}")
+            raise ConfigError(_("Chave SSH do perfil '{profile}' não encontrada: {key_file}", profile=profile, key_file=key_file))
     key_pass = _ev(cfg.get("key_passphrase_env")) or None
 
     source = "env"
@@ -152,10 +151,9 @@ def resolve_credential(profile: str, settings: dict[str, Any], interactive: bool
     if not password and not key_file:
         if not interactive:
             raise ConfigError(
-                f"Senha do perfil '{profile}' não encontrada (variável {cfg.get('password_env')}, keyring) "
-                "e não há terminal para solicitar."
+                _("Senha do perfil '{profile}' não encontrada (variável {password_env}, keyring) e não há terminal para solicitar.", profile=profile, password_env=cfg.get('password_env'))
             )
-        password = getpass.getpass(f"Senha SSH para {username} [{profile}]: ")
+        password = getpass.getpass(_("Senha SSH para {username} [{profile}]: ", username=username, profile=profile))
         source = "prompt"
     if key_file and not password:
         source = "chave SSH"

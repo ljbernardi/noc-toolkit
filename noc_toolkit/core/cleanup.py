@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
+from .i18n import gettext as _
 
 _NAME = re.compile(r"^(?:[a-z][a-z0-9-]*_health|executivo_quedas_\d{8}-\d{8})_(\d{8})_(\d{6})(_DEMO)?\.(html|pdf|json)$")
 
@@ -37,7 +38,7 @@ def cleanup(directory: Path, keep_days: int, demo_days: int | None = None, dry_r
     now = now or datetime.now()
     res = CleanupResult()
     if not directory.is_dir():
-        res.errors.append(f"pasta não encontrada: {directory}")
+        res.errors.append(_("pasta não encontrada: {directory}", directory=directory))
         return res
     for path in sorted(directory.iterdir()):
         if not path.is_file() or path.is_symlink():

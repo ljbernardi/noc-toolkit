@@ -14,6 +14,7 @@ import time
 from typing import Any
 
 import paramiko
+from .i18n import gettext as _
 
 log = logging.getLogger(__name__)
 
@@ -142,7 +143,7 @@ class KbdInteractiveSSHClient(paramiko.SSHClient):
         except (paramiko.SSHException, EOFError) as lost:
             # o equipamento fechou a conexão no meio da autenticação (ex.: recusou a chave e desconectou)
             if transport is not None and not transport.is_active():
-                raise paramiko.AuthenticationException(f"conexão encerrada durante a autenticação: {lost}") from lost
+                raise paramiko.AuthenticationException(_("conexão encerrada durante a autenticação: {lost}", lost=lost)) from lost
             raise
 
 

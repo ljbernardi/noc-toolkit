@@ -44,6 +44,9 @@ $config = [
     'exec_generate' => getenv('NOC_EXEC_GENERATE') === '1',
     'toolkit_dir' => getenv('NOC_TOOLKIT_DIR') ?: '',
     'toolkit_bin' => getenv('NOC_TOOLKIT_BIN') ?: '',
+    // idioma do painel: vazio = general.language do config/settings.yaml (pt_BR, en...)
+    'language'    => getenv('NOC_LANG') ?: '',
+    'i18n_dir'    => getenv('NOC_I18N_DIR') ?: '',
 ];
 if (is_file(__DIR__ . '/config.php')) {
     $local = require __DIR__ . '/config.php';
@@ -57,7 +60,8 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '1.13.0';
+const VERSION = '1.14.0';
+// i18n:begin — os textos (valores) destas constantes passam por t() na exibição; scripts/i18n_check.py lê este bloco
 const MODULES = [
     'bgp'         => 'BGP Health Check',
     'ospf-mpls'   => 'IGP & MPLS Health Check',
@@ -83,10 +87,76 @@ const DESC_CARDS = [
     'bgp_nodesc' => ['bgp', 'Peers BGP sem descrição', 'info', 'INFO'],
     'if_nodesc' => ['environment', 'Interfaces ativas sem descrição', 'warning', 'ALERTA'],
 ];
+// i18n:end
 
 function h(?string $s): string
 {
     return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/**
+ * Idiomas: o texto-fonte é o português; os outros vêm dos catálogos do toolkit (noc_toolkit/i18n/<código>.json),
+ * os mesmos do painel Python. Idioma: 'language' do web/config.php (ou NOC_LANG), senão general.language do
+ * settings.yaml, senão pt_BR.
+ */
+function i18n_catalog(): array
+{
+    static $cat = null;
+    if ($cat !== null) {
+        return $cat;
+    }
+    global $config;
+    $cat = ['_lang' => 'pt_BR', '_meta' => []];
+    $lang = (string)($config['language'] ?? '');
+    if ($lang === '') {
+        $lang = (string)(settings_general(__DIR__ . '/../config/settings.yaml')['language'] ?? '');
+    }
+    $lang = str_replace('-', '_', trim($lang));
+    if ($lang === '' || !preg_match('/^[A-Za-z]{2,3}(_[A-Za-z0-9]{2,8})?$/', $lang) || strcasecmp($lang, 'pt_BR') === 0) {
+        return $cat;
+    }
+    $dirI = (string)($config['i18n_dir'] ?? '') !== '' ? (string)$config['i18n_dir'] : __DIR__ . '/../noc_toolkit/i18n';
+    foreach ([$lang, explode('_', $lang)[0]] as $cand) {
+        $data = json_decode((string)@file_get_contents($dirI . '/' . $cand . '.json'), true);
+        if (is_array($data)) {
+            $cat = $data;
+            $cat['_lang'] = $cand;
+            $cat['_meta'] = is_array($data['_meta'] ?? null) ? $data['_meta'] : [];
+            break;
+        }
+    }
+    return $cat;
+}
+
+/** Texto no idioma do painel; {nome} é trocado pelo valor (o chamador escapa os valores com h() se for HTML). */
+function t(string $s, array $kw = []): string
+{
+    $cat = i18n_catalog();
+    $out = (isset($cat[$s]) && is_string($cat[$s]) && $cat[$s] !== '') ? $cat[$s] : $s;
+    foreach ($kw as $k => $v) {
+        $out = str_replace('{' . $k . '}', (string)$v, $out);
+    }
+    return $out;
+}
+
+/** Texto para dentro de um <script> (string JS com aspas). */
+function js(string $s): string
+{
+    return (string)json_encode($s, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+}
+
+function html_lang(): string
+{
+    return str_replace('_', '-', i18n_catalog()['_lang']);
+}
+
+/** Data no formato do idioma (formatos do catálogo, como no toolkit): date, datetime, datetime_s, date_short... */
+function fmt_date(int $ts, string $kind = 'datetime'): string
+{
+    $src = ['date' => '%d/%m/%Y', 'datetime' => '%d/%m/%Y %H:%M', 'datetime_s' => '%d/%m/%Y %H:%M:%S',
+            'date_short' => '%d/%m', 'datetime_short' => '%d/%m %H:%M'];
+    $f = (string)((i18n_catalog()['_meta']['formats'] ?? [])[$kind] ?? $src[$kind] ?? $src['datetime']);
+    return date(strtr($f, ['%d' => 'd', '%m' => 'm', '%Y' => 'Y', '%H' => 'H', '%M' => 'i', '%S' => 's']), $ts);
 }
 
 /** Chaves simples de "general:" do config/settings.yaml (sem biblioteca YAML): texto, sem aspas e comentário. */
@@ -257,7 +327,8 @@ function read_meta(string $path): array
     if (preg_match('/<div class="banner (critical|warning|ok)">\s*(.*?)\s*<\/div>/s', $head, $m)) {
         $meta['status'] = $m[1];
         $meta['summary'] = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($m[2]), ENT_QUOTES, 'UTF-8')));
-        $meta['summary'] = preg_replace('/^Status geral:\s*(CRÍTICO|ALERTA|OK)?\s*[—-]?\s*/u', '', $meta['summary']);
+        // "Status geral: CRÍTICO — ..." (ou o mesmo em outro idioma): fica só o resumo
+        $meta['summary'] = preg_replace('/^[^:—<]{2,40}:\s*[^\s—-]+\s*[—-]\s*/u', '', $meta['summary']);
     }
     if (preg_match('/<h1>(.*?)<\/h1>/s', $head, $m)) {
         $meta['title'] = trim(html_entity_decode(strip_tags($m[1]), ENT_QUOTES, 'UTF-8'));
@@ -287,8 +358,8 @@ function read_meta(string $path): array
         $meta['tags'] = array_values(array_filter(array_map('trim',
             explode(',', strtolower(html_entity_decode($m[1], ENT_QUOTES, 'UTF-8')))), 'strlen'));
     }
-    if (preg_match('/<div class="v">(\d+)<\/div>\s*<div class="l">Quedas no período/s', $head, $m)) {
-        $meta['summary'] = $m[1] . ' quedas no período';
+    if (preg_match('/<div class="v">(\d+)<\/div>\s*<div class="l">(?:Quedas no período|Drops in the period)/s', $head, $m)) {
+        $meta['summary'] = t('{n} quedas no período', ['n' => $m[1]]);
     }
     return $meta;
 }
@@ -328,8 +399,8 @@ function filter_chips(array $filters): string
     $out = '';
     foreach ($filters as $k => $vals) {
         foreach ($vals as $v) {
-            $out .= ' <span class="fchip" title="filtro da execução: ' . h($k) . '">'
-                . h((FILTER_LABELS[$k] ?? ($k . ' ')) . $v) . '</span>';
+            $out .= ' <span class="fchip" title="' . h(t('filtro da execução: {k}', ['k' => $k])) . '">'
+                . h((isset(FILTER_LABELS[$k]) ? t(FILTER_LABELS[$k]) : ($k . ' ')) . $v) . '</span>';
         }
     }
     return $out;
@@ -339,21 +410,21 @@ function ago(int $ts, int $now): string
 {
     $s = max(0, $now - $ts);
     if ($s < 60) {
-        return 'agora';
+        return t('agora');
     }
     if ($s < 3600) {
-        return 'há ' . intdiv($s, 60) . ' min';
+        return t('há {n} min', ['n' => intdiv($s, 60)]);
     }
     if ($s < 86400) {
-        return 'há ' . intdiv($s, 3600) . 'h' . str_pad((string)intdiv($s % 3600, 60), 2, '0', STR_PAD_LEFT);
+        return t('há {h}h{m}', ['h' => intdiv($s, 3600), 'm' => str_pad((string)intdiv($s % 3600, 60), 2, '0', STR_PAD_LEFT)]);
     }
     $d = intdiv($s, 86400);
-    return 'há ' . $d . ($d === 1 ? ' dia' : ' dias');
+    return $d === 1 ? t('há 1 dia') : t('há {n} dias', ['n' => $d]);
 }
 
 function day_label(int $ts): string
 {
-    return WEEKDAYS[(int)date('w', $ts)] . ' ' . date('d/m/Y', $ts);
+    return t(WEEKDAYS[(int)date('w', $ts)]) . ' ' . fmt_date($ts, 'date');
 }
 
 function size_label(int $b): string
@@ -409,8 +480,7 @@ function pdf_prepare(string $html, string $title, bool $onlyProblems): string
              . "var s=d.getAttribute('data-sev');if(s!=='warning'&&s!=='critical'){d.remove();n++}});"
              . "var h=document.querySelector('details.device');var m=document.querySelector('main');"
              . "if(n&&m){var p=document.createElement('div');p.className='banner info';"
-             . "p.textContent='PDF só com equipamentos em ALERTA ou CRÍTICO: '+n+' equipamento(s) sem problema "
-             . "omitido(s) do detalhe (veja o relatório HTML completo).';"
+             . "p.textContent=" . js(t('PDF só com equipamentos em ALERTA ou CRÍTICO: {n} equipamento(s) sem problema omitido(s) do detalhe (veja o relatório HTML completo).')) . ".replace('{n}',n);"
              . "(h?h.parentNode.insertBefore(p,h):m.appendChild(p))}})();</script>";
     }
     $js .= "<script>(function(){var m=document.querySelector('main');if(!m)return;var d=document.createElement('div');"
@@ -453,7 +523,7 @@ function pdf_respond_error(int $code, string $msg): void
 
 function module_label(string $m): string
 {
-    return MODULES[$m] ?? $m;
+    return isset(MODULES[$m]) ? t(MODULES[$m]) : $m;
 }
 
 // --------------------------------------------------------------------------- entrega de arquivos
@@ -478,7 +548,7 @@ if (isset($_GET['view']) || isset($_GET['json']) || isset($_GET['pdf']) || isset
     if ($path === null) {
         http_response_code(404);
         header('Content-Type: text/plain; charset=utf-8');
-        echo "Relatório não encontrado.\n";
+        echo t('Relatório não encontrado.') . "\n";
         exit;
     }
     header('Cache-Control: private, max-age=300');
@@ -535,27 +605,27 @@ if (isset($_GET['pdfgen'])) {
 function pdf_generate(array $config, ?string $dir): void
 {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_NOC_PDF'] ?? '') !== '1') {
-        pdf_fail(405, 'Use o botão "Gerar PDF" do painel.');
+        pdf_fail(405, t('Use o botão "Gerar PDF" do painel.'));
     }
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
     if ($origin !== '' && parse_url($origin, PHP_URL_HOST) !== parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)) {
-        pdf_fail(403, 'Origem não permitida.');
+        pdf_fail(403, t('Origem não permitida.'));
     }
     $browser = pdf_browser($config);
     if ($browser === null) {
-        pdf_fail(503, 'Geração de PDF indisponível: instale o chromium no servidor (sudo apt install chromium).');
+        pdf_fail(503, t('Geração de PDF indisponível: instale o chromium no servidor (sudo apt install chromium).'));
     }
     $src = safe_path($dir, (string)$_GET['pdfgen'], 'html');
     if ($src === null) {
-        pdf_fail(404, 'Relatório não encontrado.');
+        pdf_fail(404, t('Relatório não encontrado.'));
     }
     $name = safe_pdf_name((string)($_POST['name'] ?? ''));
     if ($name === null) {
-        pdf_fail(400, 'Nome inválido: até ' . PDF_NAME_MAX . ' caracteres, sem < > : " / \\ | ? * e sem nomes reservados (CON, NUL, COM1...).');
+        pdf_fail(400, t('Nome inválido: até {n} caracteres, sem < > : " / \\ | ? * e sem nomes reservados (CON, NUL, COM1...).', ['n' => PDF_NAME_MAX]));
     }
     $lock = fopen(private_tmp() . '/pdf.lock', 'c');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
-        pdf_fail(429, 'Outro PDF está sendo gerado agora; tente de novo em alguns segundos.');
+        pdf_fail(429, t('Outro PDF está sendo gerado agora; tente de novo em alguns segundos.'));
     }
     $tmp = private_tmp() . '/pdf-' . bin2hex(random_bytes(8));
     mkdir($tmp, 0700);
@@ -576,8 +646,8 @@ function pdf_generate(array $config, ?string $dir): void
         if (!is_file("$tmp/r.pdf") || filesize("$tmp/r.pdf") === 0) {
             $err = trim((string)@file_get_contents("$tmp/err.txt"));
             $lines = preg_split('/\R/', $err) ?: [];
-            $last = $err === '' ? "código $rc" : (string)end($lines);
-            pdf_fail(500, 'O navegador não gerou o PDF: ' . (preg_match('/^.{0,300}/su', $last, $m) ? $m[0] : $last));
+            $last = $err === '' ? t('código {n}', ['n' => $rc]) : (string)end($lines);
+            pdf_fail(500, t('O navegador não gerou o PDF: ') . (preg_match('/^.{0,300}/su', $last, $m) ? $m[0] : $last));
         }
         header('Content-Type: application/pdf');
         header('Content-Disposition: attachment; filename="' . str_replace(['"', '\\'], '', $name) . '.pdf"; filename*=UTF-8\'\''
@@ -624,36 +694,35 @@ function php_user(): string
 function exec_generate(array $config, ?string $dir): void
 {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_NOC_EXEC'] ?? '') !== '1') {
-        pdf_fail(405, 'Use o botão "Gerar relatório executivo" do painel.');
+        pdf_fail(405, t('Use o botão "Gerar relatório executivo" do painel.'));
     }
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
     if ($origin !== '' && parse_url($origin, PHP_URL_HOST) !== parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)) {
-        pdf_fail(403, 'Origem não permitida.');
+        pdf_fail(403, t('Origem não permitida.'));
     }
     $tk = exec_toolkit($config, $dir);
     if ($tk === null) {
-        pdf_fail(503, 'Geração do executivo indisponível: noc-toolkit não encontrado (ajuste toolkit_dir/toolkit_bin no web/config.php).');
+        pdf_fail(503, t('Geração do executivo indisponível: noc-toolkit não encontrado (ajuste toolkit_dir/toolkit_bin no web/config.php).'));
     }
     [$bin, $cwd] = $tk;
     $days = (int)($_POST['days'] ?? 7);
     if ($days < 1 || $days > 365) {
-        pdf_fail(400, 'Período inválido: de 1 a 365 dias.');
+        pdf_fail(400, t('Período inválido: de 1 a 365 dias.'));
     }
     $module = (string)($_POST['module'] ?? '');
     if ($module !== '' && !in_array($module, EXEC_MODULES, true)) {
-        pdf_fail(400, 'Módulo inválido.');
+        pdf_fail(400, t('Módulo inválido.'));
     }
     // o executivo lê o histórico: sem leitura, explica como liberar em vez de um erro genérico
     $user = php_user();
     foreach (["$cwd/state/events.jsonl", "$cwd/config/settings.yaml"] as $f) {
         if (file_exists($f) && !is_readable($f)) {
-            pdf_fail(503, "O PHP (usuário $user) não tem leitura em $f. Libere com: sudo apt install acl && "
-                . "sudo setfacl -m u:$user:x " . dirname($f) . " && sudo setfacl -m u:$user:r $f   (ver README, painel web).");
+            pdf_fail(503, t('O PHP (usuário {user}) não tem leitura em {f}. Libere com: sudo apt install acl && sudo setfacl -m u:{user}:x {d} && sudo setfacl -m u:{user}:r {f}   (ver README, painel web).', ['user' => $user, 'f' => $f, 'd' => dirname($f)]));
         }
     }
     $lock = fopen(private_tmp() . '/exec.lock', 'c');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
-        pdf_fail(429, 'Outro relatório executivo está sendo gerado agora; tente de novo em alguns segundos.');
+        pdf_fail(429, t('Outro relatório executivo está sendo gerado agora; tente de novo em alguns segundos.'));
     }
     $tmp = private_tmp() . '/exec-' . bin2hex(random_bytes(8));
     mkdir($tmp, 0700);
@@ -677,13 +746,13 @@ function exec_generate(array $config, ?string $dir): void
         if ($rc !== 0 || !$html) {
             $err = trim((string)@file_get_contents("$tmp/err.txt") . "\n" . (string)@file_get_contents("$tmp/out.txt"));
             $lines = array_values(array_filter(preg_split('/\R/', $err) ?: [], 'strlen'));
-            $last = $lines ? (string)end($lines) : "código $rc";
+            $last = $lines ? (string)end($lines) : t('código {n}', ['n' => $rc]);
             if (preg_match("/Permission denied: '([^']+)'/", $err, $pm)) {
-                $last = "o PHP (usuário $user) não tem permissão em {$pm[1]} — libere a leitura (ver README, painel web)";
+                $last = t('o PHP (usuário {user}) não tem permissão em {path} — libere a leitura (ver README, painel web)', ['user' => $user, 'path' => $pm[1]]);
             } elseif (stripos($err, 'Permission denied') !== false || stripos($err, 'PermissionError') !== false) {
-                $last .= " — o PHP (usuário $user) precisa de leitura no histórico (ver README, painel web)";
+                $last .= t(' — o PHP (usuário {user}) precisa de leitura no histórico (ver README, painel web)', ['user' => $user]);
             }
-            pdf_fail(500, 'O toolkit não gerou o relatório: ' . (preg_match('/^.{0,400}/su', $last, $m) ? $m[0] : $last));
+            pdf_fail(500, t('O toolkit não gerou o relatório: ') . (preg_match('/^.{0,400}/su', $last, $m) ? $m[0] : $last));
         }
         $src = $html[0];
         $name = basename($src);
@@ -717,7 +786,7 @@ if (isset($_GET['execgen'])) {
         pdf_respond_error($e->getCode() ?: 500, $e->getMessage());
     } catch (Throwable $e) {
         error_log('noc-toolkit Gerar executivo: ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine());
-        pdf_respond_error(500, 'Erro ao gerar o relatório executivo: ' . $e->getMessage());
+        pdf_respond_error(500, t('Erro ao gerar o relatório executivo: ') . $e->getMessage());
     }
     exit;
 }
@@ -777,7 +846,7 @@ ksort($tagsPresent);
 
 ?>
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="<?= h(html_lang()) ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -793,7 +862,7 @@ ksort($tagsPresent);
   var t=localStorage.getItem('noc-theme')||def;if(t==='light'||t==='dark')d.setAttribute('data-theme',t)}catch(e){}})();
 </script>
 <?php endif; ?>
-<title>Relatórios — <?= h($config['title']) ?></title>
+<title><?= h(t('Relatórios')) ?> — <?= h($config['title']) ?></title>
 <style>
 :root{
   --bg:#f4f6f9; --panel:#ffffff; --text:#1b2230; --muted:#5e6a7b; --border:#dfe4eb; --head:#f8f9fb;
@@ -910,47 +979,47 @@ body.tv footer{display:none}
     <?php if ($logoUri !== ''): ?><img class="logo" src="<?= h($logoUri) ?>" alt=""><?php endif; ?>
     <div>
       <div class="org"><?= h($config['title']) ?></div>
-      <h1>Relatórios</h1>
+      <h1><?= h(t('Relatórios')) ?></h1>
     </div>
   </div>
   <div class="meta">
 <?php if ($tv): ?>
     <div class="clock" id="clock"><?= h(date('H:i', $now)) ?></div>
-    <span id="tv-next" data-refresh="<?= $tvRefresh ?>">atualiza a cada <?= $tvRefresh ?> s</span> · <a href="?">sair do modo TV</a><br>
+    <span id="tv-next" data-refresh="<?= $tvRefresh ?>"><?= h(t('atualiza a cada {n} s', ['n' => $tvRefresh])) ?></span> · <a href="?"><?= h(t('sair do modo TV')) ?></a><br>
 <?php else: ?>
-    <?php if ($execGen): ?><button type="button" class="theme-btn" id="exec-btn" title="Gera agora o relatório executivo de quedas a partir do histórico (sem acessar a rede)">📊 Gerar relatório executivo</button> <?php endif; ?><button type="button" class="theme-btn" id="theme-btn">◐ Automático</button> <a class="tv-link" href="?tv=1" title="Painel para tela de parede: escuro, fonte maior, recarrega sozinho">modo TV</a><br>
+    <?php if ($execGen): ?><button type="button" class="theme-btn" id="exec-btn" title="<?= h(t('Gera agora o relatório executivo de quedas a partir do histórico (sem acessar a rede)')) ?>">📊 <?= h(t('Gerar relatório executivo')) ?></button> <?php endif; ?><button type="button" class="theme-btn" id="theme-btn">◐ <?= h(t('Automático')) ?></button> <a class="tv-link" href="?tv=1" title="<?= h(t('Painel para tela de parede: escuro, fonte maior, recarrega sozinho')) ?>"><?= h(t('modo TV')) ?></a><br>
 <?php endif; ?>
-    Atualizado em <?= h(date('d/m/Y H:i:s', $now)) ?> · <?= count($rows) ?> relatório(s)<br>
-    <?= $newest ? 'Mais recente: ' . h(date('d/m/Y H:i', $newest)) . ' (' . h(ago($newest, $now)) . ')' : 'Nenhum relatório ainda' ?>
+    <?= h(t('Atualizado em {when} · {n} relatório(s)', ['when' => fmt_date($now, 'datetime_s'), 'n' => count($rows)])) ?><br>
+    <?= $newest ? h(t('Mais recente: {when} ({ago})', ['when' => fmt_date($newest), 'ago' => ago($newest, $now)])) : h(t('Nenhum relatório ainda')) ?>
   </div>
 </header>
 <main>
 <?php if ($dir === null): ?>
-  <div class="banner critical">Pasta de relatórios não encontrada: <span class="mono"><?= h($config['reports_dir']) ?></span>. Ajuste <span class="mono">NOC_REPORTS_DIR</span> ou <span class="mono">web/config.php</span>.</div>
+  <div class="banner critical"><?= t('Pasta de relatórios não encontrada: <span class="mono">{dir}</span>. Ajuste <span class="mono">NOC_REPORTS_DIR</span> ou <span class="mono">web/config.php</span>.', ['dir' => h($config['reports_dir'])]) ?></div>
 <?php elseif (!empty($GLOBALS['reports_fallback'])): ?>
-  <div class="banner info">A pasta <span class="mono"><?= h($GLOBALS['reports_fallback']) ?></span> (reports_dir do <span class="mono">web/config.php</span>) não existe; usando <span class="mono"><?= h($dir) ?></span>, a pasta de relatórios da instalação. Corrija ou remova o reports_dir no <span class="mono">web/config.php</span>.</div>
+  <div class="banner info"><?= t('A pasta <span class="mono">{bad}</span> (reports_dir do <span class="mono">web/config.php</span>) não existe; usando <span class="mono">{dir}</span>, a pasta de relatórios da instalação. Corrija ou remova o reports_dir no <span class="mono">web/config.php</span>.', ['bad' => h($GLOBALS['reports_fallback']), 'dir' => h($dir)]) ?></div>
 <?php endif; ?>
 <?php if ($dir !== null && !$rows): ?>
-  <div class="banner info">Nenhum relatório em <span class="mono"><?= h($dir) ?></span>. Gere um com, por exemplo, <span class="mono">noc-toolkit bgp</span> ou <span class="mono">noc-toolkit gpon --demo</span>.</div>
+  <div class="banner info"><?= t('Nenhum relatório em <span class="mono">{dir}</span>. Gere um com, por exemplo, <span class="mono">noc-toolkit bgp</span> ou <span class="mono">noc-toolkit gpon --demo</span>.', ['dir' => h($dir)]) ?></div>
 <?php endif; ?>
 
 <div class="cards">
-  <div class="card"><div class="v"><?= count($rows) ?></div><div class="l">Relatórios disponíveis<br><span class="muted"><?= count($rows) - count($real) ?> de demonstração</span></div></div>
-  <div class="card"><div class="v"><?= $count24 ?></div><div class="l">Gerados nas últimas 24h</div></div>
-  <div class="card"><div class="v"><?= count($last) ?></div><div class="l">Módulos com relatório</div></div>
-  <div class="card <?= $lastCrit ? 'critical' : 'ok' ?>"><div class="v"><?= $lastCrit ?></div><div class="l">Módulos em CRÍTICO<br><span class="muted">na última execução</span></div></div>
-  <div class="card <?= $lastWarn ? 'warning' : 'ok' ?>"><div class="v"><?= $lastWarn ?></div><div class="l">Módulos em ALERTA<br><span class="muted">na última execução</span></div></div>
+  <div class="card"><div class="v"><?= count($rows) ?></div><div class="l"><?= t('Relatórios disponíveis<br><span class="muted">{n} de demonstração</span>', ['n' => count($rows) - count($real)]) ?></div></div>
+  <div class="card"><div class="v"><?= $count24 ?></div><div class="l"><?= h(t('Gerados nas últimas 24h')) ?></div></div>
+  <div class="card"><div class="v"><?= count($last) ?></div><div class="l"><?= h(t('Módulos com relatório')) ?></div></div>
+  <div class="card <?= $lastCrit ? 'critical' : 'ok' ?>"><div class="v"><?= $lastCrit ?></div><div class="l"><?= t('Módulos em CRÍTICO<br><span class="muted">na última execução</span>') ?></div></div>
+  <div class="card <?= $lastWarn ? 'warning' : 'ok' ?>"><div class="v"><?= $lastWarn ?></div><div class="l"><?= t('Módulos em ALERTA<br><span class="muted">na última execução</span>') ?></div></div>
 </div>
 
 <?php if ($last): ?>
-<h2>Última execução de cada módulo</h2>
+<h2><?= h(t('Última execução de cada módulo')) ?></h2>
 <div class="mods">
 <?php foreach ($last as $mod => $r):
     $stale = ($now - $r['ts']) > 86400 && $mod !== 'executivo'; ?>
   <a class="mod <?= h($r['status']) ?><?= $stale ? ' stale' : '' ?>" href="?view=<?= rawurlencode($r['name']) ?>" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">
-    <div class="t"><span><?= h(module_label($mod)) ?></span><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(STATUS[$r['status']][0]) ?></span></div>
-    <div class="when"><b><?= h(date('d/m/Y H:i', $r['ts'])) ?></b> · <?= h(ago($r['ts'], $now)) ?><?= $r['demo'] ? ' · <span class="pill demo">DEMO</span>' : '' ?><?= $stale ? ' · sem execução nas últimas 24h' : '' ?></div>
-    <div class="sum"><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?><?= filter_chips($r['filters']) ?></div>
+    <div class="t"><span><?= h(module_label($mod)) ?></span><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(t(STATUS[$r['status']][0])) ?></span></div>
+    <div class="when"><b><?= h(fmt_date($r['ts'])) ?></b> · <?= h(ago($r['ts'], $now)) ?><?= $r['demo'] ? ' · <span class="pill demo">DEMO</span>' : '' ?><?= $stale ? ' · ' . h(t('sem execução nas últimas 24h')) : '' ?></div>
+    <div class="sum"><?= h($r['period'] ? t('Período {p}', ['p' => $r['period']]) . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?><?= filter_chips($r['filters']) ?></div>
   </a>
 <?php endforeach; ?>
 <?php foreach (DESC_CARDS as $key => [$dmod, $dtitle, $dsev, $dpill]):
@@ -961,16 +1030,18 @@ body.tv footer{display:none}
     $n = $r['counts'][$key];
     $cls = $n ? $dsev : 'ok';
     if ($key === 'bgp_nodesc') {
-        $sub = $n ? "$n peer(s) sem descrição — IPv4 " . ($r['counts']['bgp_nodesc_v4'] ?? 0) . ' · IPv6 '
-            . ($r['counts']['bgp_nodesc_v6'] ?? 0) . ' · em ' . ($r['counts']['bgp_nodesc_devices'] ?? 0) . ' equipamento(s).'
-            : 'todos os peers verificados têm descrição.';
+        $sub = $n ? t('{n} peer(s) sem descrição — IPv4 {v4} · IPv6 {v6} · em {d} equipamento(s).', ['n' => $n,
+                'v4' => $r['counts']['bgp_nodesc_v4'] ?? 0, 'v6' => $r['counts']['bgp_nodesc_v6'] ?? 0,
+                'd' => $r['counts']['bgp_nodesc_devices'] ?? 0])
+            : t('todos os peers verificados têm descrição.');
     } else {
-        $sub = $n ? "$n interface(s) ativa(s) sem descrição em " . ($r['counts']['if_nodesc_devices'] ?? 0) . ' equipamento(s).'
-            : 'todas as interfaces ativas verificadas têm descrição.';
+        $sub = $n ? t('{n} interface(s) ativa(s) sem descrição em {d} equipamento(s).', ['n' => $n,
+                'd' => $r['counts']['if_nodesc_devices'] ?? 0])
+            : t('todas as interfaces ativas verificadas têm descrição.');
     } ?>
   <a class="mod desc-card <?= h($cls) ?>" href="?view=<?= rawurlencode($r['name']) ?>#sem-descricao" target="_blank" rel="noopener" style="color:inherit;text-decoration:none" data-card="<?= h($key) ?>">
-    <div class="t"><span><?= h($dtitle) ?></span><span class="pill <?= h($cls) ?>"><?= h($n ? $dpill : 'OK') ?></span></div>
-    <div class="when"><span class="big <?= h($cls) ?>"><?= $n ?></span> · <?= h(module_label($dmod)) ?> de <?= h(date('d/m H:i', $r['ts'])) ?></div>
+    <div class="t"><span><?= h(t($dtitle)) ?></span><span class="pill <?= h($cls) ?>"><?= h($n ? t($dpill) : 'OK') ?></span></div>
+    <div class="when"><span class="big <?= h($cls) ?>"><?= $n ?></span> · <?= h(t('{module} de {when}', ['module' => module_label($dmod), 'when' => fmt_date($r['ts'], 'datetime_short')])) ?></div>
     <div class="sum"><?= h($sub) ?><?= filter_chips($r['filters']) ?></div>
   </a>
 <?php endforeach; ?>
@@ -978,48 +1049,48 @@ body.tv footer{display:none}
 <?php endif; ?>
 
 <?php if ($tv): ?>
-<h2>Últimos relatórios</h2>
+<h2><?= h(t('Últimos relatórios')) ?></h2>
 <div class="panel">
 <table>
-  <thead><tr><th>Status</th><th>Gerado em</th><th>Módulo</th><th>Resumo</th></tr></thead>
+  <thead><tr><th><?= h(t('Status')) ?></th><th><?= h(t('Gerado em')) ?></th><th><?= h(t('Módulo')) ?></th><th><?= h(t('Resumo')) ?></th></tr></thead>
   <tbody>
 <?php foreach (array_slice($real ?: $rows, 0, 10) as $r): ?>
     <tr class="<?= in_array($r['status'], ['critical', 'warning'], true) ? 'sev-' . h($r['status']) : '' ?>">
-      <td><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(STATUS[$r['status']][0]) ?></span></td>
-      <td class="nw"><b><?= h(date('H:i', $r['ts'])) ?></b> <span class="muted"><?= h(date('d/m', $r['ts'])) ?> · <?= h(ago($r['ts'], $now)) ?></span></td>
+      <td><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(t(STATUS[$r['status']][0])) ?></span></td>
+      <td class="nw"><b><?= h(date('H:i', $r['ts'])) ?></b> <span class="muted"><?= h(fmt_date($r['ts'], 'date_short')) ?> · <?= h(ago($r['ts'], $now)) ?></span></td>
       <td class="nw"><?= h(module_label($r['module'])) ?></td>
-      <td><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?><?= filter_chips($r['filters']) ?></td>
+      <td><?= h($r['period'] ? t('Período {p}', ['p' => $r['period']]) . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?><?= filter_chips($r['filters']) ?></td>
     </tr>
 <?php endforeach; ?>
   </tbody>
 </table>
 </div>
 <?php else: ?>
-<h2>Relatórios por dia (últimos 14 dias)</h2>
+<h2><?= h(t('Relatórios por dia (últimos 14 dias)')) ?></h2>
 <div class="panel chart">
 <?php
 $W = 1100; $H = 200; $L = 36; $B = 34; $T = 10;
 $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
 ?>
-  <svg viewBox="0 0 <?= $W ?> <?= $H ?>" role="img" aria-label="Quantidade de relatórios gerados por dia">
+  <svg viewBox="0 0 <?= $W ?> <?= $H ?>" role="img" aria-label="<?= h(t('Quantidade de relatórios gerados por dia')) ?>">
 <?php for ($v = 0; $v <= $top; $v += $step): $y = $H - $B - ($H - $B - $T) * $v / $top; ?>
     <line x1="<?= $L ?>" x2="<?= $W - 10 ?>" y1="<?= $y ?>" y2="<?= $y ?>" class="grid"/>
     <text x="<?= $L - 8 ?>" y="<?= $y + 4 ?>" class="tick" text-anchor="end"><?= $v ?></text>
 <?php endfor; $i = 0; foreach ($days as $key => $d):
     $x = $L + $slot * $i + ($slot - $bw) / 2; $h = ($H - $B - $T) * $d['n'] / $top; $y0 = $H - $B;
-    $tip = day_label($d['ts']) . ': ' . $d['n'] . ' relatório(s)' . ($d['n'] ? ' — ' . $d['critical'] . ' crítico(s), ' . $d['warning'] . ' alerta(s), ' . $d['ok'] . ' OK' : ''); ?>
+    $tip = t('{day}: {n} relatório(s)', ['day' => day_label($d['ts']), 'n' => $d['n']]) . ($d['n'] ? t(' — {c} crítico(s), {w} alerta(s), {ok} OK', ['c' => $d['critical'], 'w' => $d['warning'], 'ok' => $d['ok']]) : ''); ?>
     <g class="bar" data-tip="<?= h($tip) ?>" data-day="<?= h($key) ?>" style="cursor:pointer">
       <rect x="<?= $L + $slot * $i ?>" y="<?= $T ?>" width="<?= $slot ?>" height="<?= $H - $B - $T ?>" fill="transparent"/>
 <?php if ($d['n'] > 0): $r = min(4, $h, $bw / 2); ?>
       <path class="mark" d="M<?= $x ?>,<?= $y0 ?> V<?= $y0 - $h + $r ?> Q<?= $x ?>,<?= $y0 - $h ?> <?= $x + $r ?>,<?= $y0 - $h ?> H<?= $x + $bw - $r ?> Q<?= $x + $bw ?>,<?= $y0 - $h ?> <?= $x + $bw ?>,<?= $y0 - $h + $r ?> V<?= $y0 ?> Z"/>
 <?php endif; ?>
-      <text x="<?= $x + $bw / 2 ?>" y="<?= $H - $B + 16 ?>" class="tick" text-anchor="middle"><?= h(WEEKDAYS[(int)date('w', $d['ts'])] . ' ' . date('d/m', $d['ts'])) ?></text>
+      <text x="<?= $x + $bw / 2 ?>" y="<?= $H - $B + 16 ?>" class="tick" text-anchor="middle"><?= h(t(WEEKDAYS[(int)date('w', $d['ts'])]) . ' ' . fmt_date($d['ts'], 'date_short')) ?></text>
     </g>
 <?php $i++; endforeach; ?>
     <line x1="<?= $L ?>" x2="<?= $W - 10 ?>" y1="<?= $H - $B ?>" y2="<?= $H - $B ?>" class="axis"/>
   </svg>
-  <details class="data"><summary>Ver dados</summary>
-    <table><thead><tr><th>Dia</th><th class="n">Relatórios</th><th class="n">Críticos</th><th class="n">Alertas</th><th class="n">OK</th></tr></thead><tbody>
+  <details class="data"><summary><?= h(t('Ver dados')) ?></summary>
+    <table><thead><tr><th><?= h(t('Dia')) ?></th><th class="n"><?= h(t('Relatórios')) ?></th><th class="n"><?= h(t('Críticos')) ?></th><th class="n"><?= h(t('Alertas')) ?></th><th class="n">OK</th></tr></thead><tbody>
 <?php foreach ($days as $d): ?>
       <tr><td><?= h(day_label($d['ts'])) ?></td><td class="n"><?= $d['n'] ?></td><td class="n"><?= $d['critical'] ?></td><td class="n"><?= $d['warning'] ?></td><td class="n"><?= $d['ok'] ?></td></tr>
 <?php endforeach; ?>
@@ -1027,30 +1098,30 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
   </details>
 </div>
 
-<h2>Todos os relatórios</h2>
+<h2><?= h(t('Todos os relatórios')) ?></h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por nome, módulo, resumo ou tag (#tag = exata)..."
-         title="Texto livre procura também nas tags dos equipamentos do relatório; #regiao-sul busca só a tag exata">
-  <select id="mod"><option value="">Todos os módulos</option>
+  <input type="search" id="q" placeholder="<?= h(t('Filtrar por nome, módulo, resumo ou tag (#tag = exata)...')) ?>"
+         title="<?= h(t('Texto livre procura também nas tags dos equipamentos do relatório; #regiao-sul busca só a tag exata')) ?>">
+  <select id="mod"><option value=""><?= h(t('Todos os módulos')) ?></option>
 <?php foreach ($modulesPresent as $m): ?>
     <option value="<?= h($m) ?>"><?= h(module_label($m)) ?></option>
 <?php endforeach; ?>
   </select>
 <?php if ($tagsPresent): ?>
-  <select id="tag" title="Relatórios rodados com -t (marcação)"><option value="">Todas as marcações</option><option value="-">Sem filtro de marcação</option>
+  <select id="tag" title="<?= h(t('Relatórios rodados com -t (marcação)')) ?>"><option value=""><?= h(t('Todas as marcações')) ?></option><option value="-"><?= h(t('Sem filtro de marcação')) ?></option>
 <?php foreach ($tagsPresent as $t): ?>
     <option value="<?= h(strtolower($t)) ?>">#<?= h($t) ?></option>
 <?php endforeach; ?>
   </select>
 <?php endif; ?>
-  <select id="st"><option value="">Todos os status</option><option value="critical">CRÍTICO</option><option value="warning">ALERTA</option><option value="ok">OK</option></select>
-  <span class="seg" id="range"><button type="button" data-h="24">24h</button><button type="button" data-h="168">7 dias</button><button type="button" data-h="720">30 dias</button><button type="button" data-h="0" class="on">Tudo</button></span>
-  <label><input type="checkbox" id="nodemo"> Ocultar demonstração</label>
+  <select id="st"><option value=""><?= h(t('Todos os status')) ?></option><option value="critical"><?= h(t('CRÍTICO')) ?></option><option value="warning"><?= h(t('ALERTA')) ?></option><option value="ok">OK</option></select>
+  <span class="seg" id="range"><button type="button" data-h="24">24h</button><button type="button" data-h="168"><?= h(t('7 dias')) ?></button><button type="button" data-h="720"><?= h(t('30 dias')) ?></button><button type="button" data-h="0" class="on"><?= h(t('Tudo')) ?></button></span>
+  <label><input type="checkbox" id="nodemo"> <?= h(t('Ocultar demonstração')) ?></label>
   <span class="muted" id="count"></span>
 </div>
 <div class="panel">
 <table id="list">
-  <thead><tr><th>Status</th><th>Gerado em</th><th>Há</th><th>Módulo</th><th>Resumo</th><th>Arquivo</th><th class="n">Tamanho</th><th></th></tr></thead>
+  <thead><tr><th><?= h(t('Status')) ?></th><th><?= h(t('Gerado em')) ?></th><th><?= h(t('Há')) ?></th><th><?= h(t('Módulo')) ?></th><th><?= h(t('Resumo')) ?></th><th><?= h(t('Arquivo')) ?></th><th class="n"><?= h(t('Tamanho')) ?></th><th></th></tr></thead>
   <tbody>
 <?php $prevDay = null; foreach ($rows as $r):
     $day = date('Y-m-d', $r['ts']);
@@ -1058,18 +1129,18 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
     <tr class="day" data-dayrow="<?= h($day) ?>"><td colspan="8"><?= h(day_label($r['ts'])) ?></td></tr>
 <?php endif; ?>
     <tr data-row data-mod="<?= h($r['module']) ?>" data-tags="<?= h(strtolower(implode(',', $r['filters']['tag'] ?? []))) ?>" data-dtags="<?= h(implode(',', array_unique(array_merge($r['tags'] ?? [], array_map('strtolower', $r['filters']['tag'] ?? []))))) ?>" data-st="<?= h($r['status']) ?>" data-ts="<?= (int)$r['ts'] ?>" data-demo="<?= $r['demo'] ? 1 : 0 ?>" data-day="<?= h($day) ?>" class="<?= in_array($r['status'], ['critical', 'warning'], true) ? 'sev-' . h($r['status']) : '' ?>">
-      <td><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(STATUS[$r['status']][0]) ?></span></td>
-      <td class="nw"><b><?= h(date('H:i:s', $r['ts'])) ?></b> <span class="muted"><?= h(date('d/m/Y', $r['ts'])) ?></span></td>
+      <td><span class="pill <?= h($r['status']) ?><?= $r['status'] === 'info' ? ' neutral' : '' ?>"><?= h(t(STATUS[$r['status']][0])) ?></span></td>
+      <td class="nw"><b><?= h(date('H:i:s', $r['ts'])) ?></b> <span class="muted"><?= h(fmt_date($r['ts'], 'date')) ?></span></td>
       <td class="nw muted"><?= h(ago($r['ts'], $now)) ?></td>
       <td class="nw"><?= h(module_label($r['module'])) ?><?= $r['demo'] ? ' <span class="pill demo">DEMO</span>' : '' ?></td>
-      <td><?= h($r['period'] ? 'Período ' . $r['period'] . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?><?= filter_chips($r['filters']) ?></td>
+      <td><?= h($r['period'] ? t('Período {p}', ['p' => $r['period']]) . ($r['summary'] ? ' · ' . $r['summary'] : '') : $r['summary']) ?><?= filter_chips($r['filters']) ?></td>
       <td class="mono"><?= h($r['name']) ?></td>
       <td class="n"><?= h(size_label($r['size'])) ?></td>
-      <td class="nw"><a href="?view=<?= rawurlencode($r['name']) ?>" target="_blank" rel="noopener">Abrir</a><?php if ($r['pdf']): ?> · <a href="?pdf=<?= rawurlencode($r['pdf']) ?>" target="_blank" rel="noopener">PDF</a><?php endif; ?><?php if ($pdfGen): ?> · <button type="button" class="linkbtn" data-pdfgen="<?= h($r['name']) ?>" data-mod="<?= h($r['module']) ?>" title="Gerar um PDF com nome escolhido (download)">Gerar PDF</button><?php endif; ?><?php if ($r['json']): ?> · <a href="?json=<?= rawurlencode($r['json']) ?>" target="_blank" rel="noopener">JSON</a><?php endif; ?><?php if ($r['desc']): ?> · <a href="?txt=<?= rawurlencode($r['desc']) ?>" target="_blank" rel="noopener" title="Comandos sugeridos para descrever interfaces/peers (rascunho)">Comandos</a><?php endif; ?></td>
+      <td class="nw"><a href="?view=<?= rawurlencode($r['name']) ?>" target="_blank" rel="noopener"><?= h(t('Abrir')) ?></a><?php if ($r['pdf']): ?> · <a href="?pdf=<?= rawurlencode($r['pdf']) ?>" target="_blank" rel="noopener">PDF</a><?php endif; ?><?php if ($pdfGen): ?> · <button type="button" class="linkbtn" data-pdfgen="<?= h($r['name']) ?>" data-mod="<?= h($r['module']) ?>" title="<?= h(t('Gerar um PDF com nome escolhido (download)')) ?>"><?= h(t('Gerar PDF')) ?></button><?php endif; ?><?php if ($r['json']): ?> · <a href="?json=<?= rawurlencode($r['json']) ?>" target="_blank" rel="noopener">JSON</a><?php endif; ?><?php if ($r['desc']): ?> · <a href="?txt=<?= rawurlencode($r['desc']) ?>" target="_blank" rel="noopener" title="<?= h(t('Comandos sugeridos para descrever interfaces/peers (rascunho)')) ?>"><?= h(t('Comandos')) ?></a><?php endif; ?></td>
     </tr>
 <?php endforeach; ?>
 <?php if (!$rows): ?>
-    <tr><td colspan="8" class="empty">Nenhum relatório encontrado.</td></tr>
+    <tr><td colspan="8" class="empty"><?= h(t('Nenhum relatório encontrado.')) ?></td></tr>
 <?php endif; ?>
   </tbody>
 </table>
@@ -1079,38 +1150,38 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
 <?php if ($pdfGen): ?>
 <dialog id="pdfdlg">
   <form method="dialog" id="pdfform">
-    <h3>Gerar PDF</h3>
+    <h3><?= h(t('Gerar PDF')) ?></h3>
     <div class="muted small mono" id="pdfsrc"></div>
-    <label for="pdfname">Nome do arquivo <span class="muted">(também vai como título no topo do PDF)</span></label>
+    <label for="pdfname"><?= t('Nome do arquivo <span class="muted">(também vai como título no topo do PDF)</span>') ?></label>
     <div class="namebox"><input type="text" id="pdfname" maxlength="<?= PDF_NAME_MAX ?>" autocomplete="off" required
-      placeholder="Ex.: Chamado 12345 - Operadora X"><span>.pdf</span></div>
-    <div class="small"><span id="pdfcount">0</span>/<?= PDF_NAME_MAX ?> · sem <span class="mono">&lt; &gt; : &quot; / \ | ? *</span></div>
+      placeholder="<?= h(t('Ex.: Chamado 12345 - Operadora X')) ?>"><span>.pdf</span></div>
+    <div class="small"><span id="pdfcount">0</span>/<?= PDF_NAME_MAX ?> · <?= h(t('sem')) ?> <span class="mono">&lt; &gt; : &quot; / \ | ? *</span></div>
     <div class="small warn" id="pdfmsg" aria-live="polite"></div>
-    <label class="chk" id="pdfonlybox"><input type="checkbox" id="pdfonly"> Só equipamentos em ALERTA/CRÍTICO no detalhe</label>
-    <div class="btns"><button type="button" id="pdfcancel">Cancelar</button><button type="submit" id="pdfgo" class="primary">Gerar PDF</button></div>
+    <label class="chk" id="pdfonlybox"><input type="checkbox" id="pdfonly"> <?= h(t('Só equipamentos em ALERTA/CRÍTICO no detalhe')) ?></label>
+    <div class="btns"><button type="button" id="pdfcancel"><?= h(t('Cancelar')) ?></button><button type="submit" id="pdfgo" class="primary"><?= h(t('Gerar PDF')) ?></button></div>
   </form>
 </dialog>
 <?php endif; ?>
 <?php if ($execGen): ?>
 <dialog id="execdlg">
   <form method="dialog" id="execform">
-    <h3>Gerar relatório executivo</h3>
-    <div class="muted small">Quedas, tendências, picos de CPU, Rx, assinantes e pools — a partir do histórico das verificações (não acessa a rede).</div>
-    <label for="execdays">Período</label>
-    <select id="execdays"><option value="1">Último dia</option><option value="7" selected>Últimos 7 dias</option><option value="15">Últimos 15 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select>
-    <label for="execmod">Módulo</label>
-    <select id="execmod"><option value="">Todos</option>
+    <h3><?= h(t('Gerar relatório executivo')) ?></h3>
+    <div class="muted small"><?= h(t('Quedas, tendências, picos de CPU, Rx, assinantes e pools — a partir do histórico das verificações (não acessa a rede).')) ?></div>
+    <label for="execdays"><?= h(t('Período')) ?></label>
+    <select id="execdays"><option value="1"><?= h(t('Último dia')) ?></option><option value="7" selected><?= h(t('Últimos 7 dias')) ?></option><option value="15"><?= h(t('Últimos 15 dias')) ?></option><option value="30"><?= h(t('Últimos 30 dias')) ?></option><option value="90"><?= h(t('Últimos 90 dias')) ?></option></select>
+    <label for="execmod"><?= h(t('Módulo')) ?></label>
+    <select id="execmod"><option value=""><?= h(t('Todos')) ?></option>
 <?php foreach (EXEC_MODULES as $m): ?>
       <option value="<?= h($m) ?>"><?= h(module_label($m)) ?></option>
 <?php endforeach; ?>
     </select>
     <div class="small warn" id="execmsg" aria-live="polite"></div>
-    <div class="btns"><button type="button" id="execcancel">Cancelar</button><button type="submit" id="execgo" class="primary">Gerar</button></div>
+    <div class="btns"><button type="button" id="execcancel"><?= h(t('Cancelar')) ?></button><button type="submit" id="execgo" class="primary"><?= h(t('Gerar')) ?></button></div>
   </form>
 </dialog>
 <?php endif; ?>
 </main>
-<footer><?= h($config['title']) ?> · NOC Automation Toolkit v<?= VERSION ?> · painel de leitura (não altera os relatórios) · <?= h($dir ?? '') ?> · <a href="https://bernardi.inf.br" rel="noopener" target="_blank" style="color:inherit">bernardi.inf.br</a></footer>
+<footer><?= h($config['title']) ?> · NOC Automation Toolkit v<?= VERSION ?> · <?= h(t('painel de leitura (não altera os relatórios)')) ?> · <?= h($dir ?? '') ?> · <a href="https://bernardi.inf.br" rel="noopener" target="_blank" style="color:inherit">bernardi.inf.br</a></footer>
 <script>
 (function(){
   const q = document.getElementById('q'), mod = document.getElementById('mod'), st = document.getElementById('st');
@@ -1139,7 +1210,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
       if (ok){ n++; seen.add(r.dataset.day); }
     });
     days.forEach(function(d){ d.hidden = !seen.has(d.dataset.dayrow); });
-    count.textContent = n + ' de ' + rows.length + ' relatório(s)' + (day ? ' · dia ' + day.split('-').reverse().join('/') + ' (clique de novo no gráfico para limpar)' : '');
+    count.textContent = <?= js(t('{n} de {total} relatório(s)')) ?>.replace('{n}', n).replace('{total}', rows.length) + (day ? <?= js(t(' · dia {day} (clique de novo no gráfico para limpar)')) ?>.replace('{day}', day.split('-').reverse().join('/')) : '');
     try { localStorage.setItem('noc-index', JSON.stringify({mod: mod.value, st: st.value, tag: tag.value, nodemo: nodemo.checked, hours: hours})); } catch(e) {}
   }
   try {
@@ -1190,11 +1261,11 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
 (function(){
   var b = document.getElementById('theme-btn'), root = document.documentElement;
   if (!b) return;
-  var label = {auto: '◐ Automático', light: '☀ Claro', dark: '☾ Escuro'}, next = {auto: 'light', light: 'dark', dark: 'auto'};
+  var label = {auto: '◐ ' + <?= js(t('Automático')) ?>, light: '☀ ' + <?= js(t('Claro')) ?>, dark: '☾ ' + <?= js(t('Escuro')) ?>}, next = {auto: 'light', light: 'dark', dark: 'auto'};
   function def(){ try { return localStorage.getItem('noc-theme-default') || root.getAttribute('data-theme-default') || 'auto'; } catch (e) { return 'auto'; } }
   function cur(){ return root.getAttribute('data-theme') || 'auto'; }
   function set(t){ if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t); else root.removeAttribute('data-theme'); show(); }
-  function show(){ var t = cur(); b.textContent = label[t]; b.title = 'Tema: ' + label[t].slice(2) + ' — clique para trocar'; }
+  function show(){ var t = cur(); b.textContent = label[t]; b.title = <?= js(t('Tema: {name} — clique para trocar')) ?>.replace('{name}', label[t].slice(2)); }
   b.addEventListener('click', function(){
     var t = next[cur()]; set(t);
     try { localStorage.setItem('noc-theme', t); } catch (e) {}
@@ -1218,8 +1289,8 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
   document.getElementById('execform').addEventListener('submit', function(ev){
     ev.preventDefault();
     var win = window.open('about:blank', '_blank');           /* aberta no clique: não é barrada como pop-up */
-    if (win) win.document.write('<p style="font:16px system-ui;padding:24px">Gerando o relatório executivo…</p>');
-    go.disabled = true; msg.textContent = 'Gerando… (pode levar alguns segundos)';
+    if (win) win.document.write('<p style="font:16px system-ui;padding:24px">' + <?= js(h(t('Gerando o relatório executivo…'))) ?> + '</p>');
+    go.disabled = true; msg.textContent = <?= js(t('Gerando… (pode levar alguns segundos)')) ?>;
     var body = new URLSearchParams({days: days.value, module: mod.value});
     fetch('?execgen=1', {method: 'POST', headers: {'X-NOC-EXEC': '1'}, body: body, credentials: 'same-origin'})
       .then(function(r){
@@ -1260,12 +1331,12 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
       var bad = Array.from(new Set((raw.match(BAD) || []).map(function(x){ return x < ' ' ? 'controle' : x; })));
       var pos = name.selectionStart - (raw.length - c.length);
       name.value = c; name.setSelectionRange(Math.max(pos, 0), Math.max(pos, 0));
-      msg.textContent = 'Caractere não permitido em nome de arquivo: ' + bad.join(' ');
+      msg.textContent = <?= js(t('Caractere não permitido em nome de arquivo: ')) ?> + bad.join(' ');
     } else msg.textContent = '';
     var f = final(name.value);
     count.textContent = name.value.length;
-    if (f && RES.test(f)) msg.textContent = '"' + f + '" é um nome reservado do Windows.';
-    else if (!f && name.value) msg.textContent = 'O nome não pode ser só pontos ou espaços.';
+    if (f && RES.test(f)) msg.textContent = <?= js(t('"{name}" é um nome reservado do Windows.')) ?>.replace('{name}', f);
+    else if (!f && name.value) msg.textContent = <?= js(t('O nome não pode ser só pontos ou espaços.')) ?>;
     go.disabled = !f || RES.test(f);
   }
   name.addEventListener('input', check);
@@ -1284,15 +1355,14 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
     ev.preventDefault();
     var f = final(name.value);
     if (!f || RES.test(f)) { check(); return; }
-    go.disabled = true; go.textContent = 'Gerando… (até 1 min)'; msg.textContent = '';
+    go.disabled = true; go.textContent = <?= js(t('Gerando… (até 1 min)')) ?>; msg.textContent = '';
     var body = new URLSearchParams({name: f, only: only.checked && !document.getElementById('pdfonlybox').hidden ? '1' : '0'});
     fetch('?pdfgen=' + encodeURIComponent(src), {method: 'POST', headers: {'X-NOC-PDF': '1'}, body: body,
                                                   credentials: 'same-origin'})
       .then(function(r){
         if (r.ok) return r.blob();
         return r.text().then(function(t){
-          throw new Error((t || '').trim() || ('HTTP ' + r.status + ' sem detalhes — veja o log do nginx/PHP-FPM '
-                                               + '(journalctl -u "php*-fpm" ou /var/log/nginx/error.log)'));
+          throw new Error((t || '').trim() || ('HTTP ' + r.status + <?= js(t(' sem detalhes — veja o log do nginx/PHP-FPM (journalctl -u "php*-fpm" ou /var/log/nginx/error.log)')) ?>));
         });
       })
       .then(function(blob){
@@ -1302,7 +1372,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
         dlg.close();
       })
       .catch(function(e){ msg.textContent = e.message; })
-      .finally(function(){ go.disabled = false; go.textContent = 'Gerar PDF'; });
+      .finally(function(){ go.disabled = false; go.textContent = <?= js(t('Gerar PDF')) ?>; });
   });
 })();
 </script>

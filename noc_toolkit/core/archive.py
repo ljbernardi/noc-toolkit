@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from .cleanup import report_time
+from .i18n import gettext as _
 
 ARCHIVE_DIR = "arquivo"
 MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
@@ -102,7 +103,7 @@ def _write_tar(target: Path, add: list[Path]) -> set[str]:
         with tarfile.open(tmp, "r:gz") as chk:         # confere antes de trocar
             inside = {m.name for m in chk}
         if not {p.name for p in add} <= inside:
-            raise OSError("conferência do .tar.gz falhou")
+            raise OSError(_("conferência do .tar.gz falhou"))
         os.chmod(tmp, 0o640)
         os.replace(tmp, target)
         return inside
@@ -140,7 +141,7 @@ def archive(reports: Path, older_than_days: int = 90, now: datetime | None = Non
         res.errors.append("o prazo precisa ser de pelo menos 1 dia")
         return res
     if not reports.is_dir():
-        res.errors.append(f"pasta não encontrada: {reports}")
+        res.errors.append(_("pasta não encontrada: {reports}", reports=reports))
         return res
     cutoff = (now or datetime.now()) - timedelta(days=older_than_days)
     groups = _candidates(reports, cutoff)
@@ -149,13 +150,13 @@ def archive(reports: Path, older_than_days: int = 90, now: datetime | None = Non
     adir = archive_dir(reports)
     if dry_run:
         for month, items in groups.items():
-            res.months[month] = {"files": len(items), "reports": sum(1 for p, _ in items if _HEALTH.match(p.name)),
-                                 "bytes": sum(p.stat().st_size for p, _ in items)}
-            res.moved.extend(p for p, _ in items)
+            res.months[month] = {"files": len(items), "reports": sum(1 for p, _unused in items if _HEALTH.match(p.name)),
+                                 "bytes": sum(p.stat().st_size for p, _unused in items)}
+            res.moved.extend(p for p, _unused in items)
         return res
     with _locked(adir):
         for month, items in sorted(groups.items()):
-            files = [p for p, _ in items]
+            files = [p for p, _unused in items]
             try:
                 summ_path = adir / f"{month}.resumo.json"
                 summ = _read_summary(summ_path)
@@ -176,7 +177,7 @@ def archive(reports: Path, older_than_days: int = 90, now: datetime | None = Non
                 _write_tar(adir / f"{month}.tar.gz", files)
                 _write_summary(summ_path, summ)
             except (OSError, ValueError, tarfile.TarError) as exc:
-                res.errors.append(f"{month}: {exc} — nada apagado deste mês")
+                res.errors.append(_("{month}: {exc} — nada apagado deste mês", month=month, exc=exc))
                 continue
             for p in files:
                 try:

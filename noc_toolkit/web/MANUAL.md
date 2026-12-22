@@ -214,7 +214,7 @@ Os comandos rodam no servidor, com o ambiente ativado (`cd /opt/sistemas/noc-too
 | Backup (gera em `state/backups`) e restauração | `noc-toolkit backup` · `noc-toolkit restore ARQUIVO` |
 | Host keys: buscar e conferir / pendentes | `noc-toolkit hostkeys scan` · `noc-toolkit hostkeys list` |
 
-`--dry-run` mostra alvos e comandos sem conectar. `--open` abre o relatório ao final. Todas as opções estão em `docs/COMANDOS.md`.
+`--dry-run` mostra alvos e comandos sem conectar. `--open` abre o relatório ao final. Todas as opções estão em `docs/COMANDOS.md` (inglês: `docs/COMANDOS.en.md`). A saída da linha de comando segue o `general.language`; `--lang en` ou `--lang pt_BR` troca só aquele comando.
 
 Atualizar a ferramenta:
 
