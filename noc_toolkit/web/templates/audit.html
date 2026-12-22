@@ -43,7 +43,7 @@ tr.lv-ERROR td,tr.lv-CRITICAL td{background:rgba(207,34,46,.07)}tr.lv-WARNING td
 {% elif check.bad_mac_at and not check.broken_at %}<div class="flash error">{{ _("ATENÇÃO: a assinatura HMAC não confere na linha {bad_mac_at} — o registro foi reescrito por quem não tem a chave do log (o encadeamento pode ter sido refeito junto).", bad_mac_at=check.bad_mac_at) }}</div>
 {% else %}<div class="flash error">{{ _("ATENÇÃO: o encadeamento do log quebra na linha {broken_at} — um registro anterior a ela foi apagado ou alterado fora do painel.", broken_at=check.broken_at) }}{% if check.bad_mac_at %} {{ _("A assinatura HMAC também não confere a partir da linha {bad_mac_at}.", bad_mac_at=check.bad_mac_at) }}{% endif %}</div>{% endif %}
 <p class="muted small">{{ _("Arquivo <span class=\"mono\">{path}</span> — só recebe registros novos: o painel e o toolkit não apagam nem alteram este log (nem a restauração de backup). Senhas nunca são registradas.", path=path) }}</p>
-{% call fbox(_s('Busca'), q, ('busca: ' ~ q) if q else _s('usuário, ação, alvo, IP'), 'filtros') %}<form class="row" method="get"><div><label>{{ _("Buscar") }}</label><input name="q" value="{{ q }}" placeholder='{{ _s("usuário, ação, alvo, IP") }}' style="width:100%"></div><div style="flex:0 0 auto" class="nw"><button>{{ _("Filtrar") }}</button>{% if q %} {{ _("<a class=\"btn sec\" href=\"{audit_page}\">Limpar</a>", audit_page=url_for('audit_page')) }}{% endif %}</div></form>{% endcall %}
+{% call fbox(_s('Busca'), q, _s('busca: {q}', q=q) if q else _s('usuário, ação, alvo, IP'), 'filtros') %}<form class="row" method="get"><div><label>{{ _("Buscar") }}</label><input name="q" value="{{ q }}" placeholder='{{ _s("usuário, ação, alvo, IP") }}' style="width:100%"></div><div style="flex:0 0 auto" class="nw"><button>{{ _("Filtrar") }}</button>{% if q %} {{ _("<a class=\"btn sec\" href=\"{audit_page}\">Limpar</a>", audit_page=url_for('audit_page')) }}{% endif %}</div></form>{% endcall %}
 <div class="row card dlbar" style="align-items:center;gap:8px">
   <div style="flex:1;min-width:240px" class="small">{{ _("<b>{total}</b> registro(s)", total=total) }}{% if q %} {{ _("com a busca") }}{% endif %}.</div>
   <div style="flex:0 0 auto" class="nw">{{ _("<a class=\"btn sec\" href=\"{v}\">Exportar {tudo} (CSV)</a>", v=url_for('audit_download', formato='csv', q=q), tudo=_s('busca') if q else _s('tudo')) }}</div>
@@ -51,7 +51,7 @@ tr.lv-ERROR td,tr.lv-CRITICAL td{background:rgba(207,34,46,.07)}tr.lv-WARNING td
 </div>
 {{ pager(P) }}
 <div class="tbl"><table><tr><th>{{ _("Quando") }}</th><th>{{ _("Usuário") }}</th><th>{{ _("IP") }}</th><th>{{ _("Ação") }}</th><th>{{ _("Alvo") }}</th><th>{{ _("Detalhes") }}</th></tr>
-{% for r in rows %}<tr class="{{ 'sev-warning' if 'falh' in (r.action or '') or 'incorreta' in (r.action or '') }}"><td class="nw small">{{ (r.ts or '').replace('T', ' ') }}</td><td>{{ r.user or '—' }}</td><td class="mono small">{{ r.ip }}</td><td>{{ r.action }}</td><td class="small">{{ r.target }}</td>
+{% for r in rows %}<tr class="{{ 'sev-warning' if 'falh' in (r.action or '') or 'incorreta' in (r.action or '') }}"><td class="nw small">{{ (r.ts or '').replace('T', ' ') }}</td><td>{{ r.user or '—' }}</td><td class="mono small">{{ r.ip }}</td><td title="{{ r.action }}">{{ audit_label(r.action) }}</td><td class="small">{{ r.target }}</td>
 <td class="small muted">{% for k, v in r.items() if k not in ('ts', 'user', 'ip', 'action', 'target', 'prev') %}{{ k }}={{ v }} {% endfor %}</td></tr>{% endfor %}
 </table></div>
 {{ pager(P) }}

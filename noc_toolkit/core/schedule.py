@@ -77,7 +77,7 @@ class Job:
 
     @property
     def filter_text(self) -> str:
-        return " ".join(f"{FILTER_FIELDS[k]} {v}" for k, vals in self.filters.items() for v in vals) or "(todos)"
+        return " ".join(f"{FILTER_FIELDS[k]} {v}" for k, vals in self.filters.items() for v in vals) or _("(todos)")
 
 
 def _list(v: Any) -> list[str]:

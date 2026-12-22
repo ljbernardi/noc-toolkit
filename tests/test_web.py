@@ -1370,7 +1370,7 @@ def test_totals_period_status_csv_chart(inst):
     r = c.get("/totais.csv?view=totais&dias=7&sit=abertos")
     txt = r.get_data(as_text=True)
     assert r.headers["Content-Type"].startswith("text/csv") and "attachment" in r.headers["Content-Disposition"]
-    assert txt.startswith("﻿situacao;severidade") and "aberto;CRÍTICO;System Health Check;SW-A" in txt
+    assert txt.startswith("﻿Situação;Severidade") and "aberto;CRÍTICO;System Health Check;SW-A" in txt
     assert "disco" not in txt and "antigo" not in txt
     assert (root / "state" / "cache" / "relatorios").is_dir()                     # cache em disco
     assert c.get("/?view=totais&dias=13").status_code == 200                      # período inválido = tudo
@@ -1473,7 +1473,7 @@ def test_reports_period_saved_filters_priority_and_export(inst, monkeypatch):
     # exportar CSV (só os problemas únicos, com "também em")
     r = c.get("/relatorios/problemas.csv?periodo=24h")
     txt = r.get_data(as_text=True)
-    assert txt.startswith("﻿severidade;modulo") and txt.count("Timeout") == 1 and "System Health Check" in txt
+    assert txt.startswith("﻿Severidade;Módulo") and txt.count("Timeout") == 1 and "System Health Check" in txt
     assert "Environment Health Check" in txt.split("\r\n")[1] or "System Health Check" in txt.split("\r\n")[1]
     # PDF: sem Chromium aqui, simula o gerador
     from noc_toolkit.core import pdf as pdfmod
@@ -1986,7 +1986,7 @@ def test_logs_download_and_export(inst):
                                 "2026-12-06 10:00:01 ERROR   noc_toolkit.core.runner: X (192.0.2.6): =falha",
                                 "Traceback (x)"]
     csvt = c.get("/auditoria/logs/exportar?formato=csv").get_data(as_text=True)
-    assert csvt.startswith("\ufeffquando;nivel") and csvt.count("\r\n") == 4 and ";'=falha" not in csvt  # mensagem começa com X
+    assert csvt.startswith("\ufeffQuando;Nível") and csvt.count("\r\n") == 4 and ";'=falha" not in csvt  # mensagem começa com X
     assert c.get("/auditoria/logs/baixar?fonte=cron").status_code == 302        # sem schedule.log ainda
     r = c.get("/auditoria/baixar")
     assert r.status_code == 200 and b"logs-baixar" in r.data and b"logs-exportar" in r.data

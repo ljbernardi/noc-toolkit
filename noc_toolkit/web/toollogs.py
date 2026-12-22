@@ -111,17 +111,26 @@ def to_text(entries: Iterable[Entry]) -> str:
     return "\n".join(lines) + ("\n" if lines else "")
 
 
-def to_csv(entries: Iterable[Entry]) -> str:
-    """CSV (; e BOM, abre direto no Excel): quando, nível, origem, mensagem, arquivo. Mais antigo primeiro."""
+def to_csv(entries: Iterable[Entry], translate: Callable[[str], str] | None = None) -> str:
+    """CSV (; e BOM, abre direto no Excel): quando, nível, origem, mensagem, arquivo. Mais antigo primeiro.
+
+    Títulos e data no idioma atual; a mensagem sai como foi gravada e, com ``translate`` (outro idioma), uma coluna a
+    mais traz a mensagem traduzida."""
     import csv
     import io
+
+    from ..core import i18n
     buf = io.StringIO()
     buf.write("\ufeff")
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["quando", "nivel", "origem", "mensagem", "arquivo"])
+    head = [_("Quando"), _("Nível"), _("Origem"), _("Mensagem"), _("Arquivo")]
+    w.writerow(head + ([_("Mensagem traduzida")] if translate else []))
     for e in reversed(list(entries)):
-        w.writerow([e.ts.strftime("%d/%m/%Y %H:%M:%S") if e.ts else "", e.level, e.logger,
-                    _csv_safe(e.full), e.file])
+        row = [i18n.fmt_dt(e.ts, "datetime_s", empty="") if e.ts else "", e.level, e.logger, _csv_safe(e.full), e.file]
+        if translate:
+            tt = e.full if e.logger == "cron" else "\n".join([translate(e.text), *e.extra])
+            row.append(_csv_safe(tt))
+        w.writerow(row)
     return buf.getvalue()
 
 

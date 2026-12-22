@@ -24,7 +24,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable, Iterator
-from ..core.i18n import gettext as _
+from ..core.i18n import N_, gettext as _
 
 FAILS_PER_STAGE = 5
 STAGES = (10 * 60, 60 * 60, 24 * 60 * 60)          # 10 min, 1 h, 1 dia
@@ -220,6 +220,26 @@ def geo_sets(geo_data: dict[str, Any], allow: Iterable[str]) -> tuple[list[str],
     return v4, v6
 
 
+# notas que o próprio painel grava (botões da lista de falhas): guardadas em português, mostradas no idioma de quem vê
+SYSTEM_NOTES = (N_("liberado a partir das falhas"), N_("bloqueado a partir das falhas"))
+
+
+def note_label(note: str | None) -> str:
+    """Nota de bloqueio/lista branca: a do sistema traduzida; a digitada por alguém, como foi escrita."""
+    note = note or ""
+    return _(note) if note in SYSTEM_NOTES else note
+
+
+def why_label(why: str | None) -> str:
+    """Motivo do bloqueio no servidor ("auto 86400s", "manual"; versões antigas: "automático 1 dia") no idioma atual."""
+    why = why or ""
+    if why == "manual":
+        return _("manual")
+    if why.startswith("auto ") and why.endswith("s") and why[5:-1].isdigit():
+        return _("automático · {stage}", stage=human(int(why[5:-1])))
+    return why
+
+
 def human(seconds: float) -> str:
     s = int(max(0, seconds))
     if s >= 86400:
@@ -352,7 +372,7 @@ class Firewall:
             blk = {"ip": ip, "until": rec["until"], "stage": rec["stage"], "seconds": stages[stage],
                    "label": human(stages[stage]), "server": False}
             if pol["server"]["method"] != "none" and stages[stage] >= pol["server"]["min_block"]:
-                self._server_add(data, ip, rec["until"], f"automático {human(stages[stage])}")
+                self._server_add(data, ip, rec["until"], f"auto {int(stages[stage])}s")   # código; why_label() traduz
                 blk["server"] = True
             return blk
 
@@ -487,10 +507,14 @@ class Firewall:
         srv = self.server_bans(now)
         for b in blocks:
             b["server"] = b["key"] in srv
+            if b["server"]:
+                b["server_why"] = why_label((data["server"].get(b["key"]) or {}).get("why"))
+            if b.get("note"):
+                b["note"] = note_label(b["note"])
         return {"blocks": sorted(blocks, key=lambda b: (b["kind"], b["key"])), "recent": recent,
                 "server": srv, "policy": self.policy,
                 "fails_24h": len(day), "ips_24h": len(per_ip),
-                "allow": [{"key": k, **v} for k, v in sorted(data["allow"].items())]}
+                "allow": [{"key": k, **v, "note": note_label(v.get("note"))} for k, v in sorted(data["allow"].items())]}
 
 
 def server_status(fw: "Firewall", pol: dict[str, Any], geo_meta: dict[str, Any] | None,

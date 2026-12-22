@@ -29,7 +29,7 @@ BASELINE = ROOT / "scripts" / "i18n_untranslated.txt"
 
 PT = re.compile(r"[ãõçáéíóúâêôà]|\b(não|sem|com|para|equipamentos?|arquivos?|relatórios?|senhas?|usuários?|erro|falhou|"
                 r"falha|nenhum|nenhuma|padrão|ativa|desligad[oa]|ligad[oa]|mantid[oa]s?|apagad[oa]s?|grava[dr]|"
-                r"verifique|confira|informe|inválid[oa])\b", re.I)
+                r"verifique|confira|informe|inválid[oa]|registros?|atualizad[oa]s?|todos|todas|nenhuma?s?)\b", re.I)
 WRAPPERS = {"_", "N_", "gettext", "msg", "translate", "_s", "mdt", "lazy_dict"}
 SKIP_CALLS = {"compile", "search", "match", "fullmatch", "sub", "subn", "findall", "finditer", "split",  # re.*
               "get", "pop", "setdefault", "getenv", "startswith", "endswith", "replace", "strip", "rstrip", "lstrip",
@@ -152,6 +152,12 @@ def new_items() -> list[str]:
     return out
 
 
+def stale_items() -> list[str]:
+    """Linhas da lista de exceções que não existem mais no código (o texto foi traduzido ou removido)."""
+    now = {f"{p} :: {_norm(t)}" for p, items in scan().items() for _l, t in items}
+    return sorted(load_baseline() - now)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--all", action="store_true")
@@ -172,6 +178,12 @@ def main() -> int:
     items = new_items()
     for it in items:
         print(it)
+    stale = stale_items()
+    for it in stale:
+        print(f"sem uso na lista de exceções: {it}")
+    if stale and not items:
+        print("\nRode --update para tirar da lista as exceções que não existem mais.", file=sys.stderr)
+        return 1
     if items:
         print(f"\n{len(items)} texto(s) em português fora de _(): envolva com _() / N_() ou, se for de propósito, "
               "marque a linha com '# i18n: ok' (ou rode --update e justifique no PR).", file=sys.stderr)

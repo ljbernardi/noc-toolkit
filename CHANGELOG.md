@@ -18,6 +18,30 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.16.0] - 2026-12-22
+
+### Adicionado
+- **Auditoria → Alterações no painel no idioma de quem vê:** cada ação ganha um rótulo legível ("Backup gerado",
+  "Login falhou" / "Backup generated", "Login failed"); o mouse mostra a chave gravada (`backup-gerado`). A busca acha
+  pelo rótulo ou pela chave. O `web-audit.log` continua gravando a chave, então o encadeamento e a assinatura não mudam.
+  Ação sem rótulo aparece com os hifens trocados por espaço; um teste exige rótulo para toda ação do código.
+- **CSV no idioma de quem exporta:** auditoria (com as colunas *Ação* e *Descrição da ação*), problemas de Relatórios,
+  Totais (situação e severidade traduzidas) e logs de execução (títulos, data no formato do idioma e, em outro idioma,
+  a coluna *Mensagem traduzida*).
+- **Firewall:** as notas gravadas pelos botões da lista de falhas e o motivo do bloqueio no servidor aparecem no idioma
+  de quem vê (tela e `web-firewall list`). O motivo passa a ser gravado como código (`auto 86400s`); os gravados por
+  versões anteriores aparecem como estão.
+- `scripts/i18n_untranslated.py` também aponta exceções da lista que não existem mais no código (o teste falha até
+  rodar `--update`).
+
+### Corrigido
+- Paginador: "Todos", "registro(s)" da Auditoria e as dicas dos botões («, ‹, ›, ») saíam em português no painel em
+  inglês. O filtro vazio de uma agenda ("(todos)") também segue o idioma.
+
+### Alterado
+- Os títulos das colunas dos CSV exportados mudaram (antes fixos em português sem acento, como `situacao;severidade`).
+  Planilhas ou scripts que leem esses arquivos pelo nome da coluna precisam de ajuste.
+
 ## [1.15.0] - 2026-12-22
 
 ### Adicionado
