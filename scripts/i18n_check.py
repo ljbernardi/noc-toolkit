@@ -8,6 +8,10 @@
 
 Fontes: chamadas _()/_s() nas telas e relatórios (noc_toolkit/web/templates, noc_toolkit/templates), _()/gettext() no código Python e _t('...') nos
 scripts do painel, o painel PHP e a ajuda das opções (comentários do config/settings.example.yaml). O texto-fonte é o português; o catálogo mapeia o texto em português para a tradução.
+
+Mensagens do log de execução: o modelo de cada chamada do logger (log.warning("Falha em %s", host)) é a chave, e a
+tradução fica na seção "_log" do catálogo. O arquivo de log continua em português; o painel mostra a linha traduzida
+(noc_toolkit/core/logmsg.py).
 """
 from __future__ import annotations
 
@@ -97,6 +101,48 @@ def from_settings_help() -> dict[str, str]:
     return out
 
 
+LOG_LEVELS = {"debug", "info", "warning", "error", "exception", "critical"}
+
+
+def _is_logger(node: ast.AST) -> bool:
+    if isinstance(node, ast.Name):
+        return "log" in node.id.lower()
+    if isinstance(node, ast.Attribute):
+        return "log" in node.attr.lower()
+    return isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "getLogger"
+
+
+def from_logs() -> dict[str, str]:
+    """Modelos das chamadas do logger (log.warning("...", ...)) com texto, para a seção "_log" do catálogo."""
+    out: dict[str, str] = {}
+    for f in sorted(PKG.rglob("*.py")):
+        try:
+            tree = ast.parse(f.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        for n in ast.walk(tree):
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in LOG_LEVELS
+                    and _is_logger(n.func.value) and n.args and isinstance(n.args[0], ast.Constant)
+                    and isinstance(n.args[0].value, str)):
+                text = n.args[0].value
+                literal = re.sub(r"%(?!%)[-+ #0]*\d*(?:\.\d+)?[sdirfgx]", "", text)
+                if len(re.findall(r"[A-Za-zÀ-ÿ]", literal)) >= 4:
+                    out.setdefault(text, f"{f.relative_to(ROOT)}:{n.lineno}")
+    return out
+
+
+def log_placeholders(s: str) -> list[str]:
+    return [p[-1] for p in re.findall(r"%(?!%)[-+ #0]*\d*(?:\.\d+)?[sdirfgx]", s)]
+
+
+def check_log(lang: str, ids: dict[str, str]) -> tuple[list[str], list[str], list[str]]:
+    data = json.loads((CAT / f"{lang}.json").read_text(encoding="utf-8")).get("_log") or {}
+    missing = [k for k in ids if not data.get(k)]
+    unused = [k for k in data if k not in ids]
+    bad = [k for k in ids if data.get(k) and log_placeholders(k) != log_placeholders(data[k])]
+    return missing, unused, bad
+
+
 def all_msgids() -> dict[str, str]:
     out = from_templates()
     for src in (from_python(), from_js(), from_php(), from_settings_help()):
@@ -133,15 +179,21 @@ def main() -> int:
         if dest.exists():
             print(f"{dest} já existe", file=sys.stderr)
             return 1
-        dest.write_text(json.dumps({"_meta": {"name": a.template}, **{k: "" for k in sorted(ids)}},
+        logs = from_logs()
+        dest.write_text(json.dumps({"_meta": {"name": a.template}, **{k: "" for k in sorted(ids)},
+                                    "_log": {k: "" for k in sorted(logs)}},
                                    ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        print(f"{dest}: {len(ids)} textos para traduzir")
+        print(f"{dest}: {len(ids)} textos e {len(logs)} mensagens de log para traduzir")
         return 0
     if a.missing or a.unused:
         lang = a.missing or a.unused
         miss, unused, bad = check(lang, ids)
         for k in (miss if a.missing else unused):
             print(json.dumps(k, ensure_ascii=False), "\t", ids.get(k, ""))
+        logs = from_logs()
+        lmiss, lunused, _lbad = check_log(lang, logs)
+        for k in (lmiss if a.missing else lunused):
+            print("_log", json.dumps(k, ensure_ascii=False), "\t", logs.get(k, ""))
         return 0
     rc = 0
     print(f"{len(ids)} textos traduzíveis")
@@ -149,6 +201,16 @@ def main() -> int:
         miss, unused, bad = check(f.stem, ids)
         print(f"{f.stem}: {len(ids) - len(miss)}/{len(ids)} traduzidos, {len(miss)} faltando, {len(unused)} sem uso,"
               f" {len(bad)} com placeholders diferentes")
+        for k in bad[:20]:
+            print("   placeholder:", json.dumps(k, ensure_ascii=False))
+        if a.strict and (miss or bad):
+            rc = 1
+    logs = from_logs()
+    print(f"{len(logs)} mensagens de log (seção _log)")
+    for f in sorted(CAT.glob("*.json")):
+        miss, unused, bad = check_log(f.stem, logs)
+        print(f"{f.stem}: {len(logs) - len(miss)}/{len(logs)} mensagens de log traduzidas, {len(miss)} faltando,"
+              f" {len(unused)} sem uso, {len(bad)} com placeholders diferentes")
         for k in bad[:20]:
             print("   placeholder:", json.dumps(k, ensure_ascii=False))
         if a.strict and (miss or bad):

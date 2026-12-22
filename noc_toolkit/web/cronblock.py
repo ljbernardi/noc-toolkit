@@ -35,7 +35,7 @@ def read_crontab() -> str:
     if r.returncode != 0:
         if "no crontab" in (r.stderr or "").lower():
             return ""
-        raise RuntimeError((r.stderr or "crontab -l falhou").strip())
+        raise RuntimeError((r.stderr or _("crontab -l falhou")).strip())
     return r.stdout
 
 
@@ -75,5 +75,5 @@ def install(block: str | None, marks: tuple[str, str] = (BEGIN, END)) -> str:
     new = replace_block(read_crontab(), block, marks)
     r = subprocess.run(["crontab", "-"], input=new, capture_output=True, text=True, timeout=20)
     if r.returncode != 0:
-        raise RuntimeError((r.stderr or "crontab - falhou").strip())
+        raise RuntimeError((r.stderr or _("crontab - falhou")).strip())
     return new

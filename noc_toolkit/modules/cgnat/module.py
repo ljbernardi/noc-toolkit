@@ -94,7 +94,7 @@ class CgnatHealthModule(BaseModule):
     # ------------------------------------------------------------------ CLI
     def add_arguments(self, parser) -> None:
         parser.add_argument("-C", "--check", action="append", choices=CHECKS,
-                            help="verifica só estes itens (repetível): " + ", ".join(CHECKS))
+                            help=_("verifica só estes itens (repetível): {items}", items=", ".join(CHECKS)))
 
     def configure(self, args, settings: dict[str, Any]) -> None:
         mod = settings.setdefault("modules", {}).setdefault(self.name, {}) or {}
@@ -170,7 +170,7 @@ class CgnatHealthModule(BaseModule):
                 g.name = f"{part}/{g.name}"
             failed = next((o for o in outs.values() if o.startswith("% ") and i18n.has_text(o[:120], N_("não foi possível entrar"))), None)
             if failed:
-                data["notes"].append((Severity.WARNING, f"Partição {part}", failed[2:]))
+                data["notes"].append((Severity.WARNING, _("Partição {part}", part=part), failed[2:]))
             data["notes"] += [(sev, f"[partition {part}] {cmd}", msg) for sev, cmd, msg in sub["notes"]
                               if not failed or not msg.startswith(_("comando não aceito"))]
             data["unparsed"].update({f"[partition {part}] {k}": v for k, v in sub["unparsed"].items()})

@@ -1,0 +1,67 @@
+# Textos em português que ficam fora da tradução de propósito (scripts/i18n_untranslated.py).
+# Uma linha por texto: arquivo :: texto. Regrave com --update e revise o diff.
+noc_toolkit/core/archive.py :: arquivo
+noc_toolkit/core/backup_remote.py :: .amazonaws.com
+noc_toolkit/core/descsuggest.py :: # confira o nome da interface no formato do DmOS (ex.: gigabit-ethernet-1/1/1)
+noc_toolkit/core/executive.py :: Equipamento
+noc_toolkit/core/executive.py :: Métrica
+noc_toolkit/core/executive.py :: atenção
+noc_toolkit/core/executive.py :: crítico
+noc_toolkit/core/executive.py :: estável
+noc_toolkit/core/executive.py :: fixo Sessões
+noc_toolkit/core/executive.py :: instável
+noc_toolkit/core/executive.py :: licença
+noc_toolkit/core/executive.py :: medição
+noc_toolkit/core/history.py :: Equipamento
+noc_toolkit/core/history.py :: Métrica
+noc_toolkit/core/hostkeys.py :: verificação
+noc_toolkit/core/i18n.py :: Português (Brasil)
+noc_toolkit/core/inventory_import.py :: # Inventário de equipamentos do NOC Automation Toolkit (gerado por: noc-toolkit inventory-import) # Senhas NÃO são aceitas aqui. defaults: credential: default p
+noc_toolkit/core/inventory_import.py :: bastião
+noc_toolkit/core/inventory_import.py :: endereço
+noc_toolkit/core/inventory_import.py :: equipamento
+noc_toolkit/core/inventory_import.py :: função
+noc_toolkit/core/inventory_import.py :: marcação
+noc_toolkit/core/inventory_import.py :: marcações
+noc_toolkit/core/inventory_import.py :: nenhum
+noc_toolkit/core/inventory_import.py :: sem
+noc_toolkit/core/jumphost.py :: #NOCTK-SEM-SSH-KEYGEN
+noc_toolkit/core/schedlog.py :: crítico
+noc_toolkit/core/schedlog.py :: erro
+noc_toolkit/core/settings.py :: CGR — Centro de Gerência de Rede
+noc_toolkit/core/settings_schema.py :: não
+noc_toolkit/core/sshlegacy.py :: erro
+noc_toolkit/core/sshlegacy.py :: verificação
+noc_toolkit/modules/bng/module.py :: domínio IPv4
+noc_toolkit/modules/bng/parsers.py :: Estático
+noc_toolkit/modules/bng/parsers.py :: autenticação
+noc_toolkit/modules/bng/parsers.py :: contabilização
+noc_toolkit/modules/bng/parsers.py :: equipamento
+noc_toolkit/modules/bng/parsers.py :: padrão
+noc_toolkit/modules/cgnat/module.py :: determinístico
+noc_toolkit/modules/cgnat/parsers.py :: Sessões
+noc_toolkit/modules/cgnat/parsers.py :: determinístico
+noc_toolkit/modules/cgnat/parsers.py :: dinâmico
+noc_toolkit/modules/cgnat/parsers.py :: estático
+noc_toolkit/modules/cgnat/parsers.py :: falha
+noc_toolkit/web/app.py :: CRÍTICO
+noc_toolkit/web/app.py :: command -v ssh-keygen || echo SEM
+noc_toolkit/web/app.py :: document.addEventListener('submit', function (e) { var m = e.target.getAttribute('data-confirm'); if (m && !window.confirm(m)) { e.preventDefault(); } }); docum
+noc_toolkit/web/app.py :: equipamento
+noc_toolkit/web/app.py :: erro
+noc_toolkit/web/app.py :: padrão
+noc_toolkit/web/app.py :: senha
+noc_toolkit/web/auth.py :: nenhum
+noc_toolkit/web/cronblock.py :: # <<< noc-toolkit backup automático (painel web) <<<
+noc_toolkit/web/cronblock.py :: # >>> noc-toolkit (painel web) — não edite entre estes marcadores >>>
+noc_toolkit/web/cronblock.py :: # >>> noc-toolkit backup automático (painel web) — não edite entre estes marcadores >>>
+noc_toolkit/web/firewall.py :: # gerado por: noc-toolkit web-firewall nft-sync — não edite à mão
+noc_toolkit/web/firewall.py :: automático
+noc_toolkit/web/firewall.py :: senha
+noc_toolkit/web/geo.py :: arquivo
+noc_toolkit/web/jobs.py :: crítico
+noc_toolkit/web/marks_js.py :: (function () { 'use strict'; var me = document.currentScript, base = me.getAttribute('data-base'), rep = me.getAttribute('data-report'); var csrf = me.getAttrib
+noc_toolkit/web/toollogs.py :: arquivo
+noc_toolkit/web/toollogs.py :: erro
+noc_toolkit/web/update_check.py :: git ls-remote falhou
+noc_toolkit/web/update_check.py :: git ls-remote falhou:

@@ -89,7 +89,7 @@ class EnvironmentHealthModule(BaseModule):
     # ------------------------------------------------------------------ CLI
     def add_arguments(self, parser) -> None:
         parser.add_argument("-C", "--check", action="append", choices=CHECKS,
-                            help="verifica só estes itens (repetível): " + ", ".join(CHECKS))
+                            help=_("verifica só estes itens (repetível): {items}", items=", ".join(CHECKS)))
 
     def configure(self, args, settings: dict[str, Any]) -> None:
         mod = settings.setdefault("modules", {}).setdefault(self.name, {}) or {}

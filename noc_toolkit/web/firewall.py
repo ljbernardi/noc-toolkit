@@ -95,7 +95,7 @@ def parse_policy(cfg: dict[str, Any] | None) -> tuple[dict[str, Any], list[str]]
             warn.append(_("web.firewall.reset_after: '{ra}' inválido (ex.: 1d) — usando 1d", ra=ra))
     sb = cfg.get("server_ban") or {}
     if not isinstance(sb, dict):
-        warn.append("web.firewall.server_ban: esperado um mapa — desligado")
+        warn.append(_("web.firewall.server_ban: esperado um mapa — desligado"))
         sb = {}
     m = str(sb.get("method", "none")).lower()
     if m in ("false", "off", "no"):
@@ -499,7 +499,7 @@ def server_status(fw: "Firewall", pol: dict[str, Any], geo_meta: dict[str, Any] 
     now = now or time.time()
     m = pol["server"]["method"]
     if m == "none":
-        return {"state": "off", "text": "desligado"}
+        return {"state": "off", "text": _("desligado")}
     if m == "fail2ban":
         last = None
         try:

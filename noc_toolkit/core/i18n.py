@@ -313,6 +313,8 @@ def reload() -> None:
     _catalog.cache_clear()
     available.cache_clear()
     formats.cache_clear()
+    from . import logmsg
+    logmsg.reload()
 
 
 _JS_RE = re.compile(r"_t\('((?:[^'\\\n]|\\.)*)'\)")

@@ -228,3 +228,62 @@ def test_i18n_check_covers_php_and_settings_help():
     assert php and helps
     cat = json.loads((ROOT / "noc_toolkit" / "i18n" / "en.json").read_text(encoding="utf-8"))
     assert not [k for k in list(php) + list(helps) if not cat.get(k)]
+
+
+def test_no_new_untranslated_portuguese_text():
+    """Texto novo em português no código Python precisa passar por _() / N_() (scripts/i18n_untranslated.py)."""
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "i18n_untranslated.py")], capture_output=True,
+                       text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_untranslated_scanner_flags_new_text(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("i18n_untranslated", ROOT / "scripts" / "i18n_untranslated.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    f = tmp_path / "x.py"
+    f.write_text('import logging\nlog = logging.getLogger(__name__)\n'
+                 'def f(n):\n    """Docstring em português não conta."""\n'
+                 '    a = _("Equipamento sem resposta")\n'
+                 '    log.warning("falha em %s", n)\n'
+                 '    d = {"situação": 1}\n'
+                 '    ok = "erro de conexão"  # i18n: ok\n'
+                 '    return f"{n} equipamento(s) sem resposta"\n', encoding="utf-8")
+    found = [t for _l, t in mod.scan_file(f)]
+    assert found == ["{n} equipamento(s) sem resposta"] or found == [" equipamento(s) sem resposta"]
+
+
+def test_log_lines_translated_for_display():
+    from noc_toolkit.core import logmsg
+    assert logmsg.translate("Conectando em R1 (192.0.2.1:22)", "en") == "Connecting to R1 (192.0.2.1:22)"
+    assert logmsg.translate("métodos aceitos: password (0.3s)", "en") == "accepted methods: password (0.3s)"
+    assert logmsg.translate("linha de outra biblioteca", "en") == "linha de outra biblioteca"
+    assert logmsg.translate("Conectando em R1 (192.0.2.1:22)", "pt_BR") == "Conectando em R1 (192.0.2.1:22)"
+
+
+def test_tool_logs_shown_in_user_language(inst):
+    root, app = inst
+    (root / "logs").mkdir(exist_ok=True)
+    (root / "logs" / "noc-toolkit.log").write_text(
+        "2026-12-22 10:00:00,123 INFO    noc_toolkit.core.connection: Conectando em BORDA-01 (192.0.2.1:22)\n",
+        encoding="utf-8")
+    c = login(app)
+    c.post("/preferencias/idioma", data={"csrf": tok(c.get("/conta")), "language": "en"})
+    html = c.get("/auditoria?aba=logs").get_data(as_text=True)
+    assert "Connecting to BORDA-01 (192.0.2.1:22)" in html and "Conectando em BORDA-01" in html  # original no title
+    # a busca acha pelo texto traduzido e pelo gravado
+    assert "BORDA-01" in c.get("/auditoria?aba=logs&q=connecting").get_data(as_text=True)
+    assert "BORDA-01" in c.get("/auditoria?aba=logs&q=conectando").get_data(as_text=True)
+    # o arquivo continua em português
+    assert "Conectando em" in (root / "logs" / "noc-toolkit.log").read_text(encoding="utf-8")
+
+
+def test_cron_log_header_in_both_date_formats(tmp_path):
+    from noc_toolkit.web import toollogs
+    (tmp_path / "schedule.log").write_text("=== a · bgp · -t x — 31/12/2026 23:59:01\nERRO: x\n"
+                                          "=== b · bgp · -t x — 2026-12-30 08:00:00\nERROR: y\nSKIPPED\n",
+                                          encoding="utf-8")
+    es = toollogs.read(tmp_path, "cron")
+    assert [str(e.ts) for e in es if e.text.startswith("===")] == ["2026-12-30 08:00:00", "2026-12-31 23:59:01"]
+    assert {e.text: e.level for e in es}["ERROR: y"] == "ERROR"
