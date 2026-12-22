@@ -19,7 +19,7 @@ Network checks over SSH (read-only) for Huawei, Juniper, Cisco, Datacom and Extr
 
 **Outages and flaps:** besides the current state, the toolkit compares each run with the previous one and points out what went down and came back, what disappeared and the drop counters that increased (see section 6).
 
-**Languages:** the web panel, the operation manual and this README are available in Portuguese (Brazil) and English. Each panel user picks a language in My account; the system default is `general.language` in `config/settings.yaml` (`pt_BR` or `en`). Reports and the command line will follow `general.language` in the next versions. To add a language, see [Translations](#translations).
+**Languages:** the web panel, the operation manual and this README are available in Portuguese (Brazil) and English. Each panel user picks a language in My account; the system default is `general.language` in `config/settings.yaml` (`pt_BR` or `en`). Reports (HTML, PDF and the executive report) and issue messages use `general.language`; `--lang en` on the command line or `lang: en` in a schedule changes just that run. Dates follow the language (31/12/2026 in Portuguese, 2026-12-31 in English). Switching languages keeps the handling marks: each problem is identified by its Portuguese text. To add a language, see [Translations](#translations).
 
 Version history: [CHANGELOG.md](CHANGELOG.md) (in Portuguese).
 
@@ -853,7 +853,7 @@ commit
 
 ## 13. Troubleshooting
 
-The messages below are still shown in Portuguese by the command line and in the reports (they will follow `general.language` in a future version); the English meaning is in parentheses.
+The messages below are shown in the reports in the language of `general.language`: in Portuguese as listed, in English as in parentheses.
 
 | Symptom | Likely cause |
 |---|---|
@@ -1290,6 +1290,9 @@ python3 scripts/i18n_check.py                    # summary: translated, missing 
 python3 scripts/i18n_check.py --missing es       # lists what is still missing
 ```
 
-The new language shows up by itself in the login screen links, in My account and in `general.language`. Placeholders
+The language's date formats go in `"_meta": {"formats": {...}}` (keys `date`, `datetime`, `datetime_s`,
+`date_short`, `datetime_short`, `datetime_short_s`, in `strftime` format); missing ones fall back to the Brazilian format.
+
+The new language shows up by itself in the login screen links, in My account, in schedules and in `general.language`. Placeholders
 (`{name}`, `{n}`...) and HTML tags inside the texts must be kept. The test suite fails if a catalog has a text with
 different placeholders, and the English catalog must be complete.

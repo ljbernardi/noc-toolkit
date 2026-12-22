@@ -16,6 +16,7 @@ from pathlib import Path
 
 from ...core.utils import format_duration, normalize_ip
 from .parsers import BgpPeer
+from ...core.i18n import msg as _
 
 DISCOVER_AFIS = ("ipv4", "ipv6", "vpnv4", "vpnv6")
 UNKNOWN_AFI = "—"  # Juniper: peer down não informa a RIB
@@ -193,7 +194,7 @@ def update_inventory(path: Path, results: dict[str, list[DiscoveredPeer]], backu
     reports = []
     for name, discovered in results.items():
         if name not in devices:
-            raise KeyError(f"Equipamento '{name}' não existe em {path}")
+            raise KeyError(_("Equipamento '{v}' não existe em {path}", v=name, path=path))
         reports.append(merge_device(devices[name], discovered, today))
 
     buf = io.StringIO()

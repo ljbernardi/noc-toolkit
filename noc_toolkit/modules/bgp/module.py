@@ -11,6 +11,7 @@ from .evaluator import evaluate_peers
 from .parsers import (BgpPeer, command_error, huawei_afi_from_command, parse_cisco_summary,
                       parse_huawei_peers, parse_juniper_summary_xml, parse_peer_descriptions)
 from ...core.utils import normalize_ip
+from ...core.i18n import N_, msg as _
 
 DEFAULT_COMMANDS: dict[str, list[str]] = {
     "huawei": ["display bgp peer", "display bgp ipv6 peer", "display bgp vpnv4 all peer",
@@ -34,7 +35,7 @@ NODESC_LIST_MAX = 10
 class BgpHealthModule(BaseModule):
     name = "bgp"
     title = "BGP Health Check"
-    description = "Estado das sessões BGP, flaps, prefixos recebidos e peers esperados"
+    description = N_("Estado das sessões BGP, flaps, prefixos recebidos e peers esperados")
     template = "bgp_health.html"
     platforms = frozenset(DEFAULT_COMMANDS)
     default_settings: dict[str, Any] = {
@@ -73,7 +74,7 @@ class BgpHealthModule(BaseModule):
                 continue
             err = command_error(out)
             if err and "<rpc-reply" not in out:
-                errors.append(f"'{cmd}' não retornou dados: {err}")
+                errors.append(_("'{cmd}' não retornou dados: {err}", cmd=cmd, err=err))
                 continue
             if device.platform == "huawei":
                 p, m = parse_huawei_peers(out, huawei_afi_from_command(cmd))
@@ -103,9 +104,8 @@ class BgpHealthModule(BaseModule):
                 v6 = sum(1 for p in nodesc if ":" in p.address)
                 names = ", ".join(f"{p.address} AS{p.remote_as}" for p in nodesc[:NODESC_LIST_MAX])
                 more = f" e mais {len(nodesc) - NODESC_LIST_MAX}" if len(nodesc) > NODESC_LIST_MAX else ""
-                findings.append(Finding(Severity.INFO, device.name, "Peers sem descrição",
-                                        f"{len(nodesc)} peer(s) sem descrição (IPv4: {len(nodesc) - v6} · IPv6: {v6}): "
-                                        f"{names}{more}", code="bgp.sem_descricao"))
+                findings.append(Finding(Severity.INFO, device.name, _("Peers sem descrição"),
+                                        _("{n} peer(s) sem descrição (IPv4: {n2} · IPv6: {v6}): {names}{more}", n=len(nodesc), n2=len(nodesc) - v6, v6=v6, names=names, more=more), code="bgp.sem_descricao"))
         return findings
 
     # ------------------------------------------------------------------ resumo
@@ -130,13 +130,13 @@ class BgpHealthModule(BaseModule):
     @staticmethod
     def _nodesc_summary(run: RunResult) -> dict[str, Any]:
         nodesc = [(r.device.name, p) for r in run.results for p in r.data.get("nodesc", [])]
-        v6 = sum(1 for _, p in nodesc if ":" in p.address)
+        v6 = sum(1 for _unused, p in nodesc if ":" in p.address)
         unknown = [r.device.name for r in run.results if r.data and not r.data.get("desc_known") and not r.error]
         return {"nodesc_total": len(nodesc), "nodesc_v4": len(nodesc) - v6, "nodesc_v6": v6,
-                "nodesc_devices": len({d for d, _ in nodesc}), "nodesc_unknown": unknown,
+                "nodesc_devices": len({d for d, _unused in nodesc}), "nodesc_unknown": unknown,
                 # vai para o <meta name="noc-counts"> do relatório: o painel mostra num card
                 "noc_counts": {"bgp_nodesc": len(nodesc), "bgp_nodesc_v4": len(nodesc) - v6, "bgp_nodesc_v6": v6,
-                               "bgp_nodesc_devices": len({d for d, _ in nodesc})}}
+                               "bgp_nodesc_devices": len({d for d, _unused in nodesc})}}
 
     @staticmethod
     def history_category(label: str) -> str:
@@ -159,10 +159,7 @@ class BgpHealthModule(BaseModule):
         return out
 
     def summary_line(self, s: dict[str, Any]) -> str:
-        return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
-                f"{s['peers_established']}/{s['peers_total']} peers established · "
-                f"{s.get('nodesc_total', 0)} sem descrição (IPv4 {s.get('nodesc_v4', 0)} · IPv6 {s.get('nodesc_v6', 0)}) · "
-                f"{s['critical']} críticos · {s['warning']} alertas")
+        return (_("{devices_total} equipamentos ({devices_unreachable} inalcançáveis) · {peers_established}/{peers_total} peers established · {nodesc_total} sem descrição (IPv4 {nodesc_v4} · IPv6 {nodesc_v6}) · {critical} críticos · {warning} alertas", devices_total=s['devices_total'], devices_unreachable=s['devices_unreachable'], peers_established=s['peers_established'], peers_total=s['peers_total'], nodesc_total=s.get('nodesc_total', 0), nodesc_v4=s.get('nodesc_v4', 0), nodesc_v6=s.get('nodesc_v6', 0), critical=s['critical'], warning=s['warning']))
 
     # ------------------------------------------------------------------ demo
     def demo(self):

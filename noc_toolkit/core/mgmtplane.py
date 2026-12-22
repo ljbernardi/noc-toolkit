@@ -15,6 +15,8 @@ import re
 from typing import Any
 
 from .models import Device, Finding, Severity
+from . import i18n
+from .i18n import N_, mjoin, msg as _
 
 COMMANDS: dict[str, list[str]] = {
     "huawei": ["display current-configuration configuration user-interface",
@@ -33,10 +35,10 @@ COMMANDS["cisco_xe"] = COMMANDS["cisco_ios"]
 
 CODES = {
     "mgmt.telnet": "Telnet habilitado",
-    "mgmt.http": "HTTP (gerência web) habilitado",
-    "mgmt.https": "HTTPS (gerência web) habilitado",
-    "mgmt.ssh_acl": "Acesso SSH/VTY sem ACL",
-    "mgmt.snmp_acl": "SNMP sem ACL",
+    "mgmt.http": N_("HTTP (gerência web) habilitado"),
+    "mgmt.https": N_("HTTPS (gerência web) habilitado"),
+    "mgmt.ssh_acl": N_("Acesso SSH/VTY sem ACL"),
+    "mgmt.snmp_acl": N_("SNMP sem ACL"),
 }
 
 
@@ -59,6 +61,8 @@ def _err(out: str) -> bool:
 
 def _clean(line: str) -> str:
     """Linha de configuração para o relatório, sem comunidades nem senhas."""
+    if isinstance(line, i18n.Msg):          # texto do sistema: limpa as duas versões (tradução e português)
+        return i18n.Msg(_clean(str(line)), _clean(line.source))
     s = line.strip()
     s = re.sub(r"(community\s+(?:read|write)?\s*(?:cipher|simple)?\s*)\S+", r"\1***", s, flags=re.I)
     s = re.sub(r"(snmp-server community\s+)\S+", r"\1***", s, flags=re.I)
@@ -92,14 +96,15 @@ def _huawei(outs: dict[str, str]) -> dict[str, Any]:
     ssh_acl_global = bool(re.search(r"^\s*ssh\s+(ipv6\s+)?server\s+acl\s+\S+", ssh, re.M))
     r["ssh_acl"] = ssh_acl_global or (bool(vty_blocks) and all(b["acl"] for b in vty_blocks))
     r["evidence"]["ssh_acl"] = ("ssh server acl" if ssh_acl_global else
-                                "; ".join(f"{b['name']}: {'com' if b['acl'] else 'sem'} acl inbound"
-                                          for b in vty_blocks) or "sem user-interface vty na configuração")
+                                mjoin("; ", (_("{name}: com acl inbound", name=b['name']) if b['acl']
+                                             else _("{name}: sem acl inbound", name=b['name']) for b in vty_blocks))
+                                or _("sem user-interface vty na configuração"))
     tel_on = [ln.strip() for ln in tel.splitlines()
               if re.match(r"\s*telnet\s+(ipv6\s+)?server\s+enable\b", ln) and "undo" not in ln]
     vty_tel = [b["name"] for b in vty_blocks if b["proto"] in ("telnet", "all")]
     r["telnet"] = bool(tel_on)
-    r["evidence"]["telnet"] = "; ".join(tel_on + ([f"protocol inbound telnet/all em {', '.join(vty_tel)}"]
-                                                  if vty_tel else []))
+    r["evidence"]["telnet"] = mjoin("; ", tel_on + ([_("protocol inbound telnet/all em {vty}", vty=', '.join(vty_tel))]
+                                                    if vty_tel else []))
     http_on = [ln.strip() for ln in http.splitlines() if re.match(r"\s*http\s+server\s+enable\b", ln)]
     https_on = [ln.strip() for ln in http.splitlines() if re.match(r"\s*http\s+secure-server\s+enable\b", ln)]
     r["http"], r["https"] = bool(http_on), bool(https_on)
@@ -112,8 +117,7 @@ def _huawei(outs: dict[str, str]) -> dict[str, Any]:
     access = [ln for ln in lines if re.search(r"snmp-agent\s+(community|usm-user|group)\b", ln)]
     r["snmp_acl"] = glob or (bool(access) and all(re.search(r"\sacl\s+\S+", ln) for ln in access))
     r["evidence"]["snmp_acl"] = ("snmp-agent acl" if glob else
-                                 f"{sum(1 for ln in access if ' acl ' in ln)} de {len(access)} comunidade(s)/"
-                                 "grupo(s) com acl" if access else "")
+                                 _("{ln} de {n} comunidade(s)/grupo(s) com acl", ln=sum(1 for ln in access if ' acl ' in ln), n=len(access)) if access else "")
     return r
 
 
@@ -133,11 +137,12 @@ def _cisco(outs: dict[str, str]) -> dict[str, Any]:
             if m:
                 cur["transport"] = m.group(1).lower().split()
     r["ssh_acl"] = bool(blocks) and all(b["acl"] for b in blocks)
-    r["evidence"]["ssh_acl"] = "; ".join(f"{b['name']}: {'com' if b['acl'] else 'sem'} access-class"
-                                         for b in blocks) or "sem line vty na configuração"
+    r["evidence"]["ssh_acl"] = (mjoin("; ", (_("{name}: com access-class", name=b['name']) if b['acl']
+                                             else _("{name}: sem access-class", name=b['name']) for b in blocks))
+                                or _("sem line vty na configuração"))
     tel = [b["name"] for b in blocks if b["transport"] and ({"telnet", "all"} & set(b["transport"]))]
     r["telnet"] = bool(tel)
-    r["evidence"]["telnet"] = f"transport input telnet/all em {', '.join(tel)}" if tel else ""
+    r["evidence"]["telnet"] = _("transport input telnet/all em {vty}", vty=', '.join(tel)) if tel else ""
     r["telnet_default"] = [b["name"] for b in blocks if b["transport"] is None]
     on = [ln.strip() for ln in http.splitlines() if re.match(r"\s*ip\s+http\s+server\b", ln)]
     son = [ln.strip() for ln in http.splitlines() if re.match(r"\s*ip\s+http\s+secure-server\b", ln)]
@@ -159,8 +164,7 @@ def _cisco(outs: dict[str, str]) -> dict[str, Any]:
         return bool(rest)
     access = comm + groups
     r["snmp_acl"] = bool(access) and all(has_acl(ln) for ln in access)
-    r["evidence"]["snmp_acl"] = (f"{sum(1 for ln in access if has_acl(ln))} de {len(access)} comunidade(s)/"
-                                 "grupo(s) com ACL") if access else ""
+    r["evidence"]["snmp_acl"] = (_("{ln} de {n} comunidade(s)/grupo(s) com ACL", ln=sum(1 for ln in access if has_acl(ln)), n=len(access))) if access else ""
     return r
 
 
@@ -175,15 +179,15 @@ def _juniper(outs: dict[str, str]) -> dict[str, Any]:
     r["evidence"]["https"] = "web-management https" if r["https"] else ""
     filt = re.findall(r"^set interfaces lo0 unit \d+ family inet6? filter input(?:-list)? (\S+)", lo0, re.M)
     r["ssh_acl"] = bool(filt) or bool(re.search(r"^set system services ssh .*(client|from)", svc, re.M))
-    r["evidence"]["ssh_acl"] = (f"filtro de entrada na lo0: {', '.join(sorted(set(filt)))}" if filt
-                                else "sem filtro de entrada na lo0")
+    r["evidence"]["ssh_acl"] = (_("filtro de entrada na lo0: {filters}", filters=', '.join(sorted(set(filt)))) if filt
+                                else _("sem filtro de entrada na lo0"))
     comm = sorted(set(re.findall(r"^set snmp community (\S+)", snmp, re.M)))
     r["snmp"] = bool(comm) or bool(re.search(r"^set snmp v3", snmp, re.M))
     with_clients = {c for c in comm if re.search(rf"^set snmp community {re.escape(c)} (clients|client-list-name)\b",
                                                  snmp, re.M)}
     r["snmp_acl"] = bool(filt) or (bool(comm) and with_clients == set(comm))
-    r["evidence"]["snmp_acl"] = (f"filtro na lo0" if filt else
-                                 f"{len(with_clients)} de {len(comm)} comunidade(s) com clients" if comm else "")
+    r["evidence"]["snmp_acl"] = (_("filtro na lo0") if filt else
+                                 _("{n} de {n2} comunidade(s) com clients", n=len(with_clients), n2=len(comm)) if comm else "")
     return r
 
 
@@ -191,11 +195,11 @@ def parse(device: Device, outputs: dict[str, str]) -> dict[str, Any]:
     """Resultado interpretado (sem a saída bruta). status: ok | unknown."""
     bad = [c for c, o in outputs.items() if _err(o)]
     if bad and len(bad) == len(outputs):
-        return {"status": "unknown", "detail": "comandos não suportados nesta versão"}
+        return {"status": "unknown", "detail": _("comandos não suportados nesta versão")}
     try:
         res = {"huawei": _huawei, "juniper": _juniper}.get(device.platform, _cisco)(outputs)
     except Exception as exc:  # noqa: BLE001 — nunca derruba a coleta
-        return {"status": "unknown", "detail": f"não interpretado ({exc})"}
+        return {"status": "unknown", "detail": _("não interpretado ({exc})", exc=exc)}
     res["status"] = "ok"
     res["evidence"] = {k: _clean(v) for k, v in res.get("evidence", {}).items()}
     if bad:
@@ -206,8 +210,8 @@ def parse(device: Device, outputs: dict[str, str]) -> dict[str, Any]:
 def findings(device: Device, info: dict[str, Any]) -> list[Finding]:
     if not info or info.get("status") != "ok":
         if info and info.get("status") == "unknown":
-            return [Finding(Severity.INFO, device.name, "Plano de gerência",
-                            f"não verificado: {info.get('detail')}", code="mgmt.unknown")]
+            return [Finding(Severity.INFO, device.name, _("Plano de gerência"),
+                            _("não verificado: {detail}", detail=info.get('detail')), code="mgmt.unknown")]
         return []
     ev = info.get("evidence") or {}
     out: list[Finding] = []
@@ -215,20 +219,16 @@ def findings(device: Device, info: dict[str, Any]) -> list[Finding]:
                             ("https", "mgmt.https", "HTTPS")):
         if info.get(key):
             out.append(Finding(Severity.CRITICAL, device.name, name,
-                               f"{name} habilitado na gerência ({ev.get(key) or 'configurado'}) — desative e use só "
-                               "SSH", code=code))
+                               _("{v} habilitado na gerência ({configurado}) — desative e use só SSH", v=name, configurado=ev.get(key) or 'configurado'), code=code))
     if info.get("telnet_default") and not info.get("telnet"):
         out.append(Finding(Severity.WARNING, device.name, "Telnet",
-                           f"{', '.join(info['telnet_default'])} sem 'transport input': o padrão de IOS antigos aceita "
-                           "telnet — defina 'transport input ssh'", code="mgmt.telnet"))
+                           _("{telnet_default} sem 'transport input': o padrão de IOS antigos aceita telnet — defina 'transport input ssh'", telnet_default=', '.join(info['telnet_default'])), code="mgmt.telnet"))
     if info.get("ssh_acl") is False:
-        out.append(Finding(Severity.WARNING, device.name, "ACL de SSH",
-                           f"acesso SSH/VTY sem ACL de origem ({ev.get('ssh_acl', '')}) — restrinja às redes de "
-                           "gerência", code="mgmt.ssh_acl"))
+        out.append(Finding(Severity.WARNING, device.name, _("ACL de SSH"),
+                           _("acesso SSH/VTY sem ACL de origem ({ssh_acl}) — restrinja às redes de gerência", ssh_acl=ev.get('ssh_acl', '')), code="mgmt.ssh_acl"))
     if info.get("snmp") and info.get("snmp_acl") is False:
-        out.append(Finding(Severity.WARNING, device.name, "ACL de SNMP",
-                           f"SNMP sem ACL de origem ({ev.get('snmp_acl') or 'nenhuma comunidade/grupo com acl'}) — "
-                           "restrinja aos coletores", code="mgmt.snmp_acl"))
+        out.append(Finding(Severity.WARNING, device.name, _("ACL de SNMP"),
+                           _("SNMP sem ACL de origem ({acl}) — restrinja aos coletores", acl=ev.get('snmp_acl') or _("nenhuma comunidade/grupo com acl")), code="mgmt.snmp_acl"))
     return out
 
 
@@ -240,8 +240,7 @@ _DEMO = {
         COMMANDS["huawei"][1]: " stelnet server enable\n ssh server acl 2000\n",
         COMMANDS["huawei"][2]: "",
         COMMANDS["huawei"][3]: " http server enable\n http secure-server enable\n",
-        COMMANDS["huawei"][4]: "snmp-agent\nsnmp-agent community read cipher %^%#DEMO%^%# acl 2001\n"
-                               "snmp-agent sys-info version v2c v3\n",
+        COMMANDS["huawei"][4]: "snmp-agent\nsnmp-agent community read cipher %^%#DEMO%^%# acl 2001\nsnmp-agent sys-info version v2c v3\n",
     },
     "AGG-HW-S-01": {
         COMMANDS["huawei"][0]: "#\nuser-interface vty 0 4\n authentication-mode aaa\n protocol inbound all\n#\n",

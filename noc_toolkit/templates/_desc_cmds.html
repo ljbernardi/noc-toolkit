@@ -1,4 +1,4 @@
 {% if desc_file %}
-<p class="small">📝 <b>Comandos sugeridos</b> para descrever, no formato de cada fabricante, com <span class="mono">&lt;DESCRICAO&gt;</span> a preencher: <a class="desc-cmds" href="{{ desc_file }}" data-file="{{ desc_file }}" target="_blank" rel="noopener">{{ desc_file }}</a> <span class="muted">(rascunho para a janela de manutenção — o toolkit não aplica nada)</span></p>
+<p class="small">{{ _("📝 <b>Comandos sugeridos</b> para descrever, no formato de cada fabricante, com <span class=\"mono\">&lt;DESCRICAO&gt;</span> a preencher: <a class=\"desc-cmds\" href=\"{desc_file}\" data-file=\"{desc_file}\" target=\"_blank\" rel=\"noopener\">{desc_file}</a> <span class=\"muted\">(rascunho para a janela de manutenção — o toolkit não aplica nada)</span>", desc_file=desc_file) }}</p>
 <script>(function(){if(/[?&]view=/.test(location.search)){document.querySelectorAll('a.desc-cmds').forEach(function(a){a.href='?txt='+encodeURIComponent(a.getAttribute('data-file'))})}})()</script>
 {% endif %}

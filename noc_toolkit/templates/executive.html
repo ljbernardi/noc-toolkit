@@ -8,37 +8,36 @@
       <span class="htrack"><span class="hbar" style="width: {{ (100 * value / mx) | round(1) }}%"></span></span>
       <span class="hval">{{ value }}</span>
     </div>
-  {% else %}<p class="muted">Sem quedas no período.</p>{% endfor %}
+  {% else %}<p class="muted">{{ _("Sem quedas no período.") }}</p>{% endfor %}
   </div>
 {%- endmacro %}
 {% block content %}
-{% if demo %}<div class="banner demo">Modo demonstração — eventos fictícios gerados para exemplo.</div>{% endif %}
+{% if demo %}<div class="banner demo">{{ _("Modo demonstração — eventos fictícios gerados para exemplo.") }}</div>{% endif %}
 {% if not has_events %}
-<div class="banner info">Nenhum evento registrado ainda. O relatório se alimenta do histórico gravado por <span class="mono">bgp</span>, <span class="mono">ospf-mpls</span>, <span class="mono">system</span> e <span class="mono">environment</span> (sem <span class="mono">--no-history</span>) em <span class="mono">{{ events_path }}</span>.</div>
+<div class="banner info">{{ _("Nenhum evento registrado ainda. O relatório se alimenta do histórico gravado por <span class=\"mono\">bgp</span>, <span class=\"mono\">ospf-mpls</span>, <span class=\"mono\">system</span> e <span class=\"mono\">environment</span> (sem <span class=\"mono\">--no-history</span>) em <span class=\"mono\">{events_path}</span>.", events_path=events_path) }}</div>
 {% endif %}
 
-<p class="lead">Período de <b>{{ ex.since.strftime('%d/%m/%Y') }}</b> a <b>{{ ex.until.strftime('%d/%m/%Y') }}</b>
- · módulos: {{ ex.modules | join(', ') if ex.modules else '—' }} · {{ ex.execucoes }} verificação(ões) no período.</p>
+<p class="lead">{{ _("Período de <b>{v}</b> a <b>{v2}</b>\n · módulos: {modules} · {execucoes} verificação(ões) no período.", v=ex.since|dt('date'), v2=ex.until|dt('date'), modules=ex.modules | join(', ') if ex.modules else '—', execucoes=ex.execucoes) }}</p>
 
 <div class="cards">
   <div class="card hero">
     <div class="v">{{ ex.total_quedas }}</div>
-    <div class="l">Quedas no período</div>
+    <div class="l">{{ _("Quedas no período") }}</div>
     {% if ex.previous_total is not none %}
       {% set delta = ex.total_quedas - ex.previous_total %}
       <div class="delta {{ 'up' if delta > 0 else ('down' if delta < 0 else '') }}">
-        {% if delta > 0 %}▲ +{{ delta }}{% elif delta < 0 %}▼ {{ delta }}{% else %}= 0{% endif %} vs. período anterior ({{ ex.previous_total }})
+        {% if delta > 0 %}▲ +{{ delta }}{% elif delta < 0 %}▼ {{ delta }}{% else %}= 0{% endif %} {{ _("vs. período anterior ({previous_total})", previous_total=ex.previous_total) }}
       </div>
     {% endif %}
   </div>
-  <div class="card"><div class="v">{{ ex.objetos_afetados }}</div><div class="l">Objetos afetados<br><span class="muted">sessões, adjacências, LSPs, PWs</span></div></div>
-  <div class="card"><div class="v">{{ ex.equipamentos_afetados }}</div><div class="l">Equipamentos com quedas</div></div>
-  <div class="card {{ 'critical' if ex.inacessivel else 'ok' }}"><div class="v">{{ ex.inacessivel }}</div><div class="l">Vezes em que um equipamento ficou inacessível</div></div>
-  <div class="card"><div class="v">{{ ex.recuperacoes }}</div><div class="l">Recuperações registradas</div></div>
-  <div class="card"><div class="v">{{ (ex.recurrent | length) }}</div><div class="l">Objetos reincidentes<br><span class="muted">2+ quedas</span></div></div>
+  <div class="card"><div class="v">{{ ex.objetos_afetados }}</div><div class="l">{{ _("Objetos afetados<br><span class=\"muted\">sessões, adjacências, LSPs, PWs</span>") }}</div></div>
+  <div class="card"><div class="v">{{ ex.equipamentos_afetados }}</div><div class="l">{{ _("Equipamentos com quedas") }}</div></div>
+  <div class="card {{ 'critical' if ex.inacessivel else 'ok' }}"><div class="v">{{ ex.inacessivel }}</div><div class="l">{{ _("Vezes em que um equipamento ficou inacessível") }}</div></div>
+  <div class="card"><div class="v">{{ ex.recuperacoes }}</div><div class="l">{{ _("Recuperações registradas") }}</div></div>
+  <div class="card"><div class="v">{{ (ex.recurrent | length) }}</div><div class="l">{{ _("Objetos reincidentes<br><span class=\"muted\">2+ quedas</span>") }}</div></div>
 </div>
 
-<h2>Quedas por dia</h2>
+<h2>{{ _("Quedas por dia") }}</h2>
 <div class="panel chart">
   {% set days = ex.by_day %}
   {% set step = y_step %}{% set top = y_top %}
@@ -46,7 +45,7 @@
   {% set n = days | length %}
   {% set slot = (W - L - 10) / (n if n else 1) %}
   {% set bw = [slot - 2, 46] | min %}
-  <svg viewBox="0 0 {{ W }} {{ H }}" role="img" aria-label="Quedas por dia no período" preserveAspectRatio="xMidYMid meet">
+  <svg viewBox="0 0 {{ W }} {{ H }}" role="img" aria-label="{{ _s('Quedas por dia no período') }}" preserveAspectRatio="xMidYMid meet">
     {% for i in range(0, top + 1, step) %}
       {% set y = H - B - (H - B - T) * i / top %}
       <line x1="{{ L }}" x2="{{ W - 10 }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
@@ -56,19 +55,19 @@
       {% set x = L + slot * loop.index0 + (slot - bw) / 2 %}
       {% set h = (H - B - T) * v / top %}
       {% set y0 = H - B %}
-      <g class="bar" data-tip="{{ label }}: {{ v }} queda(s)">
+      <g class="bar" data-tip="{{ _s('{label}: {v} queda(s)', label=label, v=v) }}">
         <rect x="{{ x - (slot - bw) / 2 }}" y="{{ T }}" width="{{ slot }}" height="{{ H - B - T }}" fill="transparent"/>
         {% if v > 0 %}
           {% set r = [4, h, bw / 2] | min %}
-          <path class="mark" d="M{{ x }},{{ y0 }} V{{ y0 - h + r }} Q{{ x }},{{ y0 - h }} {{ x + r }},{{ y0 - h }} H{{ x + bw - r }} Q{{ x + bw }},{{ y0 - h }} {{ x + bw }},{{ y0 - h + r }} V{{ y0 }} Z"><title>{{ label }}: {{ v }} queda(s)</title></path>
+          <path class="mark" d="M{{ x }},{{ y0 }} V{{ y0 - h + r }} Q{{ x }},{{ y0 - h }} {{ x + r }},{{ y0 - h }} H{{ x + bw - r }} Q{{ x + bw }},{{ y0 - h }} {{ x + bw }},{{ y0 - h + r }} V{{ y0 }} Z"><title>{{ _("{label}: {v} queda(s)", label=label, v=v) }}</title></path>
         {% endif %}
         {% if n <= 16 or loop.index0 % 2 == 0 %}<text x="{{ x + bw / 2 }}" y="{{ H - B + 16 }}" class="tick" text-anchor="middle">{{ label }}</text>{% endif %}
       </g>
     {% endfor %}
     <line x1="{{ L }}" x2="{{ W - 10 }}" y1="{{ H - B }}" y2="{{ H - B }}" class="axis"/>
   </svg>
-  <details class="data"><summary>Ver dados</summary>
-    <table><thead><tr><th>Dia</th><th class="n">Quedas</th></tr></thead><tbody>
+  <details class="data"><summary>{{ _("Ver dados") }}</summary>
+    <table><thead><tr><th>{{ _("Dia") }}</th><th class="n">{{ _("Quedas") }}</th></tr></thead><tbody>
     {% for iso, label, v in days %}<tr><td>{{ label }}</td><td class="n">{{ v }}</td></tr>{% endfor %}
     </tbody></table>
   </details>
@@ -76,27 +75,27 @@
 
 <div class="grid2">
   <div>
-    <h2>Quedas por tipo de objeto</h2>
+    <h2>{{ _("Quedas por tipo de objeto") }}</h2>
     <div class="panel chart">{{ hbars(ex.by_category) }}</div>
   </div>
   <div>
-    <h2>Equipamentos com mais quedas</h2>
+    <h2>{{ _("Equipamentos com mais quedas") }}</h2>
     <div class="panel chart">{{ hbars(ex.by_device) }}</div>
   </div>
 </div>
 
-<h2>Como as quedas foram detectadas</h2>
+<h2>{{ _("Como as quedas foram detectadas") }}</h2>
 <div class="panel chart">{{ hbars(ex.by_type) }}</div>
 
-<h2>Objetos reincidentes (2 ou mais quedas)</h2>
+<h2>{{ _("Objetos reincidentes (2 ou mais quedas)") }}</h2>
 {% if ex.recurrent %}
 <div class="panel">
 <table>
-  <thead><tr><th>Equipamento</th><th>Objeto</th><th>Tipo</th><th class="n">Quedas</th><th>Detalhe</th><th>Última</th></tr></thead>
+  <thead><tr><th>{{ _("Equipamento") }}</th><th>{{ _("Objeto") }}</th><th>{{ _("Tipo") }}</th><th class="n">{{ _("Quedas") }}</th><th>{{ _("Detalhe") }}</th><th>{{ _("Última") }}</th></tr></thead>
   <tbody>
   {% for r in ex.recurrent %}
     <tr class="{{ 'sev-critical' if r.count >= 5 else 'sev-warning' }}">
-      <td class="nw">{{ r.device }}</td><td class="mono">{{ r.subject }}</td><td>{{ r.category }}</td>
+      <td class="nw">{{ r.device }}</td><td class="mono">{{ r.subject }}</td><td>{{ _s(r.category) }}</td>
       <td class="n"><b>{{ r.count }}</b></td><td class="muted">{{ r.types }}</td>
       <td class="nw">{{ r.last.replace('T', ' ')[:16] }}</td>
     </tr>
@@ -104,7 +103,7 @@
   </tbody>
 </table>
 </div>
-{% else %}<p class="muted">Nenhum objeto com 2 ou mais quedas no período.</p>{% endif %}
+{% else %}<p class="muted">{{ _("Nenhum objeto com 2 ou mais quedas no período.") }}</p>{% endif %}
 
 {% macro spark(values) -%}
   {%- set vals = values | reject('none') | list -%}
@@ -117,15 +116,15 @@
   {%- endif -%}
 {%- endmacro %}
 {% if trend_charts %}
-<h2>Tendência de recursos (módulo system)</h2>
-<p class="muted">Valor diário = maior leitura do dia em cada equipamento. <b>Máximo</b> = equipamento mais carregado do dia; <b>média</b> = média entre os equipamentos verificados. Passe o mouse sobre o gráfico para ver o dia.</p>
+<h2>{{ _("Tendência de recursos (módulo system)") }}</h2>
+<p class="muted">{{ _("Valor diário = maior leitura do dia em cada equipamento. <b>Máximo</b> = equipamento mais carregado do dia; <b>média</b> = média entre os equipamentos verificados. Passe o mouse sobre o gráfico para ver o dia.") }}</p>
 <div class="grid2">
 {% for t, g in trend_charts %}
   <div>
   <h3>{{ t.label }} (%)</h3>
   <div class="panel chart trend" data-key="{{ t.key }}">
-    <div class="legend"><span class="key s1"></span>Máximo <span class="key s2"></span>Média <span class="key ref"></span>Limite crítico ({{ t.limit | int }}%)</div>
-    <svg viewBox="0 0 {{ g.W }} {{ g.H }}" role="img" aria-label="Tendência diária de {{ t.label }}: máximo e média">
+    <div class="legend">{{ _("<span class=\"key s1\"></span>Máximo <span class=\"key s2\"></span>Média <span class=\"key ref\"></span>Limite crítico ({limit}%)", limit=t.limit | int) }}</div>
+    <svg viewBox="0 0 {{ g.W }} {{ g.H }}" role="img" aria-label='{{ _s("Tendência diária de {label}: máximo e média", label=t.label) }}'>
       {% for v, y in g.grid %}
         <line x1="{{ g.L }}" x2="{{ g.W - g.R }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
         <text x="{{ g.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ v }}%</text>
@@ -139,30 +138,30 @@
         {% if p.y_max is not none %}<circle cx="{{ p.x }}" cy="{{ p.y_max }}" r="4" class="pt s1"/>{% endif %}
         {% if p.show_label %}<text x="{{ p.x }}" y="{{ g.H - g.B + 18 }}" class="tick" text-anchor="middle">{{ p.label }}</text>{% endif %}
         <rect class="hit" x="{{ p.x - g.slot / 2 }}" y="{{ g.T }}" width="{{ g.slot }}" height="{{ g.H - g.B - g.T }}" fill="transparent"
-          data-x="{{ p.x }}" data-tip="{{ p.label }} — {% if p.max is not none %}máximo {{ '%.0f'|format(p.max) }}% ({{ p.max_dev }}) · média {{ '%.0f'|format(p.avg) }}%{% else %}sem coleta{% endif %}"/>
+          data-x="{{ p.x }}" data-tip="{% if p.max is not none %}{{ _s('{label} — máximo {max}% ({dev}) · média {avg}%', label=p.label, max='%.0f'|format(p.max), dev=p.max_dev, avg='%.0f'|format(p.avg)) }}{% else %}{{ _s('{label} — sem coleta', label=p.label) }}{% endif %}"/>
       {% endfor %}
       {% if g.last %}
-        <text x="{{ g.last.x + 10 }}" y="{{ g.last.y_max + 4 }}" class="dl">Máx {{ '%.0f'|format(g.last.max) }}%</text>
-        <text x="{{ g.last.x + 10 }}" y="{{ g.last.y_avg + 4 }}" class="dl">Média {{ '%.0f'|format(g.last.avg) }}%</text>
+        <text x="{{ g.last.x + 10 }}" y="{{ g.last.y_max + 4 }}" class="dl">{{ _("Máx {v}%", v='%.0f'|format(g.last.max)) }}</text>
+        <text x="{{ g.last.x + 10 }}" y="{{ g.last.y_avg + 4 }}" class="dl">{{ _("Média {v}%", v='%.0f'|format(g.last.avg)) }}</text>
       {% endif %}
       <line class="cross" x1="0" x2="0" y1="{{ g.T }}" y2="{{ g.H - g.B }}" visibility="hidden"/>
       <line x1="{{ g.L }}" x2="{{ g.W - g.R }}" y1="{{ g.H - g.B }}" y2="{{ g.H - g.B }}" class="axis"/>
     </svg>
-    <details class="data"><summary>Ver dados</summary>
-      <table><thead><tr><th>Dia</th><th class="n">Máximo</th><th>Equipamento</th><th class="n">Média</th><th class="n">Equip.</th></tr></thead><tbody>
+    <details class="data"><summary>{{ _("Ver dados") }}</summary>
+      <table><thead><tr><th>{{ _("Dia") }}</th><th class="n">{{ _("Máximo") }}</th><th>{{ _("Equipamento") }}</th><th class="n">{{ _("Média") }}</th><th class="n">Equip.</th></tr></thead><tbody>
       {% for p in t.series %}<tr><td>{{ p.label }}</td><td class="n">{{ '%.1f'|format(p.max) if p.max is not none else '—' }}</td><td>{{ p.max_dev }}</td><td class="n">{{ '%.1f'|format(p.avg) if p.avg is not none else '—' }}</td><td class="n">{{ p.n }}</td></tr>{% endfor %}
       </tbody></table>
     </details>
   </div>
   <div class="panel">
     <table>
-      <thead><tr><th>Equipamento</th><th class="n">Atual</th><th class="n">Máx.</th><th class="n">Variação</th><th title="Escala própria de cada equipamento (mín. 5 p.p.)">Evolução</th>{% if t.key != 'cpu' %}<th>Previsão {{ t.limit | int }}%</th>{% endif %}</tr></thead>
+      <thead><tr><th>{{ _("Equipamento") }}</th><th class="n">{{ _("Atual") }}</th><th class="n">{{ _("Máx.") }}</th><th class="n">{{ _("Variação") }}</th><th title="{{ _s('Escala própria de cada equipamento (mín. 5 p.p.)') }}">{{ _("Evolução") }}</th>{% if t.key != 'cpu' %}<th>{{ _("Previsão {limit}%", limit=t.limit | int) }}</th>{% endif %}</tr></thead>
       <tbody>
       {% for d in t.devices %}
         {% set cls = 'sev-critical' if d.last >= t.limit else ('sev-warning' if d.last >= t.limit - 10 else '') %}
         <tr class="{{ cls }}"><td class="nw">{{ d.device }}</td><td class="n"><b>{{ '%.0f'|format(d.last) }}%</b></td><td class="n">{{ '%.0f'|format(d.max) }}%</td>
           <td class="n">{{ '%+.1f'|format(d.delta) }} p.p.</td><td>{{ spark(d.spark) }}</td>
-          {% if t.key != 'cpu' %}<td class="nw">{% if d.last >= t.limit %}<span class="pill critical">já acima</span>{% elif d.eta_days is not none %}~{{ d.eta_days }} dia(s){% if d.eta_days <= 30 %} <span class="pill warning">atenção</span>{% endif %}{% else %}<span class="muted">estável</span>{% endif %}</td>{% endif %}
+          {% if t.key != 'cpu' %}<td class="nw">{% if d.last >= t.limit %}{{ _("<span class=\"pill critical\">já acima</span>") }}{% elif d.eta_days is not none %}{{ _("~{eta_days} dia(s)", eta_days=d.eta_days) }}{% if d.eta_days <= 30 %} {{ _("<span class=\"pill warning\">atenção</span>") }}{% endif %}{% else %}{{ _("<span class=\"muted\">estável</span>") }}{% endif %}</td>{% endif %}
         </tr>
       {% endfor %}
       </tbody>
@@ -174,20 +173,20 @@
 {% endif %}
 
 {% if ex.recurring_bgp %}
-<h2>Peers BGP que caem sempre no mesmo horário</h2>
-<p class="muted">Sessões com 3 ou mais quedas no período, metade ou mais delas no mesmo horário do dia (±45 min) — típico de janela de manutenção ou rotina do outro lado, ou de algo agendado no próprio equipamento. A hora vem do "Up/Down" da sessão (hora real); quedas sem essa hora usam o meio da janela entre verificações de até 2h (aprox.).</p>
+<h2>{{ _("Peers BGP que caem sempre no mesmo horário") }}</h2>
+<p class="muted">{{ _("Sessões com 3 ou mais quedas no período, metade ou mais delas no mesmo horário do dia (±45 min) — típico de janela de manutenção ou rotina do outro lado, ou de algo agendado no próprio equipamento. A hora vem do \"Up/Down\" da sessão (hora real); quedas sem essa hora usam o meio da janela entre verificações de até 2h (aprox.).") }}</p>
 <div class="panel">
   <table>
-    <thead><tr><th>Equipamento</th><th>Peer</th><th>Horário típico</th><th class="n">Quedas no horário</th><th>Dias da semana</th><th>Pico de CPU junto</th><th>Ocorrências</th></tr></thead>
+    <thead><tr><th>{{ _("Equipamento") }}</th><th>{{ _("Peer") }}</th><th>{{ _("Horário típico") }}</th><th class="n">{{ _("Quedas no horário") }}</th><th>{{ _("Dias da semana") }}</th><th>{{ _("Pico de CPU junto") }}</th><th>{{ _("Ocorrências") }}</th></tr></thead>
     <tbody>
     {% for r in ex.recurring_bgp %}
       <tr class="sev-warning">
         <td class="nw">{{ r.device }}</td>
         <td class="mono">{{ r.subject }}</td>
         <td class="nw"><b>{{ r.time }}</b></td>
-        <td class="n"><b>{{ r.count }}</b> de {{ r.total }}</td>
+        <td class="n">{{ _("<b>{count}</b> de {total}", count=r.count, total=r.total) }}</td>
         <td class="small">{{ r.weekdays }}</td>
-        <td class="nw">{% if r.with_cpu %}<span class="pill critical">sim, {{ r.with_cpu }}×</span>{% else %}<span class="pill info" title="Sem pico de CPU no equipamento: a causa tende a estar do outro lado">não</span>{% endif %}</td>
+        <td class="nw">{% if r.with_cpu %}{{ _("<span class=\"pill critical\">sim, {with_cpu}×</span>", with_cpu=r.with_cpu) }}{% else %}{{ _("<span class=\"pill info\" title=\"Sem pico de CPU no equipamento: a causa tende a estar do outro lado\">não</span>") }}{% endif %}</td>
         <td class="small">{% for t in r.times %}<span class="nw">{{ t }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</td>
       </tr>
     {% endfor %}
@@ -197,29 +196,29 @@
 {% endif %}
 
 {% if ex.cpu_peaks %}
-<h2>Picos de CPU (≥ {{ ex.cpu_peak_limit | int }}%)</h2>
-<p class="muted">Ocorrências de CPU a partir de {{ ex.cpu_peak_limit | int }}% no período, por equipamento: o <b>pico</b> registrado pelo próprio equipamento (Huawei "Max", hora do relógio dele) e as <b>medições</b> do toolkit com uso alto (hora da execução). Horário que se repete indica rotina — backup, flap de BGP, coleta de SNMP. <span class="drop-tag">↯ queda</span> = queda de BGP, OSPF, LDP... do mesmo equipamento no mesmo horário (até 15 min da hora estimada; tracejado = detectada na mesma janela de até 2h entre verificações).{% if ex.cpu_peaks | selectattr('peaks') | list | length == 0 %} O pico "Max" é guardado a partir da v0.46.0.{% endif %}</p>
+<h2>{{ _("Picos de CPU (≥ {cpu_peak_limit}%)", cpu_peak_limit=ex.cpu_peak_limit | int) }}</h2>
+<p class="muted">{{ _("Ocorrências de CPU a partir de {cpu_peak_limit}% no período, por equipamento: o <b>pico</b> registrado pelo próprio equipamento (Huawei \"Max\", hora do relógio dele) e as <b>medições</b> do toolkit com uso alto (hora da execução). Horário que se repete indica rotina — backup, flap de BGP, coleta de SNMP. <span class=\"drop-tag\">↯ queda</span> = queda de BGP, OSPF, LDP... do mesmo equipamento no mesmo horário (até 15 min da hora estimada; tracejado = detectada na mesma janela de até 2h entre verificações).", cpu_peak_limit=ex.cpu_peak_limit | int) }}{% if ex.cpu_peaks | selectattr('peaks') | list | length == 0 %} {{ _("O pico \"Max\" é guardado a partir da v0.46.0.") }}{% endif %}</p>
 {% set hmax = [ex.cpu_peak_hours | max, 1] | max %}
 <div class="panel peak-hours">
-  <div class="muted small">Ocorrências por hora do dia (todos os equipamentos)</div>
-  <div class="pkbars" role="img" aria-label="Picos de CPU por hora do dia">
+  <div class="muted small">{{ _("Ocorrências por hora do dia (todos os equipamentos)") }}</div>
+  <div class="pkbars" role="img" aria-label="{{ _s('Picos de CPU por hora do dia') }}">
   {% for n in ex.cpu_peak_hours %}
-    <div class="pkb" title="{{ '%02d'|format(loop.index0) }}h — {{ n }} ocorrência(s)"><div class="pkf{{ ' hot' if n and n == hmax else '' }}" style="height:{{ (n / hmax * 100) | round(0) }}%"></div><span>{{ '%02d'|format(loop.index0) }}</span></div>
+    <div class="pkb" title="{{ _s('{h}h — {n} ocorrência(s)', h='%02d'|format(loop.index0), n=n) }}"><div class="pkf{{ ' hot' if n and n == hmax else '' }}" style="height:{{ (n / hmax * 100) | round(0) }}%"></div><span>{{ '%02d'|format(loop.index0) }}</span></div>
   {% endfor %}
   </div>
-  <div class="muted small">Por dia da semana: {% for n in ex.cpu_peak_weekdays %}{{ ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'][loop.index0] }} <b>{{ n }}</b>{% if not loop.last %} · {% endif %}{% endfor %}</div>
+  <div class="muted small">{{ _("Por dia da semana:") }} {% for n in ex.cpu_peak_weekdays %}{{ _s(['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'][loop.index0]) }} <b>{{ n }}</b>{% if not loop.last %} · {% endif %}{% endfor %}</div>
 </div>
 <div class="panel">
   <table>
-    <thead><tr><th>Equipamento</th><th class="n">Ocorrências</th><th class="n">Maior</th><th>Horário mais frequente</th><th>Últimas ocorrências</th></tr></thead>
+    <thead><tr><th>{{ _("Equipamento") }}</th><th class="n">{{ _("Ocorrências") }}</th><th class="n">{{ _("Maior") }}</th><th>{{ _("Horário mais frequente") }}</th><th>{{ _("Últimas ocorrências") }}</th></tr></thead>
     <tbody>
     {% for d in ex.cpu_peaks %}
       <tr class="{{ 'sev-warning' if d.pattern else '' }}">
         <td class="nw">{{ d.device }}</td>
-        <td class="n"><b>{{ d.count }}</b><div class="muted small">{{ d.peaks }} pico(s) · {{ d.samples }} medição(ões)</div>{% if d.with_drops %}<div class="small"><span class="pill critical" title="Picos no mesmo horário de quedas de BGP/OSPF/LDP... do equipamento">{{ d.with_drops }} com queda</span></div>{% endif %}</td>
+        <td class="n"><b>{{ d.count }}</b><div class="muted small">{{ _("{peaks} pico(s) · {samples} medição(ões)", peaks=d.peaks, samples=d.samples) }}</div>{% if d.with_drops %}<div class="small">{{ _("<span class=\"pill critical\" title=\"Picos no mesmo horário de quedas de BGP/OSPF/LDP... do equipamento\">{with_drops} com queda</span>", with_drops=d.with_drops) }}</div>{% endif %}</td>
         <td class="n">{{ '%.0f'|format(d.max) }}%</td>
-        <td class="nw">{{ d.top_hour }} ({{ d.top_hour_n }}×){% if d.pattern %} <span class="pill warning" title="Metade ou mais das ocorrências na mesma hora">padrão</span>{% endif %}</td>
-        <td class="small">{% for t in d.times %}<span class="nw">{{ t.label }} <b>{{ '%.0f'|format(t.pct) }}%</b>{% if t.src == 'medição' %} <span class="muted">(medição)</span>{% endif %}</span>{% for r, exact in t.related %} <span class="drop-tag{{ '' if exact else ' approx' }}" title="{{ 'Queda com hora estimada a até 15 min do pico' if exact else 'Queda detectada na mesma janela entre verificações (até 2h)' }}">↯ {{ r }}</span>{% endfor %}{% if not loop.last %} · {% endif %}{% endfor %}</td>
+        <td class="nw">{{ d.top_hour }} ({{ d.top_hour_n }}×){% if d.pattern %} {{ _("<span class=\"pill warning\" title=\"Metade ou mais das ocorrências na mesma hora\">padrão</span>") }}{% endif %}</td>
+        <td class="small">{% for t in d.times %}<span class="nw">{{ t.label }} <b>{{ '%.0f'|format(t.pct) }}%</b>{% if t.src == 'medição' %} {{ _("<span class=\"muted\">(medição)</span>") }}{% endif %}</span>{% for r, exact in t.related %} <span class="drop-tag{{ '' if exact else ' approx' }}" title="{{ _s('Queda com hora estimada a até 15 min do pico') if exact else _s('Queda detectada na mesma janela entre verificações (até 2h)') }}">↯ {{ r }}</span>{% endfor %}{% if not loop.last %} · {% endif %}{% endfor %}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -238,11 +237,11 @@
 {% endif %}
 
 {% if ex.cpu_tops %}
-<h3>Quem consome CPU quando ela está alta</h3>
-<p class="muted">Maiores consumidores lidos pelo <span class="mono">system</span> nas medições com CPU acima do limite de alerta (Huawei: <span class="mono">ServiceName/UseRate</span> do VRP8 ou <span class="mono">TaskName</span> do VRP5).</p>
+<h3>{{ _("Quem consome CPU quando ela está alta") }}</h3>
+<p class="muted">{{ _("Maiores consumidores lidos pelo <span class=\"mono\">system</span> nas medições com CPU acima do limite de alerta (Huawei: <span class=\"mono\">ServiceName/UseRate</span> do VRP8 ou <span class=\"mono\">TaskName</span> do VRP5).") }}</p>
 <div class="panel">
   <table>
-    <thead><tr><th>Equipamento</th><th class="n">Medições</th><th>Mais frequente em 1º</th><th>Serviços (vezes · uso médio)</th><th>Última</th></tr></thead>
+    <thead><tr><th>{{ _("Equipamento") }}</th><th class="n">{{ _("Medições") }}</th><th>{{ _("Mais frequente em 1º") }}</th><th>{{ _("Serviços (vezes · uso médio)") }}</th><th>{{ _("Última") }}</th></tr></thead>
     <tbody>
     {% for d in ex.cpu_tops %}
       <tr>
@@ -250,7 +249,7 @@
         <td class="n">{{ d.samples }}</td>
         <td class="nw"><b class="mono">{{ d.lead }}</b> ({{ d.lead_n }}×)</td>
         <td class="small">{% for s in d.services %}<span class="nw"><span class="mono">{{ s.name }}</span> {{ s.count }}× · {{ '%.0f'|format(s.avg) }}%</span>{% if not loop.last %} · {% endif %}{% endfor %}</td>
-        <td class="nw">{{ d.last.strftime('%d/%m %H:%M') }}</td>
+        <td class="nw">{{ d.last|dt('datetime_short') }}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -271,23 +270,23 @@
 {% macro rxrow(x) -%}
   {% set css = {'no alarme': 'critical', 'atenção': 'warning', 'degradando': 'info', 'estável': 'ok'}[x.status] %}
   <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
-    <td><span class="pill {{ css }}">{{ x.status }}</span></td><td class="nw">{{ x.device }}</td><td class="mono">{{ x.link }}</td>
+    <td><span class="pill {{ css }}">{{ _s(x.status) }}</span></td><td class="nw">{{ x.device }}</td><td class="mono">{{ x.link }}</td>
     <td class="n">{{ '%.2f'|format(x.first) }}</td><td class="n"><b>{{ '%.2f'|format(x.last) }}</b></td>
     <td class="n">{{ '%+.2f'|format(x.delta) }}</td>
     <td class="n">{{ ('%+.2f'|format(x.slope)) if x.slope is not none else '—' }}</td>
     <td class="n">{{ ('%.2f'|format(x.low_alarm)) if x.low_alarm is not none else '—' }}</td>
     <td class="n">{{ ('%.1f dB'|format(x.margin)) if x.margin is not none else '—' }}</td>
-    <td class="nw">{% if x.margin is not none and x.margin <= 0 %}já no limite{% elif x.eta_days is not none %}~{{ x.eta_days }} dia(s){% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="nw">{% if x.margin is not none and x.margin <= 0 %}{{ _("já no limite") }}{% elif x.eta_days is not none %}{{ _("~{eta_days} dia(s)", eta_days=x.eta_days) }}{% else %}<span class="muted">—</span>{% endif %}</td>
     <td>{{ rxspark(x.series) }}</td>
   </tr>
 {%- endmacro %}
 {% if ex.rx_links %}
-<h2>Evolução do Rx por enlace</h2>
-<p class="muted">Pior Rx do dia de cada óptico com luz (módulo <code>environment</code>) e mediana do Rx das ONUs por PON (módulo <code>gpon</code>). <b>Degradando</b>: caiu 1 dB ou mais no período, ou piora de 0,1 dB/dia. <b>Atenção</b>: chega ao limite em até 30 dias no ritmo atual, ou está a menos de 2 dB dele. O limite é o alarme baixo do próprio módulo (ópticos) ou o limite de alerta de Rx da ONU (PONs).</p>
+<h2>{{ _("Evolução do Rx por enlace") }}</h2>
+<p class="muted">{{ _("Pior Rx do dia de cada óptico com luz (módulo <code>environment</code>) e mediana do Rx das ONUs por PON (módulo <code>gpon</code>). <b>Degradando</b>: caiu 1 dB ou mais no período, ou piora de 0,1 dB/dia. <b>Atenção</b>: chega ao limite em até 30 dias no ritmo atual, ou está a menos de 2 dB dele. O limite é o alarme baixo do próprio módulo (ópticos) ou o limite de alerta de Rx da ONU (PONs).") }}</p>
 {% if rx %}
 <div class="panel chart trend rxchart">
-  <div class="legend"><b>Rx (dBm)</b>&nbsp; {% for sr in rx.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
-  <svg viewBox="0 0 {{ rx.W }} {{ rx.H }}" role="img" aria-label="Rx diário dos enlaces que mais degradaram, em dBm">
+  <div class="legend">{{ _("<b>Rx (dBm)</b>&nbsp;") }} {% for sr in rx.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
+  <svg viewBox="0 0 {{ rx.W }} {{ rx.H }}" role="img" aria-label="{{ _s('Rx diário dos enlaces que mais degradaram, em dBm') }}">
     {% for v, y in rx.ticks %}
       <line x1="{{ rx.L }}" x2="{{ rx.W - rx.R }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
       <text x="{{ rx.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ v }}</text>
@@ -301,8 +300,8 @@
     {% for h in rx.hits %}<rect class="hit" x="{{ h.x - h.w / 2 }}" y="{{ rx.T }}" width="{{ h.w }}" height="{{ rx.H - rx.B - rx.T }}" fill="transparent" data-x="{{ h.x }}" data-tip="{{ h.tip }}"/>{% endfor %}
     <line class="cross" x1="0" x2="0" y1="{{ rx.T }}" y2="{{ rx.H - rx.B }}" visibility="hidden"/>
   </svg>
-  <details class="data"><summary>Ver dados</summary>
-    <table><thead><tr><th>Dia</th>{% for sr in rx.series %}<th class="n">{{ sr.label }}</th>{% endfor %}</tr></thead><tbody>
+  <details class="data"><summary>{{ _("Ver dados") }}</summary>
+    <table><thead><tr><th>{{ _("Dia") }}</th>{% for sr in rx.series %}<th class="n">{{ sr.label }}</th>{% endfor %}</tr></thead><tbody>
     {% for lbl in ex.rx_chart[0].labels %}{% set j = loop.index0 %}<tr><td>{{ lbl }}</td>{% for x in ex.rx_chart %}<td class="n">{{ ('%.2f'|format(x.series[j])) if x.series[j] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}
     </tbody></table>
   </details>
@@ -312,13 +311,13 @@
 {% set stable = ex.rx_links | selectattr('status', 'eq', 'estável') | list %}
 <div class="panel">
 <table>
-  <thead><tr><th>Situação</th><th>Equipamento</th><th>Enlace</th><th class="n">Rx início</th><th class="n">Rx atual</th><th class="n">Δ (dB)</th><th class="n">dB/dia</th><th class="n">Limite</th><th class="n">Margem</th><th>Chega ao limite</th><th>Evolução</th></tr></thead>
+  <thead><tr><th>{{ _("Situação") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Enlace") }}</th><th class="n">{{ _("Rx início") }}</th><th class="n">{{ _("Rx atual") }}</th><th class="n">{{ _("Δ (dB)") }}</th><th class="n">{{ _("dB/dia") }}</th><th class="n">{{ _("Limite") }}</th><th class="n">{{ _("Margem") }}</th><th>{{ _("Chega ao limite") }}</th><th>{{ _("Evolução") }}</th></tr></thead>
   <tbody>
-  {% for x in flagged %}{{ rxrow(x) }}{% else %}<tr><td colspan="11" class="muted">Nenhum enlace degradando no período.</td></tr>{% endfor %}
+  {% for x in flagged %}{{ rxrow(x) }}{% else %}<tr><td colspan="11" class="muted">{{ _("Nenhum enlace degradando no período.") }}</td></tr>{% endfor %}
   </tbody>
 </table>
 {% if stable %}
-<details class="data" style="padding:0 14px 10px"><summary>{{ stable | length }} enlace(s) estável(is)</summary>
+<details class="data" style="padding:0 14px 10px"><summary>{{ _("{stable} enlace(s) estável(is)", stable=stable | length) }}</summary>
 <table><tbody>{% for x in stable %}{{ rxrow(x) }}{% endfor %}</tbody></table>
 </details>
 {% endif %}
@@ -329,24 +328,24 @@
 {% macro subrow(x) -%}
   {% set css = {'no limite': 'critical', 'queda': 'critical', 'instável': 'warning', 'licença': 'warning', 'crescendo': 'info', 'estável': 'ok'}[x.status] %}
   <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
-    <td><span class="pill {{ css }}">{{ x.status }}</span></td><td class="nw">{{ x.device }}</td>
+    <td><span class="pill {{ css }}">{{ _s(x.status) }}</span></td><td class="nw">{{ x.device }}</td>
     <td class="n"><b>{{ br(x.last) }}</b></td>
     <td class="n nw">{{ ('%+d'|format(x.delta)) }} <span class="muted">({{ ('%+.1f%%'|format(x.delta_pct)) if x.delta_pct is not none else '—' }})</span></td>
     <td class="n">{% if x.license %}{{ br(x.license) }}{% else %}<span class="muted">—</span>{% endif %}</td>
     <td class="n">{% if x.license_pct is not none %}<b>{{ '%.0f%%'|format(x.license_pct) }}</b>{% else %}<span class="muted">—</span>{% endif %}</td>
-    <td class="nw">{% if x.license_pct is not none and x.license_pct >= 100 %}já no limite{% elif x.license_eta is not none and x.license_eta > 365 %}<span class="muted">mais de 1 ano</span>{% elif x.license_eta is not none %}~{{ x.license_eta }} dia(s) <span class="muted">({{ '%+.0f'|format(x.slope) }}/dia)</span>{% elif x.license %}<span class="muted">sem crescimento</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="nw">{% if x.license_pct is not none and x.license_pct >= 100 %}{{ _("já no limite") }}{% elif x.license_eta is not none and x.license_eta > 365 %}{{ _("<span class=\"muted\">mais de 1 ano</span>") }}{% elif x.license_eta is not none %}{{ _("~{license_eta} dia(s) <span class=\"muted\">({v}/dia)</span>", license_eta=x.license_eta, v='%+.0f'|format(x.slope)) }}{% elif x.license %}{{ _("<span class=\"muted\">sem crescimento</span>") }}{% else %}<span class="muted">—</span>{% endif %}</td>
     <td class="n nw">{% if x.v6_share is not none %}<b>{{ '%.0f%%'|format(x.v6_share) }}</b>{% if x.v6_delta is not none and (x.v6_delta >= 1 or x.v6_delta <= -1) %} <span class="{{ 'down' if x.v6_delta <= -5 else 'muted' }}">({{ '%+.0f'|format(x.v6_delta) }} p.p.)</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
     <td class="nw">{% if x.drop_pct >= 5 %}−{{ '%.0f'|format(x.drop_pct) }}% <span class="muted">({{ br(x.drop_from) }} → {{ br(x.drop_to) }}, {{ x.drop_ts[8:10] }}/{{ x.drop_ts[5:7] }} {{ x.drop_ts[11:16] }})</span>{% else %}<span class="muted">—</span>{% endif %}</td>
     <td>{{ rxspark(x.series) }}</td>
   </tr>
 {%- endmacro %}
 {% if ex.sub_trends %}
-<h2>Assinantes online por BNG</h2>
-<p class="muted">Pico diário de assinantes online de cada BNG (módulo <code>bng</code>). <b>Queda</b>: o pico caiu 10% ou mais no período. <b>Instável</b>: caiu 30% ou mais entre duas verificações seguidas (RADIUS, uplink ou reinício derrubando sessões), mesmo que tenha voltado. <b>Licença</b>: o pico usa 80% ou mais da licença de assinantes, ou chega ao limite em até 60 dias no ritmo atual (tendência do pico diário). <b>No limite</b>: o pico já alcançou a licença — novos assinantes são recusados. <b>Crescendo</b>: subiu 5% ou mais. <b>Com IPv6</b>: parcela dos assinantes com IPv6 (dual-stack ou só IPv6) na última leitura e a variação no período em pontos percentuais — uma queda indica falha de DHCPv6/PD ou RA. Junto com a capacidade dos pools logo abaixo, mostra se o crescimento cabe na licença e nos endereços disponíveis.</p>
+<h2>{{ _("Assinantes online por BNG") }}</h2>
+<p class="muted">{{ _("Pico diário de assinantes online de cada BNG (módulo <code>bng</code>). <b>Queda</b>: o pico caiu 10% ou mais no período. <b>Instável</b>: caiu 30% ou mais entre duas verificações seguidas (RADIUS, uplink ou reinício derrubando sessões), mesmo que tenha voltado. <b>Licença</b>: o pico usa 80% ou mais da licença de assinantes, ou chega ao limite em até 60 dias no ritmo atual (tendência do pico diário). <b>No limite</b>: o pico já alcançou a licença — novos assinantes são recusados. <b>Crescendo</b>: subiu 5% ou mais. <b>Com IPv6</b>: parcela dos assinantes com IPv6 (dual-stack ou só IPv6) na última leitura e a variação no período em pontos percentuais — uma queda indica falha de DHCPv6/PD ou RA. Junto com a capacidade dos pools logo abaixo, mostra se o crescimento cabe na licença e nos endereços disponíveis.") }}</p>
 {% if subc %}
 <div class="panel chart trend rxchart">
-  <div class="legend"><b>Assinantes online (pico do dia)</b>&nbsp; {% for sr in subc.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
-  <svg viewBox="0 0 {{ subc.W }} {{ subc.H }}" role="img" aria-label="Pico diário de assinantes online por BNG">
+  <div class="legend">{{ _("<b>Assinantes online (pico do dia)</b>&nbsp;") }} {% for sr in subc.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
+  <svg viewBox="0 0 {{ subc.W }} {{ subc.H }}" role="img" aria-label="{{ _s('Pico diário de assinantes online por BNG') }}">
     {% for v, y in subc.ticks %}
       <line x1="{{ subc.L }}" x2="{{ subc.W - subc.R }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
       <text x="{{ subc.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ br(v) }}</text>
@@ -360,8 +359,8 @@
     {% for h in subc.hits %}<rect class="hit" x="{{ h.x - h.w / 2 }}" y="{{ subc.T }}" width="{{ h.w }}" height="{{ subc.H - subc.B - subc.T }}" fill="transparent" data-x="{{ h.x }}" data-tip="{{ h.tip }}"/>{% endfor %}
     <line class="cross" x1="0" x2="0" y1="{{ subc.T }}" y2="{{ subc.H - subc.B }}" visibility="hidden"/>
   </svg>
-  <details class="data"><summary>Ver dados</summary>
-    <table><thead><tr><th>Dia</th>{% for sr in subc.series %}<th class="n">{{ sr.label }}</th>{% endfor %}</tr></thead><tbody>
+  <details class="data"><summary>{{ _("Ver dados") }}</summary>
+    <table><thead><tr><th>{{ _("Dia") }}</th>{% for sr in subc.series %}<th class="n">{{ sr.label }}</th>{% endfor %}</tr></thead><tbody>
     {% for lbl in ex.sub_trends[0].labels %}{% set j = loop.index0 %}<tr><td>{{ lbl }}</td>{% for x in ex.sub_trends[:5] %}<td class="n">{{ br(x.series[j]) if x.series[j] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}
     </tbody></table>
   </details>
@@ -369,7 +368,7 @@
 {% endif %}
 <div class="panel" style="overflow-x:auto">
 <table>
-  <thead><tr><th>Situação</th><th>BNG</th><th class="n">Pico atual</th><th class="n">Variação no período</th><th class="n">Licença</th><th class="n">Uso da licença</th><th>Chega ao limite</th><th class="n">Com IPv6</th><th>Maior queda entre verificações</th><th>Evolução</th></tr></thead>
+  <thead><tr><th>{{ _("Situação") }}</th><th>{{ _("BNG") }}</th><th class="n">{{ _("Pico atual") }}</th><th class="n">{{ _("Variação no período") }}</th><th class="n">{{ _("Licença") }}</th><th class="n">{{ _("Uso da licença") }}</th><th>{{ _("Chega ao limite") }}</th><th class="n">{{ _("Com IPv6") }}</th><th>{{ _("Maior queda entre verificações") }}</th><th>{{ _("Evolução") }}</th></tr></thead>
   <tbody>{% for x in ex.sub_trends %}{{ subrow(x) }}{% endfor %}</tbody>
 </table>
 </div>
@@ -378,22 +377,22 @@
 {% macro poolrow(x) -%}
   {% set css = {'esgotado': 'critical', 'crítico': 'critical', 'atenção': 'warning', 'crescendo': 'info', 'estável': 'ok'}[x.status] %}
   <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
-    <td><span class="pill {{ css }}">{{ x.status }}</span></td><td class="nw">{{ x.device }}</td><td class="mono">{{ x.link }}</td><td>{{ x.kind }}</td>
+    <td><span class="pill {{ css }}">{{ _s(x.status) }}</span></td><td class="nw">{{ x.device }}</td><td class="mono">{{ x.link }}</td><td>{{ _s(x.kind) }}</td>
     <td class="n">{{ '%.1f%%'|format(x.first) }}</td><td class="n"><b>{{ '%.1f%%'|format(x.last) }}</b></td>
     <td class="n">{{ '%+.1f'|format(x.delta) }}</td>
     <td class="n">{{ ('%+.2f'|format(x.slope)) if x.slope is not none else '—' }}</td>
     <td class="n">{{ '{:,}'.format(x.free).replace(',', '.') }} <span class="muted">/ {{ '{:,}'.format(x.available).replace(',', '.') }}</span></td>
-    <td class="nw">{% if x.status == 'esgotado' %}já esgotado{% elif x.eta_days is not none %}~{{ x.eta_days }} dia(s){% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="nw">{% if x.status == 'esgotado' %}{{ _("já esgotado") }}{% elif x.eta_days is not none %}{{ _("~{eta_days} dia(s)", eta_days=x.eta_days) }}{% else %}<span class="muted">—</span>{% endif %}</td>
     <td>{{ rxspark(x.series) }}</td>
   </tr>
 {%- endmacro %}
 {% if ex.pool_trends %}
-<h2>Capacidade dos pools de IP (BNG e CGNAT)</h2>
-<p class="muted">Maior uso do dia de cada grupo de pools (pools do mesmo domínio somados) e de cada pool fora de grupo, no módulo <code>bng</code>; e uso de portas (ou blocos) dos pools de NAT dinâmico do módulo <code>cgnat</code> (tipo "CGNAT portas"). O uso desconta endereços desabilitados. Nos Huawei, o IPv4 vem do uso por domínio informado pelo próprio BNG (tipo "domínio IPv4"); os prefixos IPv6 entram como "IPv6 PD" (prefixos delegados) e "IPv6 ND/RA". Pools de suspensão/débito (cativos) ficam de fora. <b>Crescendo</b>: subiu 5 pontos ou mais no período, ou 0,5 ponto por dia. <b>Atenção</b>: 80% ou mais, ou esgota em até 30 dias no ritmo atual. <b>Crítico</b>: 90% ou mais.</p>
+<h2>{{ _("Capacidade dos pools de IP (BNG e CGNAT)") }}</h2>
+<p class="muted">{{ _("Maior uso do dia de cada grupo de pools (pools do mesmo domínio somados) e de cada pool fora de grupo, no módulo <code>bng</code>; e uso de portas (ou blocos) dos pools de NAT dinâmico do módulo <code>cgnat</code> (tipo \"CGNAT portas\"). O uso desconta endereços desabilitados. Nos Huawei, o IPv4 vem do uso por domínio informado pelo próprio BNG (tipo \"domínio IPv4\"); os prefixos IPv6 entram como \"IPv6 PD\" (prefixos delegados) e \"IPv6 ND/RA\". Pools de suspensão/débito (cativos) ficam de fora. <b>Crescendo</b>: subiu 5 pontos ou mais no período, ou 0,5 ponto por dia. <b>Atenção</b>: 80% ou mais, ou esgota em até 30 dias no ritmo atual. <b>Crítico</b>: 90% ou mais.") }}</p>
 {% if poolc %}
 <div class="panel chart trend rxchart">
-  <div class="legend"><b>Uso (%)</b>&nbsp; {% for sr in poolc.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
-  <svg viewBox="0 0 {{ poolc.W }} {{ poolc.H }}" role="img" aria-label="Uso diário dos grupos de pools de IP que mais preocupam, em porcentagem">
+  <div class="legend">{{ _("<b>Uso (%)</b>&nbsp;") }} {% for sr in poolc.series %}<span class="key {{ sr.cls }}"></span>{{ sr.label }} {% endfor %}</div>
+  <svg viewBox="0 0 {{ poolc.W }} {{ poolc.H }}" role="img" aria-label="{{ _s('Uso diário dos grupos de pools de IP que mais preocupam, em porcentagem') }}">
     {% for v, y in poolc.ticks %}
       <line x1="{{ poolc.L }}" x2="{{ poolc.W - poolc.R }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
       <text x="{{ poolc.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ v }}%</text>
@@ -407,8 +406,8 @@
     {% for h in poolc.hits %}<rect class="hit" x="{{ h.x - h.w / 2 }}" y="{{ poolc.T }}" width="{{ h.w }}" height="{{ poolc.H - poolc.B - poolc.T }}" fill="transparent" data-x="{{ h.x }}" data-tip="{{ h.tip }}"/>{% endfor %}
     <line class="cross" x1="0" x2="0" y1="{{ poolc.T }}" y2="{{ poolc.H - poolc.B }}" visibility="hidden"/>
   </svg>
-  <details class="data"><summary>Ver dados</summary>
-    <table><thead><tr><th>Dia</th>{% for sr in poolc.series %}<th class="n">{{ sr.label }}</th>{% endfor %}</tr></thead><tbody>
+  <details class="data"><summary>{{ _("Ver dados") }}</summary>
+    <table><thead><tr><th>{{ _("Dia") }}</th>{% for sr in poolc.series %}<th class="n">{{ sr.label }}</th>{% endfor %}</tr></thead><tbody>
     {% for lbl in ex.pool_chart[0].labels %}{% set j = loop.index0 %}<tr><td>{{ lbl }}</td>{% for x in ex.pool_chart %}<td class="n">{{ ('%.1f%%'|format(x.series[j])) if x.series[j] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}
     </tbody></table>
   </details>
@@ -418,13 +417,13 @@
 {% set pstable = ex.pool_trends | selectattr('status', 'eq', 'estável') | list %}
 <div class="panel">
 <table>
-  <thead><tr><th>Situação</th><th>Equipamento</th><th>Grupo / pool</th><th>Tipo</th><th class="n">Uso início</th><th class="n">Uso atual</th><th class="n">Δ (pontos)</th><th class="n">Pontos/dia</th><th class="n">Livres</th><th>Esgota em</th><th>Evolução</th></tr></thead>
+  <thead><tr><th>{{ _("Situação") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Grupo / pool") }}</th><th>{{ _("Tipo") }}</th><th class="n">{{ _("Uso início") }}</th><th class="n">{{ _("Uso atual") }}</th><th class="n">{{ _("Δ (pontos)") }}</th><th class="n">{{ _("Pontos/dia") }}</th><th class="n">{{ _("Livres") }}</th><th>{{ _("Esgota em") }}</th><th>{{ _("Evolução") }}</th></tr></thead>
   <tbody>
-  {% for x in pflag %}{{ poolrow(x) }}{% else %}<tr><td colspan="11" class="muted">Nenhum pool crescendo ou perto do limite no período.</td></tr>{% endfor %}
+  {% for x in pflag %}{{ poolrow(x) }}{% else %}<tr><td colspan="11" class="muted">{{ _("Nenhum pool crescendo ou perto do limite no período.") }}</td></tr>{% endfor %}
   </tbody>
 </table>
 {% if pstable %}
-<details class="data" style="padding:0 14px 10px"><summary>{{ pstable | length }} grupo(s)/pool(s) estável(is)</summary>
+<details class="data" style="padding:0 14px 10px"><summary>{{ _("{pstable} grupo(s)/pool(s) estável(is)", pstable=pstable | length) }}</summary>
 <table><tbody>{% for x in pstable %}{{ poolrow(x) }}{% endfor %}</tbody></table>
 </details>
 {% endif %}
@@ -432,17 +431,17 @@
 {% endif %}
 
 {% if ex.cgnat %}
-<h2>CGNAT — resumo por equipamento</h2>
-<p class="muted">Capacidade e falhas de cada CGNAT num lugar só (módulo <code>cgnat</code>): o pool de NAT dinâmico mais usado, a maior % de pedidos de porta que falharam, a % de sessões recusadas pela cota do assinante e as sessões ativas na última leitura. Os detalhes estão nas seções de capacidade dos pools e de falhas de alocação de porta.</p>
+<h2>{{ _("CGNAT — resumo por equipamento") }}</h2>
+<p class="muted">{{ _("Capacidade e falhas de cada CGNAT num lugar só (módulo <code>cgnat</code>): o pool de NAT dinâmico mais usado, a maior % de pedidos de porta que falharam, a % de sessões recusadas pela cota do assinante e as sessões ativas na última leitura. Os detalhes estão nas seções de capacidade dos pools e de falhas de alocação de porta.") }}</p>
 <div class="panel">
 <table>
-  <thead><tr><th>Situação</th><th>Equipamento</th><th>Pior pool (portas)</th><th>Falha de porta</th><th>Cota de sessões</th><th class="n">Sessões ativas</th></tr></thead>
+  <thead><tr><th>{{ _("Situação") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Pior pool (portas)") }}</th><th>{{ _("Falha de porta") }}</th><th>{{ _("Cota de sessões") }}</th><th class="n">{{ _("Sessões ativas") }}</th></tr></thead>
   <tbody>
   {% for r in ex.cgnat %}
     {% set css = {'crítico': 'critical', 'atenção': 'warning', 'subindo': 'info', 'estável': 'ok'}.get(r.status, 'ok') %}
     <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
-      <td><span class="pill {{ css }}">{{ r.status }}</span></td><td>{{ r.device }}</td>
-      <td>{% if r.pool %}<span class="mono small">{{ r.pool.link }}</span> <b>{{ '%.0f%%'|format(r.pool.last) }}</b>{% if r.pool.eta_days is not none %} <span class="muted small">esgota em ~{{ r.pool.eta_days }} dia(s)</span>{% endif %}{% else %}<span class="muted">— (só NAT fixo)</span>{% endif %}</td>
+      <td><span class="pill {{ css }}">{{ _s(r.status) }}</span></td><td>{{ r.device }}</td>
+      <td>{% if r.pool %}<span class="mono small">{{ r.pool.link }}</span> <b>{{ '%.0f%%'|format(r.pool.last) }}</b>{% if r.pool.eta_days is not none %} {{ _("<span class=\"muted small\">esgota em ~{eta_days} dia(s)</span>", eta_days=r.pool.eta_days) }}{% endif %}{% else %}{{ _("<span class=\"muted\">— (só NAT fixo)</span>") }}{% endif %}</td>
       <td>{% if r.fail %}{{ r.fail.link }} <b>{{ '%.1f%%'|format(r.fail.last) }}</b> <span class="muted small">{{ '%+.1f'|format(r.fail.delta) }} p.p.</span>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{% if r.quota %}<b>{{ '%.1f%%'|format(r.quota.last) }}</b> <span class="muted small">{{ '%+.1f'|format(r.quota.delta) }} p.p.</span>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="n">{{ '{:,}'.format(r.sessions).replace(',', '.') if r.sessions is not none else '—' }}</td>
@@ -454,16 +453,16 @@
 {% endif %}
 
 {% if ex.port_fail %}
-<h2>CGNAT — falhas de alocação de porta</h2>
-<p class="muted">Porcentagem dos pedidos de porta que falharam entre uma verificação e a seguinte (porta indisponível ÷ portas alocadas + indisponível), por equipamento, tipo de NAT e protocolo, no módulo <code>cgnat</code>; em "Sessões", a porcentagem de sessões novas recusadas pela cota de sessões do assinante. No NAT fixo, indica assinantes estourando o próprio bloco de portas (<code>ports-per-user</code>); no dinâmico, pool sem porta livre. <b>Atenção</b>: 5% ou mais. <b>Crítico</b>: 15% ou mais. <b>Subindo</b>: 3 pontos ou mais no período.</p>
+<h2>{{ _("CGNAT — falhas de alocação de porta") }}</h2>
+<p class="muted">{{ _("Porcentagem dos pedidos de porta que falharam entre uma verificação e a seguinte (porta indisponível ÷ portas alocadas + indisponível), por equipamento, tipo de NAT e protocolo, no módulo <code>cgnat</code>; em \"Sessões\", a porcentagem de sessões novas recusadas pela cota de sessões do assinante. No NAT fixo, indica assinantes estourando o próprio bloco de portas (<code>ports-per-user</code>); no dinâmico, pool sem porta livre. <b>Atenção</b>: 5% ou mais. <b>Crítico</b>: 15% ou mais. <b>Subindo</b>: 3 pontos ou mais no período.") }}</p>
 <div class="panel">
 <table>
-  <thead><tr><th>Situação</th><th>Equipamento</th><th>NAT / protocolo</th><th class="n">Início</th><th class="n">Atual</th><th class="n">Média</th><th class="n">Máximo</th><th class="n">Δ (pontos)</th><th>Evolução</th></tr></thead>
+  <thead><tr><th>{{ _("Situação") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("NAT / protocolo") }}</th><th class="n">{{ _("Início") }}</th><th class="n">{{ _("Atual") }}</th><th class="n">{{ _("Média") }}</th><th class="n">{{ _("Máximo") }}</th><th class="n">{{ _("Δ (pontos)") }}</th><th>{{ _("Evolução") }}</th></tr></thead>
   <tbody>
   {% for x in ex.port_fail %}
     {% set css = {'crítico': 'critical', 'atenção': 'warning', 'subindo': 'info', 'estável': 'ok'}[x.status] %}
     <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
-      <td><span class="pill {{ css }}">{{ x.status }}</span></td><td>{{ x.device }}</td><td>{{ x.link }}</td>
+      <td><span class="pill {{ css }}">{{ _s(x.status) }}</span></td><td>{{ x.device }}</td><td>{{ x.link | replace('dinâmico', _s('dinâmico')) | replace('fixo', _s('fixo')) | replace('Sessões', _s('Sessões')) }}</td>
       <td class="n">{{ '%.1f%%'|format(x.first) }}</td><td class="n"><b>{{ '%.1f%%'|format(x.last) }}</b></td>
       <td class="n">{{ '%.1f%%'|format(x.avg) }}</td><td class="n">{{ '%.1f%%'|format(x.max) }}</td>
       <td class="n">{{ '%+.1f'|format(x.delta) }}</td><td>{{ rxspark(x.series) }}</td>
@@ -476,24 +475,24 @@
 
 {% if ex.nodesc %}
 {% set nd = ex.nodesc %}
-<h2 id="padronizacao">Padronização — peers BGP e interfaces sem descrição</h2>
-<p class="muted">Total de peers BGP (módulo <code>bgp</code>, informação) e de interfaces ativas (módulo <code>environment</code>, alerta) sem descrição, pela última medição de cada equipamento até o dia — quem não rodou num dia mantém o valor anterior, então uma execução filtrada por tag não parece queda. <b>Caindo</b> = a padronização está avançando. Os comandos para descrever saem a cada execução no arquivo <span class="mono">…descricoes.txt</span> ao lado do relatório.</p>
+<h2 id="padronizacao">{{ _("Padronização — peers BGP e interfaces sem descrição") }}</h2>
+<p class="muted">{{ _("Total de peers BGP (módulo <code>bgp</code>, informação) e de interfaces ativas (módulo <code>environment</code>, alerta) sem descrição, pela última medição de cada equipamento até o dia — quem não rodou num dia mantém o valor anterior, então uma execução filtrada por tag não parece queda. <b>Caindo</b> = a padronização está avançando. Os comandos para descrever saem a cada execução no arquivo <span class=\"mono\">…descricoes.txt</span> ao lado do relatório.") }}</p>
 <div class="cards">
 {% for k in nd.kinds %}
   {% set css = {'caindo': 'ok', 'subindo': 'warning', 'estável': 'info'}[k.status] %}
   <div class="card">
     <div class="v">{{ k.last }}</div>
-    <div class="l">{{ k.label }} <span class="pill {{ css }}">{{ k.status }}</span><br><span class="muted">no início do período: {{ k.first }}{% if k.zeroed %} · {{ k.zeroed }} equipamento(s) zerado(s){% endif %}</span></div>
-    <div class="delta {{ 'up' if k.delta > 0 else ('down' if k.delta < 0 else '') }}">{% if k.delta > 0 %}▲ +{{ k.delta }}{% elif k.delta < 0 %}▼ {{ k.delta }}{% else %}= 0{% endif %}{% if k.pct is not none %} ({{ '%+.0f'|format(k.pct) }}%){% endif %} no período {{ rxspark(k.series) }}</div>
+    <div class="l">{{ _("{label} <span class=\"pill {css}\">{status}</span><br><span class=\"muted\">no início do período: {first}", label=_s(k.label), css=css, status=_s(k.status), first=k.first) }}{% if k.zeroed %} {{ _("· {zeroed} equipamento(s) zerado(s)", zeroed=k.zeroed) }}{% endif %}</span></div>
+    <div class="delta {{ 'up' if k.delta > 0 else ('down' if k.delta < 0 else '') }}">{% if k.delta > 0 %}▲ +{{ k.delta }}{% elif k.delta < 0 %}▼ {{ k.delta }}{% else %}= 0{% endif %}{% if k.pct is not none %} ({{ '%+.0f'|format(k.pct) }}%){% endif %} {{ _("no período {series}", series=rxspark(k.series)) }}</div>
   </div>
 {% endfor %}
 </div>
 <div class="panel" style="margin-top:12px">
 <table>
-  <thead><tr><th>Semana</th>{% for k in nd.kinds %}<th class="n">{{ k.short }}</th><th class="n">Δ semana</th>{% endfor %}</tr></thead>
+  <thead><tr><th>{{ _("Semana") }}</th>{% for k in nd.kinds %}<th class="n">{{ k.short }}</th><th class="n">{{ _("Δ semana") }}</th>{% endfor %}</tr></thead>
   <tbody>
   {% for w in nd.weeks %}
-    <tr><td class="nw">{{ w.label }}{% if w.partial %} <span class="muted small">(parcial)</span>{% endif %}</td>
+    <tr><td class="nw">{{ w.label }}{% if w.partial %} {{ _("<span class=\"muted small\">(parcial)</span>") }}{% endif %}</td>
     {% for k in nd.kinds %}{% set c = w['values'][k.module] %}
       <td class="n"><b>{{ c.v if c.v is not none else '—' }}</b></td>
       <td class="n">{% if c.delta is none %}<span class="muted">—</span>{% elif c.delta < 0 %}<span class="delta down">▼ {{ c.delta }}</span>{% elif c.delta > 0 %}<span class="delta up">▲ +{{ c.delta }}</span>{% else %}<span class="muted">= 0</span>{% endif %}</td>
@@ -505,26 +504,26 @@
 {% if nd.devices %}
 <div class="panel" style="margin-top:12px">
 <table>
-  <thead><tr><th>Equipamento</th><th>Item</th><th class="n">Início</th><th class="n">Atual</th><th class="n">Δ</th><th>Evolução</th></tr></thead>
+  <thead><tr><th>{{ _("Equipamento") }}</th><th>{{ _("Item") }}</th><th class="n">{{ _("Início") }}</th><th class="n">{{ _("Atual") }}</th><th class="n">Δ</th><th>{{ _("Evolução") }}</th></tr></thead>
   <tbody>
   {% for x in nd.devices %}
-    <tr><td class="nw">{{ x.device }}</td><td>{{ 'Peers BGP' if x.kind == 'BGP' else 'Interfaces ativas' }}</td>
+    <tr><td class="nw">{{ x.device }}</td><td>{{ _("Peers BGP") if x.kind == 'BGP' else _("Interfaces ativas") }}</td>
       <td class="n">{{ x.first }}</td><td class="n"><b>{{ x.last }}</b></td>
       <td class="n">{% if x.delta < 0 %}<span class="delta down">▼ {{ x.delta }}</span>{% elif x.delta > 0 %}<span class="delta up">▲ +{{ x.delta }}</span>{% else %}<span class="muted">= 0</span>{% endif %}</td>
       <td>{{ rxspark(x.series) }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
-{% if nd.devices_total > nd.devices | length %}<p class="muted small">Mostrando {{ nd.devices | length }} de {{ nd.devices_total }} equipamentos (os com mais pendências).</p>{% endif %}
+{% if nd.devices_total > nd.devices | length %}<p class="muted small">{{ _("Mostrando {devices} de {devices_total} equipamentos (os com mais pendências).", devices=nd.devices | length, devices_total=nd.devices_total) }}</p>{% endif %}
 </div>
 {% endif %}
 {% endif %}
 
-<h2>Situação na última verificação de cada módulo</h2>
+<h2>{{ _("Situação na última verificação de cada módulo") }}</h2>
 {% if ex.last_runs %}
 <div class="panel">
 <table>
-  <thead><tr><th>Módulo</th><th>Quando</th><th class="n">Equipamentos</th><th class="n">Inalcançáveis</th><th class="n">Críticos</th><th class="n">Alertas</th></tr></thead>
+  <thead><tr><th>{{ _("Módulo") }}</th><th>{{ _("Quando") }}</th><th class="n">{{ _("Equipamentos") }}</th><th class="n">{{ _("Inalcançáveis") }}</th><th class="n">{{ _("Críticos") }}</th><th class="n">{{ _("Alertas") }}</th></tr></thead>
   <tbody>
   {% for e in ex.last_runs %}
     <tr><td class="nw">{{ e.detail or e.module }}</td><td class="nw">{{ e.ts.replace('T', ' ')[:16] }}</td>
@@ -535,24 +534,24 @@
   </tbody>
 </table>
 </div>
-{% else %}<p class="muted">Nenhuma verificação registrada.</p>{% endif %}
+{% else %}<p class="muted">{{ _("Nenhuma verificação registrada.") }}</p>{% endif %}
 
-<h2>Eventos do período ({{ ex.events | length }}{% if ex.events | length >= 300 %}, mais recentes{% endif %})</h2>
-<div class="toolbar"><input type="search" id="q" placeholder="Filtrar por equipamento, objeto, tipo..."></div>
+<h2>{{ _("Eventos do período ({events}", events=ex.events | length) }}{% if ex.events | length >= 300 %}{{ _(", mais recentes") }}{% endif %})</h2>
+<div class="toolbar"><input type="search" id="q" placeholder="{{ _s('Filtrar por equipamento, objeto, tipo...') }}"></div>
 <div class="panel">
 <table id="events">
-  <thead><tr><th>Quando</th><th>Módulo</th><th>Equipamento</th><th>Evento</th><th>Objeto</th><th class="n">Qtd</th><th>Detalhe</th></tr></thead>
+  <thead><tr><th>{{ _("Quando") }}</th><th>{{ _("Módulo") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Evento") }}</th><th>{{ _("Objeto") }}</th><th class="n">{{ _("Qtd") }}</th><th>{{ _("Detalhe") }}</th></tr></thead>
   <tbody>
   {% for e in ex.events %}
     {% set sev = 'ok' if e.type in ('recuperado', 'acessivel') else ('critical' if e.type in ('caiu', 'inacessivel', 'desapareceu') else 'warning') %}
     <tr data-row><td class="nw">{{ e.ts.replace('T', ' ')[:16] }}</td><td>{{ e.module }}</td><td class="nw">{{ e.device }}</td>
       <td class="nw"><span class="pill {{ sev }}">{{ type_label.get(e.type, e.type) }}</span></td>
       <td class="mono">{{ e.subject }}</td><td class="n">{{ e.count }}</td><td class="muted">{{ e.detail }}</td></tr>
-  {% else %}<tr><td colspan="7" class="muted">Nenhum evento no período.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="7" class="muted">{{ _("Nenhum evento no período.") }}</td></tr>{% endfor %}
   </tbody>
 </table>
 </div>
-<p class="muted" style="margin-top:14px">Quedas = encontrado fora do ar + caiu e voltou entre verificações + novas quedas informadas pelo contador do equipamento + objetos que desapareceram + equipamento inacessível. A precisão depende da frequência das verificações: quedas que começam e terminam entre duas verificações só são vistas quando o equipamento informa uptime ou contador de transições.</p>
+<p class="muted" style="margin-top:14px">{{ _("Quedas = encontrado fora do ar + caiu e voltou entre verificações + novas quedas informadas pelo contador do equipamento + objetos que desapareceram + equipamento inacessível. A precisão depende da frequência das verificações: quedas que começam e terminam entre duas verificações só são vistas quando o equipamento informa uptime ou contador de transições.") }}</p>
 <div id="tip" class="tip" hidden></div>
 {% endblock %}
 

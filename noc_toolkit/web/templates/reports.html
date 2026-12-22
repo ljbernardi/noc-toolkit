@@ -40,7 +40,7 @@
   <button class="sec">{{ _("⬇ PDF") }}</button>
 </form>{% endif %}
 {% for S in P.sections %}
-<h3 class="psec">{{ _("{module} <span class=\"muted small\">— {v} · {new} problema(s)", module=mod_labels.get(S.module, S.module), v=S.ts.strftime('%d/%m/%Y %H:%M'), new=S.new) }}{% if S.refs %} {{ _("· {refs} já listado(s) antes", refs=S.refs) }}{% endif %} {{ _("· <a href=\"{report}\" target=\"_blank\" rel=\"noopener\">abrir relatório</a></span>", report=url_for('report_file', name=S.report)) }}</h3>
+<h3 class="psec">{{ _("{module} <span class=\"muted small\">— {v} · {new} problema(s)", module=mod_labels.get(S.module, S.module), v=S.ts|dt('datetime'), new=S.new) }}{% if S.refs %} {{ _("· {refs} já listado(s) antes", refs=S.refs) }}{% endif %} {{ _("· <a href=\"{report}\" target=\"_blank\" rel=\"noopener\">abrir relatório</a></span>", report=url_for('report_file', name=S.report)) }}</h3>
 <div class="tbl"><table><tr><th>{{ _("Severidade") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Objeto") }}</th><th>{{ _("Descrição") }}</th></tr>
 {% for p in S.rows %}{% if p.ref %}<tr class="pref"><td>{{ _("<span class=\"pill neutral\">REPETIDO</span>") }}</td><td class="nw">{{ p.device }}</td><td class="mono small">{{ p.subject }}</td><td class="small muted">{{ _("Mesmo problema já listado em <a href=\"#{id}\">{module}</a>.", id=p.ref.id, module=mod_labels.get(p.ref.module, p.ref.module)) }}</td></tr>
 {% else %}<tr id="{{ p.id }}"><td>{{ status_pill(p.severity) }}</td><td class="nw"><a href="{{ url_for('report_file', name=p.report) }}#device-{{ p.device }}" target="_blank" rel="noopener">{{ p.device }}</a></td><td class="mono small">{{ p.subject }}</td><td>{{ p.message }}{% if p.also %}<div class="small muted">{{ _("também em:") }} {% for m in p.also %}{{ mod_labels.get(m, m) }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</td></tr>{% endif %}{% endfor %}
@@ -51,7 +51,7 @@
 <h2 id="lista" style="margin-top:18px">{{ _("Relatórios") }}</h2>
 {{ pager(LP, '#lista') }}
 <div class="tbl"><table><tr><th>{{ _("Data") }}</th><th>{{ _("Relatório") }}</th><th>{{ _("Status") }}</th><th>{{ _("Resumo") }}</th><th>{{ _("Arquivos") }}</th></tr>
-{% for r in rows %}<tr><td class="nw">{{ r.ts.strftime('%d/%m/%Y %H:%M') }}</td>
+{% for r in rows %}<tr><td class="nw">{{ r.ts|dt('datetime') }}</td>
 <td><a href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">{{ r.title }}</a><div class="small muted mono">{{ r.name }}</div></td>
 <td>{{ status_pill(r.status) }}{% if r.demo %} {{ _("<span class=\"pill info\">DEMO</span>") }}{% endif %}</td>
 <td class="small">{{ ('Período ' ~ r.period ~ (' · ' ~ r.summary if r.summary else '')) if r.period else r.summary[:200] }}{{ chips(r) }}{% if r.dtags %}<div>{% for t in r.dtags[:12] %}<a class="tag" href="{{ url_for('reports', t=t) }}">#{{ t }}</a>{% endfor %}{% if r.dtags|length > 12 %} <span class="muted">+{{ r.dtags|length - 12 }}</span>{% endif %}</div>{% endif %}</td>

@@ -113,6 +113,7 @@ Aceitas em qualquer comando, antes ou depois dele (exceto `--version`, que vem a
 | `--settings ARQUIVO` | Arquivo de configurações | `config/settings.yaml` (ou `$NOC_TOOLKIT_SETTINGS`) |
 | `--inventory ARQUIVO` | Arquivo de inventário | `inventory/devices.yaml` (ou `$NOC_TOOLKIT_INVENTORY`) |
 | `-v`, `--verbose` | Mostra logs detalhados no console, inclusive o diálogo SSH com cada equipamento (o que foi enviado e lido, métodos de autenticação; senhas mascaradas). Use com `-d NOME` para diagnosticar um equipamento (o arquivo de log sempre é gravado) | desligado |
+| `--lang IDIOMA` | Idioma dos relatórios (HTML, PDF, JSON de resumo) e das mensagens desta execução: `pt_BR` ou `en`. Nas agendas, o campo `lang:` da tarefa faz o mesmo | `general.language` |
 | `--version` | Mostra a versão e sai | — |
 | `-h`, `--help` | Ajuda | — |
 
@@ -2214,8 +2215,10 @@ noc-toolkit web --host 127.0.0.1 --port 8088         # normalmente pelo systemd 
 **Idiomas (desde a 1.12.0):** o painel está em português (Brasil) e inglês. Ordem de escolha: a preferência do
 usuário (**Minha conta → Idioma**), o idioma escolhido nos links da tela de login (fica na sessão), o idioma do navegador
 (`Accept-Language`) e, por fim, `general.language` no `config/settings.yaml` (`pt_BR`, padrão, ou `en`). O manual do
-painel abre no idioma do usuário (`noc_toolkit/web/MANUAL.en.md`). Relatórios, PDFs, a linha de comando e as mensagens
-vindas dos equipamentos e do núcleo do toolkit continuam em português nesta versão (próximas fases). Traduções ficam em
+painel abre no idioma do usuário (`noc_toolkit/web/MANUAL.en.md`). Desde a 1.13.0, relatórios, PDFs, o executivo e as
+mensagens das ocorrências saem no `general.language`; `--lang` (opção global) ou o campo `lang:` de uma agenda trocam o
+idioma de uma execução. As datas seguem o idioma (pt_BR 31/12/2026 23:59; en 2026-12-31 23:59). A identidade de cada
+problema (tratativas) é calculada sobre o texto em português, então trocar o idioma não perde marcações. Traduções ficam em
 `noc_toolkit/i18n/<código>.json`; para conferir ou acrescentar um idioma, veja a seção 24 ou o README, "Traduções".
 
 **Menus do painel:** **Início**; **Equipamentos** (Coletas, Gestão de equipamentos, Relatório, Relatório

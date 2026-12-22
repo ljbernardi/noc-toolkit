@@ -22,7 +22,7 @@ footer{margin-top:14px;font-size:10.5px;color:var(--muted);border-top:1px solid 
 <header>
   <div style="display:flex;align-items:center;gap:12px">{% if org.logo %}<img class="logo" src="{{ org.logo }}" alt="">{% endif %}
     <div><div class="org">{{ org.header }}</div><h1>{{ _("Manual de operação") }}</h1></div></div>
-  <div class="meta">{{ _("NOC Automation Toolkit v{version}<br>Gerado em {v}", version=version, v=now.strftime('%d/%m/%Y %H:%M')) }}</div>
+  <div class="meta">{{ _("NOC Automation Toolkit v{version}<br>Gerado em {v}", version=version, v=now|dt('datetime')) }}</div>
 </header>
 <main class="doc">{{ body }}</main>
 <footer>{{ _("{header} · NOC Automation Toolkit v{version} · bernardi.inf.br", header=org.header, version=version) }}</footer>

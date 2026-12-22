@@ -19,7 +19,7 @@ Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Da
 
 **Quedas e flaps:** além do estado atual, o toolkit compara cada execução com a anterior e aponta o que caiu e voltou, o que sumiu e os contadores de queda que aumentaram (ver seção 6).
 
-**Idiomas:** o painel web, o manual de operação e este README estão em português (Brasil) e inglês. Cada usuário do painel escolhe o idioma em Minha conta; o padrão do sistema é `general.language` no `config/settings.yaml` (`pt_BR` ou `en`). Relatórios e a linha de comando passam a seguir o `general.language` nas próximas versões. Para acrescentar um idioma, veja [Traduções](#traduções).
+**Idiomas:** o painel web, o manual de operação e este README estão em português (Brasil) e inglês. Cada usuário do painel escolhe o idioma em Minha conta; o padrão do sistema é `general.language` no `config/settings.yaml` (`pt_BR` ou `en`). Os relatórios (HTML, PDF e o executivo) e as mensagens das ocorrências saem no idioma do `general.language`; `--lang en` na linha de comando ou `lang: en` numa agenda troca só aquela execução. As datas seguem o idioma (31/12/2026 em português, 2026-12-31 em inglês). Trocar o idioma não perde tratativas: a identidade de cada problema é calculada sobre o texto em português. Para acrescentar um idioma, veja [Traduções](#traduções).
 
 Histórico de versões: [CHANGELOG.md](CHANGELOG.md).
 
@@ -1283,6 +1283,9 @@ python3 scripts/i18n_check.py                    # resumo: traduzidos, faltando 
 python3 scripts/i18n_check.py --missing es       # lista o que ainda falta
 ```
 
-O idioma novo aparece sozinho nos links da tela de login, em Minha conta e no `general.language`. Os placeholders
+Os formatos de data do idioma ficam em `"_meta": {"formats": {...}}` (chaves `date`, `datetime`, `datetime_s`,
+`date_short`, `datetime_short`, `datetime_short_s`, no formato do `strftime`); o que faltar usa o formato brasileiro.
+
+O idioma novo aparece sozinho nos links da tela de login, em Minha conta, nas agendas e no `general.language`. Os placeholders
 (`{name}`, `{n}`...) e as tags HTML dentro dos textos precisam ser mantidos. Os testes falham se um catálogo tiver
 texto com placeholders diferentes, e o catálogo em inglês precisa estar completo.

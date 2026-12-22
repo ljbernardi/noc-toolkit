@@ -743,7 +743,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         blk = fw.blocked(request.remote_addr or "")
         if blk and request.endpoint not in ("health", "favicon"):
             until = _("sem prazo (bloqueio manual)") if blk["until"] is None else \
-                datetime.fromtimestamp(blk["until"]).strftime("%d/%m/%Y %H:%M")
+                i18n.fmt_dt(datetime.fromtimestamp(blk["until"]))
             return _blocked_page(request.remote_addr or "?", until,
                                  human(blk["until"] - time.time()) if blk["until"] else "", blk["kind"] == "manual")
         ccs = fw_policy()["geo"]["countries"]
@@ -852,23 +852,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     app.jinja_env.globals["page_url"] = page_url
 
     # ------------------------------------------------------------------ idiomas (core/i18n.py)
-    def _tpl_gettext(text: str, /, **kw: Any) -> Markup:
-        """Texto da tela traduzido. O texto e a tradução são do próprio sistema (podem ter <b>, <span>...); os
-        valores dos placeholders vêm de fora e são escapados, como no {{ }} normal."""
-        t = Markup(i18n.gettext(text))  # texto do próprio sistema (telas/catálogo); valores escapados no format  # nosec B704
-        if not kw:
-            return t
-        try:
-            return t.format(**kw)
-        except (KeyError, IndexError, ValueError):
-            return Markup(text).format(**kw)  # texto-fonte das telas; valores escapados pelo format  # nosec B704
-
-    def _tpl_gettext_s(text: str, /, **kw: Any) -> str:
-        """Para atributos (title, data-confirm...): texto simples, escapado pelo Jinja."""
-        return i18n.gettext(text, **kw)
-
-    app.jinja_env.globals.update(_=_tpl_gettext, _s=_tpl_gettext_s, html_lang=i18n.html_lang,
-                                 LANGS=i18n.available)
+    i18n.install_jinja(app.jinja_env)
 
     def _pick_lang() -> str:
         """Idioma desta requisição: o do usuário (Minha conta) → o escolhido na tela de login → o do navegador →
@@ -1190,7 +1174,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                THEME_CSS={k: theme_css(k, "panel") for k in COLOR_THEMES},
                                my_theme=(g.user.get("prefs") or {}).get("color_theme", ""),
                                my_sessions=sessions_reg.of_user(g.user["name"]), my_sid=session.get("sid"),
-                               fromts=lambda t: datetime.fromtimestamp(float(t)).strftime("%d/%m/%Y %H:%M"))
+                               fromts=lambda t: i18n.fmt_dt(datetime.fromtimestamp(float(t))))
 
     # ------------------------------------------------------------------ relatórios
     _meta_cache: dict[tuple[str, float], dict[str, Any]] = {}
@@ -1449,8 +1433,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             w.writerow(csv_row(["aberto" if p["open"] else "resolvido",
                                 "CRÍTICO" if p["severity"] == "critical" else "ALERTA",
                                 _(REPORT_MODULES.get(p["module"], p["module"])), p["device"], " ".join(p["tags"]),
-                                p["subject"], p["message"], p["count"], p["first"].strftime("%d/%m/%Y %H:%M"),
-                                p["last"].strftime("%d/%m/%Y %H:%M"), p["report"]]))
+                                p["subject"], p["message"], p["count"], i18n.fmt_dt(p["first"]),
+                                i18n.fmt_dt(p["last"]), p["report"]]))
         audit("exportar-totais", f"{len(items)} problema(s)", tags=",".join(tp["tags"]), dias=tp["days"],
               situacao=tp["sit"])
         name = f"totais_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"
@@ -1688,7 +1672,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             query = [(k, v) for k, v in query if k != "periodo"]
         from urllib.parse import urlencode
         per_txt = (_(PERIODS_REP[periodo][0]) if periodo in PERIODS_REP else
-                   f"de {de.strftime('%d/%m/%Y') if de else '…'} até {ate.strftime('%d/%m/%Y') if ate else 'hoje'}"
+                   _("de {start} até {end}", start=i18n.fmt_dt(de, "date") if de else "…",
+                     end=i18n.fmt_dt(ate, "date") if ate else _("hoje"))
                    if periodo == "datas" else "")
         return dict(qs_pairs=query, rows=rows, total=len(rows), q=q, mods=mods, mods_sel=mods_sel, tags=tags, tags_sel=tags_sel,
                     hosts=hosts, hosts_sel=hosts_sel, op=op, probs=probs, periodo=periodo,
@@ -1765,7 +1750,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         for p in items:
             w.writerow(csv_row(["CRÍTICO" if p["severity"] == "critical" else "ALERTA", p["module_label"],
                                 p["device"], p["subject"], p["message"], ", ".join(p["also_labels"]),
-                                p["ts"].strftime("%d/%m/%Y %H:%M"), p["report"]]))
+                                i18n.fmt_dt(p["ts"]), p["report"]]))
         audit("exportar-problemas", f"{len(items)} problema(s)", formato="csv", filtro="; ".join(_filter_summary(ctx)))
         name = f"problemas_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"
         return Response(buf.getvalue(), mimetype="text/csv; charset=utf-8",
@@ -1899,7 +1884,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                          "checked_report")}
         def fmt(ts: Any) -> str:
             try:
-                return datetime.fromisoformat(str(ts)).strftime("%d/%m/%Y %H:%M")
+                return i18n.fmt_dt(datetime.fromisoformat(str(ts)))
             except ValueError:
                 return ""
         out["at_iso"] = m.get("at", "")
@@ -1943,7 +1928,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         rows.sort(key=lambda r: r["at_iso"], reverse=True)
         rows.sort(key=lambda r: (0 if r["status"] == "nao_validado" else 1 if r["active"] else 2))
         rows, P = paginate(rows, _("tratativa(s)"))
-        return render_template("marks.html", rows=rows, P=P, show=show, ACTIONS=MARK_ACTIONS, MSTATUS=MARK_STATUS,
+        return render_template("marks.html", rows=rows, P=P, show=show, ACTIONS=MARK_ACTIONS, MSTATUS=i18n.lazy_dict(MARK_STATUS),
                                LV={"critical": "CRÍTICO", "warning": "ALERTA", "info": "INFO"},
                                MODLAB=i18n.lazy_dict(MODULE_LABELS), can_mark=lambda m: is_admin() or can_exec(m))
 
@@ -2084,8 +2069,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         for t in tags:
             squash.setdefault(re.sub(r"[^a-z0-9]", "", t), []).append(t)
         similar = {t: [o for o in squash[re.sub(r"[^a-z0-9]", "", t)] if o != t] for t in tags}
-        return {"groups": groups, "credentials": creds, "platforms": plats, "catalog": CATALOG,
-                "levels": LEVEL_LABEL, "tags": tags, "tag_counts": counts,
+        return {"groups": groups, "credentials": creds, "platforms": plats, "catalog": i18n.lazy_dict(CATALOG),
+                "levels": i18n.lazy_dict(LEVEL_LABEL), "tags": tags, "tag_counts": counts,
                 "tag_similar": {t: v for t, v in similar.items() if v},
                 "jump_hosts": sorted((settings().get("jump_hosts") or {}).keys())}
 
@@ -2875,7 +2860,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             except Exception as exc:  # noqa: BLE001
                 res["elapsed"] = _time.monotonic() - t0
                 msg = classify_error(exc)
-                if "Host key desconhecida" in msg:
+                if i18n.has_text(msg, N_("Host key desconhecida")):
                     msg += _(" Busque a chave em Equipamentos → Host keys → Buscar as que faltam e teste de novo.")
                 res["steps"].append(("erro", msg))
             finally:
@@ -3961,7 +3946,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                sync=server_status(fw, pol, gmeta),
                                stage_label=lambda n: stage_label(pol, n), pol=pol, pol_text=policy_text(pol),
                                pol_warns=warns, white_me=fw.whitelisted(me_ip),
-                               ts=lambda t: datetime.fromtimestamp(t).strftime("%d/%m %H:%M"))
+                               ts=lambda t: i18n.fmt_dt(datetime.fromtimestamp(t), "datetime_short"))
 
     # ------------------------------------------------------------------ coletas
     @app.route("/coletas", methods=["GET", "POST"])
@@ -4195,7 +4180,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         ticks = [{"y": Y(v), "label": fmt(v)} for v in range(0, int(top) + 1, int(step))]
         nx = 6
         xt = [{"x": X(t0 + timedelta(seconds=span * k / nx)),
-               "label": (t0 + timedelta(seconds=span * k / nx)).strftime("%d/%m" if span > 2 * 86400 else "%d/%m %H:%M")}
+               "label": i18n.fmt_dt(t0 + timedelta(seconds=span * k / nx), "date_short" if span > 2 * 86400 else "datetime_short")}
               for k in range(nx + 1)]
         return {"W": W, "H": H, "L": L, "B": B, "T": T, "series": series, "ticks": ticks, "xt": xt,
                 "omitted": max(0, len(pts) - len(jobs_)), "days": days}
@@ -4242,6 +4227,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         for flag in ("json", "pdf", "pdf_only_problems"):
             if f.get(flag) == "1":
                 job[flag] = True
+        lang = i18n.normalize(f.get("lang", ""))
+        if lang:
+            job["lang"] = lang
         if f.get("enabled") != "1":
             job["enabled"] = False
         return job

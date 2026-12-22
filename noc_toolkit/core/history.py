@@ -36,6 +36,8 @@ from typing import Any
 
 from .models import Finding, RunResult, Severity
 from .utils import format_duration
+from . import i18n
+from .i18n import msg as _
 
 TOLERANCE_S = 120  # margem para relógio/tempo de coleta
 log = logging.getLogger(__name__)
@@ -53,7 +55,7 @@ def apply_group(path: Path, group: str) -> list[str]:
     try:
         gid = grp.getgrnam(group).gr_gid
     except KeyError:
-        warns.append(f"general.state_group: o grupo '{group}' não existe neste servidor")
+        warns.append(_("general.state_group: o grupo '{group}' não existe neste servidor", group=group))
     else:
         st = path.stat()
         if st.st_gid != gid:
@@ -61,14 +63,13 @@ def apply_group(path: Path, group: str) -> list[str]:
                 os.chown(path, -1, gid)
             except OSError:
                 d = path.parent
-                warns.append(f"não consegui pôr {path.name} no grupo {group} (general.state_group) — rode uma vez: "
-                             f"sudo chgrp {group} {d} {path} && sudo chmod 2750 {d} && sudo chmod 640 {path}")
+                warns.append(_("não consegui pôr {path} no grupo {group} (general.state_group) — rode uma vez: sudo chgrp {group} {d} {path2} && sudo chmod 2750 {d} && sudo chmod 640 {path2}", path=path.name, group=group, d=d, path2=path))
         mode = stat.S_IMODE(path.stat().st_mode)
         if not mode & stat.S_IRGRP:
             try:
                 os.chmod(path, (mode | stat.S_IRGRP) & ~stat.S_IWGRP & ~stat.S_IRWXO)
             except OSError:
-                warns.append(f"não consegui dar leitura ao grupo em {path} — sudo chmod 640 {path}")
+                warns.append(_("não consegui dar leitura ao grupo em {path} — sudo chmod 640 {path}", path=path))
         dmode = stat.S_IMODE(path.parent.stat().st_mode)
         if not dmode & stat.S_IXGRP and path.parent.stat().st_gid == gid:
             try:
@@ -181,8 +182,7 @@ class HistoryStore:
                 self._event(run, module.name, dev, "credencial", "Equipamento", dev,
                             detail=f"perfil de credencial {old_cred} → {dr.credential}")
                 dr.findings.append(Finding(Severity.INFO, dev, "Credencial",
-                                           f"perfil de credencial mudou desde a última verificação: "
-                                           f"{old_cred} → {dr.credential}"))
+                                           _("perfil de credencial mudou desde a última verificação: {old_cred} → {credential}", old_cred=old_cred, credential=dr.credential)))
             objs: dict[str, tuple[str, Any]] = module.history_objects(dr)
             prev_ts = prev_dev.get("_ts")
             prev_items: dict[str, Any] = prev_dev.get("items") or {}
@@ -192,7 +192,7 @@ class HistoryStore:
                     elapsed = (run.started_at - datetime.fromisoformat(prev_ts)).total_seconds()
                 except ValueError:
                     elapsed = None
-            since = f" (última verificação há {format_duration(int(elapsed))})" if elapsed else ""
+            since = _(" (última verificação há {elapsed})", elapsed=format_duration(int(elapsed))) if elapsed else ""
 
             for key, (label, obj) in objs.items():
                 p = prev_items.get(key)
@@ -203,7 +203,8 @@ class HistoryStore:
                 flaps = getattr(obj, "flaps", None)
                 msgs: list[tuple[Severity, str]] = []
                 cat = category_of(label)
-                already_flap = any("flap" in m or "queda" in m for _, m in getattr(obj, "issues", []))
+                already_flap = any("flap" in i18n.source(m) or "queda" in i18n.source(m)
+                                   for _unused, m in getattr(obj, "issues", []))
                 came_back = up and p.get("up") and uptime is not None and uptime + TOLERANCE_S < elapsed
                 # janela em que a queda ocorreu (para cruzar com picos de CPU no executivo): entre a verificação
                 # anterior e esta; "caiu e voltou" tem a hora da volta, estimada pelo uptime
@@ -211,14 +212,13 @@ class HistoryStore:
                 if came_back:
                     back = run.started_at - timedelta(seconds=int(uptime))
                     self._event(run, module.name, dev, "caiu_e_voltou", cat, label,
-                                detail=f"ativo há {format_duration(uptime)}",
+                                detail=_("ativo há {uptime}", uptime=format_duration(uptime)),
                                 at=back.isoformat(timespec="seconds"), **when)
                     if not already_flap:
-                        msgs.append((Severity.WARNING, f"Caiu e voltou desde a última verificação: ativo há "
-                                                       f"{format_duration(uptime)}{since}"))
+                        msgs.append((Severity.WARNING, _("Caiu e voltou desde a última verificação: ativo há {uptime}{since}", uptime=format_duration(uptime), since=since)))
                 elif up and p.get("up") is False:
                     self._event(run, module.name, dev, "recuperado", cat, label)
-                    msgs.append((Severity.INFO, f"Recuperado desde a última verificação{since}"))
+                    msgs.append((Severity.INFO, _("Recuperado desde a última verificação{since}", since=since)))
                 elif not up and p.get("up"):
                     # BGP: o "Up/Down" de uma sessão caída é o tempo desde a queda → hora real da queda
                     if module.name == "bgp" and uptime is not None and 0 <= uptime <= elapsed + TOLERANCE_S:
@@ -229,7 +229,7 @@ class HistoryStore:
                     n = flaps - p["flaps"]
                     if not came_back:
                         self._event(run, module.name, dev, "novas_quedas", cat, label, count=n, **when)
-                    msgs.append((Severity.WARNING, f"{n} nova(s) queda(s) desde a última verificação{since}"))
+                    msgs.append((Severity.WARNING, _("{n} nova(s) queda(s) desde a última verificação{since}", n=n, since=since)))
                 for sev, msg in msgs:
                     if hasattr(obj, "flag"):
                         obj.flag(sev, msg)
@@ -238,7 +238,7 @@ class HistoryStore:
 
             for key, p in prev_items.items():
                 if key not in objs and p.get("up"):
-                    msg = f"Desapareceu desde a última verificação (estava ativo){since}"
+                    msg = _("Desapareceu desde a última verificação (estava ativo){since}", since=since)
                     dr.findings.append(Finding(Severity.WARNING, dr.device.name, p.get("label", key), msg))
                     self._event(run, module.name, dev, "desapareceu", category_of(p.get("label", key)),
                                 p.get("label", key))

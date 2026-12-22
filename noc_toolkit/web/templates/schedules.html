@@ -31,7 +31,7 @@
 {% for j in jobs %}<tr><td><b>{{ j.name }}</b>{% if j.description %}<div class="small muted">{{ j.description }}</div>{% endif %}</td>
 <td>{{ j.modules|join(', ') }}</td><td class="small">{{ j.filter_text }}</td><td class="mono small">{{ j.cron|join }}<br>'|safe) }}</td>
 <td><span class="pill {{ 'ok' if j.enabled else 'warning' }}">{{ _s('ativa') if j.enabled else _s('desativada') }}</span></td>
-<td class="small nw">{% set L = last_runs.get(j.name) %}{% if L %}{{ runpill(L.status) }} {{ L.start_dt.strftime('%d/%m %H:%M') }}<div class="muted">{{ origin_label(L.origin) }}</div>{% else %}{{ _("<span class=\"muted\">nenhuma registrada</span>") }}{% endif %}</td>
+<td class="small nw">{% set L = last_runs.get(j.name) %}{% if L %}{{ runpill(L.status) }} {{ L.start_dt|dt('datetime_short') }}<div class="muted">{{ origin_label(L.origin) }}</div>{% else %}{{ _("<span class=\"muted\">nenhuma registrada</span>") }}{% endif %}</td>
 {% if is_admin %}<td class="nw">{{ _("<a href=\"{name}\">editar</a> ·", name=url_for('schedule_form', name=j.name)) }}
 <form class="inline" method="post" action="{{ url_for('schedule_run', name=j.name) }}" data-confirm='{{ _s("Rodar a agenda {name} agora?", name=j.name) }}'>{{ csrf_field() }}<button class="link">{{ _("rodar agora") }}</button></form> ·
 <form class="inline" method="post" action="{{ url_for('schedule_delete', name=j.name) }}" data-confirm='{{ _s("Apagar a agenda {name}?", name=j.name) }}'>{{ csrf_field() }}<button class="link">{{ _("apagar") }}</button></form></td>{% endif %}</tr>{% endfor %}
@@ -45,7 +45,7 @@
   {% for t in dur.ticks %}<line x1="{{ dur.L }}" x2="{{ dur.W - 10 }}" y1="{{ t.y }}" y2="{{ t.y }}" class="grid"/><text x="{{ dur.L - 8 }}" y="{{ t.y + 4 }}" class="tick" text-anchor="end">{{ t.label }}</text>{% endfor %}
   {% for t in dur.xt %}<text x="{{ t.x }}" y="{{ dur.H - dur.B + 18 }}" class="tick" text-anchor="middle">{{ t.label }}</text>{% endfor %}
   {% for s in dur.series %}<polyline fill="none" stroke="{{ s.color }}" stroke-width="2" stroke-linejoin="round" points="{{ s.line }}"/>
-    {% for p in s.pts %}<g class="pt"><title>{{ s.job }} · {{ p.t.strftime('%d/%m %H:%M') }}: {{ p.v }} ({{ p.st }})</title><circle cx="{{ p.x }}" cy="{{ p.y }}" r="7" fill="transparent"/><circle cx="{{ p.x }}" cy="{{ p.y }}" r="3" fill="{{ s.color }}" class="{{ 'bad' if p.st in ('erro', 'crítico') }}"/></g>{% endfor %}
+    {% for p in s.pts %}<g class="pt"><title>{{ s.job }} · {{ p.t|dt('datetime_short') }}: {{ p.v }} ({{ p.st }})</title><circle cx="{{ p.x }}" cy="{{ p.y }}" r="7" fill="transparent"/><circle cx="{{ p.x }}" cy="{{ p.y }}" r="3" fill="{{ s.color }}" class="{{ 'bad' if p.st in ('erro', 'crítico') }}"/></g>{% endfor %}
   {% endfor %}
   </svg>
   <p class="small muted" style="margin:4px 0 0">{{ _("Cada ponto é uma execução concluída (passe o mouse para ver data, duração e resultado). Use o filtro \"Agenda\" abaixo para ver uma só.") }}</p>
@@ -58,7 +58,7 @@
 </form>{% endcall %}
 {{ pager(P, '#execucoes') }}
 <div class="tbl"><table><tr><th>{{ _("Início") }}</th><th>{{ _("Agenda") }}</th><th>{{ _("Origem") }}</th><th>{{ _("Resultado") }}</th><th>{{ _("Duração") }}</th><th>{{ _("Módulos") }}</th></tr>
-{% for r in runs %}<tr class="{{ 'sev-critical' if r.status in ('erro', 'interrompida') else '' }}"><td class="nw">{{ r.start_dt.strftime('%d/%m/%Y %H:%M:%S') }}</td><td><b>{{ r.job }}</b><div class="small muted">{{ r.filters }}</div></td>
+{% for r in runs %}<tr class="{{ 'sev-critical' if r.status in ('erro', 'interrompida') else '' }}"><td class="nw">{{ r.start_dt|dt('datetime_s') }}</td><td><b>{{ r.job }}</b><div class="small muted">{{ r.filters }}</div></td>
 <td class="small">{{ origin_label(r.origin) }}</td><td>{{ runpill(r.status) }}{% if r.reason %}<div class="small muted" style="max-width:260px">{{ r.reason }}</div>{% endif %}</td><td class="nw small">{{ '%.0f s'|format(r.seconds) if r.seconds is not none else '—' }}</td>
 <td class="small">{% for m in r.results %}<div>{{ runpill(m.status) }} {{ REPORT_MODULES.get(m.module, m.module) }}{% if m.report %} {{ _("· <a href=\"{report}\" target=\"_blank\" rel=\"noopener\">relatório</a>", report=url_for('report_file', name=m.report)) }}{% endif %} <span class="muted">{{ '%.0f s'|format(m.seconds) }}</span></div>{% else %}{{ r.modules|join(', ') }}{% endfor %}</td></tr>
 {% else %}<tr><td colspan="6" class="muted">{{ _("Nenhuma execução registrada{sel_res}. As agendas passam a registrar a partir desta versão.", sel_res=' com esse filtro' if sel_job or sel_res) }}</td></tr>{% endfor %}

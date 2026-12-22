@@ -4,7 +4,7 @@
 .diff .a{background:rgba(26,127,55,.14);display:block}.diff .r{background:rgba(207,34,46,.14);display:block}.diff .h{color:var(--muted,#667);display:block}.diff .c{display:block}
 </style>{% endblock %}
 {% block body %}
-<h1>{{ _("settings.yaml — versão de {name}", name=info.ts.strftime('%d/%m/%Y %H:%M:%S') if info.ts else info.name) }}</h1>
+<h1>{{ _("settings.yaml — versão de {name}", name=info.ts|dt('datetime_s') if info.ts else info.name) }}</h1>
 <p class="muted">{{ _("Diferença entre esta versão (<span class=\"mono\">{name}</span>", name=info.name) }}{% if info.user %}{{ _(", substituída por {user}", user=info.user) }}{% endif %}{% if info.origin %} {{ _("em {origin}", origin=info.origin) }}{% endif %}{{ _(") e o arquivo atual: <span style=\"background:rgba(207,34,46,.14)\">− só na versão</span> · <span style=\"background:rgba(26,127,55,.14)\">+ só no atual</span>.") }}</p>
 {% if diff %}<pre class="diff">{% for l in diff %}<span class="{{ 'h' if l.startswith(('---', '+++', '@@')) else 'a' if l.startswith('+') else 'r' if l.startswith('-') else 'c' }}">{{ l }}</span>{% endfor %}</pre>{% else %}<p class="flash ok">{{ _("Igual ao arquivo atual.") }}</p>{% endif %}
 <div style="margin-top:12px;display:flex;gap:8px;align-items:center">{{ _("<a class=\"btn sec\" href=\"{system_settings_page}#versoes\">Voltar</a>", system_settings_page=url_for('system_settings_page')) }}

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-theme-default="{{ theme_default | default('auto') }}">
+<html lang="{{ html_lang() }}" data-theme-default="{{ theme_default | default('auto') }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,7 +9,7 @@
 {% endif %}{% if run.filters %}<meta name="noc-filters" content="{% for k, v in run.filters.items() %}{{ k }}={{ v|join(',') }}{% if not loop.last %};{% endif %}{% endfor %}">
 {% endif %}<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <script>(function(){try{var d=document.documentElement,t=localStorage.getItem('noc-theme')||localStorage.getItem('noc-theme-default')||d.getAttribute('data-theme-default');if(t==='light'||t==='dark')d.setAttribute('data-theme',t)}catch(e){}})();</script>
-<title>{{ run.title }}{% if org and org.organization %} — {{ org.organization }}{% endif %} — {{ run.started_at.strftime('%d/%m/%Y %H:%M') }}</title>
+<title>{{ run.title }}{% if org and org.organization %} — {{ org.organization }}{% endif %} — {{ run.started_at|dt('datetime') }}</title>
 <meta name="noc-org" content="{{ header }}">
 <style>
 :root{
@@ -127,9 +127,9 @@ p.small a,.mono{overflow-wrap:anywhere}
     </div>
   </div>
   <div class="meta">
-    <button type="button" class="theme-btn" id="theme-btn">◐ Automático</button><br>
-    Gerado em {{ run.started_at | dt }} · duração {{ "%.1f"|format(run.duration) }}s<br>
-    Operador: {{ run.operator }}{% if run.filters %} · Filtros: {% for k, v in run.filters.items() %}{{ k }}={{ v|join(',') }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}
+    <button type="button" class="theme-btn" id="theme-btn">{{ _("◐ Automático") }}</button><br>
+    {{ _("Gerado em {started_at} · duração {v}s", started_at=run.started_at | dt, v="%.1f"|format(run.duration)) }}<br>
+    {{ _("Operador: {operator}", operator=run.operator) }}{% if run.filters %} {{ _("· Filtros:") }} {% for k, v in run.filters.items() %}{{ k }}={{ v|join(',') }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}
   </div>
 </header>
 <main>
@@ -139,53 +139,53 @@ p.small a,.mono{overflow-wrap:anywhere}
 {% set cfg_bad = cfg_rows | selectattr("saved_config.status", "equalto", "unsaved") | list %}
 {% set cfg_unk = cfg_rows | selectattr("saved_config.status", "equalto", "unknown") | list %}
 <section class="saved-config">
-<h2>Configuração salva (Huawei — compare configuration)</h2>
+<h2>{{ _("Configuração salva (Huawei — compare configuration)") }}</h2>
 {% if cfg_bad %}
-<p><span class="pill critical">CRÍTICO</span> {{ cfg_bad|length }} de {{ cfg_rows|length }} equipamentos Huawei com a configuração <b>não salva</b> (running ≠ startup): um reboot perde as alterações. Confira as diferenças e rode <span class="mono">save</span>.</p>
+<p>{{ _("<span class=\"pill critical\">CRÍTICO</span> {cfg_bad} de {cfg_rows} equipamentos Huawei com a configuração <b>não salva</b> (running ≠ startup): um reboot perde as alterações. Confira as diferenças e rode <span class=\"mono\">save</span>.", cfg_bad=cfg_bad|length, cfg_rows=cfg_rows|length) }}</p>
 <div class="panel"><table>
-<thead><tr><th>Equipamento</th><th>IP</th><th>Diferença</th></tr></thead>
+<thead><tr><th>{{ _("Equipamento") }}</th><th>{{ _("IP") }}</th><th>{{ _("Diferença") }}</th></tr></thead>
 <tbody>
 {% for r in cfg_bad %}<tr class="sev-critical"><td class="nw">{{ r.device.name }}</td><td class="mono">{{ r.device.host }}</td><td>{{ r.saved_config.detail }}</td></tr>
 {% endfor %}
 </tbody></table></div>
 {% else %}
-<p class="muted"><span class="pill ok">OK</span> Configuração salva em {{ cfg_rows|length - cfg_unk|length }} de {{ cfg_rows|length }} equipamento(s) Huawei verificado(s).</p>
+<p class="muted">{{ _("<span class=\"pill ok\">OK</span> Configuração salva em {cfg_rows} de {cfg_rows2} equipamento(s) Huawei verificado(s).", cfg_rows=cfg_rows|length - cfg_unk|length, cfg_rows2=cfg_rows|length) }}</p>
 {% endif %}
-{% if cfg_unk %}<p class="muted">Não verificados ({{ cfg_unk|length }}): {% for r in cfg_unk %}{{ r.device.name }} — {{ r.saved_config.detail }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+{% if cfg_unk %}<p class="muted">{{ _("Não verificados ({cfg_unk}):", cfg_unk=cfg_unk|length) }} {% for r in cfg_unk %}{{ r.device.name }} — {{ r.saved_config.detail }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
 </section>
 {% endif %}
 {% set mg_rows = [] if skip_common_sections else run.results | selectattr("mgmt") | list %}
 {% if mg_rows %}
 {% set mg_ok = mg_rows | selectattr("mgmt.status", "equalto", "ok") | list %}
 <section class="mgmt-plane" id="plano-de-gerencia">
-<h2>Plano de gerência — Telnet, HTTP/HTTPS e ACL de SSH e SNMP</h2>
-<p class="muted">Telnet, HTTP ou HTTPS habilitados = <span class="pill critical">CRÍTICO</span>; SSH/VTY ou SNMP sem ACL de origem = <span class="pill warning">ALERTA</span>. Lido da configuração (comandos só de leitura); as comunidades SNMP nunca entram no relatório.</p>
+<h2>{{ _("Plano de gerência — Telnet, HTTP/HTTPS e ACL de SSH e SNMP") }}</h2>
+<p class="muted">{{ _("Telnet, HTTP ou HTTPS habilitados = <span class=\"pill critical\">CRÍTICO</span>; SSH/VTY ou SNMP sem ACL de origem = <span class=\"pill warning\">ALERTA</span>. Lido da configuração (comandos só de leitura); as comunidades SNMP nunca entram no relatório.") }}</p>
 <div class="panel"><table>
-<thead><tr><th>Equipamento</th><th>Telnet</th><th>HTTP</th><th>HTTPS</th><th>ACL SSH</th><th>ACL SNMP</th><th>Detalhe</th></tr></thead>
+<thead><tr><th>{{ _("Equipamento") }}</th><th>{{ _("Telnet") }}</th><th>{{ _("HTTP") }}</th><th>{{ _("HTTPS") }}</th><th>{{ _("ACL SSH") }}</th><th>{{ _("ACL SNMP") }}</th><th>{{ _("Detalhe") }}</th></tr></thead>
 <tbody>
-{% macro yn(bad, good_txt="não", bad_txt="sim") %}{% if bad %}<span class="pill critical">{{ bad_txt }}</span>{% else %}<span class="pill ok">{{ good_txt }}</span>{% endif %}{% endmacro %}
+{% macro yn(bad, good_txt=_s("não"), bad_txt=_s("sim")) %}{% if bad %}<span class="pill critical">{{ bad_txt }}</span>{% else %}<span class="pill ok">{{ good_txt }}</span>{% endif %}{% endmacro %}
 {% for r in mg_ok %}{% set m = r.mgmt %}{% set crit = m.telnet or m.http or m.https %}{% set warn = (m.ssh_acl is sameas false) or (m.snmp and m.snmp_acl is sameas false) %}
 <tr class="{{ 'sev-critical' if crit else ('sev-warning' if warn else '') }}"><td class="nw">{{ r.device.name }}</td>
 <td>{{ yn(m.telnet) }}</td><td>{{ yn(m.http) }}</td><td>{{ yn(m.https) }}</td>
-<td>{% if m.ssh_acl %}<span class="pill ok">sim</span>{% else %}<span class="pill warning">não</span>{% endif %}</td>
-<td>{% if not m.snmp %}<span class="muted">sem SNMP</span>{% elif m.snmp_acl %}<span class="pill ok">sim</span>{% else %}<span class="pill warning">não</span>{% endif %}</td>
+<td>{% if m.ssh_acl %}{{ _("<span class=\"pill ok\">sim</span>") }}{% else %}{{ _("<span class=\"pill warning\">não</span>") }}{% endif %}</td>
+<td>{% if not m.snmp %}{{ _("<span class=\"muted\">sem SNMP</span>") }}{% elif m.snmp_acl %}{{ _("<span class=\"pill ok\">sim</span>") }}{% else %}{{ _("<span class=\"pill warning\">não</span>") }}{% endif %}</td>
 <td class="small muted">{% for k, v in (m.evidence or {}).items() if v %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
 {% endfor %}
 </tbody></table></div>
 {% set mg_unk = mg_rows | rejectattr("mgmt.status", "equalto", "ok") | list %}
-{% if mg_unk %}<p class="muted">Não verificados ({{ mg_unk|length }}): {% for r in mg_unk %}{{ r.device.name }} — {{ r.mgmt.detail }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+{% if mg_unk %}<p class="muted">{{ _("Não verificados ({mg_unk}):", mg_unk=mg_unk|length) }} {% for r in mg_unk %}{{ r.device.name }} — {{ r.mgmt.detail }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
 </section>
 {% endif %}
 {% set ssh_rows = [] if skip_common_sections else run.results | selectattr("ssh") | list %}
 {% if ssh_rows %}
 {% set ssh_old = ssh_rows | selectattr("ssh_legacy") | list %}
 <section class="ssh-algos">
-<h2>Algoritmos SSH negociados</h2>
-<p class="muted">{% if ssh_old %}<span class="pill warning">SHA-1</span> {{ ssh_old|length }} de {{ ssh_rows|length }} equipamentos ainda negociam algoritmos com SHA-1 — param de conectar quando o cliente SSH for atualizado (paramiko 5 / OpenSSH novo). Planeje a atualização do SSH neles.{% else %}Todos os {{ ssh_rows|length }} equipamentos negociaram algoritmos atuais (sem SHA-1).{% endif %}</p>
+<h2>{{ _("Algoritmos SSH negociados") }}</h2>
+<p class="muted">{% if ssh_old %}{{ _("<span class=\"pill warning\">SHA-1</span> {ssh_old} de {ssh_rows} equipamentos ainda negociam algoritmos com SHA-1 — param de conectar quando o cliente SSH for atualizado (paramiko 5 / OpenSSH novo). Planeje a atualização do SSH neles.", ssh_old=ssh_old|length, ssh_rows=ssh_rows|length) }}{% else %}{{ _("Todos os {ssh_rows} equipamentos negociaram algoritmos atuais (sem SHA-1).", ssh_rows=ssh_rows|length) }}{% endif %}</p>
 <details class="device"{% if ssh_old %} open{% endif %}>
-<summary><span class="name">Por equipamento</span><span class="right">{{ ssh_rows|length }} conexões</span></summary>
+<summary>{{ _("<span class=\"name\">Por equipamento</span><span class=\"right\">{ssh_rows} conexões</span>", ssh_rows=ssh_rows|length) }}</summary>
 <div class="body"><table>
-<thead><tr><th>Equipamento</th><th>Troca de chaves</th><th>Host key</th><th>Cifra</th><th>MAC</th><th>SSH do equipamento</th><th>Situação</th></tr></thead>
+<thead><tr><th>{{ _("Equipamento") }}</th><th>{{ _("Troca de chaves") }}</th><th>{{ _("Host key") }}</th><th>{{ _("Cifra") }}</th><th>{{ _("MAC") }}</th><th>{{ _("SSH do equipamento") }}</th><th>{{ _("Situação") }}</th></tr></thead>
 <tbody>
 {% for r in ssh_old + (ssh_rows | rejectattr("ssh_legacy") | list) %}
 <tr{% if r.ssh_legacy %} class="sev-warning"{% endif %}>
@@ -193,7 +193,7 @@ p.small a,.mono{overflow-wrap:anywhere}
 <td class="mono">{{ r.ssh.kex or "—" }}</td><td class="mono">{{ r.ssh.host_key or "—" }}</td>
 <td class="mono">{{ r.ssh.cipher or "—" }}</td><td class="mono">{{ r.ssh.mac or "—" }}</td>
 <td class="mono">{{ r.ssh.server or "—" }}</td>
-<td>{% if r.ssh_legacy %}<span class="pill warning">SHA-1</span> <span class="muted">{{ r.ssh_legacy|join("; ") }}</span>{% else %}<span class="pill ok">atual</span>{% endif %}</td>
+<td>{% if r.ssh_legacy %}{{ _("<span class=\"pill warning\">SHA-1</span> <span class=\"muted\">{ssh_legacy}</span>", ssh_legacy=r.ssh_legacy|join("; ")) }}{% else %}{{ _("<span class=\"pill ok\">atual</span>") }}{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody></table></div>
@@ -202,18 +202,18 @@ p.small a,.mono{overflow-wrap:anywhere}
 {% endif %}
 {% if run.suppressed %}
 <section class="suppressed" id="problemas-suprimidos">
-<h2>Problemas Suprimidos/Ignorados</h2>
-<p class="muted">Marcados como <b>ignorar</b> no painel: não contam como alerta nem entram no status deste relatório. Continuam sendo verificados a cada execução; para voltar a alertar, remova a marcação em Equipamentos → Tratativas (ou na linha abaixo, pelo painel).</p>
+<h2>{{ _("Problemas Suprimidos/Ignorados") }}</h2>
+<p class="muted">{{ _("Marcados como <b>ignorar</b> no painel: não contam como alerta nem entram no status deste relatório. Continuam sendo verificados a cada execução; para voltar a alertar, remova a marcação em Equipamentos → Tratativas (ou na linha abaixo, pelo painel).") }}</p>
 <div class="panel"><table>
-<thead><tr><th>Criticidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th><th>Ignorado por</th></tr></thead>
+<thead><tr><th>{{ _("Criticidade") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Objeto") }}</th><th>{{ _("Descrição") }}</th><th>{{ _("Ignorado por") }}</th></tr></thead>
 <tbody>
-{% for f in run.suppressed %}<tr class="sup" data-k="{{ f.key }}" data-sev="{{ f.severity.css }}"><td><span class="pill neutral" title="criticidade detectada">{{ f.severity.label }}</span></td><td class="nw">{{ f.device }}</td><td class="mono">{{ f.subject }}</td><td>{{ f.message }}</td><td class="small nw">{{ f.mark.by }}<br><span class="muted">{{ f.mark.at }}</span>{% if f.mark.comment %}<div class="muted">{{ f.mark.comment }}</div>{% endif %}</td></tr>
+{% for f in run.suppressed %}<tr class="sup" data-k="{{ f.key }}" data-sev="{{ f.severity.css }}"><td><span class="pill neutral" title="{{ _s('criticidade detectada') }}">{{ f.severity.label }}</span></td><td class="nw">{{ f.device }}</td><td class="mono">{{ f.subject }}</td><td>{{ f.message }}</td><td class="small nw">{{ f.mark.by }}<br><span class="muted">{{ f.mark.at }}</span>{% if f.mark.comment %}<div class="muted">{{ f.mark.comment }}</div>{% endif %}</td></tr>
 {% endfor %}
 </tbody></table></div>
 </section>
 {% endif %}
 </main>
-<footer>{% if header %}{{ header }} · {% endif %}NOC Automation Toolkit v{{ version }} · relatório somente leitura gerado automaticamente · <a href="https://bernardi.inf.br" rel="noopener" target="_blank" style="color:inherit">bernardi.inf.br</a></footer>
+<footer>{% if header %}{{ header }} · {% endif %}{{ _("NOC Automation Toolkit v{version} · relatório somente leitura gerado automaticamente · <a href=\"https://bernardi.inf.br\" rel=\"noopener\" target=\"_blank\" style=\"color:inherit\">bernardi.inf.br</a>", version=version) }}</footer>
 {% block scripts %}{% endblock %}
 <script>
 /* cards: a coluna fica no mínimo da largura do maior número (+ padding); cards que não cabem vão para a linha de baixo */
@@ -245,11 +245,11 @@ p.small a,.mono{overflow-wrap:anywhere}
 (function(){
   var b = document.getElementById('theme-btn'), root = document.documentElement;
   if (!b) return;
-  var label = {auto: '◐ Automático', light: '☀ Claro', dark: '☾ Escuro'}, next = {auto: 'light', light: 'dark', dark: 'auto'};
+  var label = {auto: '◐ ' + {{ _s("Automático")|tojson }}, light: '☀ ' + {{ _s("Claro")|tojson }}, dark: '☾ ' + {{ _s("Escuro")|tojson }}}, next = {auto: 'light', light: 'dark', dark: 'auto'};
   function def(){ try { return localStorage.getItem('noc-theme-default') || root.getAttribute('data-theme-default') || 'auto'; } catch (e) { return 'auto'; } }
   function cur(){ return root.getAttribute('data-theme') || 'auto'; }
   function set(t){ if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t); else root.removeAttribute('data-theme'); show(); }
-  function show(){ var t = cur(); b.textContent = label[t]; b.title = 'Tema: ' + label[t].slice(2) + ' — clique para trocar'; }
+  function show(){ var t = cur(); b.textContent = label[t]; b.title = {{ _s("Tema: {name} — clique para trocar", name="%s")|tojson }}.replace('%s', label[t].slice(2)); }
   b.addEventListener('click', function(){
     var t = next[cur()]; set(t);
     try { localStorage.setItem('noc-theme', t); } catch (e) {}

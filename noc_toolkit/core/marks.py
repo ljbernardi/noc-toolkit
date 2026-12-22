@@ -27,13 +27,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import i18n
 from .models import Finding, RunResult, Severity
+from .i18n import N_, msg as _
 
 NUM = re.compile(r"\d+(?:[.,:]\d+)*")
 LEVELS = {"critical": Severity.CRITICAL, "warning": Severity.WARNING, "info": Severity.INFO}
 ACTIONS = {"resolved": "Resolvido", "ignore": "Ignorar", "severity": "Alterar criticidade"}
-STATUS_LABEL = {"pendente": "Resolvido — aguardando validação", "validado": "Resolvido — validado",
-                "nao_validado": "Solução não validada", "ativo": "Ativo", "removido": "Removido"}
+STATUS_LABEL = {"pendente": N_("Resolvido — aguardando validação"), "validado": N_("Resolvido — validado"),
+                "nao_validado": N_("Solução não validada"), "ativo": "Ativo", "removido": "Removido"}
 MAX_TEXT = 500
 
 
@@ -42,6 +44,8 @@ def norm(message: str) -> str:
 
 
 def issue_key(module: str, device: str, subject: str, message: str) -> str:
+    # sobre o texto em português (i18n.Msg.source): a chave não muda com o idioma dos relatórios
+    subject, message = i18n.source(subject), i18n.source(message)
     raw = "\x1f".join((module, device, subject.strip(), norm(" ".join(message.split()))))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
 
@@ -51,10 +55,7 @@ def _sev_name(s: Severity) -> str:
 
 
 def _fmt(ts: str) -> str:
-    try:
-        return datetime.fromisoformat(ts).strftime("%d/%m/%Y %H:%M")
-    except (TypeError, ValueError):
-        return ""
+    return i18n.fmt_dt(ts, "datetime", empty="") if ts else ""
 
 
 class MarkStore:
@@ -98,14 +99,14 @@ class MarkStore:
     def set(self, *, key: str, module: str, device: str, subject: str, message: str, severity: str, action: str,
             by: str, report: str, level: str = "", comment: str = "") -> dict[str, Any]:
         if action not in ACTIONS:
-            raise ValueError("ação inválida")
+            raise ValueError(_("ação inválida"))
         if severity not in ("critical", "warning", "info"):
-            raise ValueError("criticidade atual inválida")
+            raise ValueError(_("criticidade atual inválida"))
         if action == "severity":
             if level not in LEVELS:
                 raise ValueError("escolha a nova criticidade")
             if level == severity:
-                raise ValueError("a nova criticidade é igual à atual")
+                raise ValueError(_("a nova criticidade é igual à atual"))
         now = datetime.now().isoformat(timespec="seconds")
         m = {"key": key, "module": module, "device": device[:MAX_TEXT], "subject": subject[:MAX_TEXT],
              "message": message[:MAX_TEXT], "severity_orig": severity, "action": action,
@@ -127,7 +128,7 @@ class MarkStore:
                 return None
             m["active"] = False
             m["status"] = "removido"
-            m["note"] = f"Marcação removida por {by} em {datetime.now().strftime('%d/%m/%Y %H:%M')}."
+            m["note"] = _("Marcação removida por {by} em {m}.", by=by, m=i18n.fmt_dt(datetime.now()))
             return dict(m)
 
     # ------------------------------------------------------------------ execução do módulo
@@ -166,7 +167,7 @@ class MarkStore:
                     elif m["action"] == "resolved" and m.get("status") == "pendente":
                         m.update(active=False, status="nao_validado", checked_report=report,
                                  checked_at=datetime.now().isoformat(timespec="seconds"),
-                                 note=f"Solução não validada, verifique o relatório {report}.")
+                                 note=_("Solução não validada, verifique o relatório {report}.", report=report))
                         f.mark = _view(m, f.severity)
                         stats["not_validated"] += 1
                     keep.append(f)
@@ -179,7 +180,7 @@ class MarkStore:
                             and m.get("key") not in present):
                         m.update(active=False, status="validado", checked_report=report,
                                  checked_at=datetime.now().isoformat(timespec="seconds"),
-                                 note=f"Solução validada: o problema não apareceu no relatório {report}.")
+                                 note=_("Solução validada: o problema não apareceu no relatório {report}.", report=report))
                         stats["validated"] += 1
         run.suppressed.sort(key=lambda f: (-int(f.severity), f.device, f.subject))
         return stats
@@ -191,8 +192,10 @@ def _view(m: dict[str, Any], orig: Severity, new: Severity | None = None) -> dic
     if new is not None:
         up = new > orig
         v.update(dir="up" if up else "down", new=new.label,
-                 tip=f"Criticidade {'aumentada' if up else 'reduzida'} de {orig.label} para {new.label} por "
-                     f"{v['by']} em {v['at']}" + (f" — {v['comment']}" if v["comment"] else ""))
+                 tip=(_("Criticidade aumentada de {orig} para {new} por {by} em {at}", orig=orig.label, new=new.label,
+                         by=v['by'], at=v['at']) if up else
+                      _("Criticidade reduzida de {orig} para {new} por {by} em {at}", orig=orig.label, new=new.label,
+                        by=v['by'], at=v['at'])) + (f" — {v['comment']}" if v["comment"] else ""))
     return v
 
 

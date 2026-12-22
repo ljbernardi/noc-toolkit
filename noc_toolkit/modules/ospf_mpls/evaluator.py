@@ -10,19 +10,20 @@ from .l2vpn import L2Pw, L2Service
 from .parsers import LdpAdjacency, LdpSession, OspfNeighbor
 from .srte_evpn import EvpnItem, SrtePolicy
 from .te_sr import SrPrefix, TeLsp
+from ...core.i18n import N_, msg as _
 
 PROTO_LABEL = {"ospf": "OSPF", "ospfv3": "OSPFv3", "isis": "IS-IS"}
 STUCK_HINT = {
-    "EXSTART": " — típico de MTU divergente ou router-id duplicado",
-    "EXCHANGE": " — típico de MTU divergente",
-    "INIT": " — hello só em um sentido (ACL, filtro ou autenticação)",
-    "LOADING": " — LSAs não sincronizam (MTU, LSA corrompido ou CPU)",
-    "ATTEMPT": " — vizinho NBMA sem resposta",
+    "EXSTART": N_(" — típico de MTU divergente ou router-id duplicado"),
+    "EXCHANGE": N_(" — típico de MTU divergente"),
+    "INIT": N_(" — hello só em um sentido (ACL, filtro ou autenticação)"),
+    "LOADING": N_(" — LSAs não sincronizam (MTU, LSA corrompido ou CPU)"),
+    "ATTEMPT": N_(" — vizinho NBMA sem resposta"),
     "DOWN": "",
 }
 ISIS_HINT = {
-    "INIT": " — hello unidirecional (MTU/padding, autenticação, nível ou área divergentes)",
-    "INITIALIZING": " — hello unidirecional (MTU/padding, autenticação, nível ou área divergentes)",
+    "INIT": N_(" — hello unidirecional (MTU/padding, autenticação, nível ou área divergentes)"),
+    "INITIALIZING": N_(" — hello unidirecional (MTU/padding, autenticação, nível ou área divergentes)"),
     "DOWN": "", "FAILED": "",
 }
 
@@ -54,7 +55,7 @@ def _named(items: Any, key: str) -> dict[str, dict]:
 
 def _flapping(obj, flap_s: int, what: str) -> None:
     if obj.uptime_seconds is not None and obj.uptime_seconds < flap_s:
-        obj.flag(Severity.WARNING, f"{what} há apenas {format_duration(obj.uptime_seconds)} (possível flap/queda)")
+        obj.flag(Severity.WARNING, _("{what} há apenas {uptime_seconds} (possível flap/queda)", what=what, uptime_seconds=format_duration(obj.uptime_seconds)))
 
 
 def _subject_igp(n: OspfNeighbor) -> str:
@@ -84,33 +85,33 @@ def _evaluate_igp(device: Device, neighbors: list[OspfNeighbor], cfg: dict, find
                 n.ignored = True
                 continue
             if n.full:
-                _flapping(n, flap_s, "Adjacência estabelecida")
+                _flapping(n, flap_s, _("Adjacência estabelecida"))
             elif proto != "isis" and n.state == "2WAY":
                 if two_way_ok:
-                    n.flag(Severity.INFO, "2-Way (normal entre DROthers em rede broadcast)")
+                    n.flag(Severity.INFO, _("2-Way (normal entre DROthers em rede broadcast)"))
                 else:
-                    n.flag(Severity.CRITICAL, "Adjacência parada em 2-Way")
+                    n.flag(Severity.CRITICAL, _("Adjacência parada em 2-Way"))
             else:
                 shown = (n.state_raw or n.state).split("/")[0]
                 hint = (ISIS_HINT if proto == "isis" else STUCK_HINT).get(n.state, "")
-                n.flag(Severity.CRITICAL, f"Adjacência {label} em {shown}{hint}")
+                hint = _(hint) if hint else ""
+                n.flag(Severity.CRITICAL, _("Adjacência {label} em {shown}{hint}", label=label, shown=shown, hint=hint))
             if exp.get("interface") and n.interface and norm_if(str(exp["interface"])) != norm_if(n.interface):
-                n.flag(Severity.WARNING, f"Vizinho em {n.interface}, esperado em {exp['interface']} "
-                                         f"(caminho alternativo?)")
+                n.flag(Severity.WARNING, _("Vizinho em {interface}, esperado em {interface2} (caminho alternativo?)", interface=n.interface, interface2=exp['interface']))
         found = {normalize_ip(n.router_id) for n in mine}
-        for (k, _), e in expected.items():
+        for (k, _unused), e in expected.items():
             if k not in found and not _disabled(e):
                 desc = f" ({e['description']})" if e.get("description") else ""
                 findings.append(Finding(Severity.CRITICAL, device.name,
                                         f"{label} {e.get(key_name) or e.get('router_id')}{desc}",
-                                        f"Vizinho {label} esperado não encontrado"))
+                                        _("Vizinho {label} esperado não encontrado", label=label)))
         up = [n for n in mine if n.full and not n.ignored]
         if pv.get("min_neighbors") is not None and len(up) < int(pv["min_neighbors"]):
             findings.append(Finding(Severity.CRITICAL, device.name, label,
-                                    f"{len(up)} adjacência(s) {label} ativas, mínimo esperado {pv['min_neighbors']}"))
+                                    _("{n} adjacência(s) {label} ativas, mínimo esperado {min_neighbors}", n=len(up), label=label, min_neighbors=pv['min_neighbors'])))
     if "ospf" in collected and not any(n.protocol == "ospf" for n in neighbors) \
             and not (device.vars.get("ospf") or {}).get("optional"):
-        findings.append(Finding(Severity.WARNING, device.name, "OSPF", "Nenhum vizinho OSPF encontrado"))
+        findings.append(Finding(Severity.WARNING, device.name, "OSPF", _("Nenhum vizinho OSPF encontrado")))
 
 
 # =========================================================================== LDP
@@ -136,18 +137,18 @@ def _evaluate_ldp(device: Device, neighbors: list[OspfNeighbor], sessions: list[
             s.ignored = True
             continue
         if not s.operational:
-            s.flag(Severity.CRITICAL, f"Sessão LDP em {s.state_raw or s.state}")
+            s.flag(Severity.CRITICAL, _("Sessão LDP em {state}", state=s.state_raw or s.state))
         else:
-            _flapping(s, flap_s, "Sessão LDP estabelecida")
+            _flapping(s, flap_s, _("Sessão LDP estabelecida"))
     found = {normalize_ip(s.peer) for s in sessions}
-    for (k, _), e in expected.items():
+    for (k, _unused), e in expected.items():
         if k not in found and not _disabled(e):
             desc = f" ({e['description']})" if e.get("description") else ""
             findings.append(Finding(Severity.CRITICAL, device.name, f"LDP {e['lsr_id']}{desc}",
-                                    "Sessão LDP esperada não encontrada"))
+                                    _("Sessão LDP esperada não encontrada")))
     if lv.get("required") and not any(s.operational for s in sessions):
         findings.append(Finding(Severity.CRITICAL, device.name, "LDP",
-                                "Nenhuma sessão LDP operacional (ldp.required no inventário)"))
+                                _("Nenhuma sessão LDP operacional (ldp.required no inventário)")))
 
     # ---- sincronismo IGP x LDP
     operational = {normalize_ip(s.peer) for s in sessions if s.operational}
@@ -173,12 +174,10 @@ def _evaluate_ldp(device: Device, neighbors: list[OspfNeighbor], sessions: list[
         if not relevant or k in sync_exclude or norm_if(n.interface) in if_exclude:
             continue
         if n.ldp_peer is False and cfg.get("check_ldp_ospf_sync", True):
-            n.flag(Severity.WARNING, "IGP Full sem sessão LDP operacional com o mesmo router-id "
-                                     "(risco de blackhole de label)")
+            n.flag(Severity.WARNING, _("IGP Full sem sessão LDP operacional com o mesmo router-id (risco de blackhole de label)"))
         elif n.ldp_adjacency is False and norm_if(n.interface) not in warned_ifaces:
             warned_ifaces.add(norm_if(n.interface))
-            n.flag(Severity.WARNING, f"Adjacência {PROTO_LABEL[n.protocol]} em {n.interface} sem adjacência LDP "
-                                     f"no enlace (tráfego rotulado pode desviar ou ser descartado)")
+            n.flag(Severity.WARNING, _("Adjacência {protocol} em {interface} sem adjacência LDP no enlace (tráfego rotulado pode desviar ou ser descartado)", protocol=PROTO_LABEL[n.protocol], interface=n.interface))
 
 
 # =========================================================================== RSVP-TE
@@ -193,18 +192,18 @@ def _evaluate_te(device: Device, lsps: list[TeLsp], cfg: dict, findings: list[Fi
             t.ignored = True
             continue
         if t.state == "ADMINDOWN":
-            t.flag(Severity.INFO, "Túnel/LSP desativado administrativamente")
+            t.flag(Severity.INFO, _("Túnel/LSP desativado administrativamente"))
         elif not t.is_up:
-            t.flag(Severity.CRITICAL, f"LSP RSVP-TE down{f' (para {t.destination})' if t.destination else ''}")
+            t.flag(Severity.CRITICAL, _("LSP RSVP-TE down{v}", v=_(" (para {dest})", dest=t.destination) if t.destination else ''))
         else:
             if t.on_secondary:
-                t.flag(Severity.WARNING, f"LSP usando caminho de proteção ({t.active_path}) — primário indisponível")
+                t.flag(Severity.WARNING, _("LSP usando caminho de proteção ({active_path}) — primário indisponível", active_path=t.active_path))
             _flapping(t, flap_s, "LSP estabelecida")
     names = {t.name.lower() for t in lsps}
     for key, e in expected.items():
         if key not in names and not _disabled(e):
             findings.append(Finding(Severity.CRITICAL, device.name, f"TE {e['name']}",
-                                    "LSP RSVP-TE esperada não encontrada"))
+                                    _("LSP RSVP-TE esperada não encontrada")))
 
 
 # =========================================================================== SR-MPLS
@@ -215,12 +214,12 @@ def _evaluate_sr(device: Device, prefixes: list[SrPrefix], findings: list[Findin
         pfx = str(e["prefix"]) if "/" in str(e["prefix"]) else f"{e['prefix']}/32"
         if pfx not in have and not _disabled(e):
             findings.append(Finding(Severity.CRITICAL, device.name, f"SR {pfx}",
-                                    "Prefix-SID esperado ausente na tabela SR-MPLS"))
+                                    _("Prefix-SID esperado ausente na tabela SR-MPLS")))
     if sv.get("min_prefixes") is not None and len(have) < int(sv["min_prefixes"]):
         findings.append(Finding(Severity.WARNING, device.name, "SR-MPLS",
-                                f"{len(have)} prefixo(s) com SID, mínimo esperado {sv['min_prefixes']}"))
+                                _("{n} prefixo(s) com SID, mínimo esperado {min_prefixes}", n=len(have), min_prefixes=sv['min_prefixes'])))
     if sv.get("required") and not have:
-        findings.append(Finding(Severity.CRITICAL, device.name, "SR-MPLS", "Nenhum prefix-SID na tabela SR-MPLS"))
+        findings.append(Finding(Severity.CRITICAL, device.name, "SR-MPLS", _("Nenhum prefix-SID na tabela SR-MPLS")))
 
 
 # =========================================================================== L2VPN
@@ -236,27 +235,27 @@ def _evaluate_l2(device: Device, services: list[L2Service], pws: list[L2Pw], cfg
         if s.name.lower() in ignore:
             s.ignored = True
         elif s.state == "DOWN":
-            s.flag(Severity.CRITICAL, f"{s.service_type.upper()} {s.name} down")
+            s.flag(Severity.CRITICAL, _("{service_type} {s} down", service_type=s.service_type.upper(), s=s.name))
     for p in pws:
         kind = p.service_type.upper()
         if p.service.lower() in ignore:
             p.ignored = True
             continue
         if p.state == "ADMINDOWN":
-            p.flag(Severity.INFO, f"PW {kind} desativado administrativamente")
+            p.flag(Severity.INFO, _("PW {kind} desativado administrativamente", kind=kind))
         elif p.state == "STANDBY":
-            p.flag(Severity.INFO, f"PW {kind} em standby (redundância)")
+            p.flag(Severity.INFO, _("PW {kind} em standby (redundância)", kind=kind))
         elif not p.is_up:
-            p.flag(Severity.CRITICAL, f"PW {kind} down ({p.state_raw})")
+            p.flag(Severity.CRITICAL, _("PW {kind} down ({state_raw})", kind=kind, state_raw=p.state_raw))
         else:
             _flapping(p, flap_s, f"PW {kind} estabelecido")
         if p.flaps is not None and p.flaps >= max_flaps:
-            p.flag(Severity.WARNING, f"{p.flaps} transições para Up desde a criação/limpeza (PW instável)")
+            p.flag(Severity.WARNING, _("{flaps} transições para Up desde a criação/limpeza (PW instável)", flaps=p.flaps))
     names = {s.name.lower() for s in services} | {p.service.lower() for p in pws}
     for key, e in expected.items():
         if key not in names and not _disabled(e):
             findings.append(Finding(Severity.CRITICAL, device.name, f"L2VPN {e['name']}",
-                                    "Serviço VPLS/VPWS esperado não encontrado"))
+                                    _("Serviço VPLS/VPWS esperado não encontrado")))
 
 
 # =========================================================================== SR-TE
@@ -271,19 +270,18 @@ def _evaluate_srte(device: Device, policies: list[SrtePolicy], cfg: dict, findin
             p.ignored = True
             continue
         if p.admin == "DOWN":
-            p.flag(Severity.INFO, "SR-TE policy desativada administrativamente")
+            p.flag(Severity.INFO, _("SR-TE policy desativada administrativamente"))
         elif not p.is_up:
-            p.flag(Severity.CRITICAL, f"SR-TE policy down (color {p.color or '?'} → {p.endpoint or '?'})")
+            p.flag(Severity.CRITICAL, _("SR-TE policy down (color {v} → {v2})", v=p.color or '?', v2=p.endpoint or '?'))
         else:
             if p.active_preference is not None and p.best_preference and p.active_preference < p.best_preference:
-                p.flag(Severity.WARNING, f"Candidate path ativo (preferência {p.active_preference}) não é o de maior "
-                                         f"preferência ({p.best_preference}) — caminho preferido indisponível")
+                p.flag(Severity.WARNING, _("Candidate path ativo (preferência {active_preference}) não é o de maior preferência ({best_preference}) — caminho preferido indisponível", active_preference=p.active_preference, best_preference=p.best_preference))
             _flapping(p, flap_s, "SR-TE policy operacional")
     keys = {p.key.lower() for p in policies}
     for key, e in expected.items():
         if key not in keys and not _disabled(e):
             findings.append(Finding(Severity.CRITICAL, device.name, f"SR-TE {e['name']}",
-                                    "SR-TE policy esperada não encontrada"))
+                                    _("SR-TE policy esperada não encontrada")))
 
 
 # =========================================================================== EVPN
@@ -299,19 +297,19 @@ def _evaluate_evpn(device: Device, items: list[EvpnItem], cfg: dict, findings: l
             continue
         if i.kind == "bgp":
             if not i.is_up:
-                i.flag(Severity.CRITICAL, f"Sessão BGP EVPN em {i.state_raw or 'down'}")
+                i.flag(Severity.CRITICAL, _("Sessão BGP EVPN em {down}", down=i.state_raw or 'down'))
             else:
-                _flapping(i, flap_s, "Sessão BGP EVPN estabelecida")
+                _flapping(i, flap_s, _("Sessão BGP EVPN estabelecida"))
         elif i.state == "DOWN":
-            i.flag(Severity.CRITICAL, f"Instância EVPN sem interfaces ativas ({i.state_raw})")
+            i.flag(Severity.CRITICAL, _("Instância EVPN sem interfaces ativas ({state_raw})", state_raw=i.state_raw))
         elif i.state == "DEGRADED":
             extra = f": {', '.join(i.down_interfaces)}" if i.down_interfaces else ""
-            i.flag(Severity.WARNING, f"Instância EVPN degradada ({i.state_raw}){extra}")
+            i.flag(Severity.WARNING, _("Instância EVPN degradada ({state_raw}){extra}", state_raw=i.state_raw, extra=extra))
     names = {i.name.lower() for i in items}
     for key, e in expected.items():
         if key not in names and not _disabled(e):
             findings.append(Finding(Severity.CRITICAL, device.name, f"EVPN {e['name']}",
-                                    "Instância/sessão EVPN esperada não encontrada"))
+                                    _("Instância/sessão EVPN esperada não encontrada")))
 
 
 # =========================================================================== entrada
@@ -349,5 +347,5 @@ def evaluate(device: Device, neighbors: list[OspfNeighbor], sessions: list[LdpSe
     for msg in unrecognized or []:
         findings.append(Finding(Severity.WARNING, device.name, "parser", msg))
     for err in command_errors or []:
-        findings.append(Finding(Severity.INFO, device.name, "comando", err))
+        findings.append(Finding(Severity.INFO, device.name, _("comando"), err))
     return findings

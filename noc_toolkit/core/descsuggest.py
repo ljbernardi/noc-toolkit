@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
+from .i18n import fmt_dt, msg as _
 
 PLACEHOLDER = "<DESCRICAO>"
 SUFFIX = ".descricoes.txt"
@@ -41,7 +42,7 @@ def interface_commands(platform: str, interfaces: list[str]) -> list[str]:
         out = ["system-view"]
         for i in interfaces:
             out += [f"interface {i}", f" description {d}", " quit"]
-        return out + ["# VRP8 (NE40/NE8000/CX600): rode 'commit' antes do 'return'", "return", "save"]
+        return out + [_("# VRP8 (NE40/NE8000/CX600): rode 'commit' antes do 'return'"), "return", "save"]
     if platform in ("cisco_ios", "cisco_xe", "cisco_nxos"):
         out = ["configure terminal"]
         for i in interfaces:
@@ -62,7 +63,7 @@ def interface_commands(platform: str, interfaces: list[str]) -> list[str]:
         return out + ["# confira o nome da interface no formato do DmOS (ex.: gigabit-ethernet-1/1/1)", "commit", "end"]
     if platform == "extreme_exos":
         return [f"configure ports {i} description-string {_q(d)}" for i in interfaces] + ["save configuration"]
-    return [f"# plataforma '{platform}' sem modelo de comando — interface {i}: {d}" for i in interfaces]
+    return [_("# plataforma '{platform}' sem modelo de comando — interface {i}: {d}", platform=platform, i=i, d=d) for i in interfaces]
 
 
 # ---------------------------------------------------------------------------- peers BGP
@@ -89,7 +90,7 @@ def bgp_commands(platform: str, peers: list, local_as: str | None) -> list[str]:
                 out += [_peer_note(p), f"{ind}peer {p.address} description {d}"]
             if vrf != "default":
                 out.append("  quit")
-        return out + [" quit", "# VRP8 (NE40/NE8000/CX600): rode 'commit' antes do 'return'", "return", "save"]
+        return out + [" quit", _("# VRP8 (NE40/NE8000/CX600): rode 'commit' antes do 'return'"), "return", "save"]
     if platform in ("cisco_ios", "cisco_xe"):
         out = ["configure terminal", f"router bgp {asn}"]
         for vrf, fam in keys:
@@ -110,7 +111,7 @@ def bgp_commands(platform: str, peers: list, local_as: str | None) -> list[str]:
             for p in by_vrf[(vrf, fam)]:
                 out += [_peer_note(p), f"{base} group <GRUPO> neighbor {p.address} description {_q(d)}"]
         return out + ["commit check", "commit", "exit"]
-    return [f"{_peer_note(p)} — plataforma '{platform}' sem modelo de comando" for p in peers]
+    return [_("{p} — plataforma '{platform}' sem modelo de comando", p=_peer_note(p), platform=platform) for p in peers]
 
 
 # ---------------------------------------------------------------------------- arquivo
@@ -129,28 +130,28 @@ def build(module_name: str, run, enabled: bool = True, header: str = "") -> str 
             if not items:
                 continue
             lines = bgp_commands(dev.platform, items, (r.data.get("meta") or {}).get("local_as"))
-            what = f"{len(items)} peer(s) BGP sem descrição"
+            what = _("{n} peer(s) BGP sem descrição", n=len(items))
         else:
             items = r.data.get("nodesc_ifs", [])
             if not items:
                 continue
             lines = interface_commands(dev.platform, items)
-            what = f"{len(items)} interface(s) ativa(s) sem descrição"
+            what = _("{n} interface(s) ativa(s) sem descrição", n=len(items))
         total += len(items)
         head = f"# {'=' * 76}\n# {dev.name} ({dev.host}) · {VENDOR.get(dev.platform, dev.platform)} · {what}\n# {'=' * 76}"
         blocks.append(head + "\n" + "\n".join(lines))
     if not blocks:
         return None
-    kind = "peers BGP" if module_name == "bgp" else "interfaces ativas"
+    kind = _("peers BGP") if module_name == "bgp" else _("interfaces ativas")
     lines_head = [
         *([f"# {header}"] if header else []),
-        f"# Comandos sugeridos — {kind} sem descrição",
-        f"# Execução: {run.started_at:%d/%m/%Y %H:%M} · {total} item(ns) em {len(blocks)} equipamento(s)"
-        + (" · DEMONSTRAÇÃO" if run.demo else ""),
+        _("# Comandos sugeridos — {kind} sem descrição", kind=kind),
+        _("# Execução: {started_at} · {total} item(ns) em {n} equipamento(s)", started_at=fmt_dt(run.started_at), total=total, n=len(blocks))
+        + (_(" · DEMONSTRAÇÃO") if run.demo else ""),
         "#",
-        f"# Rascunho para a janela de manutenção: troque {PLACEHOLDER} pelo texto (destino, circuito, cliente, AS).",
-        "# O noc-toolkit NÃO aplica nada. Linhas com '#' são comentários deste arquivo: não cole no equipamento.",
-        "# Confira cada bloco antes de aplicar e salve a configuração no final.",
+        _("# Rascunho para a janela de manutenção: troque {placeholder} pelo texto (destino, circuito, cliente, AS).", placeholder=PLACEHOLDER),
+        _("# O noc-toolkit NÃO aplica nada. Linhas com '#' são comentários deste arquivo: não cole no equipamento."),
+        _("# Confira cada bloco antes de aplicar e salve a configuração no final."),
         "",
     ]
     return "\n".join(lines_head) + "\n" + "\n\n".join(blocks) + "\n"

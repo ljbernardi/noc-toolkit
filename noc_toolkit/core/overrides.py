@@ -15,22 +15,23 @@ import logging
 from typing import Any
 
 from .models import Finding, Severity
+from .i18n import N_, msg as _
 
 log = logging.getLogger(__name__)
 
 LEVELS = {"critical": Severity.CRITICAL, "warning": Severity.WARNING, "info": Severity.INFO, "ok": Severity.OK}
-LEVEL_LABEL = {"critical": "CRÍTICO", "warning": "ALERTA", "info": "INFO", "ok": "OK (ignorar)"}
+LEVEL_LABEL = {"critical": N_("CRÍTICO"), "warning": N_("ALERTA"), "info": "INFO", "ok": N_("OK (ignorar)")}
 
 # itens com código estável (o assunto livre também vale)
 CATALOG = {
-    "mgmt.telnet": "Telnet habilitado (system)",
-    "mgmt.http": "HTTP habilitado (system)",
-    "mgmt.https": "HTTPS habilitado (system)",
-    "mgmt.ssh_acl": "SSH/VTY sem ACL (system)",
-    "mgmt.snmp_acl": "SNMP sem ACL (system)",
-    "config.nao_salva": "Configuração não salva (Huawei)",
-    "if.sem_descricao": "Interfaces ativas sem descrição (environment)",
-    "bgp.sem_descricao": "Peers BGP sem descrição (bgp)",
+    "mgmt.telnet": N_("Telnet habilitado (system)"),
+    "mgmt.http": N_("HTTP habilitado (system)"),
+    "mgmt.https": N_("HTTPS habilitado (system)"),
+    "mgmt.ssh_acl": N_("SSH/VTY sem ACL (system)"),
+    "mgmt.snmp_acl": N_("SNMP sem ACL (system)"),
+    "config.nao_salva": N_("Configuração não salva (Huawei)"),
+    "if.sem_descricao": N_("Interfaces ativas sem descrição (environment)"),
+    "bgp.sem_descricao": N_("Peers BGP sem descrição (bgp)"),
 }
 
 
@@ -61,6 +62,6 @@ def apply(findings: list[Finding], vars_: dict[str, Any]) -> list[Finding]:
             continue
         new = LEVELS[lv]
         if new != f.severity:
-            f.message += f" [criticidade ajustada no inventário: {f.severity.label} → {new.label}]"
+            f.message += _(" [criticidade ajustada no inventário: {label} → {label2}]", label=f.severity.label, label2=new.label)
             f.severity = new
     return findings

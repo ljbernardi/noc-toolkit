@@ -19,6 +19,7 @@ from ...core.models import Severity
 from ...core.utils import looks_like_ip, parse_duration
 from ..bgp.parsers import parse_cisco_summary, parse_huawei_peers
 from .parsers import _Flaggable
+from ...core.i18n import msg as _
 
 
 # =========================================================================== SR-TE
@@ -195,16 +196,16 @@ def parse_junos_evpn_instance(output: str) -> list[EvpnItem]:
         elif total and up < total:
             i.state, i.state_raw = "DEGRADED", f"{up}/{total} interfaces up"
         else:
-            i.state_raw = f"{up}/{total} interfaces up" if total else "sem interfaces locais"
+            i.state_raw = _("{up}/{total} interfaces up", up=up, total=total) if total else _("sem interfaces locais")
     return out
 
 
 def parse_bgp_evpn_peers(platform: str, output: str) -> list[EvpnItem]:
     """Sessões BGP EVPN (plano de controle) a partir de `display bgp evpn peer` / `show bgp l2vpn evpn summary`."""
     if platform == "huawei":
-        peers, _ = parse_huawei_peers(output, "evpn")
+        peers, _unused = parse_huawei_peers(output, "evpn")
     else:
-        peers, _ = parse_cisco_summary(output)
+        peers, _unused = parse_cisco_summary(output)
     return [EvpnItem(name=p.address, kind="bgp", state="UP" if p.established else "DOWN", state_raw=p.state,
                      uptime_seconds=p.uptime_seconds) for p in peers if not p.admin_down]
 

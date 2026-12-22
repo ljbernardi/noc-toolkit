@@ -2,7 +2,7 @@
 {% from "_sample.html" import sample_link with context %}
 {% from "_marks.html" import fpill, fnote %}
 {% macro n(v) -%}{%- if v is none -%}—{%- else -%}{{ "{:,}".format(v).replace(",", ".") }}{%- endif -%}{%- endmacro %}
-{% macro dbm(v) -%}{%- if v is none -%}—{%- elif v <= -30 -%}sem luz{%- else -%}{{ "%.2f"|format(v) }}{%- endif -%}{%- endmacro %}
+{% macro dbm(v) -%}{%- if v is none -%}—{%- elif v <= -30 -%}{{ _("sem luz") }}{%- else -%}{{ "%.2f"|format(v) }}{%- endif -%}{%- endmacro %}
 {% macro statuspill(s) -%}<span class="pill {{ s.css }}">{{ s.label }}</span>{%- endmacro %}
 {% macro rxbar(o) -%}
   {%- set lo = o.th.get('rx_low_alarm', cfg.rx_low_critical) -%}
@@ -10,7 +10,7 @@
   {%- if o.rx_dbm is not none and hi > lo -%}
     {%- set pos = ((o.rx_dbm - lo) / (hi - lo) * 100) -%}
     {%- set pos = [[pos, 0] | max, 100] | min -%}
-    <div class="range" title="Faixa do módulo: {{ '%.1f'|format(lo) }} a {{ '%.1f'|format(hi) }} dBm">
+    <div class="range" title="{{ _s('Faixa do módulo: {lo} a {hi} dBm', lo='%.1f'|format(lo), hi='%.1f'|format(hi)) }}">
       <div class="track"></div><div class="dot {{ o.severity.css }}" style="left:calc({{ pos }}% - 5px)"></div>
     </div>
   {%- endif -%}
@@ -23,32 +23,32 @@
   {%- else -%}<span class="muted">—</span>{%- endif -%}
 {%- endmacro %}
 {% block content %}
-{% if run.demo %}<div class="banner demo">Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado. Os contadores "anteriores" são simulados 4 horas antes.</div>{% endif %}
+{% if run.demo %}<div class="banner demo">{{ _("Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado. Os contadores \"anteriores\" são simulados 4 horas antes.") }}</div>{% endif %}
 {% set sev = run.severity %}
 <div class="banner {{ sev.css }}">
-  {% if sev.name == 'CRITICAL' %}Status geral: CRÍTICO — {{ summary.critical }} ocorrência(s) crítica(s) exigem ação.
-  {% elif sev.name == 'WARNING' %}Status geral: ALERTA — {{ summary.warning }} ponto(s) de atenção.
-  {% else %}Status geral: OK — fontes, ventiladores, temperaturas, ópticos e interfaces dentro dos limites.{% endif %}
+  {% if sev.name == 'CRITICAL' %}{{ _("Status geral: CRÍTICO — {critical} ocorrência(s) crítica(s) exigem ação.", critical=summary.critical) }}
+  {% elif sev.name == 'WARNING' %}{{ _("Status geral: ALERTA — {warning} ponto(s) de atenção.", warning=summary.warning) }}
+  {% else %}{{ _("Status geral: OK — fontes, ventiladores, temperaturas, ópticos e interfaces dentro dos limites.") }}{% endif %}
 </div>
 
 <div class="cards">
-  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">Equipamentos sem problemas</div></div>
-  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">Inalcançáveis / erro</div></div>
-  <div class="card {{ 'critical' if summary.psu_bad else 'ok' }}"><div class="v">{{ summary.psu_bad }}/{{ summary.psu_total }}</div><div class="l">Fontes com problema</div></div>
-  <div class="card {{ 'critical' if summary.fan_bad else 'ok' }}"><div class="v">{{ summary.fan_bad }}/{{ summary.fan_total }}</div><div class="l">Ventiladores com problema</div></div>
-  <div class="card {{ 'warning' if summary.temp_bad else 'ok' }}"><div class="v">{{ summary.temp_bad }}/{{ summary.temp_total }}</div><div class="l">Sensores acima do limite{% if summary.temp_max %}<br><span class="muted">máx. {{ '%.0f'|format(summary.temp_max[0]) }} °C · {{ summary.temp_max[1] }}</span>{% endif %}</div></div>
-  <div class="card {{ 'warning' if summary.optics_bad else 'ok' }}"><div class="v">{{ summary.optics_bad }}/{{ summary.optics_total }}</div><div class="l">Ópticos fora da faixa<br><span class="muted">{{ summary.no_light }} sem luz</span></div></div>
-  <div class="card {{ 'warning' if summary.ifs_bad else 'ok' }}"><div class="v">{{ summary.ifs_bad }}</div><div class="l">Interfaces com erros/CRC<br><span class="muted">{{ summary.ifs_total }} interfaces físicas</span></div></div>
-  <a class="card {{ 'warning' if summary.if_nodesc else 'ok' }}" href="#sem-descricao" style="text-decoration:none;color:inherit"><div class="v">{{ summary.if_nodesc }}</div><div class="l">Interfaces ativas sem descrição<br><span class="muted">{{ summary.if_nodesc_devices }} equipamento(s)</span></div></a>
-  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
-  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
+  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">{{ _("Equipamentos sem problemas") }}</div></div>
+  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">{{ _("Inalcançáveis / erro") }}</div></div>
+  <div class="card {{ 'critical' if summary.psu_bad else 'ok' }}"><div class="v">{{ summary.psu_bad }}/{{ summary.psu_total }}</div><div class="l">{{ _("Fontes com problema") }}</div></div>
+  <div class="card {{ 'critical' if summary.fan_bad else 'ok' }}"><div class="v">{{ summary.fan_bad }}/{{ summary.fan_total }}</div><div class="l">{{ _("Ventiladores com problema") }}</div></div>
+  <div class="card {{ 'warning' if summary.temp_bad else 'ok' }}"><div class="v">{{ summary.temp_bad }}/{{ summary.temp_total }}</div><div class="l">{{ _("Sensores acima do limite") }}{% if summary.temp_max %}{{ _("<br><span class=\"muted\">máx. {v} °C · {temp_max}</span>", v='%.0f'|format(summary.temp_max[0]), temp_max=summary.temp_max[1]) }}{% endif %}</div></div>
+  <div class="card {{ 'warning' if summary.optics_bad else 'ok' }}"><div class="v">{{ summary.optics_bad }}/{{ summary.optics_total }}</div><div class="l">{{ _("Ópticos fora da faixa<br><span class=\"muted\">{no_light} sem luz</span>", no_light=summary.no_light) }}</div></div>
+  <div class="card {{ 'warning' if summary.ifs_bad else 'ok' }}"><div class="v">{{ summary.ifs_bad }}</div><div class="l">{{ _("Interfaces com erros/CRC<br><span class=\"muted\">{ifs_total} interfaces físicas</span>", ifs_total=summary.ifs_total) }}</div></div>
+  <a class="card {{ 'warning' if summary.if_nodesc else 'ok' }}" href="#sem-descricao" style="text-decoration:none;color:inherit"><div class="v">{{ summary.if_nodesc }}</div><div class="l">{{ _("Interfaces ativas sem descrição<br><span class=\"muted\">{if_nodesc_devices} equipamento(s)</span>", if_nodesc_devices=summary.if_nodesc_devices) }}</div></a>
+  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">{{ _("Ocorrências críticas") }}</div></div>
+  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">{{ _("Alertas") }}</div></div>
 </div>
 
-<h2>Ocorrências</h2>
+<h2>{{ _("Ocorrências") }}</h2>
 {% set issues = run.findings | selectattr('shown') | list %}
 {% if issues %}
 <div class="panel"><table>
-  <thead><tr><th>Severidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th></tr></thead>
+  <thead><tr><th>{{ _("Severidade") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Objeto") }}</th><th>{{ _("Descrição") }}</th></tr></thead>
   <tbody>
   {% for f in issues %}
     <tr class="sev-{{ f.severity.css }}" data-k="{{ f.key }}"><td>{{ fpill(f) }}</td>
@@ -57,13 +57,13 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% else %}<p class="muted">Nenhuma ocorrência crítica ou de alerta.</p>{% endif %}
+{% else %}<p class="muted">{{ _("Nenhuma ocorrência crítica ou de alerta.") }}</p>{% endif %}
 
 {% set bad_optics = [] %}{% for r in run.results %}{% for o in r.data.get('optics', []) %}{% if o.severity.value >= 2 %}{% set _ = bad_optics.append((r.device.name, o)) %}{% endif %}{% endfor %}{% endfor %}
-<h2>Ópticos fora da faixa ou com pouca margem</h2>
+<h2>{{ _("Ópticos fora da faixa ou com pouca margem") }}</h2>
 {% if bad_optics %}
 <div class="panel"><table>
-  <thead><tr><th>Status</th><th>Equipamento</th><th>Interface</th><th class="n">Rx (dBm)</th><th>Posição na faixa</th><th class="n">Tx (dBm)</th><th class="n">Temp. (°C)</th><th class="n">Margem Rx</th><th>Motivo</th></tr></thead>
+  <thead><tr><th>{{ _("Status") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Interface") }}</th><th class="n">{{ _("Rx (dBm)") }}</th><th>{{ _("Posição na faixa") }}</th><th class="n">{{ _("Tx (dBm)") }}</th><th class="n">{{ _("Temp. (°C)") }}</th><th class="n">{{ _("Margem Rx") }}</th><th>{{ _("Motivo") }}</th></tr></thead>
   <tbody>
   {% for dev, o in bad_optics %}
     <tr class="sev-{{ o.severity.css }}"><td>{{ statuspill(o.severity) }}</td><td class="nw">{{ dev }}</td><td class="mono">{{ o.interface }}</td>
@@ -74,47 +74,47 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% else %}<p class="muted">Todos os módulos ópticos dentro da faixa.</p>{% endif %}
+{% else %}<p class="muted">{{ _("Todos os módulos ópticos dentro da faixa.") }}</p>{% endif %}
 
 {% set bad_ifs = [] %}{% for r in run.results %}{% for c in r.data.get('counters', []) %}{% if c.issues %}{% set _ = bad_ifs.append((r.device.name, c)) %}{% endif %}{% endfor %}{% endfor %}
-<h2>Interfaces com erros e CRC</h2>
-<p class="muted">Δ = diferença desde a execução anterior. Na primeira execução (ou com <code>--no-history</code>) só há o acumulado desde o último <i>clear counters</i>, mostrado como INFO.</p>
+<h2>{{ _("Interfaces com erros e CRC") }}</h2>
+<p class="muted">{{ _("Δ = diferença desde a execução anterior. Na primeira execução (ou com <code>--no-history</code>) só há o acumulado desde o último <i>clear counters</i>, mostrado como INFO.") }}</p>
 {% if bad_ifs %}
 <div class="panel"><table>
-  <thead><tr><th>Status</th><th>Equipamento</th><th>Interface</th><th>Estado</th><th class="n">Δ CRC</th><th class="n">Δ erros</th><th class="n">Δ pacotes</th><th class="n">Taxa de erros</th><th>Intervalo</th><th class="n">CRC total</th><th>Descrição</th></tr></thead>
+  <thead><tr><th>{{ _("Status") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Interface") }}</th><th>{{ _("Estado") }}</th><th class="n">{{ _("Δ CRC") }}</th><th class="n">{{ _("Δ erros") }}</th><th class="n">{{ _("Δ pacotes") }}</th><th class="n">{{ _("Taxa de erros") }}</th><th>{{ _("Intervalo") }}</th><th class="n">{{ _("CRC total") }}</th><th>{{ _("Descrição") }}</th></tr></thead>
   <tbody>
   {% for dev, c in bad_ifs %}
     <tr class="sev-{{ c.severity.css }}"><td>{{ statuspill(c.severity) }}</td><td class="nw">{{ dev }}</td><td class="mono">{{ c.interface }}</td><td>{{ c.oper or '—' }}</td>
       <td class="n">{{ n(c.d_crc) }}</td><td class="n">{{ n(c.d_errors) }}</td><td class="n">{{ n(c.d_pkts) }}</td>
       <td class="n">{{ ('%.1e'|format(c.rate)) if c.rate else '—' }}</td>
-      <td class="nw">{% if c.cumulative %}acumulado{% else %}{{ (c.interval_s // 3600) | int }}h{{ '%02d'|format(((c.interval_s % 3600) // 60) | int) }}{% endif %}</td>
+      <td class="nw">{% if c.cumulative %}{{ _("acumulado") }}{% else %}{{ (c.interval_s // 3600) | int }}h{{ '%02d'|format(((c.interval_s % 3600) // 60) | int) }}{% endif %}</td>
       <td class="n">{{ n(c.crc) }}</td>
       <td>{% for s, m in c.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
-{% else %}<p class="muted">Nenhuma interface física com erros ou CRC.</p>{% endif %}
+{% else %}<p class="muted">{{ _("Nenhuma interface física com erros ou CRC.") }}</p>{% endif %}
 
-<h2 id="sem-descricao">Interfaces ativas sem descrição</h2>
+<h2 id="sem-descricao">{{ _("Interfaces ativas sem descrição") }}</h2>
 {% if summary.if_nodesc %}
-<p class="muted">{{ summary.if_nodesc }} interface(s) ativa(s) (up) em {{ summary.if_nodesc_devices }} equipamento(s) sem descrição. Alerta: descreva o enlace (destino, circuito, cliente) — interfaces lógicas (loopback, Vlanif, gerência, subinterfaces) não entram.</p>
+<p class="muted">{{ _("{if_nodesc} interface(s) ativa(s) (up) em {if_nodesc_devices} equipamento(s) sem descrição. Alerta: descreva o enlace (destino, circuito, cliente) — interfaces lógicas (loopback, Vlanif, gerência, subinterfaces) não entram.", if_nodesc=summary.if_nodesc, if_nodesc_devices=summary.if_nodesc_devices) }}</p>
 {% include "_desc_cmds.html" %}
 <div class="panel"><table>
-<thead><tr><th>Equipamento</th><th class="n">Qtd.</th><th>Interfaces</th></tr></thead>
+<thead><tr><th>{{ _("Equipamento") }}</th><th class="n">Qtd.</th><th>{{ _("Interfaces") }}</th></tr></thead>
 <tbody>
 {% for r in run.results if r.data and r.data.get("nodesc_ifs") %}
 <tr class="sev-warning"><td class="nw">{{ r.device.name }}</td><td class="n">{{ r.data.nodesc_ifs | length }}</td><td class="mono small">{{ r.data.nodesc_ifs | join(", ") }}</td></tr>
 {% endfor %}
 </tbody></table></div>
-{% else %}<p class="muted"><span class="pill ok">OK</span> Todas as interfaces ativas verificadas têm descrição.</p>{% endif %}
-{% if summary.if_nodesc_unknown %}<p class="muted small">Sem verificação de descrição (a saída de interfaces não informa a descrição): {{ summary.if_nodesc_unknown | join(", ") }}.</p>{% endif %}
+{% else %}<p class="muted">{{ _("<span class=\"pill ok\">OK</span> Todas as interfaces ativas verificadas têm descrição.") }}</p>{% endif %}
+{% if summary.if_nodesc_unknown %}<p class="muted small">{{ _("Sem verificação de descrição (a saída de interfaces não informa a descrição): {if_nodesc_unknown}.", if_nodesc_unknown=summary.if_nodesc_unknown | join(", ")) }}</p>{% endif %}
 
-<h2>Detalhe por equipamento</h2>
+<h2>{{ _("Detalhe por equipamento") }}</h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por equipamento, componente, interface, tag...">
-  <label><input type="checkbox" id="only-issues"> Somente itens com problema</label>
-  <button type="button" id="expand">Expandir tudo</button>
-  <button type="button" id="collapse">Recolher tudo</button>
+  <input type="search" id="q" placeholder="{{ _s('Filtrar por equipamento, componente, interface, tag...') }}">
+  <label><input type="checkbox" id="only-issues"> {{ _("Somente itens com problema") }}</label>
+  <button type="button" id="expand">{{ _("Expandir tudo") }}</button>
+  <button type="button" id="collapse">{{ _("Recolher tudo") }}</button>
 </div>
 
 {% for r in run.results %}
@@ -128,10 +128,10 @@
   <summary>
     {{ statuspill(r.severity) }}
     <span class="name">{{ d.name }}</span>
-    {% for t in d.tags %}<span class="tag" title="marcação (filtre com -t {{ t }})">{{ t }}</span>{% endfor %}
-    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">via {{ d.jump_host }}</span>{% endif %}
+    {% for t in d.tags %}<span class="tag" title="{{ _s('marcação (filtre com -t {t})', t=t) }}">{{ t }}</span>{% endfor %}
+    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=d.jump_host) }}{% endif %}
     <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
-    <span class="right">{% if r.error %}falha na coleta{% else %}{{ hw | length }} fontes/vent. · {{ temps | length }} sensores · {{ optics | length }} ópticos · {{ counters | length }} interfaces{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
+    <span class="right">{% if r.error %}{{ _("falha na coleta") }}{% else %}{{ _("{hw} fontes/vent. · {temps} sensores · {optics} ópticos · {counters} interfaces", hw=hw | length, temps=temps | length, optics=optics | length, counters=counters | length) }}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
   </summary>
   <div class="body">
   {% if r.error %}
@@ -139,14 +139,14 @@
   {% else %}
     {% for sev, cmd, msg in r.data.get('notes', []) %}<div class="note {{ sev.css }}"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
     {% if r.data.get('unparsed') %}
-    <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
+    <details class="unparsed"><summary>{{ _("Saída bruta dos comandos não reconhecidos ({unparsed}) — envie para ajustar o leitor", unparsed=r.data.unparsed|length) }}</summary>
     {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %} {{ sample_link(r, cmd, out) }}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
     {% endif %}
     {% if hw %}
-    <div class="sect">Fontes e ventiladores</div>
+    <div class="sect">{{ _("Fontes e ventiladores") }}</div>
     <table>
-      <thead><tr><th>Status</th><th>Tipo</th><th>Componente</th><th>Estado informado</th><th>Detalhe</th><th>Observações</th></tr></thead>
+      <thead><tr><th>{{ _("Status") }}</th><th>{{ _("Tipo") }}</th><th>{{ _("Componente") }}</th><th>{{ _("Estado informado") }}</th><th>{{ _("Detalhe") }}</th><th>{{ _("Observações") }}</th></tr></thead>
       <tbody>
       {% for c in hw %}
         <tr class="sev-{{ c.severity.css }}" data-item data-sev="{{ c.severity.css }}"><td>{{ statuspill(c.severity) }}</td>
@@ -158,9 +158,9 @@
     </table>
     {% endif %}
     {% if temps %}
-    <div class="sect">Temperatura por sensor</div>
+    <div class="sect">{{ _("Temperatura por sensor") }}</div>
     <table>
-      <thead><tr><th>Status</th><th>Sensor</th><th>Leitura</th><th class="n">Alerta (°C)</th><th class="n">Crítico (°C)</th><th>Estado informado</th><th>Observações</th></tr></thead>
+      <thead><tr><th>{{ _("Status") }}</th><th>{{ _("Sensor") }}</th><th>{{ _("Leitura") }}</th><th class="n">{{ _("Alerta (°C)") }}</th><th class="n">{{ _("Crítico (°C)") }}</th><th>{{ _("Estado informado") }}</th><th>{{ _("Observações") }}</th></tr></thead>
       <tbody>
       {% for c in temps %}
         <tr class="sev-{{ c.severity.css }}" data-item data-sev="{{ c.severity.css }}"><td>{{ statuspill(c.severity) }}</td>
@@ -174,13 +174,13 @@
     </table>
     {% endif %}
     {% if optics %}
-    <div class="sect">Módulos ópticos (GBIC/SFP/QSFP)</div>
+    <div class="sect">{{ _("Módulos ópticos (GBIC/SFP/QSFP)") }}</div>
     <table>
-      <thead><tr><th>Status</th><th>Interface</th><th class="n">Rx (dBm)</th><th>Posição na faixa</th><th class="n">Tx (dBm)</th><th class="n">Temp. (°C)</th><th class="n">Tensão (V)</th><th class="n">Corrente (mA)</th><th class="n">Alarme Rx baixo</th><th>Observações</th></tr></thead>
+      <thead><tr><th>{{ _("Status") }}</th><th>{{ _("Interface") }}</th><th class="n">{{ _("Rx (dBm)") }}</th><th>{{ _("Posição na faixa") }}</th><th class="n">{{ _("Tx (dBm)") }}</th><th class="n">{{ _("Temp. (°C)") }}</th><th class="n">{{ _("Tensão (V)") }}</th><th class="n">{{ _("Corrente (mA)") }}</th><th class="n">{{ _("Alarme Rx baixo") }}</th><th>{{ _("Observações") }}</th></tr></thead>
       <tbody>
       {% for o in optics %}
         <tr class="sev-{{ o.severity.css }}" data-item data-sev="{{ o.severity.css if o.severity.value >= 2 else 'ok' }}"><td>{{ statuspill(o.severity) }}</td>
-          <td class="mono">{{ o.interface }}{% if o.lanes > 1 %} <span class="muted small">({{ o.lanes }} lanes, pior)</span>{% endif %}</td>
+          <td class="mono">{{ o.interface }}{% if o.lanes > 1 %} {{ _("<span class=\"muted small\">({lanes} lanes, pior)</span>", lanes=o.lanes) }}{% endif %}</td>
           <td class="n">{{ dbm(o.rx_dbm) }}</td><td>{{ rxbar(o) }}</td><td class="n">{{ dbm(o.tx_dbm) }}</td>
           <td class="n">{{ '%.1f'|format(o.temp_c) if o.temp_c is not none else '—' }}</td>
           <td class="n">{{ '%.2f'|format(o.voltage) if o.voltage is not none else '—' }}</td>
@@ -194,9 +194,9 @@
     {% if counters %}
     {% set noisy = counters | selectattr('issues') | list %}
     {% set errs = counters | selectattr('errors', 'gt', 0) | list %}
-    <div class="sect">Interfaces físicas — {{ counters | length }} coletadas, {{ (noisy + errs) | unique(attribute='interface') | list | length }} com erros</div>
+    <div class="sect">{{ _("Interfaces físicas — {counters} coletadas, {errs} com erros", counters=counters | length, errs=(noisy + errs) | unique(attribute='interface') | list | length) }}</div>
     <table>
-      <thead><tr><th>Status</th><th>Interface</th><th>Estado</th><th class="n">Pacotes (in+out)</th><th class="n">Erros</th><th class="n">CRC</th><th class="n">Δ CRC</th><th class="n">Δ erros</th><th class="n">Taxa</th><th>Observações</th></tr></thead>
+      <thead><tr><th>{{ _("Status") }}</th><th>{{ _("Interface") }}</th><th>{{ _("Estado") }}</th><th class="n">{{ _("Pacotes (in+out)") }}</th><th class="n">{{ _("Erros") }}</th><th class="n">{{ _("CRC") }}</th><th class="n">{{ _("Δ CRC") }}</th><th class="n">{{ _("Δ erros") }}</th><th class="n">{{ _("Taxa") }}</th><th>{{ _("Observações") }}</th></tr></thead>
       <tbody>
       {% for c in counters %}
         <tr class="sev-{{ c.severity.css }}" data-item data-sev="{{ c.severity.css if c.severity.value >= 2 else 'ok' }}"><td>{{ statuspill(c.severity) }}</td>
@@ -210,7 +210,7 @@
     {% endif %}
   {% endif %}
   {% if include_raw and r.raw_outputs %}
-    <details class="raw"><summary>Saídas brutas</summary>
+    <details class="raw"><summary>{{ _("Saídas brutas") }}</summary>
     {% for cmd, out in r.raw_outputs.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
   {% endif %}

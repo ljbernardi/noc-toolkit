@@ -12,36 +12,36 @@
   {%- set css = 'critical' if sess.pct >= cfg.sessions_critical else ('warning' if sess.pct >= cfg.sessions_warning else 'ok') -%}
   <div class="meter"><div class="track"><div class="fill {{ css }}" style="width:{{ [[sess.pct, 0] | max, 100] | min }}%"></div></div><span class="val">{{ '%.0f'|format(sess.pct) }}%</span></div>
 {%- endmacro %}
-{% macro nattag(t) -%}<span class="tag {{ 'fix' if t == 'fixo' else 'dyn' }}">NAT {{ t }}</span>{%- endmacro %}
+{% macro nattag(t) -%}<span class="tag {{ 'fix' if t == 'fixo' else 'dyn' }}">{{ _('NAT fixo') if t == 'fixo' else _('NAT dinâmico') }}</span>{%- endmacro %}
 {% block content %}
-{% if run.demo %}<div class="banner demo">Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado. As leituras "anteriores" dos contadores são simuladas 1 hora antes.</div>{% endif %}
+{% if run.demo %}<div class="banner demo">{{ _("Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado. As leituras \"anteriores\" dos contadores são simuladas 1 hora antes.") }}</div>{% endif %}
 {% set sev = run.severity %}
 <div class="banner {{ sev.css }}">
-  {% if sev.name == 'CRITICAL' %}Status geral: CRÍTICO — {{ summary.critical }} ocorrência(s) crítica(s) exigem ação.
-  {% elif sev.name == 'WARNING' %}Status geral: ALERTA — {{ summary.warning }} ponto(s) de atenção.
-  {% else %}Status geral: OK — pools, portas, sessões e alta disponibilidade dentro dos limites.{% endif %}
+  {% if sev.name == 'CRITICAL' %}{{ _("Status geral: CRÍTICO — {critical} ocorrência(s) crítica(s) exigem ação.", critical=summary.critical) }}
+  {% elif sev.name == 'WARNING' %}{{ _("Status geral: ALERTA — {warning} ponto(s) de atenção.", warning=summary.warning) }}
+  {% else %}{{ _("Status geral: OK — pools, portas, sessões e alta disponibilidade dentro dos limites.") }}{% endif %}
 </div>
 
 <div class="cards">
-  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">Equipamentos sem problemas</div></div>
-  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">Inalcançáveis / erro</div></div>
-  <div class="card {{ 'warning' if summary.pools_bad else 'ok' }}"><div class="v">{{ summary.pools_bad }}/{{ summary.pools_dynamic }}</div><div class="l">Pools de NAT dinâmico com problema{% if summary.pool_max %}<br><span class="muted">maior: {{ '%.0f'|format(summary.pool_max[0]) }}% · {{ summary.pool_max[1] }}</span>{% endif %}</div></div>
-  <div class="card"><div class="v">{{ summary.pools_fixed }}</div><div class="l">Pools de NAT fixo</div></div>
-  <div class="card {{ 'warning' if summary.fail_dynamic else 'ok' }}"><div class="v">{{ n(summary.fail_dynamic) }}</div><div class="l">Falhas de porta — NAT dinâmico<br><span class="muted">desde a execução anterior</span></div></div>
-  <div class="card {{ 'warning' if summary.fail_fixed else 'ok' }}"><div class="v">{{ n(summary.fail_fixed) }}</div><div class="l">Assinantes estourando o bloco — NAT fixo<br><span class="muted">desde a execução anterior</span></div></div>
-  <div class="card {{ 'warning' if summary.reserve else 'ok' }}"><div class="v">{{ n(summary.reserve) }}</div><div class="l">Traduções no pool reserva<br><span class="muted">NAT fixo sem bloco suficiente</span></div></div>
-  <div class="card"><div class="v">{{ n(summary.sessions) }}</div><div class="l">Sessões / traduções ativas</div></div>
-  <div class="card {{ 'critical' if summary.ha_bad else 'ok' }}"><div class="v">{{ summary.ha_bad }}/{{ summary.ha_total }}</div><div class="l">Grupos de HA com problema</div></div>
-  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">Ocorrências críticas</div></div>
-  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">Alertas</div></div>
+  <div class="card {{ 'ok' if summary.devices_ok == summary.devices_total else 'warning' }}"><div class="v">{{ summary.devices_ok }}/{{ summary.devices_total }}</div><div class="l">{{ _("Equipamentos sem problemas") }}</div></div>
+  <div class="card {{ 'critical' if summary.devices_unreachable else 'ok' }}"><div class="v">{{ summary.devices_unreachable }}</div><div class="l">{{ _("Inalcançáveis / erro") }}</div></div>
+  <div class="card {{ 'warning' if summary.pools_bad else 'ok' }}"><div class="v">{{ summary.pools_bad }}/{{ summary.pools_dynamic }}</div><div class="l">{{ _("Pools de NAT dinâmico com problema") }}{% if summary.pool_max %}{{ _("<br><span class=\"muted\">maior: {v}% · {pool_max}</span>", v='%.0f'|format(summary.pool_max[0]), pool_max=summary.pool_max[1]) }}{% endif %}</div></div>
+  <div class="card"><div class="v">{{ summary.pools_fixed }}</div><div class="l">{{ _("Pools de NAT fixo") }}</div></div>
+  <div class="card {{ 'warning' if summary.fail_dynamic else 'ok' }}"><div class="v">{{ n(summary.fail_dynamic) }}</div><div class="l">{{ _("Falhas de porta — NAT dinâmico<br><span class=\"muted\">desde a execução anterior</span>") }}</div></div>
+  <div class="card {{ 'warning' if summary.fail_fixed else 'ok' }}"><div class="v">{{ n(summary.fail_fixed) }}</div><div class="l">{{ _("Assinantes estourando o bloco — NAT fixo<br><span class=\"muted\">desde a execução anterior</span>") }}</div></div>
+  <div class="card {{ 'warning' if summary.reserve else 'ok' }}"><div class="v">{{ n(summary.reserve) }}</div><div class="l">{{ _("Traduções no pool reserva<br><span class=\"muted\">NAT fixo sem bloco suficiente</span>") }}</div></div>
+  <div class="card"><div class="v">{{ n(summary.sessions) }}</div><div class="l">{{ _("Sessões / traduções ativas") }}</div></div>
+  <div class="card {{ 'critical' if summary.ha_bad else 'ok' }}"><div class="v">{{ summary.ha_bad }}/{{ summary.ha_total }}</div><div class="l">{{ _("Grupos de HA com problema") }}</div></div>
+  <div class="card {{ 'critical' if summary.critical else 'ok' }}"><div class="v">{{ summary.critical }}</div><div class="l">{{ _("Ocorrências críticas") }}</div></div>
+  <div class="card {{ 'warning' if summary.warning else 'ok' }}"><div class="v">{{ summary.warning }}</div><div class="l">{{ _("Alertas") }}</div></div>
 </div>
-{% if summary.first_read %}<p class="muted">Primeira leitura de parte dos contadores: o aumento de falhas aparece a partir da próxima execução.</p>{% endif %}
+{% if summary.first_read %}<p class="muted">{{ _("Primeira leitura de parte dos contadores: o aumento de falhas aparece a partir da próxima execução.") }}</p>{% endif %}
 
-<h2>Ocorrências</h2>
+<h2>{{ _("Ocorrências") }}</h2>
 {% set issues = run.findings | selectattr('shown') | list %}
 {% if issues %}
 <div class="panel"><table>
-  <thead><tr><th>Severidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th></tr></thead>
+  <thead><tr><th>{{ _("Severidade") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Objeto") }}</th><th>{{ _("Descrição") }}</th></tr></thead>
   <tbody>
   {% for f in issues %}
     <tr class="sev-{{ f.severity.css }}" data-k="{{ f.key }}"><td>{{ fpill(f) }}</td>
@@ -50,35 +50,35 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% else %}<p class="muted">Nenhuma ocorrência crítica ou de alerta.</p>{% endif %}
+{% else %}<p class="muted">{{ _("Nenhuma ocorrência crítica ou de alerta.") }}</p>{% endif %}
 
-<h2>Visão por equipamento</h2>
-<p class="muted">NAT dinâmico (PAT/PBA): alarma pelo uso de portas ou blocos — {{ cfg.pool_ports_warning }}/{{ cfg.pool_ports_critical }}%. NAT fixo (determinístico / Fixed-NAT / estático): cada assinante tem bloco pré-calculado, então o alarme vem do aumento dos contadores entre execuções — porta indisponível quer dizer assinante estourando o próprio bloco. Sessões {{ cfg.sessions_warning }}/{{ cfg.sessions_critical }}%.</p>
+<h2>{{ _("Visão por equipamento") }}</h2>
+<p class="muted">{{ _("NAT dinâmico (PAT/PBA): alarma pelo uso de portas ou blocos — {pool_ports_warning}/{pool_ports_critical}%. NAT fixo (determinístico / Fixed-NAT / estático): cada assinante tem bloco pré-calculado, então o alarme vem do aumento dos contadores entre execuções — porta indisponível quer dizer assinante estourando o próprio bloco. Sessões {sessions_warning}/{sessions_critical}%.", pool_ports_warning=cfg.pool_ports_warning, pool_ports_critical=cfg.pool_ports_critical, sessions_warning=cfg.sessions_warning, sessions_critical=cfg.sessions_critical) }}</p>
 <div class="panel"><table class="overview">
-  <thead><tr><th>Equipamento</th><th>NAT</th><th>Pior pool (dinâmico)</th><th class="n">Falhas no período</th><th>Sessões</th><th>Alta disponibilidade</th></tr></thead>
+  <thead><tr><th>{{ _("Equipamento") }}</th><th>{{ _("NAT") }}</th><th>{{ _("Pior pool (dinâmico)") }}</th><th class="n">{{ _("Falhas no período") }}</th><th>{{ _("Sessões") }}</th><th>{{ _("Alta disponibilidade") }}</th></tr></thead>
   <tbody>
   {% for r in run.results %}
     {% set dyn = r.data.get('pools', []) | selectattr('nat', 'eq', 'dinâmico') | selectattr('port_pct', 'ne', none) | sort(attribute='port_pct') | list %}
     {% set s = r.data.get('sessions') %}
     <tr data-sev="{{ r.severity.css }}">
       <td class="nw">{{ statuspill(r.severity) }} <a href="#device-{{ r.device.name }}" data-jump="{{ r.device.name }}">{{ r.device.name }}</a><div class="muted small">{{ r.device.platform_label }}</div></td>
-      {% if r.error %}<td colspan="5" class="muted">falha na coleta: {{ r.error }}</td>{% else %}
+      {% if r.error %}<td colspan="5" class="muted">{{ _("falha na coleta: {error}", error=r.error) }}</td>{% else %}
       <td class="nw">{% for t in r.data.get('kinds', []) %}{{ nattag(t) }} {% endfor %}</td>
       <td>{% if dyn %}{% set p = dyn[-1] %}{{ meter(p.port_pct, p.severity) }}<div class="muted small">{{ p.name }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="n">{% set fails = r.data.get('counters', []) | selectattr('kind', 'ne', 'reserva') | rejectattr('gauge') | map(attribute='delta') | reject('none') | sum %}{{ n(fails) if r.data.get('since') is not none and r.data.get('since') != '' else '—' }}</td>
-      <td>{% if s is not none and s.pct is not none %}{{ smeter(s) }}<div class="muted small">{{ n(s.active) }} de {{ n(s.maximum) }}</div>{% elif s is not none %}{{ n(s.active) }}{% else %}<span class="muted">—</span>{% endif %}</td>
-      <td class="nw">{% for g in r.data.get('ha', []) %}{{ statuspill(g.severity) }} {{ g.name }}: {{ g.local or '?' }}{% if g.peer %} / par {{ g.peer }}{% endif %}<br>{% else %}<span class="muted">sem HA</span>{% endfor %}</td>
+      <td>{% if s is not none and s.pct is not none %}{{ smeter(s) }}<div class="muted small">{{ _("{active} de {maximum}", active=n(s.active), maximum=n(s.maximum)) }}</div>{% elif s is not none %}{{ n(s.active) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="nw">{% for g in r.data.get('ha', []) %}{{ statuspill(g.severity) }} {{ g.name }}: {{ g.local or '?' }}{% if g.peer %} {{ _("/ par {peer}", peer=g.peer) }}{% endif %}<br>{% else %}{{ _("<span class=\"muted\">sem HA</span>") }}{% endfor %}</td>
       {% endif %}
     </tr>
   {% endfor %}
   </tbody>
 </table></div>
 
-<h2>Detalhe por equipamento</h2>
+<h2>{{ _("Detalhe por equipamento") }}</h2>
 <div class="toolbar">
-  <input type="search" id="q" placeholder="Filtrar por equipamento, pool, contador, tag...">
-  <button type="button" id="expand">Expandir tudo</button>
-  <button type="button" id="collapse">Recolher tudo</button>
+  <input type="search" id="q" placeholder="{{ _s('Filtrar por equipamento, pool, contador, tag...') }}">
+  <button type="button" id="expand">{{ _("Expandir tudo") }}</button>
+  <button type="button" id="collapse">{{ _("Recolher tudo") }}</button>
 </div>
 {% for r in run.results %}
 {% set d = r.device %}
@@ -87,24 +87,24 @@
   <summary>
     {{ statuspill(r.severity) }}
     <span class="name">{{ d.name }}</span>
-    {% for t in d.tags %}<span class="tag" title="marcação (filtre com -t {{ t }})">{{ t }}</span>{% endfor %}
-    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">via {{ d.jump_host }}</span>{% endif %}
+    {% for t in d.tags %}<span class="tag" title="{{ _s('marcação (filtre com -t {t})', t=t) }}">{{ t }}</span>{% endfor %}
+    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=d.jump_host) }}{% endif %}
     <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
-    <span class="right">{% if r.error %}falha na coleta{% else %}{{ r.data.get('pools', []) | length }} pool(s){% if s is not none %} · {{ n(s.active) }} sessões{% endif %}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
+    <span class="right">{% if r.error %}{{ _("falha na coleta") }}{% else %}{{ _("{pools} pool(s)", pools=r.data.get('pools', []) | length) }}{% if s is not none %} {{ _("· {active} sessões", active=n(s.active)) }}{% endif %}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
   </summary>
   <div class="body">
   {% if r.error %}<div class="err">{{ r.error }}</div>
   {% else %}
     {% for sv, cmd, msg in r.data.get('notes', []) %}<div class="note"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
     {% if r.data.get('unparsed') %}
-    <details class="unparsed"><summary>Saída bruta dos comandos não reconhecidos ({{ r.data.unparsed|length }}) — envie para ajustar o leitor</summary>
+    <details class="unparsed"><summary>{{ _("Saída bruta dos comandos não reconhecidos ({unparsed}) — envie para ajustar o leitor", unparsed=r.data.unparsed|length) }}</summary>
     {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %} {{ sample_link(r, cmd, out) }}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
     {% endif %}
 
     {% if r.data.get('ha') %}
-    <div class="sect">Alta disponibilidade</div>
-    <table><thead><tr><th>Status</th><th>Grupo</th><th>Este equipamento</th><th>Par</th><th class="n">Failovers</th><th>Observações</th></tr></thead><tbody>
+    <div class="sect">{{ _("Alta disponibilidade") }}</div>
+    <table><thead><tr><th>{{ _("Status") }}</th><th>{{ _("Grupo") }}</th><th>{{ _("Este equipamento") }}</th><th>{{ _("Par") }}</th><th class="n">{{ _("Failovers") }}</th><th>{{ _("Observações") }}</th></tr></thead><tbody>
     {% for g in r.data.ha %}
       <tr class="sev-{{ g.severity.css }}" data-item><td>{{ statuspill(g.severity) }}</td><td class="mono">{{ g.name }}</td><td>{{ g.local or '—' }}</td><td>{{ g.peer or '—' }}</td><td class="n">{{ n(g.failovers) }}</td>
         <td>{% for sv, m in g.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
@@ -113,52 +113,52 @@
     {% endif %}
 
     {% if r.data.get('partitions') %}
-    <div class="sect">Partições (L3V) <span class="muted small">— as mesmas verificações dentro de cada partição; pools, contadores e HA aparecem nas tabelas com o prefixo da partição</span></div>
-    <table><thead><tr><th>Status</th><th>Partição</th><th class="n">Pools</th><th style="min-width:180px">Pior pool</th><th style="min-width:200px">Sessões</th><th>HA</th></tr></thead><tbody>
+    <div class="sect">{{ _("Partições (L3V) <span class=\"muted small\">— as mesmas verificações dentro de cada partição; pools, contadores e HA aparecem nas tabelas com o prefixo da partição</span>") }}</div>
+    <table><thead><tr><th>{{ _("Status") }}</th><th>{{ _("Partição") }}</th><th class="n">{{ _("Pools") }}</th><th style="min-width:180px">{{ _("Pior pool") }}</th><th style="min-width:200px">{{ _("Sessões") }}</th><th>{{ _("HA") }}</th></tr></thead><tbody>
     {% for pt in r.data.partitions %}
       {% set worst = pt.pool_objs | rejectattr('port_pct', 'none') | sort(attribute='port_pct', reverse=true) | first %}
       {% set hs = pt.ha_objs %}
       {% set sev = ([worst.severity if worst else none] + (hs | map(attribute='severity') | list)) | reject('none') | max if (worst or hs) else none %}
       <tr class="{{ 'sev-' ~ sev.css if sev else '' }}" data-item>
-        <td>{% if pt.error %}<span class="pill warning">sem acesso</span>{% elif sev %}{{ statuspill(sev) }}{% else %}<span class="pill ok">OK</span>{% endif %}</td>
+        <td>{% if pt.error %}{{ _("<span class=\"pill warning\">sem acesso</span>") }}{% elif sev %}{{ statuspill(sev) }}{% else %}{{ _("<span class=\"pill ok\">OK</span>") }}{% endif %}</td>
         <td class="mono">{{ pt.name }}</td><td class="n">{{ pt.pools }}</td>
         <td>{% if worst %}<span class="mono small">{{ worst.name.split('/', 1)[1] }}</span> {{ '%.0f'|format(worst.port_pct) }}%{% else %}<span class="muted">—</span>{% endif %}</td>
         <td>{% if pt.sessions and pt.sessions.pct is not none %}{{ smeter(pt.sessions) }}{% elif pt.sessions %}{{ n(pt.sessions.active) }}{% else %}<span class="muted">—</span>{% endif %}</td>
-        <td class="small">{% for g in hs %}{{ g.local or '—' }}{% if g.peer %} / par {{ g.peer }}{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td>
+        <td class="small">{% for g in hs %}{{ g.local or '—' }}{% if g.peer %} {{ _("/ par {peer}", peer=g.peer) }}{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td>
       </tr>
     {% endfor %}
     </tbody></table>
     {% endif %}
 
     {% if s is not none %}
-    <div class="sect">Sessões{% if r.data.get('partitions') %} <span class="muted small">(shared)</span>{% endif %}</div>
+    <div class="sect">{{ _("Sessões") }}{% if r.data.get('partitions') %} {{ _("<span class=\"muted small\">(shared)</span>") }}{% endif %}</div>
     <div class="kv">
-      <div><span class="muted">Em uso</span><b>{{ n(s.active) }}</b></div>
-      <div><span class="muted">Máximo</span><b>{{ n(s.maximum) }}</b></div>
-      {% if s.pct is not none %}<div style="min-width:220px"><span class="muted">Uso da tabela</span>{{ smeter(s) }}</div>{% endif %}
-      {% if s.failed is not none %}<div><span class="muted">Falhas ao criar sessão (acumulado)</span><b>{{ n(s.failed) }}</b>{% if s.previous is not none %}<span class="muted small">+{{ n(s.failed - s.previous) }} desde a anterior</span>{% endif %}</div>{% endif %}
+      <div>{{ _("<span class=\"muted\">Em uso</span><b>{active}</b>", active=n(s.active)) }}</div>
+      <div>{{ _("<span class=\"muted\">Máximo</span><b>{maximum}</b>", maximum=n(s.maximum)) }}</div>
+      {% if s.pct is not none %}<div style="min-width:220px">{{ _("<span class=\"muted\">Uso da tabela</span>{v}", v=smeter(s)) }}</div>{% endif %}
+      {% if s.failed is not none %}<div>{{ _("<span class=\"muted\">Falhas ao criar sessão (acumulado)</span><b>{failed}</b>", failed=n(s.failed)) }}{% if s.previous is not none %}{{ _("<span class=\"muted small\">+{previous} desde a anterior</span>", previous=n(s.failed - s.previous)) }}{% endif %}</div>{% endif %}
     </div>
     {% endif %}
 
     {% if r.data.get('port_rows') %}
-    <div class="sect">Alocação de portas e sessões <span class="muted small">— pedidos que falharam: indisponível ÷ (alocadas + indisponível); em "Sessões", sessões recusadas pela cota do assinante ÷ (criadas + recusadas){% if r.data.get('since') %}; período = {{ r.data.since }}{% endif %}</span></div>
-    <table><thead><tr><th>NAT</th><th>Recurso</th><th class="n">Alocadas (acum.)</th><th class="n">Indisponível (acum.)</th><th class="n">% acumulado</th><th class="n">Alocadas no período</th><th class="n">Falhas no período</th><th class="n">% no período</th></tr></thead><tbody>
+    <div class="sect">{{ _("Alocação de portas e sessões <span class=\"muted small\">— pedidos que falharam: indisponível ÷ (alocadas + indisponível); em \"Sessões\", sessões recusadas pela cota do assinante ÷ (criadas + recusadas)") }}{% if r.data.get('since') %}{{ _("; período = {since}", since=r.data.since) }}{% endif %}</span></div>
+    <table><thead><tr><th>{{ _("NAT") }}</th><th>{{ _("Recurso") }}</th><th class="n">{{ _("Alocadas (acum.)") }}</th><th class="n">{{ _("Indisponível (acum.)") }}</th><th class="n">{{ _("% acumulado") }}</th><th class="n">{{ _("Alocadas no período") }}</th><th class="n">{{ _("Falhas no período") }}</th><th class="n">{{ _("% no período") }}</th></tr></thead><tbody>
     {% for x in r.data.port_rows %}
       {% set pc = x.pct_interval if x.pct_interval is not none else x.pct_total %}
       <tr class="{{ 'sev-critical' if x.alarm else ('sev-warning' if pc is not none and pc >= 5 else '') }}" data-item>
-        <td>{{ x.scope }}</td><td>{{ x.proto }}</td><td class="n">{{ n(x.allocated) }}</td><td class="n">{{ n(x.unavailable) }}</td>
+        <td>{{ x.scope | replace('/dinâmico', '/' ~ _s('dinâmico')) | replace('/fixo', '/' ~ _s('fixo')) if '/' in x.scope else _s(x.scope) }}</td><td>{{ x.proto }}</td><td class="n">{{ n(x.allocated) }}</td><td class="n">{{ n(x.unavailable) }}</td>
         <td class="n">{{ ('%.1f%%' if x.pct_total >= 1 else '%.2f%%')|format(x.pct_total) if x.pct_total is not none else '—' }}</td>
         <td class="n">{{ n(x.d_alloc) }}</td><td class="n">{{ n(x.d_unavail) }}</td>
         <td class="n"><b>{{ ('%.1f%%' if x.pct_interval >= 1 else '%.2f%%')|format(x.pct_interval) if x.pct_interval is not none else '—' }}</b></td>
       </tr>
     {% endfor %}
     </tbody></table>
-    {% if not (r.data.port_rows | selectattr('pct_interval', 'ne', none) | list) %}<div class="muted small" style="padding:4px 14px">O percentual no período aparece a partir da próxima execução (compara com esta).</div>{% endif %}
+    {% if not (r.data.port_rows | selectattr('pct_interval', 'ne', none) | list) %}<div class="muted small" style="padding:4px 14px">{{ _("O percentual no período aparece a partir da próxima execução (compara com esta).") }}</div>{% endif %}
     {% endif %}
 
     {% if r.data.get('fixed_rules') %}
-    <div class="sect">NAT fixo — configuração <span class="muted small">— portas por assinante: <code>ports-per-user</code> ou, sem ele, as portas dos IPs NAT divididas pelos assinantes</span></div>
-    <table><thead><tr><th>Inside (assinantes)</th><th class="n">IPs inside</th><th>NAT (públicos)</th><th class="n">IPs NAT</th><th class="n">Assinantes por IP NAT</th><th class="n">Portas por assinante</th><th>Outros</th></tr></thead><tbody>
+    <div class="sect">{{ _("NAT fixo — configuração <span class=\"muted small\">— portas por assinante: <code>ports-per-user</code> ou, sem ele, as portas dos IPs NAT divididas pelos assinantes</span>") }}</div>
+    <table><thead><tr><th>{{ _("Inside (assinantes)") }}</th><th class="n">{{ _("IPs inside") }}</th><th>{{ _("NAT (públicos)") }}</th><th class="n">{{ _("IPs NAT") }}</th><th class="n">{{ _("Assinantes por IP NAT") }}</th><th class="n">{{ _("Portas por assinante") }}</th><th>{{ _("Outros") }}</th></tr></thead><tbody>
     {% for fr in r.data.fixed_rules %}
       <tr data-item><td class="mono small">{{ fr.inside }}</td><td class="n">{{ n(fr.inside_ips) }}</td><td class="mono small">{{ fr.nat }}</td><td class="n">{{ n(fr.nat_ips) }}</td>
         <td class="n">{{ fr.users_per_nat_ip if fr.users_per_nat_ip is not none else '—' }}</td>
@@ -167,13 +167,13 @@
     {% endfor %}
     </tbody></table>
     {% set tot_nat = r.data.fixed_rules | map(attribute='nat_ips') | reject('none') | sum %}
-    {% if tot_nat %}<div class="muted small" style="padding:4px 14px">IPs NAT configurados: <b>{{ n(tot_nat) }}</b>{% if r.data.fixed_in_use is not none %} · em uso agora: <b>{{ n(r.data.fixed_in_use) }}</b>{% endif %}{% if r.data.fixed_active_users is not none %} · assinantes ativos: <b>{{ n(r.data.fixed_active_users) }}</b>{% endif %}</div>{% endif %}
+    {% if tot_nat %}<div class="muted small" style="padding:4px 14px">{{ _("IPs NAT configurados: <b>{tot_nat}</b>", tot_nat=n(tot_nat)) }}{% if r.data.fixed_in_use is not none %} {{ _("· em uso agora: <b>{fixed_in_use}</b>", fixed_in_use=n(r.data.fixed_in_use)) }}{% endif %}{% if r.data.fixed_active_users is not none %} {{ _("· assinantes ativos: <b>{fixed_active_users}</b>", fixed_active_users=n(r.data.fixed_active_users)) }}{% endif %}</div>{% endif %}
     {% endif %}
 
     {% if r.data.get('ppu_whatif') %}
     {% set w0 = r.data.ppu_whatif[0] %}
-    <div class="sect">NAT fixo — simulação de portas por assinante <span class="muted small">— IPs NAT necessários para cada opção ({{ n(w0.nat_ips) }} configurados hoje). Não prevê a % de falhas: ela depende de quantas portas cada assinante usa; depois da mudança, acompanhe a tendência no executivo.</span></div>
-    <table><thead><tr><th class="n">Portas por assinante</th><th class="n">IPs NAT p/ toda a faixa inside ({{ n(w0.inside_ips) }})</th><th class="n">A mais</th>{% if w0.active is not none %}<th class="n">IPs NAT p/ os ativos agora ({{ n(w0.active) }})</th><th class="n">A mais</th>{% endif %}</tr></thead><tbody>
+    <div class="sect">{{ _("NAT fixo — simulação de portas por assinante <span class=\"muted small\">— IPs NAT necessários para cada opção ({nat_ips} configurados hoje). Não prevê a % de falhas: ela depende de quantas portas cada assinante usa; depois da mudança, acompanhe a tendência no executivo.</span>", nat_ips=n(w0.nat_ips)) }}</div>
+    <table><thead><tr><th class="n">{{ _("Portas por assinante") }}</th><th class="n">{{ _("IPs NAT p/ toda a faixa inside ({inside_ips})", inside_ips=n(w0.inside_ips)) }}</th><th class="n">{{ _("A mais") }}</th>{% if w0.active is not none %}<th class="n">{{ _("IPs NAT p/ os ativos agora ({active})", active=n(w0.active)) }}</th><th class="n">{{ _("A mais") }}</th>{% endif %}</tr></thead><tbody>
     {% for w in r.data.ppu_whatif %}
       <tr data-item class="{{ 'sev-info' if w.current else '' }}"><td class="n"><b>{{ n(w.ppu) if w.ppu is not none else w.label }}</b> <span class="muted small">{{ 'atual' if w.current else '×' ~ w.k }}</span></td>
         <td class="n">{{ n(w.need_all) }}</td><td class="n">{{ ('+' ~ n(w.extra_all)) if w.extra_all else '—' }}</td>
@@ -183,34 +183,34 @@
     {% endif %}
 
     {% if r.data.get('pools') %}
-    <div class="sect">Pools</div>
+    <div class="sect">{{ _("Pools") }}</div>
     {% set with_users = r.data.pools | selectattr('users', 'ne', none) | list %}
-    <div class="scroll"><table><thead><tr><th>Status</th><th>Pool</th><th>NAT</th><th>Modo</th><th class="n" title="em uso / total">IPs</th><th class="n" title="em uso / total">Portas ou blocos</th><th style="min-width:150px">Uso</th>{% if with_users %}<th class="n">Assinantes</th>{% endif %}<th style="min-width:170px">Detalhe</th><th style="min-width:170px">Observações</th></tr></thead><tbody>
+    <div class="scroll"><table><thead><tr><th>{{ _("Status") }}</th><th>{{ _("Pool") }}</th><th>{{ _("NAT") }}</th><th>{{ _("Modo") }}</th><th class="n" title="{{ _s('em uso / total') }}">{{ _("IPs") }}</th><th class="n" title="{{ _s('em uso / total') }}">{{ _("Portas ou blocos") }}</th><th style="min-width:150px">{{ _("Uso") }}</th>{% if with_users %}<th class="n">{{ _("Assinantes") }}</th>{% endif %}<th style="min-width:170px">{{ _("Detalhe") }}</th><th style="min-width:170px">{{ _("Observações") }}</th></tr></thead><tbody>
     {% for p in r.data.pools %}
-      <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono nw">{{ p.name }}</td><td>{{ nattag(p.nat) }}</td><td>{{ p.mode or '—' }}</td>
+      <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono nw">{{ p.name }}</td><td>{{ nattag(p.nat) }}</td><td>{{ _s(p.mode) if p.mode else '—' }}</td>
         <td class="n">{{ n(p.ips_used) }} / {{ n(p.ips_total) }}</td><td class="n">{{ n(p.ports_used) }} / {{ n(p.ports_total) }}</td>
         <td>{{ meter(p.port_pct if p.port_pct is not none else p.ip_pct, p.severity) }}</td>{% if with_users %}<td class="n">{{ n(p.users) }}</td>{% endif %}
-        <td class="small">{{ p.detail or '' }}{% if p.translations is not none %}{{ ' · ' if p.detail else '' }}{{ n(p.translations) }} traduções ativas{% endif %}</td>
+        <td class="small">{{ p.detail or '' }}{% if p.translations is not none %}{{ _("{v}{translations} traduções ativas", v=' · ' if p.detail else '', translations=n(p.translations)) }}{% endif %}</td>
         <td>{% for sv, m in p.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
     {% endfor %}
     </tbody></table></div>
-    {% if r.data.get('fixed_in_use') is not none %}<div class="note">NAT fixo: {{ n(r.data.fixed_in_use) }} endereço(s) público(s) em uso.</div>{% endif %}
+    {% if r.data.get('fixed_in_use') is not none %}<div class="note">{{ _("NAT fixo: {fixed_in_use} endereço(s) público(s) em uso.", fixed_in_use=n(r.data.fixed_in_use)) }}</div>{% endif %}
     {% endif %}
 
     {% if r.data.get('counters') %}
-    <div class="sect">Contadores de falha, limite e reserva{% if r.data.get('since') %} <span class="muted small">— variação em {{ r.data.since }}</span>{% endif %}</div>
-    <table><thead><tr><th>Status</th><th>NAT</th><th>Tipo</th><th>Contador</th><th>Pool</th><th class="n">Acumulado</th><th class="n">Variação</th><th>Observações</th></tr></thead><tbody>
+    <div class="sect">{{ _("Contadores de falha, limite e reserva") }}{% if r.data.get('since') %} {{ _("<span class=\"muted small\">— variação em {since}</span>", since=r.data.since) }}{% endif %}</div>
+    <table><thead><tr><th>{{ _("Status") }}</th><th>{{ _("NAT") }}</th><th>{{ _("Tipo") }}</th><th>{{ _("Contador") }}</th><th>{{ _("Pool") }}</th><th class="n">{{ _("Acumulado") }}</th><th class="n">{{ _("Variação") }}</th><th>{{ _("Observações") }}</th></tr></thead><tbody>
     {% for c in r.data.counters | sort(attribute='severity.value', reverse=true) %}
-      <tr class="sev-{{ c.severity.css }}" data-item><td>{{ statuspill(c.severity) }}</td><td>{{ nattag(c.nat) }}</td><td>{{ c.kind }}{% if c.gauge %} <span class="muted small">(agora)</span>{% endif %}</td>
+      <tr class="sev-{{ c.severity.css }}" data-item><td>{{ statuspill(c.severity) }}</td><td>{{ nattag(c.nat) }}</td><td>{{ c.kind }}{% if c.gauge %} {{ _("<span class=\"muted small\">(agora)</span>") }}{% endif %}</td>
         <td>{{ c.label }}</td><td class="mono">{{ c.pool or '—' }}</td><td class="n">{{ n(c.value) }}</td>
-        <td class="n">{% if c.gauge %}<span class="muted">—</span>{% elif c.delta is none %}<span class="muted">1ª leitura</span>{% else %}{{ '+' if c.delta > 0 else '' }}{{ n(c.delta) }}{% endif %}</td>
+        <td class="n">{% if c.gauge %}<span class="muted">—</span>{% elif c.delta is none %}{{ _("<span class=\"muted\">1ª leitura</span>") }}{% else %}{{ '+' if c.delta > 0 else '' }}{{ n(c.delta) }}{% endif %}</td>
         <td>{% for sv, m in c.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
     {% endfor %}
     </tbody></table>
     {% endif %}
   {% endif %}
   {% if include_raw and r.raw_outputs %}
-    <details class="raw"><summary>Saídas brutas</summary>
+    <details class="raw"><summary>{{ _("Saídas brutas") }}</summary>
     {% for cmd, out in r.raw_outputs.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %}</div><pre>{{ out }}</pre>{% endfor %}
     </details>
   {% endif %}

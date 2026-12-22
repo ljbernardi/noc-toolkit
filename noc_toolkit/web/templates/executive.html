@@ -23,7 +23,7 @@
 <h2>{{ _("Relatórios executivos gerados") }}</h2>
 {% if not rows %}<p class="muted">{{ _("Nenhum ainda.") }}</p>{% else %}
 <div class="tbl"><table><tr><th>{{ _("Gerado em") }}</th><th>{{ _("Relatório") }}</th><th>{{ _("Arquivos") }}</th></tr>
-{% for r in rows %}<tr><td class="nw">{{ r.mtime.strftime('%d/%m/%Y %H:%M') }}</td>
+{% for r in rows %}<tr><td class="nw">{{ r.mtime|dt('datetime') }}</td>
 <td><a href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">{{ r.title }}</a><div class="small muted mono">{{ r.name }}</div></td>
 <td class="small nw">{% if r.pdf %}{{ _("<a href=\"{pdf}\" target=\"_blank\" rel=\"noopener\">PDF</a>", pdf=url_for('report_file', name=r.pdf)) }} {% endif %}{% if r.json %}{{ _("<a href=\"{json}\" target=\"_blank\" rel=\"noopener\">JSON</a>", json=url_for('report_file', name=r.json)) }} {% endif %}{{ pdf_form(r) }}</td></tr>{% endfor %}
 </table></div>{% endif %}

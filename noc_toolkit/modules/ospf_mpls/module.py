@@ -20,6 +20,7 @@ from .l2vpn import parse_vpls, parse_vpws
 from .parsers import adjacencies_from_sessions, parse_isis, parse_ldp, parse_ldp_adjacency, parse_ospf
 from .srte_evpn import parse_evpn, parse_srte
 from .te_sr import parse_sr, parse_te
+from ...core.i18n import N_, msg as _
 
 FEATURES = ("ospf", "ospfv3", "isis", "ldp", "rsvp", "sr", "srte", "vpls", "vpws", "evpn")
 FEATURE_LABEL = {"ospf": "OSPF", "ospfv3": "OSPFv3", "isis": "IS-IS", "ldp": "LDP", "rsvp": "RSVP-TE",
@@ -125,7 +126,7 @@ class OspfMplsHealthModule(BaseModule):
     FEATURES_LIST = FEATURES
     name = "ospf-mpls"
     title = "IGP & MPLS Health Check"
-    description = "OSPF/OSPFv3/IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS e EVPN"
+    description = N_("OSPF/OSPFv3/IS-IS, LDP (sessões e adjacências), RSVP-TE, SR-MPLS, SR-TE, VPLS, VPWS e EVPN")
     template = "ospf_mpls_health.html"
     platforms = frozenset(COMMANDS)
     default_settings: dict[str, Any] = {
@@ -169,7 +170,7 @@ class OspfMplsHealthModule(BaseModule):
                 or DEFAULT_FEATURES.get((device.platform, ""), ())
         bad = [f for f in feats if f not in FEATURES]
         if bad:
-            raise ConfigError(f"{device.name}: feature(s) inválida(s) {bad}. Use: {', '.join(FEATURES)}")
+            raise ConfigError(_("{device}: feature(s) inválida(s) {bad}. Use: {features}", device=device.name, bad=bad, features=', '.join(FEATURES)))
         if self._only is not None:
             feats = [f for f in feats if f in self._only]
         return [f for f in FEATURES if f in feats]
@@ -181,7 +182,7 @@ class OspfMplsHealthModule(BaseModule):
         out: list[tuple[str, str]] = []
         for feat in self.features_for(device, settings):
             defaults = COMMANDS[device.platform].get(feat, [])
-            kinds = list(dict.fromkeys(k for k, _ in defaults)) or [feat]
+            kinds = list(dict.fromkeys(k for k, _unused in defaults)) or [feat]
             for kind in kinds:
                 cmds = [c for k, c in defaults if k == kind]
                 legacy = (device.vars.get(kind) or {}).get("commands") if kind in ("ospf", "ldp") else None
@@ -197,7 +198,7 @@ class OspfMplsHealthModule(BaseModule):
             self._kinds[(device.name, cmd)] = kind
         srgb = module_settings(settings, self.name, self.default_settings).get("srgb") or (16000, 23999)
         self._srgb = (int(srgb[0]), int(srgb[1]))
-        return [c for _, c in pairs]
+        return [c for _unused, c in pairs]
 
     # ------------------------------------------------------------------ parsing
     _GUESS = (("ospf3", "ospfv3"), ("ospfv3", "ospfv3"), ("ipv6 ospf", "ospfv3"), ("isis segment", "sr"),
@@ -222,7 +223,7 @@ class OspfMplsHealthModule(BaseModule):
             kind = self._kind(device, cmd)
             err = junos_error(out) or (None if "<rpc-reply" in out else command_error(out))
             if err:
-                data["command_errors"].append(f"'{cmd}' não retornou dados: {err}")
+                data["command_errors"].append(_("'{cmd}' não retornou dados: {err}", cmd=cmd, err=err))
                 continue
             data["collected"].add(kind)
             count = 0
@@ -272,8 +273,7 @@ class OspfMplsHealthModule(BaseModule):
                 count = len(ev)
             # SR: tabela de rótulos tem prefixos LDP/dinâmicos que não são SR -> sem rede de segurança
             if kind != "sr" and looks_unparsed(out, count):
-                data["unrecognized"].append(f"Saída de '{cmd}' tem dados mas nada foi reconhecido — valide o "
-                                            f"formato com --include-raw (possível falso OK)")
+                data["unrecognized"].append(_("Saída de '{cmd}' tem dados mas nada foi reconhecido — valide o formato com --include-raw (possível falso OK)", cmd=cmd))
         # adjacências LDP: comando próprio (Huawei/Junos) ou fontes de descoberta das sessões (Cisco/Datacom)
         derived = adjacencies_from_sessions(data["sessions"])
         if not adj_from_cmd and derived:
@@ -361,12 +361,7 @@ class OspfMplsHealthModule(BaseModule):
         }
 
     def summary_line(self, s: dict[str, Any]) -> str:
-        return (f"{s['devices_total']} equipamentos ({s['devices_unreachable']} inalcançáveis) · "
-                f"IGP {s['igp_up']}/{s['igp_total']} · LDP {s['ldp_operational']}/{s['ldp_total']} · "
-                f"TE {s['te_up']}/{s['te_total']} · SR {s['sr_prefixes']} prefixos · "
-                f"SR-TE {s['srte_up']}/{s['srte_total']} · PW {s['pw_up']}/{s['pw_total']} · "
-                f"EVPN {s['evpn_ok']}/{s['evpn_total']} · {s['sync_gaps']} IGP sem LDP · "
-                f"{s['critical']} críticos · {s['warning']} alertas")
+        return (_("{devices_total} equipamentos ({devices_unreachable} inalcançáveis) · IGP {igp_up}/{igp_total} · LDP {ldp_operational}/{ldp_total} · TE {te_up}/{te_total} · SR {sr_prefixes} prefixos · SR-TE {srte_up}/{srte_total} · PW {pw_up}/{pw_total} · EVPN {evpn_ok}/{evpn_total} · {sync_gaps} IGP sem LDP · {critical} críticos · {warning} alertas", devices_total=s['devices_total'], devices_unreachable=s['devices_unreachable'], igp_up=s['igp_up'], igp_total=s['igp_total'], ldp_operational=s['ldp_operational'], ldp_total=s['ldp_total'], te_up=s['te_up'], te_total=s['te_total'], sr_prefixes=s['sr_prefixes'], srte_up=s['srte_up'], srte_total=s['srte_total'], pw_up=s['pw_up'], pw_total=s['pw_total'], evpn_ok=s['evpn_ok'], evpn_total=s['evpn_total'], sync_gaps=s['sync_gaps'], critical=s['critical'], warning=s['warning']))
 
     # ------------------------------------------------------------------ demo
     @staticmethod

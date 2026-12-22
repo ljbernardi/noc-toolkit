@@ -1,22 +1,20 @@
 {% extends "base.html" %}
 {% block content %}
-{% if run.demo %}<div class="banner demo">Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado.</div>{% endif %}
-<div class="banner critical">Status geral: CRÍTICO — {{ run.results|length }} equipamento(s) Huawei com a configuração não salva (running ≠ startup).</div>
+{% if run.demo %}<div class="banner demo">{{ _("Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado.") }}</div>{% endif %}
+<div class="banner critical">{{ _("Status geral: CRÍTICO — {results} equipamento(s) Huawei com a configuração não salva (running ≠ startup).", results=run.results|length) }}</div>
 
 <div class="cards">
-  <div class="card critical"><div class="v">{{ run.results|length }}</div><div class="l">Configuração não salva</div></div>
-  <div class="card"><div class="v">{{ checked }}</div><div class="l">Huawei verificados nesta execução</div></div>
-  {% if unknown %}<div class="card warning"><div class="v">{{ unknown }}</div><div class="l">Não verificados<br><span class="muted">comando negado ou não reconhecido</span></div></div>{% endif %}
+  <div class="card critical"><div class="v">{{ run.results|length }}</div><div class="l">{{ _("Configuração não salva") }}</div></div>
+  <div class="card"><div class="v">{{ checked }}</div><div class="l">{{ _("Huawei verificados nesta execução") }}</div></div>
+  {% if unknown %}<div class="card warning"><div class="v">{{ unknown }}</div><div class="l">{{ _("Não verificados<br><span class=\"muted\">comando negado ou não reconhecido</span>") }}</div></div>{% endif %}
 </div>
 
-<p class="muted">Um reboot desses equipamentos perde as alterações feitas desde o último <span class="mono">save</span>.
-Confira as diferenças com <span class="mono">compare configuration</span> e, se estiverem corretas, rode
-<span class="mono">save</span>. Gerado pela execução do <span class="mono">system</span>{% if source %} — relatório completo: <span class="mono">{{ source }}</span>{% endif %}.</p>
+<p class="muted">{{ _("Um reboot desses equipamentos perde as alterações feitas desde o último <span class=\"mono\">save</span>.\nConfira as diferenças com <span class=\"mono\">compare configuration</span> e, se estiverem corretas, rode\n<span class=\"mono\">save</span>. Gerado pela execução do <span class=\"mono\">system</span>") }}{% if source %} {{ _("— relatório completo: <span class=\"mono\">{source}</span>", source=source) }}{% endif %}.</p>
 
-<h2>Equipamentos com a configuração não salva</h2>
-<div class="toolbar"><input type="search" id="q" placeholder="Filtrar por nome, IP, site, grupo, tag..." aria-label="Filtrar"></div>
+<h2>{{ _("Equipamentos com a configuração não salva") }}</h2>
+<div class="toolbar"><input type="search" id="q" placeholder="{{ _s('Filtrar por nome, IP, site, grupo, tag...') }}" aria-label="{{ _s('Filtrar') }}"></div>
 <div class="panel"><table id="unsaved">
-<thead><tr><th>Equipamento</th><th>IP</th><th>Plataforma</th><th>Site</th><th>Grupo</th><th>Tags</th><th>Diferença</th></tr></thead>
+<thead><tr><th>{{ _("Equipamento") }}</th><th>{{ _("IP") }}</th><th>{{ _("Plataforma") }}</th><th>{{ _("Site") }}</th><th>{{ _("Grupo") }}</th><th>{{ _("Tags") }}</th><th>{{ _("Diferença") }}</th></tr></thead>
 <tbody>
 {% for r in run.results | sort(attribute="device.name") %}
 <tr class="sev-critical">
