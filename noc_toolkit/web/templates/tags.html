@@ -1,25 +1,25 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}Tags{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note with context %}{% block title %}{{ _("Tags") }}{% endblock %}
 {% block body %}
-<h1>Tags</h1>
-{% if inv_err %}<div class="flash error">Inventário com erro: {{ inv_err }}</div>{% endif %}
+<h1>{{ _("Tags") }}</h1>
+{% if inv_err %}<div class="flash error">{{ _("Inventário com erro: {inv_err}", inv_err=inv_err) }}</div>{% endif %}
 {{ readonly_note() }}
-{% if dupes %}<div class="flash error">Grafias parecidas (o filtro -t trata como tags diferentes): {% for k, v in dupes.items() %}{{ v|join(' × ') }}{{ '; ' if not loop.last }}{% endfor %}. Use "Renomear".</div>{% endif %}
-<div class="tbl"><table><tr><th>Tag</th><th>Equipamentos</th><th></th></tr>
+{% if dupes %}<div class="flash error">{{ _("Grafias parecidas (o filtro -t trata como tags diferentes):") }} {% for k, v in dupes.items() %}{{ v|join(' × ') }}{{ '; ' if not loop.last }}{% endfor %}{{ _(". Use \"Renomear\".") }}</div>{% endif %}
+<div class="tbl"><table><tr><th>{{ _("Tag") }}</th><th>{{ _("Equipamentos") }}</th><th></th></tr>
 {% for t, n in count %}<tr><td><span class="tag">{{ t }}</span></td><td><a href="{{ url_for('hosts', tag=t) }}">{{ n }}</a></td>
-<td>{% if is_admin %}<form class="inline" method="post" action="{{ url_for('tags_action', action='remover') }}" data-confirm="Remover a tag {{ t }} de todo o inventário (equipamentos, grupos e padrões)?">{{ csrf_field() }}<input type="hidden" name="old" value="{{ t }}"><button class="link">remover</button></form>{% endif %}</td></tr>{% endfor %}
-<tr><td class="muted">(sem tag)</td><td>{{ untagged }}</td><td></td></tr>
+<td>{% if is_admin %}<form class="inline" method="post" action="{{ url_for('tags_action', action='remover') }}" data-confirm='{{ _s("Remover a tag {v} de todo o inventário (equipamentos, grupos e padrões)?", v=t) }}'>{{ csrf_field() }}<input type="hidden" name="old" value="{{ t }}"><button class="link">{{ _("remover") }}</button></form>{% endif %}</td></tr>{% endfor %}
+<tr><td class="muted">{{ _("(sem tag)") }}</td><td>{{ untagged }}</td><td></td></tr>
 </table></div>
 {% if is_admin %}
-<h2>Renomear tag</h2>
+<h2>{{ _("Renomear tag") }}</h2>
 <form class="row card" method="post" action="{{ url_for('tags_action', action='renomear') }}">{{ csrf_field() }}
-  <div><label>Tag atual (qualquer grafia)</label><input name="old" required></div>
-  <div><label>Tag nova</label><input name="new" required></div>
-  <div style="flex:0"><button>Renomear</button></div>
+  <div><label>{{ _("Tag atual (qualquer grafia)") }}</label><input name="old" required></div>
+  <div><label>{{ _("Tag nova") }}</label><input name="new" required></div>
+  <div style="flex:0"><button>{{ _("Renomear") }}</button></div>
 </form>
-<h2>Corrigir tags juntadas</h2>
+<h2>{{ _("Corrigir tags juntadas") }}</h2>
 <form class="card" method="post" action="{{ url_for('tags_action', action='corrigir') }}" data-confirm="Separar tags juntadas (a+b, 'a, b') e padronizar as grafias em todo o inventário?">{{ csrf_field() }}
-  <p class="small muted">Separa <span class="mono">[a+b]</span>, <span class="mono">a, b</span> e <span class="mono">[a b]</span> em <span class="mono">[a, b]</span> e padroniza a grafia (Regiao_Sul → regiao-sul), como o <span class="mono">tag-fix --normalize</span>.</p>
-  <button>Corrigir</button>
+  <p class="small muted">{{ _("Separa <span class=\"mono\">[a+b]</span>, <span class=\"mono\">a, b</span> e <span class=\"mono\">[a b]</span> em <span class=\"mono\">[a, b]</span> e padroniza a grafia (Regiao_Sul → regiao-sul), como o <span class=\"mono\">tag-fix --normalize</span>.") }}</p>
+  <button>{{ _("Corrigir") }}</button>
 </form>
 {% endif %}
 {% endblock %}

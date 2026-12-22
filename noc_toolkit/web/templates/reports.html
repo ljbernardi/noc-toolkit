@@ -1,71 +1,70 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, pdf_form, chips, status_pill, msel, pager, fbox with context %}{% block title %}Relatórios{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pdf_form, chips, status_pill, msel, pager, fbox with context %}{% block title %}{{ _("Relatórios") }}{% endblock %}
 {% block body %}
-<h1>Relatórios</h1>
+<h1>{{ _("Relatórios") }}</h1>
 {% if saved or filtered %}<div class="savedf">
-  {% if saved %}<span class="small muted">Filtros salvos:</span>
-  {% for label, sq in saved %}<span class="sf{{ ' on' if sq == qs }}"><a href="{{ url_for('reports') }}{{ '?' ~ sq if sq }}">{{ label }}</a><form method="post" action="{{ url_for('report_filter_save') }}" class="inline" data-confirm="Apagar o filtro salvo &quot;{{ label }}&quot;?">{{ csrf_field() }}<input type="hidden" name="label" value="{{ label }}"><input type="hidden" name="delete" value="1"><button class="link" title="Apagar">✕</button></form></span>{% endfor %}{% endif %}
-  {% if filtered %}<form method="post" action="{{ url_for('report_filter_save') }}" class="inline sfsave">{{ csrf_field() }}<input type="hidden" name="qs" value="{{ qs }}"><input name="label" maxlength="40" placeholder="Nome (ex.: Core Sul)" required aria-label="Nome do filtro"><button class="sec">Salvar este filtro</button></form>{% endif %}
+  {% if saved %}{{ _("<span class=\"small muted\">Filtros salvos:</span>") }}
+  {% for label, sq in saved %}<span class="sf{{ ' on' if sq == qs }}"><a href="{{ url_for('reports') }}{{ '?' ~ sq if sq }}">{{ label }}</a><form method="post" action="{{ url_for('report_filter_save') }}" class="inline" data-confirm='{{ _s("Apagar o filtro salvo &quot;{label}&quot;?", label=label) }}'>{{ csrf_field() }}<input type="hidden" name="label" value="{{ label }}"><input type="hidden" name="delete" value="1"><button class="link" title='{{ _s("Apagar") }}'>✕</button></form></span>{% endfor %}{% endif %}
+  {% if filtered %}<form method="post" action="{{ url_for('report_filter_save') }}" class="inline sfsave">{{ csrf_field() }}<input type="hidden" name="qs" value="{{ qs }}"><input name="label" maxlength="40" placeholder='{{ _s("Nome (ex.: Core Sul)") }}' required aria-label='{{ _s("Nome do filtro") }}'><button class="sec">{{ _("Salvar este filtro") }}</button></form>{% endif %}
 </div>{% endif %}
-{% call fbox('Filtros e busca', filtered, ('filtro ativo — ' ~ (q or '') if filtered else 'busca, tags, equipamentos, módulos e período'), 'filtros') %}<form method="get" id="repfilter">
+{% call fbox(_s('Filtros e busca'), filtered, ('filtro ativo — ' ~ (q or '') if filtered else _s('busca, tags, equipamentos, módulos e período')), 'filtros') %}<form method="get" id="repfilter">
   <div class="row" style="align-items:flex-end">
-    <div style="flex:2;min-width:220px"><label>Buscar (texto livre também procura nas tags; #tag = tag exata)</label><input name="q" value="{{ q }}" placeholder="nome, título, resumo ou #regiao-sul" style="width:100%"></div>
-    <div class="msel-wrap"><label>Tags</label>{{ msel('t', 'Tags', tags, tags_sel, counts=tag_counts, placeholder='procurar tag') }}</div>
-    <div class="msel-wrap"><label>Equipamentos</label>{{ msel('h', 'Hosts', hosts, hosts_sel, placeholder='procurar equipamento') }}</div>
-    <div class="msel-wrap"><label>Módulos</label>{{ msel('modulo', 'Módulos', mods, mods_sel, labels=mod_labels) }}</div>
-    <div style="flex:0;min-width:170px"><label for="rep-per">Período</label><select name="periodo" id="rep-per" style="width:100%"><option value="">Tudo</option>{% for k, v in PERIODS_REP.items() %}<option value="{{ k }}"{{ ' selected' if periodo == k }}>{{ v[0] }}</option>{% endfor %}<option value="datas"{{ ' selected' if periodo == 'datas' }}>Datas escolhidas</option></select></div>
-    <div class="rep-datas nw" style="flex:0"{{ '' if periodo == 'datas' else ' hidden' }}><label>De / até</label><input type="date" name="de" value="{{ de }}" aria-label="De"> <input type="date" name="ate" value="{{ ate }}" aria-label="Até"></div>
-    <div style="flex:0" class="nw"><button>Filtrar</button>{% if filtered %} <a class="btn sec" href="{{ url_for('reports') }}">Limpar</a>{% endif %}</div>
+    <div style="flex:2;min-width:220px"><label>{{ _("Buscar (texto livre também procura nas tags; #tag = tag exata)") }}</label><input name="q" value="{{ q }}" placeholder='{{ _s("nome, título, resumo ou #regiao-sul") }}' style="width:100%"></div>
+    <div class="msel-wrap"><label>{{ _("Tags") }}</label>{{ msel('t', 'Tags', tags, tags_sel, counts=tag_counts, placeholder='procurar tag') }}</div>
+    <div class="msel-wrap"><label>{{ _("Equipamentos") }}</label>{{ msel('h', 'Hosts', hosts, hosts_sel, placeholder='procurar equipamento') }}</div>
+    <div class="msel-wrap"><label>{{ _("Módulos") }}</label>{{ msel('modulo', 'Módulos', mods, mods_sel, labels=mod_labels) }}</div>
+    <div style="flex:0;min-width:170px"><label for="rep-per">{{ _("Período") }}</label><select name="periodo" id="rep-per" style="width:100%"><option value="">{{ _("Tudo") }}</option>{% for k, v in PERIODS_REP.items() %}<option value="{{ k }}"{{ ' selected' if periodo == k }}>{{ v[0] }}</option>{% endfor %}<option value="datas"{{ ' selected' if periodo == 'datas' }}>{{ _("Datas escolhidas") }}</option></select></div>
+    <div class="rep-datas nw" style="flex:0"{{ '' if periodo == 'datas' else ' hidden' }}><label>{{ _("De / até") }}</label><input type="date" name="de" value="{{ de }}" aria-label='{{ _s("De") }}'> <input type="date" name="ate" value="{{ ate }}" aria-label='{{ _s("Até") }}'></div>
+    <div style="flex:0" class="nw"><button>{{ _("Filtrar") }}</button>{% if filtered %} {{ _("<a class=\"btn sec\" href=\"{reports}\">Limpar</a>", reports=url_for('reports')) }}{% endif %}</div>
   </div>
   <div class="rep-op" {% if tags_sel|length < 2 %}hidden{% endif %}>
-    <span class="small"><b>Mais de uma tag:</b></span>
-    <label class="radio"><input type="radio" name="op" value="or"{{ ' checked' if op != 'and' }}> <b>OU</b> — equipamentos com qualquer uma</label>
-    <label class="radio"><input type="radio" name="op" value="and"{{ ' checked' if op == 'and' }}> <b>E</b> — só os que têm todas</label>
+    {{ _("<span class=\"small\"><b>Mais de uma tag:</b></span>") }}
+    <label class="radio"><input type="radio" name="op" value="or"{{ ' checked' if op != 'and' }}> {{ _("<b>OU</b> — equipamentos com qualquer uma") }}</label>
+    <label class="radio"><input type="radio" name="op" value="and"{{ ' checked' if op == 'and' }}> {{ _("<b>E</b> — só os que têm todas") }}</label>
   </div>
-  {% if tags_sel or hosts_sel or mods_sel or per_txt %}<p class="small" style="margin-bottom:0">Filtro:{% if per_txt %} período <span class="tag">{{ per_txt }}</span>{% if tags_sel or hosts_sel or mods_sel %} · {% endif %}{% endif %}
-    {% if tags_sel %}tags {% for t in tags_sel %}<span class="tag">#{{ t }}</span>{% if not loop.last %} <b>{{ 'E' if op == 'and' else 'OU' }}</b> {% endif %}{% endfor %}{% endif %}
-    {% if hosts_sel %}{% if tags_sel %} · {% endif %}hosts {% for h in hosts_sel %}<span class="tag">{{ h }}</span>{% if not loop.last %} <b>OU</b> {% endif %}{% endfor %}{% endif %}
-    {% if mods_sel %}{% if tags_sel or hosts_sel %} · {% endif %}módulos {% for m in mods_sel %}<span class="tag">{{ mod_labels.get(m, m) }}</span>{% if not loop.last %} <b>OU</b> {% endif %}{% endfor %}{% endif %}
+  {% if tags_sel or hosts_sel or mods_sel or per_txt %}<p class="small" style="margin-bottom:0">Filtro:{% if per_txt %} {{ _("período <span class=\"tag\">{per_txt}</span>", per_txt=per_txt) }}{% if tags_sel or hosts_sel or mods_sel %} · {% endif %}{% endif %}
+    {% if tags_sel %}{{ _("tags") }} {% for t in tags_sel %}<span class="tag">#{{ t }}</span>{% if not loop.last %} <b>{{ _s('E') if op == 'and' else _s('OU') }}</b> {% endif %}{% endfor %}{% endif %}
+    {% if hosts_sel %}{% if tags_sel %} · {% endif %}{{ _("hosts") }} {% for h in hosts_sel %}<span class="tag">{{ h }}</span>{% if not loop.last %} <b>OU</b> {% endif %}{% endfor %}{% endif %}
+    {% if mods_sel %}{% if tags_sel or hosts_sel %} · {% endif %}{{ _("módulos") }} {% for m in mods_sel %}<span class="tag">{{ mod_labels.get(m, m) }}</span>{% if not loop.last %} <b>OU</b> {% endif %}{% endfor %}{% endif %}
   </p>{% endif %}
 </form>{% endcall %}
 
 {% set P = probs %}
 <details class="card probs" id="problemas"{{ ' open' if filtered }}>
-<summary><h2 style="display:inline;margin:0;font-size:1.1em">Problemas da última leitura</h2>
-<span class="muted small">— {{ P.total }} problema(s) diferente(s){% if P.total %}: {{ P.critical }} crítico(s), {{ P.warning }} alerta(s), {{ P.devices }} equipamento(s){% endif %}{% if P.refs %}; {{ P.refs }} repetido(s) em outro módulo{% endif %}</span></summary>
-<p class="small muted">Relatório mais recente de cada módulo do filtro. O mesmo problema do mesmo equipamento (mesmo objeto e descrição, números à parte) aparece só no <b>primeiro módulo</b> da ordem de prioridade; nos outros fica uma referência a ele. Ordem: {% for m in order %}{{ mod_labels.get(m, m) }}{{ ' → ' if not loop.last }}{% endfor %} (<span class="mono">web.module_priority</span>).</p>
+<summary><h2 style="display:inline;margin:0;font-size:1.1em">{{ _("Problemas da última leitura") }}</h2>
+{{ _("<span class=\"muted small\">— {total} problema(s) diferente(s)", total=P.total) }}{% if P.total %}{{ _(": {critical} crítico(s), {warning} alerta(s), {devices} equipamento(s)", critical=P.critical, warning=P.warning, devices=P.devices) }}{% endif %}{% if P.refs %}{{ _("; {refs} repetido(s) em outro módulo", refs=P.refs) }}{% endif %}</span></summary>
+<p class="small muted">{{ _("Relatório mais recente de cada módulo do filtro. O mesmo problema do mesmo equipamento (mesmo objeto e descrição, números à parte) aparece só no <b>primeiro módulo</b> da ordem de prioridade; nos outros fica uma referência a ele. Ordem:") }} {% for m in order %}{{ mod_labels.get(m, m) }}{{ ' → ' if not loop.last }}{% endfor %} {{ _("(<span class=\"mono\">web.module_priority</span>).") }}</p>
 {% if P.total %}<form class="pexport" method="get" action="{{ url_for('report_problems_pdf') }}" target="_blank">
   {% for k, v in qs_pairs %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-  <span class="small"><b>Exportar para chamado:</b></span>
-  <a class="btn sec" href="{{ url_for('report_problems_csv') }}{{ '?' ~ qs if qs }}">⬇ CSV</a>
-  <input name="titulo" maxlength="50" placeholder="Título do PDF (opcional, ex.: Chamado 12345)" aria-label="Título do PDF">
-  <button class="sec">⬇ PDF</button>
+  {{ _("<span class=\"small\"><b>Exportar para chamado:</b></span>\n  <a class=\"btn sec\" href=\"{report_problems_csv}{qs}\">⬇ CSV</a>", report_problems_csv=url_for('report_problems_csv'), qs='?' ~ qs if qs) }}
+  <input name="titulo" maxlength="50" placeholder='{{ _s("Título do PDF (opcional, ex.: Chamado 12345)") }}' aria-label='{{ _s("Título do PDF") }}'>
+  <button class="sec">{{ _("⬇ PDF") }}</button>
 </form>{% endif %}
 {% for S in P.sections %}
-<h3 class="psec">{{ mod_labels.get(S.module, S.module) }} <span class="muted small">— {{ S.ts.strftime('%d/%m/%Y %H:%M') }} · {{ S.new }} problema(s){% if S.refs %} · {{ S.refs }} já listado(s) antes{% endif %} · <a href="{{ url_for('report_file', name=S.report) }}" target="_blank" rel="noopener">abrir relatório</a></span></h3>
-<div class="tbl"><table><tr><th>Severidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th></tr>
-{% for p in S.rows %}{% if p.ref %}<tr class="pref"><td><span class="pill neutral">REPETIDO</span></td><td class="nw">{{ p.device }}</td><td class="mono small">{{ p.subject }}</td><td class="small muted">Mesmo problema já listado em <a href="#{{ p.ref.id }}">{{ mod_labels.get(p.ref.module, p.ref.module) }}</a>.</td></tr>
-{% else %}<tr id="{{ p.id }}"><td>{{ status_pill(p.severity) }}</td><td class="nw"><a href="{{ url_for('report_file', name=p.report) }}#device-{{ p.device }}" target="_blank" rel="noopener">{{ p.device }}</a></td><td class="mono small">{{ p.subject }}</td><td>{{ p.message }}{% if p.also %}<div class="small muted">também em: {% for m in p.also %}{{ mod_labels.get(m, m) }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</td></tr>{% endif %}{% endfor %}
+<h3 class="psec">{{ _("{module} <span class=\"muted small\">— {v} · {new} problema(s)", module=mod_labels.get(S.module, S.module), v=S.ts.strftime('%d/%m/%Y %H:%M'), new=S.new) }}{% if S.refs %} {{ _("· {refs} já listado(s) antes", refs=S.refs) }}{% endif %} {{ _("· <a href=\"{report}\" target=\"_blank\" rel=\"noopener\">abrir relatório</a></span>", report=url_for('report_file', name=S.report)) }}</h3>
+<div class="tbl"><table><tr><th>{{ _("Severidade") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Objeto") }}</th><th>{{ _("Descrição") }}</th></tr>
+{% for p in S.rows %}{% if p.ref %}<tr class="pref"><td>{{ _("<span class=\"pill neutral\">REPETIDO</span>") }}</td><td class="nw">{{ p.device }}</td><td class="mono small">{{ p.subject }}</td><td class="small muted">{{ _("Mesmo problema já listado em <a href=\"#{id}\">{module}</a>.", id=p.ref.id, module=mod_labels.get(p.ref.module, p.ref.module)) }}</td></tr>
+{% else %}<tr id="{{ p.id }}"><td>{{ status_pill(p.severity) }}</td><td class="nw"><a href="{{ url_for('report_file', name=p.report) }}#device-{{ p.device }}" target="_blank" rel="noopener">{{ p.device }}</a></td><td class="mono small">{{ p.subject }}</td><td>{{ p.message }}{% if p.also %}<div class="small muted">{{ _("também em:") }} {% for m in p.also %}{{ mod_labels.get(m, m) }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</td></tr>{% endif %}{% endfor %}
 </table></div>
-{% else %}<p class="muted">Nenhum problema nos relatórios do filtro.</p>{% endfor %}
+{% else %}<p class="muted">{{ _("Nenhum problema nos relatórios do filtro.") }}</p>{% endfor %}
 </details>
 
-<h2 id="lista" style="margin-top:18px">Relatórios</h2>
+<h2 id="lista" style="margin-top:18px">{{ _("Relatórios") }}</h2>
 {{ pager(LP, '#lista') }}
-<div class="tbl"><table><tr><th>Data</th><th>Relatório</th><th>Status</th><th>Resumo</th><th>Arquivos</th></tr>
+<div class="tbl"><table><tr><th>{{ _("Data") }}</th><th>{{ _("Relatório") }}</th><th>{{ _("Status") }}</th><th>{{ _("Resumo") }}</th><th>{{ _("Arquivos") }}</th></tr>
 {% for r in rows %}<tr><td class="nw">{{ r.ts.strftime('%d/%m/%Y %H:%M') }}</td>
 <td><a href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">{{ r.title }}</a><div class="small muted mono">{{ r.name }}</div></td>
-<td>{{ status_pill(r.status) }}{% if r.demo %} <span class="pill info">DEMO</span>{% endif %}</td>
+<td>{{ status_pill(r.status) }}{% if r.demo %} {{ _("<span class=\"pill info\">DEMO</span>") }}{% endif %}</td>
 <td class="small">{{ ('Período ' ~ r.period ~ (' · ' ~ r.summary if r.summary else '')) if r.period else r.summary[:200] }}{{ chips(r) }}{% if r.dtags %}<div>{% for t in r.dtags[:12] %}<a class="tag" href="{{ url_for('reports', t=t) }}">#{{ t }}</a>{% endfor %}{% if r.dtags|length > 12 %} <span class="muted">+{{ r.dtags|length - 12 }}</span>{% endif %}</div>{% endif %}</td>
-<td class="small nw">{% if r.pdf %}<a href="{{ url_for('report_file', name=r.pdf) }}" target="_blank" rel="noopener">PDF</a> {% endif %}{{ pdf_form(r) }} {% if r.json %}<a href="{{ url_for('report_file', name=r.json) }}" target="_blank" rel="noopener">JSON</a> {% endif %}{% if r.txt %}<a href="{{ url_for('report_file', name=r.txt) }}" target="_blank" rel="noopener">Comandos</a>{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="muted">Nenhum relatório no filtro.</td></tr>{% endfor %}
+<td class="small nw">{% if r.pdf %}{{ _("<a href=\"{pdf}\" target=\"_blank\" rel=\"noopener\">PDF</a>", pdf=url_for('report_file', name=r.pdf)) }} {% endif %}{{ pdf_form(r) }} {% if r.json %}{{ _("<a href=\"{json}\" target=\"_blank\" rel=\"noopener\">JSON</a>", json=url_for('report_file', name=r.json)) }} {% endif %}{% if r.txt %}{{ _("<a href=\"{txt}\" target=\"_blank\" rel=\"noopener\">Comandos</a>", txt=url_for('report_file', name=r.txt)) }}{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="muted">{{ _("Nenhum relatório no filtro.") }}</td></tr>{% endfor %}
 </table></div>
 {{ pager(LP, '#lista') }}
 
-<h2 id="arquivo" style="margin-top:18px">Arquivo mensal</h2>
-<p class="small muted">{% if archive_days %}Relatórios com mais de <b>{{ archive_days }}</b> dias saem desta lista uma vez por dia e vão para um arquivo por mês: o <b>.tar.gz</b> com os arquivos originais (HTML, PDF, JSON) e um <b>resumo</b> com as ocorrências, que os <a href="{{ url_for('index', view='totais') }}">Totais do servidor</a> continuam contando.{% else %}Arquivamento automático desligado (<span class="mono">general.archive_after_days: 0</span>).{% endif %} Prazo em <span class="mono">config/settings.yaml</span> → <span class="mono">general.archive_after_days</span>; na linha de comando: <span class="mono">noc-toolkit reports-archive</span>.</p>
+<h2 id="arquivo" style="margin-top:18px">{{ _("Arquivo mensal") }}</h2>
+<p class="small muted">{% if archive_days %}{{ _("Relatórios com mais de <b>{archive_days}</b> dias saem desta lista uma vez por dia e vão para um arquivo por mês: o <b>.tar.gz</b> com os arquivos originais (HTML, PDF, JSON) e um <b>resumo</b> com as ocorrências, que os <a href=\"{totais}\">Totais do servidor</a> continuam contando.", archive_days=archive_days, totais=url_for('index', view='totais')) }}{% else %}{{ _("Arquivamento automático desligado (<span class=\"mono\">general.archive_after_days: 0</span>).") }}{% endif %} {{ _("Prazo em <span class=\"mono\">config/settings.yaml</span> → <span class=\"mono\">general.archive_after_days</span>; na linha de comando: <span class=\"mono\">noc-toolkit reports-archive</span>.") }}</p>
 {% if archive_months %}
-<div class="tbl"><table><tr><th>Mês</th><th>Relatórios de módulo</th><th>Tamanho</th><th></th></tr>
-{% for m in archive_months %}<tr><td class="nw"><b>{{ m.month[5:] }}/{{ m.month[:4] }}</b></td><td>{{ m.reports }}</td><td class="nw">{{ (m.tar_size / 1048576)|round(1) }} MB</td>
-<td>{% if can_all %}<a href="{{ url_for('report_archive_file', month=m.month) }}">⬇ baixar .tar.gz</a>{% else %}<span class="muted small">só quem vê todos os módulos</span>{% endif %}</td></tr>{% endfor %}
+<div class="tbl"><table><tr><th>{{ _("Mês") }}</th><th>{{ _("Relatórios de módulo") }}</th><th>{{ _("Tamanho") }}</th><th></th></tr>
+{% for m in archive_months %}<tr><td class="nw"><b>{{ m.month[5:] }}/{{ m.month[:4] }}</b></td><td>{{ m.reports }}</td><td class="nw">{{ _("{tar_size} MB", tar_size=(m.tar_size / 1048576)|round(1)) }}</td>
+<td>{% if can_all %}{{ _("<a href=\"{month}\">⬇ baixar .tar.gz</a>", month=url_for('report_archive_file', month=m.month)) }}{% else %}{{ _("<span class=\"muted small\">só quem vê todos os módulos</span>") }}{% endif %}</td></tr>{% endfor %}
 </table></div>
-{% else %}<p class="muted">Nenhum mês arquivado ainda.</p>{% endif %}
+{% else %}<p class="muted">{{ _("Nenhum mês arquivado ainda.") }}</p>{% endif %}
 {% endblock %}

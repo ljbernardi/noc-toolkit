@@ -1,27 +1,27 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Grupos{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}{{ _("Grupos") }}{% endblock %}
 {% block body %}
-<h1>Grupos de acesso por módulo</h1>
-<p class="muted small">Cada grupo libera módulos para quem tem perfil <b>Leitura</b>: <b>ver</b> (relatórios, PDF, coletas do módulo) ou <b>executar</b> (também roda coletas do módulo; no executivo, gera o relatório). Usuário em vários grupos recebe a soma. Leitura <b>sem grupo</b> continua vendo todos os módulos e gerando o executivo. Acesso total ignora as permissões dos grupos. <b>Exigir 2FA dos membros</b> vale para todos os membros, de qualquer perfil: quem ainda não tem o aplicativo cadastrado é levado ao cadastro no próximo acesso e ninguém do grupo consegue desligar o próprio 2FA. A configuração não salva segue o módulo System. Inventário, credenciais e agendas continuam só com acesso total.</p>
+<h1>{{ _("Grupos de acesso por módulo") }}</h1>
+<p class="muted small">{{ _("Cada grupo libera módulos para quem tem perfil <b>Leitura</b>: <b>ver</b> (relatórios, PDF, coletas do módulo) ou <b>executar</b> (também roda coletas do módulo; no executivo, gera o relatório). Usuário em vários grupos recebe a soma. Leitura <b>sem grupo</b> continua vendo todos os módulos e gerando o executivo. Acesso total ignora as permissões dos grupos. <b>Exigir 2FA dos membros</b> vale para todos os membros, de qualquer perfil: quem ainda não tem o aplicativo cadastrado é levado ao cadastro no próximo acesso e ninguém do grupo consegue desligar o próprio 2FA. A configuração não salva segue o módulo System. Inventário, credenciais e agendas continuam só com acesso total.") }}</p>
 {% for gname, gr in groups.items() %}
 <form class="card" method="post">{{ csrf_field() }}<input type="hidden" name="name" value="{{ gname }}">
-  <div class="row"><div><b style="font-size:16px">{{ gname }}</b>{% if gr.mfa %} <span class="pill ok" title="membros precisam de 2FA">2FA obrigatório</span>{% endif %} <span class="muted small">— membros: {{ (members.get(gname) or ['nenhum'])|join(', ') }}</span></div>
-  <div><input name="desc" value="{{ gr.desc }}" placeholder="descrição" style="width:100%"></div></div>
-  <label style="margin-top:6px"><input type="checkbox" name="mfa" value="1"{{ ' checked' if gr.mfa }}> <b>Exigir 2FA dos membros</b> — quem ainda não tem cadastra o aplicativo no próximo acesso{% if gr.mfa and no_mfa.get(gname) %} <span class="pill warning">pendente: {{ no_mfa[gname]|join(', ') }}</span>{% elif not gr.mfa and no_mfa.get(gname) %} <span class="muted small">({{ no_mfa[gname]|length }} membro(s) sem 2FA hoje)</span>{% endif %}</label>
+  <div class="row"><div><b style="font-size:16px">{{ gname }}</b>{% if gr.mfa %} {{ _("<span class=\"pill ok\" title=\"membros precisam de 2FA\">2FA obrigatório</span>") }}{% endif %} {{ _("<span class=\"muted small\">— membros: {nenhum}</span>", nenhum=(members.get(gname) or ['nenhum'])|join(', ')) }}</div>
+  <div><input name="desc" value="{{ gr.desc }}" placeholder='{{ _s("descrição") }}' style="width:100%"></div></div>
+  <label style="margin-top:6px"><input type="checkbox" name="mfa" value="1"{{ ' checked' if gr.mfa }}> {{ _("<b>Exigir 2FA dos membros</b> — quem ainda não tem cadastra o aplicativo no próximo acesso") }}{% if gr.mfa and no_mfa.get(gname) %} {{ _("<span class=\"pill warning\">pendente: {gname}</span>", gname=no_mfa[gname]|join(', ')) }}{% elif not gr.mfa and no_mfa.get(gname) %} {{ _("<span class=\"muted small\">({gname} membro(s) sem 2FA hoje)</span>", gname=no_mfa[gname]|length) }}{% endif %}</label>
   <div class="tbl" style="margin-top:8px"><table><tr>{% for m in PERM_MODULES %}<th>{{ labels.get(m, m) }}</th>{% endfor %}</tr><tr>
-  {% for m in PERM_MODULES %}<td><select name="perm_{{ m }}">{% for lv in ['nenhum', 'ver', 'executar'] %}<option value="{{ lv }}" {{ 'selected' if (gr.perms or {}).get(m, 'nenhum') == lv }}>{{ lv }}</option>{% endfor %}</select></td>{% endfor %}
+  {% for m in PERM_MODULES %}<td><select name="perm_{{ m }}">{% for lv in ['nenhum', 'ver', 'executar'] %}<option value="{{ lv }}" {{ 'selected' if (gr.perms or {}).get(m, 'nenhum') == lv }}>{{ _s(lv) }}</option>{% endfor %}</select></td>{% endfor %}
   </tr></table></div>
-  <p><button name="action" value="salvar">Gravar</button> <button class="danger" name="action" value="apagar" formnovalidate>Apagar grupo</button></p>
+  <p><button name="action" value="salvar">{{ _("Gravar") }}</button> <button class="danger" name="action" value="apagar" formnovalidate>{{ _("Apagar grupo") }}</button></p>
 </form>
 {% endfor %}
-<h2>Novo grupo</h2>
+<h2>{{ _("Novo grupo") }}</h2>
 <form class="card" method="post">{{ csrf_field() }}<input type="hidden" name="action" value="salvar">
-  <div class="row"><div><label>Nome</label><input name="name" required pattern="[a-z0-9][a-z0-9_.\-]{1,31}" placeholder="ex.: noc-gpon"></div>
-  <div><label>Descrição</label><input name="desc" style="width:100%" placeholder="ex.: equipe de acesso — só GPON e BNG"></div></div>
-  <label style="margin-top:6px"><input type="checkbox" name="mfa" value="1"> <b>Exigir 2FA dos membros</b></label>
+  <div class="row"><div><label>{{ _("Nome") }}</label><input name="name" required pattern="[a-z0-9][a-z0-9_.\-]{1,31}" placeholder='{{ _s("ex.: noc-gpon") }}'></div>
+  <div><label>{{ _("Descrição") }}</label><input name="desc" style="width:100%" placeholder='{{ _s("ex.: equipe de acesso — só GPON e BNG") }}'></div></div>
+  <label style="margin-top:6px"><input type="checkbox" name="mfa" value="1"> {{ _("<b>Exigir 2FA dos membros</b>") }}</label>
   <div class="tbl" style="margin-top:8px"><table><tr>{% for m in PERM_MODULES %}<th>{{ labels.get(m, m) }}</th>{% endfor %}</tr><tr>
-  {% for m in PERM_MODULES %}<td><select name="perm_{{ m }}">{% for lv in ['nenhum', 'ver', 'executar'] %}<option value="{{ lv }}">{{ lv }}</option>{% endfor %}</select></td>{% endfor %}
+  {% for m in PERM_MODULES %}<td><select name="perm_{{ m }}">{% for lv in ['nenhum', 'ver', 'executar'] %}<option value="{{ lv }}">{{ _s(lv) }}</option>{% endfor %}</select></td>{% endfor %}
   </tr></table></div>
-  <p><button>Criar grupo</button></p>
+  <p><button>{{ _("Criar grupo") }}</button></p>
 </form>
-<p class="small muted">Os membros são definidos em <a href="{{ url_for('users_page') }}">Usuários</a>.</p>
+<p class="small muted">{{ _("Os membros são definidos em <a href=\"{users_page}\">Usuários</a>.", users_page=url_for('users_page')) }}</p>
 {% endblock %}

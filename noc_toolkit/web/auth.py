@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import Any
 
 from werkzeug.security import check_password_hash, generate_password_hash
+from ..core.i18n import N_, gettext as _
 
-ROLES = {"admin": "Acesso total", "leitura": "Leitura"}
+ROLES = {"admin": N_("Acesso total"), "leitura": N_("Leitura")}
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.\-]{1,31}$")
 MIN_PASSWORD = 10
 MAX_FAILS = 5
@@ -42,13 +43,13 @@ def _public(name: str, u: dict[str, Any]) -> dict[str, Any]:
 
 def check_password_policy(password: str, username: str = "") -> None:
     if len(password) < MIN_PASSWORD:
-        raise UserError(f"a senha precisa ter pelo menos {MIN_PASSWORD} caracteres")
+        raise UserError(_("a senha precisa ter pelo menos {min_password} caracteres", min_password=MIN_PASSWORD))
     if len(password) > 256:
-        raise UserError("senha longa demais (máximo 256 caracteres)")
+        raise UserError(_("senha longa demais (máximo 256 caracteres)"))
     if username and username.lower() in password.lower():
-        raise UserError("a senha não pode conter o nome do usuário")
+        raise UserError(_("a senha não pode conter o nome do usuário"))
     if len(set(password)) < 4:
-        raise UserError("senha fraca demais (caracteres repetidos)")
+        raise UserError(_("senha fraca demais (caracteres repetidos)"))
 
 
 PERM_LEVELS = ("nenhum", "ver", "executar")
@@ -67,7 +68,7 @@ class GroupMixin:
     def set_group(self, name: str, desc: str, perms: dict[str, str], modules: list[str], mfa: bool = False) -> None:
         name = name.strip().lower()
         if not GROUP_RE.match(name):
-            raise UserError("nome do grupo: 2 a 32 caracteres, minúsculas, números, ponto, - ou _")
+            raise UserError(_("nome do grupo: 2 a 32 caracteres, minúsculas, números, ponto, - ou _"))
         clean = {m: lv for m, lv in perms.items() if m in modules and lv in ("ver", "executar")}
         with self._lock:
             data = self._load()
@@ -78,7 +79,7 @@ class GroupMixin:
         with self._lock:
             data = self._load()
             if name not in (data.get("groups") or {}):
-                raise UserError(f"grupo '{name}' não existe")
+                raise UserError(_("grupo '{v}' não existe", v=name))
             del data["groups"][name]
             for u in data["users"].values():
                 if name in (u.get("groups") or []):
@@ -90,7 +91,7 @@ class GroupMixin:
             data = self._load()
             u = data["users"].get(user)
             if u is None:
-                raise UserError(f"usuário '{user}' não existe")
+                raise UserError(_("usuário '{user}' não existe", user=user))
             known = set(data.get("groups") or {})
             bad = [x for x in groups if x not in known]
             if bad:
@@ -171,15 +172,17 @@ class UserStore(GroupMixin):
     def set_pref(self, name: str, key: str, value: str) -> None:
         """Preferência do usuário no painel (theme = auto|light|dark; color_theme = tema de cores ou "" = o da
         empresa) — vale em qualquer computador."""
+        from ..core import i18n
         from ..core.settings import COLOR_THEMES
-        ok = {"theme": ("auto", "light", "dark"), "color_theme": ("", *COLOR_THEMES)}
+        ok = {"theme": ("auto", "light", "dark"), "color_theme": ("", *COLOR_THEMES),
+              "language": ("", *i18n.available())}
         if key not in ok or value not in ok[key]:
-            raise UserError("preferência inválida")
+            raise UserError(_("preferência inválida"))
         with self._lock:
             data = self._load()
             u = data["users"].get(name)
             if u is None:
-                raise UserError(f"usuário '{name}' não existe")
+                raise UserError(_("usuário '{v}' não existe", v=name))
             u.setdefault("prefs", {})[key] = value
             self._save(data)
 
@@ -192,7 +195,7 @@ class UserStore(GroupMixin):
             data = self._load()
             u = data["users"].get(name)
             if u is None:
-                raise UserError(f"usuário '{name}' não existe")
+                raise UserError(_("usuário '{v}' não existe", v=name))
             f = u.setdefault("prefs", {}).setdefault("filters", {})
             if label not in f and len(f) >= 30:
                 raise UserError("limite de 30 filtros salvos — apague algum antes")
@@ -224,7 +227,7 @@ class UserStore(GroupMixin):
             data = self._load()
             u = data["users"].get(name)
             if u is None:
-                raise UserError(f"usuário '{name}' não existe")
+                raise UserError(_("usuário '{v}' não existe", v=name))
             if not u.get("totp_pending"):
                 u["totp_pending"] = new_secret()
                 self._save(data)
@@ -237,10 +240,10 @@ class UserStore(GroupMixin):
             data = self._load()
             u = data["users"].get(name)
             if u is None or not u.get("totp_pending"):
-                raise UserError("comece a ativação de novo")
+                raise UserError(_("comece a ativação de novo"))
             step = verify(u["totp_pending"], code)
             if step is None:
-                raise UserError("código incorreto — confira a hora do celular e digite o código atual")
+                raise UserError(_("código incorreto — confira a hora do celular e digite o código atual"))
             codes = new_recovery_codes()
             u["totp_secret"] = u.pop("totp_pending")
             u["totp_last_step"] = step
@@ -277,12 +280,11 @@ class UserStore(GroupMixin):
             data = self._load()
             u = data["users"].get(name)
             if u is None:
-                raise UserError(f"usuário '{name}' não existe")
+                raise UserError(_("usuário '{v}' não existe", v=name))
             if not on:
                 req = [x for x in (u.get("groups") or []) if ((data.get("groups") or {}).get(x) or {}).get("mfa")]
                 if req:
-                    raise UserError(f"o grupo {', '.join(req)} exige 2FA dos membros — tire o usuário do grupo "
-                                    "ou desmarque a exigência no grupo")
+                    raise UserError(_("o grupo {req} exige 2FA dos membros — tire o usuário do grupo ou desmarque a exigência no grupo", req=', '.join(req)))
             u["mfa_required"] = bool(on)
             if not on:
                 for k in ("totp_secret", "totp_pending", "totp_last_step", "recovery", "totp_since"):
@@ -296,7 +298,7 @@ class UserStore(GroupMixin):
             data = self._load()
             u = data["users"].get(name)
             if u is None:
-                raise UserError(f"usuário '{name}' não existe")
+                raise UserError(_("usuário '{v}' não existe", v=name))
             for k in ("totp_secret", "totp_pending", "totp_last_step", "recovery", "totp_since"):
                 u.pop(k, None)
             u["rev"] = int(u.get("rev", 1)) + 1
@@ -306,14 +308,14 @@ class UserStore(GroupMixin):
     def add(self, name: str, password: str, role: str) -> None:
         name = name.strip().lower()
         if not NAME_RE.match(name):
-            raise UserError("nome de usuário: 2 a 32 caracteres, letras minúsculas, números, ponto, - ou _")
+            raise UserError(_("nome de usuário: 2 a 32 caracteres, letras minúsculas, números, ponto, - ou _"))
         if role not in ROLES:
-            raise UserError(f"perfil inválido: use {', '.join(ROLES)}")
+            raise UserError(_("perfil inválido: use {roles}", roles=', '.join(ROLES)))
         check_password_policy(password, name)
         with self._lock:
             data = self._load()
             if name in data["users"]:
-                raise UserError(f"usuário '{name}' já existe")
+                raise UserError(_("usuário '{v}' já existe", v=name))
             data["users"][name] = {"hash": generate_password_hash(password, method="scrypt"), "role": role,
                                    "rev": 1, "created": datetime.now().isoformat(timespec="seconds"),
                                    "last_login": None}
@@ -325,22 +327,22 @@ class UserStore(GroupMixin):
             data = self._load()
             u = data["users"].get(name)
             if u is None:
-                raise UserError(f"usuário '{name}' não existe")
+                raise UserError(_("usuário '{v}' não existe", v=name))
             u["hash"] = generate_password_hash(password, method="scrypt")
             u["rev"] = int(u.get("rev", 1)) + 1          # derruba as sessões abertas
             self._save(data)
 
     def set_role(self, name: str, role: str) -> None:
         if role not in ROLES:
-            raise UserError(f"perfil inválido: use {', '.join(ROLES)}")
+            raise UserError(_("perfil inválido: use {roles}", roles=', '.join(ROLES)))
         with self._lock:
             data = self._load()
             u = data["users"].get(name)
             if u is None:
-                raise UserError(f"usuário '{name}' não existe")
+                raise UserError(_("usuário '{v}' não existe", v=name))
             if u.get("role") == "admin" and role != "admin" and \
                     sum(1 for x in data["users"].values() if x.get("role") == "admin") <= 1:
-                raise UserError("não dá para tirar o acesso total do último administrador")
+                raise UserError(_("não dá para tirar o acesso total do último administrador"))
             u["role"] = role
             u["rev"] = int(u.get("rev", 1)) + 1
             self._save(data)
@@ -350,10 +352,10 @@ class UserStore(GroupMixin):
             data = self._load()
             u = data["users"].get(name)
             if u is None:
-                raise UserError(f"usuário '{name}' não existe")
+                raise UserError(_("usuário '{v}' não existe", v=name))
             if u.get("role") == "admin" and \
                     sum(1 for x in data["users"].values() if x.get("role") == "admin") <= 1:
-                raise UserError("não dá para apagar o último administrador")
+                raise UserError(_("não dá para apagar o último administrador"))
             del data["users"][name]
             self._save(data)
 

@@ -18,6 +18,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.12.0] - 2026-12-22
+
+### Adicionado
+- **Português (Brasil) e inglês no painel** (fase 1 da tradução): todas as telas, mensagens, avisos, confirmações e os
+  scripts do painel (incluindo o **Tratar ▾** dos relatórios abertos pelo painel). Idioma por usuário em **Minha conta →
+  Idioma**; na tela de login, links para trocar e, sem escolha, o idioma do navegador; padrão do sistema em
+  `general.language` (`pt_BR` ou `en`, também em Configurações → Sistema).
+- **Manual de operação em inglês** (`noc_toolkit/web/MANUAL.en.md`), aberto no idioma do usuário, com o botão **?**
+  levando à seção certa, e **README em inglês** (`README.en.md`), com links entre as versões.
+- **Base para novos idiomas:** catálogos JSON em `noc_toolkit/i18n/` (texto-fonte em português), `core/i18n.py` e
+  `scripts/i18n_check.py` (o que falta, modelo para um idioma novo, `--strict` nos testes). Idioma novo = arquivo novo.
+
+### Observação
+- Relatórios HTML/PDF, a linha de comando e as mensagens dos módulos de coleta continuam em português; entram nas
+  próximas fases (relatórios no idioma de `general.language`).
+
 ## [1.11.0] - 2026-12-18
 
 ### Segurança

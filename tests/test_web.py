@@ -1298,7 +1298,7 @@ def test_report_marks_flow(inst):
         '<td>CPU 91%</td></tr></table></body></html>')
     c = login(app)
     page = c.get(f"/relatorios/{name}").get_data(as_text=True)
-    assert 'src="/static/tratativas.js"' in page and 'data-can="1"' in page
+    assert 'src="/static/tratativas.js?l=pt_BR"' in page and 'data-can="1"' in page
     csrf = re.search(r'data-csrf="([^"]+)"', page).group(1)
     js = c.get("/static/tratativas.js").get_data(as_text=True)
     assert "Histórico deste problema" in js and "mk-toast" in js and "Enter salva" in js

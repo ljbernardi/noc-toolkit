@@ -1,5 +1,7 @@
 # NOC Automation Toolkit
 
+**Português** · [English](README.en.md)
+
 Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Datacom e Extreme, e OLTs GPON Huawei, ZTE, Nokia, FiberHome e Datacom, com relatório HTML.
 
 | Módulo | Comando | O que verifica | Plataformas |
@@ -16,6 +18,8 @@ Verificações de rede via SSH (somente leitura) para Huawei, Juniper, Cisco, Da
 **Linhas suportadas:** Huawei **NE** (roteadores), **linha S** (switches) e **OLT** SmartAX; Juniper **MX** (roteadores), **QFX** e **EX** (switches). Cisco IOS/IOS-XE/IOS-XR/NX-OS, Datacom DmOS (roteadores/switches e OLTs), Extreme EXOS / Switch Engine, ZTE ZXA10 C300/C320/C600, Nokia ISAM e FiberHome AN5516 (RP1000+)/AN6000.
 
 **Quedas e flaps:** além do estado atual, o toolkit compara cada execução com a anterior e aponta o que caiu e voltou, o que sumiu e os contadores de queda que aumentaram (ver seção 6).
+
+**Idiomas:** o painel web, o manual de operação e este README estão em português (Brasil) e inglês. Cada usuário do painel escolhe o idioma em Minha conta; o padrão do sistema é `general.language` no `config/settings.yaml` (`pt_BR` ou `en`). Relatórios e a linha de comando passam a seguir o `general.language` nas próximas versões. Para acrescentar um idioma, veja [Traduções](#traduções).
 
 Histórico de versões: [CHANGELOG.md](CHANGELOG.md).
 
@@ -57,6 +61,7 @@ Manual de operação do dia a dia (telas do painel, rotina do turno, problemas c
   - [15.6 Perdi o celular com o aplicativo autenticador. Como volto a entrar no painel?](#156-perdi-o-celular-com-o-aplicativo-autenticador-como-volto-a-entrar-no-painel)
   - [15.7 Como faço backup completo e restauro a aplicação em outro servidor?](#157-como-faço-backup-completo-e-restauro-a-aplicação-em-outro-servidor)
   - [15.8 Apareceu "Host key SSH trocada". O que fazer?](#158-apareceu-host-key-ssh-trocada-o-que-fazer)
+- [Traduções](#traduções)
 
 ---
 
@@ -1264,3 +1269,20 @@ atualização de software que regerou a chave — ou alguém no meio do caminho.
    troca se for a mesma; a troca fica na **Auditoria**.
 4. Não confere? **Não troque**: trate como incidente de segurança (rota, ARP/ND, quem responde no IP).
 
+## Traduções
+
+O texto-fonte é o português (Brasil). Cada idioma é um catálogo JSON em `noc_toolkit/i18n/<código>.json`, que mapeia o
+texto em português para a tradução; o manual de operação tem um arquivo por idioma (`noc_toolkit/web/MANUAL.<código>.md`).
+Para acrescentar um idioma (ex.: espanhol):
+
+```bash
+python3 scripts/i18n_check.py --template es      # cria noc_toolkit/i18n/es.json com todos os textos (valores vazios)
+# preencha os valores e "_meta": {"name": "Español"}
+cp noc_toolkit/web/MANUAL.en.md noc_toolkit/web/MANUAL.es.md   # traduza (mantenha a numeração "N. Título")
+python3 scripts/i18n_check.py                    # resumo: traduzidos, faltando e placeholders diferentes
+python3 scripts/i18n_check.py --missing es       # lista o que ainda falta
+```
+
+O idioma novo aparece sozinho nos links da tela de login, em Minha conta e no `general.language`. Os placeholders
+(`{name}`, `{n}`...) e as tags HTML dentro dos textos precisam ser mantidos. Os testes falham se um catálogo tiver
+texto com placeholders diferentes, e o catálogo em inglês precisa estar completo.

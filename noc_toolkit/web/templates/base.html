@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 {% set theme = tv_theme if tv_theme is defined else ((me.prefs or {}).get('theme', 'auto') if me else 'auto') %}
-<html lang="pt-BR" data-theme="{{ theme }}">
+<html lang="{{ html_lang() }}" data-theme="{{ theme }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>{% block title %}Painel{% endblock %} — {{ ident.header }}</title>
+<title>{% block title %}{{ _("Painel") }}{% endblock %} — {{ ident.header }}</title>
 {% if ident.favicon %}<link rel="icon" href="{{ ident.favicon }}">{% endif %}
 {% block head %}{% endblock %}
 <style>
@@ -177,80 +177,68 @@ pre,code{overflow-wrap:anywhere}
 <header class="top">
   <div class="brand">
     {% if ident.logo %}<img class="logo{{ ' lg-light' if ident.logo_dark }}" src="{{ ident.logo }}" alt="">{% if ident.logo_dark %}<img class="logo lg-dark" src="{{ ident.logo_dark }}" alt="">{% endif %}{% endif %}
-    <div><div class="org">{{ ident.header }}</div><div class="app">NOC Automation Toolkit</div></div>
+    <div><div class="org">{{ ident.header }}</div><div class="app">{{ _("NOC Automation Toolkit") }}</div></div>
   </div>
-  <button type="button" class="navtoggle" aria-label="Menu" aria-expanded="false" aria-controls="mainnav" title="Menu">☰{% if hk_alerts %}<span class="n pill critical">{{ hk_alerts }}</span>{% endif %}</button>
+  <button type="button" class="navtoggle" aria-label='{{ _s("Menu") }}' aria-expanded="false" aria-controls="mainnav" title='{{ _s("Menu") }}'>☰{% if hk_alerts %}<span class="n pill critical">{{ hk_alerts }}</span>{% endif %}</button>
   {% set ep = request.endpoint or '' %}
   {% set eq_on = ep.startswith(('run', 'host', 'report', 'tags', 'marks', 'auth_failures')) or ep in ('executive', 'ssh_keys') %}
   {% set cfg_on = ep.startswith(('schedule', 'credential')) or ep in ('identity_page', 'performance_page', 'system_settings_page', 'users_page', 'groups_page', 'backup_page', 'audit_page', 'firewall_page') %}
   <nav class="main" id="mainnav">
-    <a href="{{ url_for('index') }}" class="{{ 'on' if ep == 'index' }}">Início</a>
+    {{ _("<a href=\"{index}\" class=\"{index2}\">Início</a>", index=url_for('index'), index2='on' if ep == 'index') }}
     <div class="menu">
-      <button type="button" class="menu-btn{{ ' on' if eq_on }}" aria-haspopup="true">Equipamentos{% if hk_alerts or auth_fails %} <span class="pill critical" title="host keys trocadas + falhas de autenticação">{{ (hk_alerts or 0) + (auth_fails or 0) }}</span>{% endif %} <span class="caret">▾</span></button>
+      <button type="button" class="menu-btn{{ ' on' if eq_on }}" aria-haspopup="true">{{ _("Equipamentos") }}{% if hk_alerts or auth_fails %} <span class="pill critical" title="host keys trocadas + falhas de autenticação">{{ (hk_alerts or 0) + (auth_fails or 0) }}</span>{% endif %} <span class="caret">▾</span></button>
       <div class="sub">
-        <a href="{{ url_for('runs') }}" class="{{ 'on' if ep.startswith('run') }}">Coletas</a>
-        <a href="{{ url_for('hosts') }}" class="{{ 'on' if ep.startswith('host') }}">Gestão de equipamentos</a>
-        <a href="{{ url_for('reports') }}" class="{{ 'on' if ep.startswith('report') }}">Relatório</a>
-        <a href="{{ url_for('marks_page') }}" class="{{ 'on' if ep.startswith('marks') }}">Tratativas</a>
-        {% if can_view('executivo') %}<a href="{{ url_for('executive') }}" class="{{ 'on' if ep == 'executive' }}">Relatório executivo</a>{% endif %}
-        <a href="{{ url_for('tags') }}" class="{{ 'on' if ep.startswith('tags') }}">Tags</a>
-        {% if is_admin %}<a href="{{ url_for('ssh_keys') }}" class="{{ 'on' if ep == 'ssh_keys' }}">Host Keys{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %}</a>{% endif %}
-        <a href="{{ url_for('auth_failures_page') }}" class="{{ 'on' if ep.startswith('auth_failures') }}">Falhas de autenticação{% if auth_fails %} <span class="pill critical">{{ auth_fails }}</span>{% endif %}</a>
-        {% if is_admin %}<a href="{{ url_for('ssh_sha1_page') }}" class="{{ 'on' if ep == 'ssh_sha1_page' }}">SSH com SHA-1</a>{% endif %}
+        {{ _("<a href=\"{runs}\" class=\"{run}\">Coletas</a>\n        <a href=\"{hosts}\" class=\"{host}\">Gestão de equipamentos</a>\n        <a href=\"{reports}\" class=\"{report}\">Relatório</a>\n        <a href=\"{marks_page}\" class=\"{marks}\">Tratativas</a>", runs=url_for('runs'), run='on' if ep.startswith('run'), hosts=url_for('hosts'), host='on' if ep.startswith('host'), reports=url_for('reports'), report='on' if ep.startswith('report'), marks_page=url_for('marks_page'), marks='on' if ep.startswith('marks')) }}
+        {% if can_view('executivo') %}{{ _("<a href=\"{executive}\" class=\"{executive2}\">Relatório executivo</a>", executive=url_for('executive'), executive2='on' if ep == 'executive') }}{% endif %}
+        {{ _("<a href=\"{tags}\" class=\"{tags2}\">Tags</a>", tags=url_for('tags'), tags2='on' if ep.startswith('tags')) }}
+        {% if is_admin %}{{ _("<a href=\"{ssh_keys}\" class=\"{ssh_keys2}\">Host Keys", ssh_keys=url_for('ssh_keys'), ssh_keys2='on' if ep == 'ssh_keys') }}{% if hk_alerts %} <span class="pill critical">{{ hk_alerts }}</span>{% endif %}</a>{% endif %}
+        {{ _("<a href=\"{auth_failures_page}\" class=\"{auth_failures}\">Falhas de autenticação", auth_failures_page=url_for('auth_failures_page'), auth_failures='on' if ep.startswith('auth_failures')) }}{% if auth_fails %} <span class="pill critical">{{ auth_fails }}</span>{% endif %}</a>
+        {% if is_admin %}{{ _("<a href=\"{ssh_sha1_page}\" class=\"{ssh_sha1_page2}\">SSH com SHA-1</a>", ssh_sha1_page=url_for('ssh_sha1_page'), ssh_sha1_page2='on' if ep == 'ssh_sha1_page') }}{% endif %}
       </div>
     </div>
     <div class="menu">
-      <button type="button" class="menu-btn{{ ' on' if cfg_on }}" aria-haspopup="true">Configurações <span class="caret">▾</span></button>
+      <button type="button" class="menu-btn{{ ' on' if cfg_on }}" aria-haspopup="true">{{ _("Configurações <span class=\"caret\">▾</span>") }}</button>
       <div class="sub">
-        <a href="{{ url_for('schedules') }}" class="{{ 'on' if ep.startswith('schedule') }}">Agendamentos</a>
-        {% if is_admin %}<a href="{{ url_for('credentials') }}" class="{{ 'on' if ep.startswith('credential') }}">Credenciais</a>
-        <a href="{{ url_for('jump_hosts') }}" class="{{ 'on' if ep.startswith('jump') }}">Jump hosts</a>
-        <a href="{{ url_for('identity_page') }}" class="{{ 'on' if ep == 'identity_page' }}">Identificação da Empresa</a>
-        <a href="{{ url_for('users_page') }}" class="{{ 'on' if ep == 'users_page' }}">Usuários</a>
-        <a href="{{ url_for('groups_page') }}" class="{{ 'on' if ep == 'groups_page' }}">Grupos</a>
-        <a href="{{ url_for('backup_page') }}" class="{{ 'on' if ep == 'backup_page' }}">Backup</a>
-        <a href="{{ url_for('firewall_page') }}" class="{{ 'on' if ep == 'firewall_page' }}">Firewall da aplicação</a>
-        <a href="{{ url_for('performance_page') }}" class="{{ 'on' if ep == 'performance_page' }}">Desempenho</a>
-        <a href="{{ url_for('system_settings_page') }}" class="{{ 'on' if ep == 'system_settings_page' }}">Sistema (settings.yaml)</a>
-        <a href="{{ url_for('audit_page') }}" class="{{ 'on' if ep == 'audit_page' }}">Auditoria</a>{% endif %}
+        {{ _("<a href=\"{schedules}\" class=\"{schedule}\">Agendamentos</a>", schedules=url_for('schedules'), schedule='on' if ep.startswith('schedule')) }}
+        {% if is_admin %}{{ _("<a href=\"{credentials}\" class=\"{credential}\">Credenciais</a>\n        <a href=\"{jump_hosts}\" class=\"{jump}\">Jump hosts</a>\n        <a href=\"{identity_page}\" class=\"{identity_page2}\">Identificação da Empresa</a>\n        <a href=\"{users_page}\" class=\"{users_page2}\">Usuários</a>\n        <a href=\"{groups_page}\" class=\"{groups_page2}\">Grupos</a>\n        <a href=\"{backup_page}\" class=\"{backup_page2}\">Backup</a>\n        <a href=\"{firewall_page}\" class=\"{firewall_page2}\">Firewall da aplicação</a>\n        <a href=\"{performance_page}\" class=\"{performance_page2}\">Desempenho</a>\n        <a href=\"{system_settings_page}\" class=\"{system_settings_page2}\">Sistema (settings.yaml)</a>\n        <a href=\"{audit_page}\" class=\"{audit_page2}\">Auditoria</a>", credentials=url_for('credentials'), credential='on' if ep.startswith('credential'), jump_hosts=url_for('jump_hosts'), jump='on' if ep.startswith('jump'), identity_page=url_for('identity_page'), identity_page2='on' if ep == 'identity_page', users_page=url_for('users_page'), users_page2='on' if ep == 'users_page', groups_page=url_for('groups_page'), groups_page2='on' if ep == 'groups_page', backup_page=url_for('backup_page'), backup_page2='on' if ep == 'backup_page', firewall_page=url_for('firewall_page'), firewall_page2='on' if ep == 'firewall_page', performance_page=url_for('performance_page'), performance_page2='on' if ep == 'performance_page', system_settings_page=url_for('system_settings_page'), system_settings_page2='on' if ep == 'system_settings_page', audit_page=url_for('audit_page'), audit_page2='on' if ep == 'audit_page') }}{% endif %}
       </div>
     </div>
-    <a href="{{ url_for('manual_page') }}" class="{{ 'on' if ep == 'manual_page' }}" title="Manual de operação">Manual</a>
+    {{ _("<a href=\"{manual_page}\" class=\"{manual_page2}\" title=\"Manual de operação\">Manual</a>", manual_page=url_for('manual_page'), manual_page2='on' if ep == 'manual_page') }}
   </nav>
   <div class="user">
     <a href="{{ url_for('account') }}">{{ me.name }}</a> <span class="pill {{ 'critical' if me.role == 'admin' else 'info' }}">{{ ROLES[me.role] }}</span>
-    <form class="inline" method="post" action="{{ url_for('theme_pref') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request.full_path if request.query_string else request.path }}"><button class="chipbtn" title="Tema: clique para trocar (Automático → Claro → Escuro); fica salvo para o seu usuário">{{ {'auto': '◐ Automático', 'light': '☀ Claro', 'dark': '☾ Escuro'}[theme] }}</button></form>
-    <a class="chipbtn" href="{{ url_for('index', tv=1) }}" title="Painel para tela de parede: escuro, fonte maior, recarrega sozinho">📺 modo TV</a>
-    <form class="inline" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Sair</button></form>
+    <form class="inline" method="post" action="{{ url_for('theme_pref') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request.full_path if request.query_string else request.path }}"><button class="chipbtn" title='{{ _s("Tema: clique para trocar (Automático → Claro → Escuro); fica salvo para o seu usuário") }}'>{{ {'auto': _s('◐ Automático'), 'light': _s('☀ Claro'), 'dark': _s('☾ Escuro')}[theme] }}</button></form>
+    {{ _("<a class=\"chipbtn\" href=\"{tv}\" title=\"Painel para tela de parede: escuro, fonte maior, recarrega sozinho\">📺 modo TV</a>", tv=url_for('index', tv=1)) }}
+    <form class="inline" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">{{ _("Sair") }}</button></form>
   </div>
 </header>
 {% endif %}{% endblock %}
 <main>
-{% if ip_warn %}<details class="flash error ipwarn"><summary><b>O nginx não está repassando o IP do cliente</b> — a auditoria, o firewall e o bloqueio por país estão vendo só {{ ip_warn }}. Ver como corrigir</summary>
-<p class="small">No site do painel no nginx (ex.: <span class="mono">/etc/nginx/sites-available/noc-toolkit-web</span>), em <b>cada</b> <span class="mono">location</span> com <span class="mono">proxy_pass</span>, acrescente:</p>
+{% if ip_warn %}<details class="flash error ipwarn"><summary>{{ _("<b>O nginx não está repassando o IP do cliente</b> — a auditoria, o firewall e o bloqueio por país estão vendo só {ip_warn}. Ver como corrigir", ip_warn=ip_warn) }}</summary>
+<p class="small">{{ _("No site do painel no nginx (ex.: <span class=\"mono\">/etc/nginx/sites-available/noc-toolkit-web</span>), em <b>cada</b> <span class=\"mono\">location</span> com <span class=\"mono\">proxy_pass</span>, acrescente:") }}</p>
 <pre class="log">proxy_set_header X-Forwarded-For $remote_addr;
 proxy_set_header X-Real-IP $remote_addr;</pre>
-<p class="small">Depois: <span class="mono">sudo nginx -t &amp;&amp; sudo systemctl reload nginx</span> e recarregue esta página — o aviso some quando o IP chegar. Se houver outro proxy/balanceador na frente do nginx, use <span class="mono">$proxy_add_x_forwarded_for</span> e <span class="mono">web.proxy_hops: 2</span>. Enquanto isso, falhas de login vindas de {{ ip_warn }} não bloqueiam (travaria todos).</p></details>{% endif %}
-{% if upd and upd.newer %}<details class="flash info updbar"><summary><b>Versão nova disponível: v{{ upd.latest }}</b> (instalada: v{{ upd.current }}) — ver como atualizar</summary>
+<p class="small">{{ _("Depois: <span class=\"mono\">sudo nginx -t &amp;&amp; sudo systemctl reload nginx</span> e recarregue esta página — o aviso some quando o IP chegar. Se houver outro proxy/balanceador na frente do nginx, use <span class=\"mono\">$proxy_add_x_forwarded_for</span> e <span class=\"mono\">web.proxy_hops: 2</span>. Enquanto isso, falhas de login vindas de {ip_warn} não bloqueiam (travaria todos).", ip_warn=ip_warn) }}</p></details>{% endif %}
+{% if upd and upd.newer %}<details class="flash info updbar"><summary>{{ _("<b>Versão nova disponível: v{latest}</b> (instalada: v{current}) — ver como atualizar", latest=upd.latest, current=upd.current) }}</summary>
 <pre class="log" style="margin:8px 0 4px">cd {{ install_root }} && git pull && pip install -c requirements.lock -e .
-sudo systemctl restart noc-toolkit-web</pre><span class="small muted">Só quem tem acesso total vê este aviso. Novidades no CHANGELOG.md. Desligar: <span class="mono">web.update_check: false</span>.</span></details>{% endif %}
-{% if mfa_note %}<details class="flash info updbar mfabar"><summary><b>{% if mfa_note.mine %}Verificação em duas etapas desativada na sua conta{% else %}{{ mfa_note.others }} usuário(s) sem verificação em duas etapas{% endif %}</b> — recomendamos ativar{% if mfa_note.mine and mfa_note.others %} (e {{ mfa_note.others }} outro(s) usuário(s) também estão sem){% endif %}. Ver como</summary>
-<p class="small" style="margin:8px 0 4px">Com o 2FA, além da senha o login pede o código de 6 dígitos de um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator, Authy, FreeOTP…) — senha vazada sozinha não entra no painel.</p>
-<p style="margin:6px 0">{% if mfa_note.mine %}<a class="btn" href="{{ url_for('mfa_setup') }}">Ativar na minha conta</a> {% endif %}{% if is_admin and mfa_note.others %}<a class="btn sec" href="{{ url_for('users_page') }}">Ver usuários sem 2FA</a>{% endif %}</p>
-<span class="small muted">Administradores ativam ou desativam o 2FA de cada usuário em Configurações → Usuários. Desligar este aviso: <span class="mono">web.mfa_notice: false</span>.</span></details>{% endif %}
-{% if http_note %}<details class="flash warning small"><summary><b>Painel acessado sem HTTPS</b> — senha, código 2FA e cookie da sessão estão indo em texto claro pela rede. Ver como ativar</summary>
-<p style="margin:6px 0">Gere o site do nginx com certificado: <span class="mono">sudo scripts/install_web.sh --tls-cert /etc/ssl/certs/noc-toolkit.crt --tls-key /etc/ssl/private/noc-toolkit.key --force</span> (modelo em <span class="mono">web/nginx-web-https.conf.example</span>). Com HTTPS, o cookie fica Secure sozinho e o painel envia o HSTS. Só administradores veem este aviso; desligar: <span class="mono">web.http_notice: false</span>.</p></details>
-{% endif %}{% if bk_alarm and bk_alarm.state == 'ativo' %}<div class="flash error bkalarm" role="alert"><b>⚠ ALARME: teste de restauração do backup falhou</b> em {{ (bk_alarm.last_fail.when or '').replace('T', ' ') }}{% if bk_alarm.fails > 1 %} ({{ bk_alarm.fails }} falhas desde {{ (bk_alarm.since or '').replace('T', ' ') }}){% endif %}: {{ bk_alarm.last_fail.message }}{% if bk_alarm.last_fail.file %} <span class="mono small">[{{ bk_alarm.last_fail.file }}]</span>{% endif %}. <a href="{{ url_for('backup_page', aba='restaurar') }}#teste">Ver testes de restauração</a>
+sudo systemctl restart noc-toolkit-web</pre>{{ _("<span class=\"small muted\">Só quem tem acesso total vê este aviso. Novidades no CHANGELOG.md. Desligar: <span class=\"mono\">web.update_check: false</span>.</span>") }}</details>{% endif %}
+{% if mfa_note %}<details class="flash info updbar mfabar"><summary><b>{% if mfa_note.mine %}{{ _("Verificação em duas etapas desativada na sua conta") }}{% else %}{{ _("{others} usuário(s) sem verificação em duas etapas", others=mfa_note.others) }}{% endif %}{{ _("</b> — recomendamos ativar") }}{% if mfa_note.mine and mfa_note.others %} {{ _("(e {others} outro(s) usuário(s) também estão sem)", others=mfa_note.others) }}{% endif %}{{ _(". Ver como") }}</summary>
+<p class="small" style="margin:8px 0 4px">{{ _("Com o 2FA, além da senha o login pede o código de 6 dígitos de um aplicativo autenticador no celular (Google Authenticator, Microsoft Authenticator, Authy, FreeOTP…) — senha vazada sozinha não entra no painel.") }}</p>
+<p style="margin:6px 0">{% if mfa_note.mine %}{{ _("<a class=\"btn\" href=\"{mfa_setup}\">Ativar na minha conta</a>", mfa_setup=url_for('mfa_setup')) }} {% endif %}{% if is_admin and mfa_note.others %}{{ _("<a class=\"btn sec\" href=\"{users_page}\">Ver usuários sem 2FA</a>", users_page=url_for('users_page')) }}{% endif %}</p>
+{{ _("<span class=\"small muted\">Administradores ativam ou desativam o 2FA de cada usuário em Configurações → Usuários. Desligar este aviso: <span class=\"mono\">web.mfa_notice: false</span>.</span>") }}</details>{% endif %}
+{% if http_note %}<details class="flash warning small"><summary>{{ _("<b>Painel acessado sem HTTPS</b> — senha, código 2FA e cookie da sessão estão indo em texto claro pela rede. Ver como ativar") }}</summary>
+<p style="margin:6px 0">{{ _("Gere o site do nginx com certificado: <span class=\"mono\">sudo scripts/install_web.sh --tls-cert /etc/ssl/certs/noc-toolkit.crt --tls-key /etc/ssl/private/noc-toolkit.key --force</span> (modelo em <span class=\"mono\">web/nginx-web-https.conf.example</span>). Com HTTPS, o cookie fica Secure sozinho e o painel envia o HSTS. Só administradores veem este aviso; desligar: <span class=\"mono\">web.http_notice: false</span>.") }}</p></details>
+{% endif %}{% if bk_alarm and bk_alarm.state == 'ativo' %}<div class="flash error bkalarm" role="alert">{{ _("<b>⚠ ALARME: teste de restauração do backup falhou</b> em {v}", v=(bk_alarm.last_fail.when or '').replace('T', ' ')) }}{% if bk_alarm.fails > 1 %} {{ _("({fails} falhas desde {v})", fails=bk_alarm.fails, v=(bk_alarm.since or '').replace('T', ' ')) }}{% endif %}: {{ bk_alarm.last_fail.message }}{% if bk_alarm.last_fail.file %} <span class="mono small">[{{ bk_alarm.last_fail.file }}]</span>{% endif %}{{ _(". <a href=\"{restaurar}#teste\">Ver testes de restauração</a>", restaurar=url_for('backup_page', aba='restaurar')) }}
 <form method="post" action="{{ url_for('backup_verify_ack') }}" class="row" style="margin-top:8px;align-items:flex-end"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
-  <div><label class="small">Observação (opcional)</label><input name="note" maxlength="300" placeholder="ex.: verificando a senha de criptografia"></div>
-  <div style="flex:0 0 auto"><button class="danger">Reconhecer alarme</button></div></form></div>
-{% elif bk_alarm %}<div class="flash warning small"><b>Alarme de backup reconhecido</b> por {{ bk_alarm.ack_by }} em {{ (bk_alarm.ack_at or '').replace('T', ' ') }}{% if bk_alarm.ack_note %} ({{ bk_alarm.ack_note }}){% endif %}: aguardando um teste de restauração com sucesso. Última falha: {{ bk_alarm.last_fail.message }}. <a href="{{ url_for('backup_page', aba='restaurar') }}#teste">Testar agora</a></div>{% endif %}
-{% if hk_alerts and request.endpoint != 'ssh_keys' %}<div class="flash error"><b>⚠ Host key SSH trocada em {{ hk_alerts }} equipamento(s)</b> — a coleta nesses equipamentos é recusada até alguém conferir. {% if is_admin %}<a href="{{ url_for('ssh_keys') }}">Revisar em Host keys</a>{% else %}Um administrador precisa revisar em Host keys{% endif %}.</div>{% endif %}
+  <div><label class="small">{{ _("Observação (opcional)") }}</label><input name="note" maxlength="300" placeholder='{{ _s("ex.: verificando a senha de criptografia") }}'></div>
+  <div style="flex:0 0 auto"><button class="danger">{{ _("Reconhecer alarme") }}</button></div></form></div>
+{% elif bk_alarm %}<div class="flash warning small">{{ _("<b>Alarme de backup reconhecido</b> por {ack_by} em {v}", ack_by=bk_alarm.ack_by, v=(bk_alarm.ack_at or '').replace('T', ' ')) }}{% if bk_alarm.ack_note %} ({{ bk_alarm.ack_note }}){% endif %}{{ _(": aguardando um teste de restauração com sucesso. Última falha: {message}. <a href=\"{restaurar}#teste\">Testar agora</a>", message=bk_alarm.last_fail.message, restaurar=url_for('backup_page', aba='restaurar')) }}</div>{% endif %}
+{% if hk_alerts and request.endpoint != 'ssh_keys' %}<div class="flash error">{{ _("<b>⚠ Host key SSH trocada em {hk_alerts} equipamento(s)</b> — a coleta nesses equipamentos é recusada até alguém conferir.", hk_alerts=hk_alerts) }} {% if is_admin %}{{ _("<a href=\"{ssh_keys}\">Revisar em Host keys</a>", ssh_keys=url_for('ssh_keys')) }}{% else %}{{ _("Um administrador precisa revisar em Host keys") }}{% endif %}.</div>{% endif %}
 {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
 {% if help_anchor %}<a class="helpq" href="{{ url_for('manual_page') }}#{{ help_anchor }}" title="Ajuda desta tela no manual" aria-label="Ajuda desta tela no manual">?</a>{% endif %}
 {% block body %}{% endblock %}
 </main>
-<footer>{{ ident.header }} · NOC Automation Toolkit v{{ version }} · <a href="https://bernardi.inf.br" rel="noopener" target="_blank">bernardi.inf.br</a></footer>
-<script src="{{ url_for('app_js') }}"></script>
+<footer>{{ _("{header} · NOC Automation Toolkit v{version} · <a href=\"https://bernardi.inf.br\" rel=\"noopener\" target=\"_blank\">bernardi.inf.br</a>", header=ident.header, version=version) }}</footer>
+<script src="{{ url_for('app_js', l=html_lang().replace('-', '_')) }}"></script>
 </body>
 </html>

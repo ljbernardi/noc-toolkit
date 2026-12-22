@@ -1,0 +1,260 @@
+# Operation manual
+
+Day-to-day guide to the NOC Automation Toolkit: what to do on each panel screen and the most used command-line commands. Installation and the full option reference are in `README.en.md` and `docs/COMANDOS.md`.
+
+## Contents
+
+1. [Panel access](#1-panel-access)
+2. [Shift routine](#2-shift-routine)
+3. [Home: latest reading and totals](#3-home-latest-reading-and-totals)
+4. [Reports](#4-reports)
+5. [Actions](#5-actions)
+6. [Running a collection](#6-running-a-collection)
+7. [Executive report](#7-executive-report)
+8. [Devices and tags](#8-devices-and-tags)
+9. [Credentials and jump hosts](#9-credentials-and-jump-hosts)
+10. [Host keys and authentication failures](#10-host-keys-and-authentication-failures)
+11. [Schedules](#11-schedules)
+12. [Administration](#12-administration)
+13. [Command line](#13-command-line)
+14. [Common problems](#14-common-problems)
+15. [Where each file lives](#15-where-each-file-lives)
+
+## 1. Panel access
+
+Sign in with your username and password. If the account has two-step verification (2FA), the panel asks for the 6-digit code from the app (Google Authenticator, Authy, Microsoft Authenticator or FreeOTP). On the first access with 2FA required, the panel shows the QR code to enroll the app and 8 recovery codes; keep the codes away from the computer.
+
+There are two profiles:
+
+| Profile | What it does |
+|---|---|
+| Read-only | Sees reports, totals, actions and the executive report of the allowed modules. Changes nothing and does not see the configuration screens (credentials, jump hosts, host keys, system, performance, identity). |
+| Full access | Everything read-only does, plus runs, devices, credentials, schedules, users, backup, firewall and audit. |
+
+Groups (Settings → Groups) grant specific modules to read-only users, including permission to run collections.
+
+In **My account** (click your name at the top) you change your password, enable 2FA, pick the **language** and the color theme, and see your account's **open sessions**, with **End the other sessions** (use it if you left the panel open on another computer). **Sign out** ends the session on the server immediately. Each panel function has a requests-per-minute limit: the message "too many requests for this function" says how many seconds to wait (adjust it in `web.rate_limit`). The Automatic/Light/Dark button switches the color mode and **TV mode** opens the view for the NOC wall screen.
+
+Language: the panel is available in Portuguese (Brazil) and English. Each user picks theirs in **My account → Language**; on the login screen the links at the bottom switch the language, and without a choice the browser language applies. The system default (`general.language` in `config/settings.yaml`) is used by those who have not chosen one.
+
+Help in the panel: the **?** button next to each screen's title opens the section of this manual about it. In the **Manual** menu, the search field shows only the sections with all the typed words (Enter goes to the first match, Esc clears) and **Export PDF** downloads the whole manual for printing or training.
+
+Lost the 2FA phone: ask an administrator for **Reset 2FA** in Settings → Users. You enroll the app again on the next login.
+
+## 2. Shift routine
+
+1. Open **Home** and look at the warnings at the top (replaced host key, schedule that did not run, authentication failures). They come first.
+2. In the **Latest reading** tab, check the modules with critical or warning and the time of each one's last run. An old run points to a stopped schedule.
+3. Open **Devices → Reports**, filter by what matters (tag, module) and work through the "Problems of the latest reading" list.
+4. For each problem handled, use **Handle ▾** in the report (resolved, ignore or change severity). See section 5.
+5. If there is a device in **Authentication failures**, test again after fixing the credential (section 10).
+6. Need to confirm a fix right away: run a collection for that device only (section 6).
+
+## 3. Home: latest reading and totals
+
+Home has two tabs.
+
+**Latest reading** shows how many reports exist, how many were generated in the last 24 h, the last run of each module and the reports per day for the last 14 days.
+
+**Server totals** adds up all problems (critical and warning) of the stored reports, by tag, device and module. Use the **Filters** box to limit by tags, period (last N days) and status. Report reading runs in the background; if the numbers look behind, an administrator can use **Read the pending ones now** in Settings → Performance.
+
+## 4. Reports
+
+Menu **Devices → Reports**.
+
+All filters are in the collapsed **Filters and search** box (click the title to open it). Fields:
+
+- Search: free text that also searches the tags; `#tag` searches the exact tag.
+- Tags, Devices and Modules: pick one or several.
+- From / to: period of the reports.
+
+**Save this filter** keeps the combination for later. The **Problems of the latest reading** box lists the problems of the latest report of each module within the filter, without repeating the same problem on the same device. **⬇ PDF** exports this list.
+
+Click a report to open it. In the report, each occurrence has the **Handle ▾** button.
+
+Reports older than 90 days (default of `general.archive_after_days`) become a monthly `.tar.gz` archive with a summary, listed under **Monthly archive** at the end of the page.
+
+## 5. Actions
+
+Mark a problem with the **Handle ▾** button in a report opened through the panel. The mark applies to the same problem on the same device and takes effect on the module's next run.
+
+| Mark | Effect on the next run |
+|---|---|
+| Resolved | If the problem is gone, it becomes *validated*. If it is still there, it comes back in the report as *Fix not validated*. |
+| Ignore | Leaves the count and shows at the end of the report under *Suppressed/Ignored Problems* until the mark is removed. |
+| Change severity | Changes the severity on that device only; the report shows ▲ or ▼ and who changed it. |
+
+The **Devices → Actions** menu lists the active marks and the ones not validated; **All (history)** also shows the closed ones. Use **Remove** to undo a mark.
+
+## 6. Running a collection
+
+Menu **Devices → Runs** (full access or a group with run permission).
+
+1. Choose the **Module**: bgp, ospf-mpls, system, environment, gpon, bng or cgnat.
+2. Select the targets: Tags, Devices (names), Role, Platform, Site or Credential. Without a filter, it runs on all devices of the module.
+3. Click **Run**. The screen follows the progress and, when it finishes, shows the report link.
+
+The commands sent to the devices are read-only (`display`/`show`). The **History** on the same page lists previous runs.
+
+A device with a login error goes to **Authentication failures**. A timeout shows in the report and in the logs (Audit → Run logs).
+
+## 7. Executive report
+
+Menu **Devices → Executive report**. It gathers outages, recoveries, CPU peaks, description standardization and other indicators for the period from the collection history.
+
+1. Enter the days of the period and tick the modules (none ticked includes all).
+2. Optional: write a title for the top of the PDF.
+3. Click **Generate executive report**. The generated ones are listed below for download.
+
+## 8. Devices and tags
+
+Menu **Devices → Device management**.
+
+To register a device, click **+ New** and fill in Name, Host (IP or DNS) and Platform. The other fields are optional: port, group, role, site/POP, credential, jump host, tags and per-item severity. The role defines which checks each module applies (border, core, pe, olt, bng, cgnat).
+
+To import in bulk, use **Import TXT/CSV**. The file can be TXT, CSV or an .xlsx spreadsheet (first sheet only). Download the template in **Templates: TXT · CSV**, fill it in, upload it and check the **preview** before **Import now**. The import accepts the `jump_host` column; lines without it get the jump host chosen on the screen. If a jump host has an invalid path (missing `via`, loop or more than 5 hops), the preview warns which lines are affected. The panel suggests the spelling of tags similar to existing ones. The import can be undone.
+
+Bulk actions: tick the devices in the list and use **Action on the selected ones** (add tag, remove tag, change credential, link jump host or delete).
+
+Per-device limits: on each device you can adjust a module's warning limits for that device only.
+
+Tags (menu **Devices → Tags**): rename a tag on all devices, remove a tag or fix tags merged in a single field (e.g. `a+b` or `'a, b'` become two tags) and standardize spellings.
+
+Every inventory change creates a backup of the previous file and an Audit log entry.
+
+## 9. Credentials and jump hosts
+
+Menu **Settings → Credentials**. A credential profile holds the SSH user and password (or key). Passwords stay in the server's `.env` or in the keyring, never in YAML, and the panel does not show a saved password.
+
+1. Create the profile in **New profile** (name and SSH user).
+2. Save the password in **Save password** or use a key: **Generate ed25519 key** or **Use a key from the server (path)**.
+3. Click **Test login**, pick a device and check that the login passes before using the profile in bulk.
+4. Link the profile to the devices (in the device record or with the bulk action).
+
+Use a read-only user on the devices (README, section 12).
+
+Careful with keys: link a key to a profile only when the user signs in with a key on every device that uses that profile. The toolkit offers the key first; if the device refuses the key and disconnects (it happens on some Huawei S), the password is never tried and the login fails with "key ... refused and connection closed by the device; password not tried". For users who sign in with a password, create a separate profile, without a key.
+
+Menu **Settings → Jump hosts**: register the SSH gateway (name, host, port and credential), click **Test** and confirm the host key in **Trust this key**. Then pick the jump host in each device record or in the import.
+
+When a jump host is only reachable from another one, pick the previous one in **Reached through** (up to 5 jump hosts in sequence). The device points only to the last one; the **Path** column shows the full sequence. Test and trust the key of each jump host from the first to the last. The **Test path** button checks the whole chain at once and shows at which hop it stopped (network, host key or login) and why.
+
+## 10. Host keys and authentication failures
+
+**Host keys** (Devices → Host Keys). The toolkit saves each device's SSH key on the first access and refuses the collection if it changes, to prevent man-in-the-middle attacks. When "SSH host key replaced" shows up:
+
+1. Confirm with the team whether a device, controller board or reinstall was replaced.
+2. If the replacement is expected, click **Accept the new one** (asks for your password). If not, do not accept it and investigate.
+
+**Fetch the missing ones** saves the keys of the devices that do not have one yet, and **Check all** checks all of them.
+
+**Authentication failures** (Devices → Authentication failures) lists the devices where the login failed in the last run, without repetition, with the profile used, the message and how many times it failed. Fix the password or the profile and click **Test** next to the device (or test all). When the login passes, the device leaves the list; it also leaves by itself on the next run that logs in successfully.
+
+**SSH with SHA-1** (Devices → SSH with SHA-1, administrators only) lists the devices that, in the last run, still negotiated SSH with SHA-1 algorithms (or refused the connection without them), with what was negotiated and whether they already have the `legacy_ssh: true` exception. To turn off SHA-1 without losing access:
+
+1. Click **Check all devices now** (or `noc-toolkit ssh-sha1`): it connects only up to the key exchange, without login, and shows who really needs SHA-1.
+2. Tick the devices in the list and click **Allow SHA-1 on the selected ones** (saves `legacy_ssh: true` in the inventory).
+3. Click **Turn off SHA-1 on the rest** (saves `ssh.legacy_algorithms: false` in `config/settings.yaml`). If there is still a device with SHA-1 without the exception, the panel warns and only turns it off when "turn off anyway" is ticked.
+
+## 11. Schedules
+
+Menu **Settings → Schedules**. Schedules are kept in `config/schedule.yaml` and run from the server's cron.
+
+1. Create the schedule: name, modules (run in sequence), targets (tags, devices, role, platform, site or credential), days and times.
+2. Click **Install in cron**. The screen compares what is expected with what is installed.
+3. Use **run now** to test the schedule.
+
+**Simultaneous runs** limits how many schedules run at the same time (0 = no limit) and how long a schedule waits in the queue. After that time, the run is marked as *skipped*. The same setting is in `config/settings.yaml`:
+
+```yaml
+general:
+  schedule_max_parallel: 2
+  schedule_queue_minutes: 30
+```
+
+**Schedule runs** shows the history with the result (ok, warning, error, skipped) and the reason. A schedule that should have run and did not shows as a warning on Home.
+
+## 12. Administration
+
+Settings menu items visible only to full access.
+
+| Screen | Use |
+|---|---|
+| Users | Create a user (password with at least 10 characters), change profile, reset password, enable/disable 2FA, reset 2FA and add to groups. |
+| Groups | Grant modules and collection runs per group. **Require 2FA from members** forces 2FA on everyone in the group. |
+| Company identity | Provider name, department, logos (light and dark), favicon and color theme of the panel, the reports and TV mode. |
+| Performance | Simultaneous SSH connections of the runs, panel threads and Totals reading processes. |
+| System (settings.yaml) | Edits the options of `config/settings.yaml` with a preview of the changes and a version history to restore. A blank field uses the default. The system language is `general.language` (pt_BR or en). |
+| Backup | Two tabs. *Backup*: **Create backup now**, local automatic backup (daily or weekly, time and how many to keep; installs in cron) and automatic upload to a remote server over FTP/FTPS, SFTP, SCP or Amazon S3 (with **Test upload**; with FTPS the certificate is checked, and a self-signed one is pinned with **Trust this certificate**), optionally encrypted (AES-256-GCM; keep the encryption password outside the server); **Encrypt local backups** makes the backups in `state/backups` come out as `.tar.gz.enc` with the same password; the list lets you download, upload and delete. *Restore*: restore a backup from the server, from the remote server (**List** and **Download and restore**) or from a file, including `.tar.gz.enc` (typing RESTAURAR and your password). From the remote server, an unencrypted backup is refused when the encryption password is configured (without it, only by ticking **Restore even without encryption**), and `web/config.php` never comes from there; in the other restores it only comes back with **Also restore web/config.php** ticked. A failure or delay of the automatic backup shows as a warning on Home. In the Restore tab, the **restore test** (manual or periodic) downloads the backup, decrypts it and checks everything without restoring; if it fails, it opens a red alarm for all administrators, which stays until someone acknowledges it and then waits for a successful test. The backup contains secrets: keep it safe. |
+| Application firewall | Block an IP or network, allowlist, country blocking and login failures of the last 24 h. |
+| Audit | *Panel changes* tab: who did what, chained by SHA-256 and with no way to delete. *Run logs* tab: logs of the runs and of the cron output, with filters for tag, device, IP, keywords and level. In both tabs: download the full file or export the filter result (TXT or CSV). |
+
+Permanent configuration changes are made in the `config/settings.yaml` file. After editing it by hand, restart the panel:
+
+```
+sudo systemctl restart noc-toolkit-web
+```
+
+## 13. Command line
+
+The commands run on the server, with the environment activated (`cd /opt/sistemas/noc-toolkit && source .venv/bin/activate`).
+
+| Task | Command |
+|---|---|
+| Check configuration and inventory | `noc-toolkit check-config` |
+| List modules / devices | `noc-toolkit list-modules` · `noc-toolkit list-devices` |
+| BGP of the border routers | `noc-toolkit bgp -r borda` |
+| Health of core and border | `noc-toolkit system -r core -r borda` |
+| A single device, with detail | `noc-toolkit bgp -d BORDA-01 -v` |
+| GPON | `noc-toolkit gpon -r olt` |
+| Executive report for the last 7 days | `noc-toolkit executive-report --days 7` |
+| Save a password in the keyring | `noc-toolkit keyring-set default` |
+| Schedules: check and run | `noc-toolkit schedule list` · `noc-toolkit schedule run NAME --dry-run` |
+| Panel users | `noc-toolkit web-user list` · `noc-toolkit web-user passwd NAME` · `noc-toolkit web-user reset-2fa NAME` |
+| Backup (created in `state/backups`) and restore | `noc-toolkit backup` · `noc-toolkit restore FILE` |
+| Host keys: fetch and check / pending | `noc-toolkit hostkeys scan` · `noc-toolkit hostkeys list` |
+
+`--dry-run` shows targets and commands without connecting. `--open` opens the report at the end. All options are in `docs/COMANDOS.md`. The command-line output is still in Portuguese; it follows `general.language` in a future version.
+
+Updating the tool:
+
+```
+cd /opt/sistemas/noc-toolkit && git pull && bash scripts/install_deps.sh -e .
+sudo systemctl restart noc-toolkit-web
+```
+
+## 14. Common problems
+
+| Symptom | What to do |
+|---|---|
+| Device in Authentication failures | Test the profile in Credentials → Test login. Check user, password and whether the right profile is on the device. Then click Test in the failures list. |
+| "key ... refused and connection closed by the device; password not tried" | The device does not accept the profile's key and disconnects before the password. Use a profile without a key on it, or register the key on the device. |
+| "Password of profile X not found" | Save the profile's password in Credentials (or `noc-toolkit keyring-set X`). |
+| Timeout or SSH port blocked | Test ping and SSH from the server. If the device needs a jump host, check that it is set in the device record. |
+| "SSH host key replaced" | Follow section 10. Do not accept it without confirming the replacement. |
+| Schedule did not run (warning on Home) | In Schedules, compare expected and installed; reinstall in cron. See the Schedule output tab in Audit → Run logs. |
+| Schedule marked as *skipped* | There was no slot within the simultaneous runs limit. Raise the limit or the queue time, or spread the times. |
+| Server totals out of date | Settings → Performance → Read the pending ones now. |
+| Automatic backup with ERROR in the last run | See the message in Settings → Backup and `logs/backup.log`. For the remote upload, use **Test upload**; an unknown host key asks for **Trust this key**. |
+| ALARM: backup restore test failed | Read the reason in the alarm. Acknowledge it (with a note on what you are doing), fix it (encryption password, access to the destination, corrupted backup) and run **Test now** in the Restore tab; success closes the alarm. |
+| Generate PDF fails | See README, FAQ 15.4 and 15.5 (Chromium on the server). |
+| Lost the 2FA phone | Administrator: Users → Reset 2FA, or `noc-toolkit web-user reset-2fa NAME`. |
+| Error with no apparent cause | Audit → Run logs, filtering by the device or the IP and level ERROR. |
+| Need to attach the log to a ticket | Audit → Run logs: filter by the device or period and use Export filtered (TXT). For support to analyze everything, Full files (.zip). |
+
+## 15. Where each file lives
+
+Paths relative to the installation folder (e.g. `/opt/sistemas/noc-toolkit`).
+
+| File or folder | Content |
+|---|---|
+| `config/settings.yaml` | General configuration, limits and panel options |
+| `inventory/devices.yaml` | Device inventory |
+| `config/schedule.yaml` | Schedules |
+| `.env` | Passwords of the credential profiles (permission 600) |
+| `reports/` | HTML reports and monthly archives |
+| `logs/noc-toolkit.log` | Run log of the collections (rotated .1 to .5) |
+| `logs/schedule.log` | Output of the cron schedules |
+| `logs/web-audit.log` | Panel audit log (append-only) |
+| `state/` | Internal state: history, authentication failures, queues and caches |
+| `noc_toolkit/i18n/` | Translation catalogs (`en.json`; a new language is a new file) |

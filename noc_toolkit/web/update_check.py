@@ -15,6 +15,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
+from ..core.i18n import gettext as _
 
 CHECK_EVERY = 6 * 3600
 TAG = re.compile(r"refs/tags/v(\d+)\.(\d+)\.(\d+)$")
@@ -28,7 +29,7 @@ def _ver(v: str) -> tuple[int, int, int]:
 def latest_from_git(root: Path) -> str:
     """Maior tag vX.Y.Z do origin; levanta RuntimeError com o motivo."""
     if not (root / ".git").exists():
-        raise RuntimeError("a instalação não é um clone do git")
+        raise RuntimeError(_("a instalação não é um clone do git"))
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true", "SSH_ASKPASS": "true",
            "GIT_SSH_COMMAND": os.environ.get("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=10")}
     try:
@@ -40,7 +41,7 @@ def latest_from_git(root: Path) -> str:
         raise RuntimeError((out.stderr or "git ls-remote falhou").strip().splitlines()[-1][:200])
     tags = [m.groups() for m in (TAG.search(ln.split("\t")[-1]) for ln in out.stdout.splitlines()) if m]
     if not tags:
-        raise RuntimeError("nenhuma tag vX.Y.Z no repositório")
+        raise RuntimeError(_("nenhuma tag vX.Y.Z no repositório"))
     return "%s.%s.%s" % max(tags, key=lambda t: tuple(int(x) for x in t))
 
 

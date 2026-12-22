@@ -1,0 +1,136 @@
+"""Idiomas: catálogo completo, escolha por usuário/navegador/padrão, telas traduzidas e manual por idioma."""
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from test_web import ADMIN_PW, inst, login, tok  # noqa: F401
+
+from noc_toolkit.core import i18n
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_catalog_complete_and_placeholders_match():
+    """Todo texto marcado tem tradução em inglês, com os mesmos placeholders (scripts/i18n_check.py --strict)."""
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "i18n_check.py"), "--strict"], capture_output=True,
+                       text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "en:" in r.stdout and " 0 faltando" in r.stdout
+
+
+def test_catalog_files_valid():
+    for f in (ROOT / "noc_toolkit" / "i18n").glob("*.json"):
+        data = json.loads(f.read_text(encoding="utf-8"))
+        assert isinstance(data.get("_meta", {}).get("name"), str)
+        assert all(isinstance(v, str) for k, v in data.items() if not k.startswith("_"))
+
+
+def test_gettext_basics():
+    i18n.reload()
+    tok_ = i18n.set_lang("en")
+    try:
+        assert i18n.gettext("Senha alterada.") == "Password changed."
+        assert i18n.gettext("Backup {v} apagado.", v="x.tar.gz") == "Backup x.tar.gz deleted."
+        assert i18n.gettext("texto sem tradução {n}", n=3) == "texto sem tradução 3"
+        assert i18n.gettext("Equipamento {form} gravado.", form="R1", text="ignorado") == "Device R1 saved."
+    finally:
+        i18n._current.reset(tok_)
+    assert i18n.gettext("Senha alterada.") == "Senha alterada."
+
+
+def test_normalize_and_best_match():
+    assert i18n.normalize("pt-br") == "pt_BR" and i18n.normalize("EN-us") == "en" and i18n.normalize("xx") == ""
+    assert i18n.normalize("../../etc") == ""
+    assert i18n.best_match("en-US,en;q=0.9,pt;q=0.5") == "en"
+    assert i18n.best_match("pt-BR,pt;q=0.9,en;q=0.8") == "pt_BR"
+    assert i18n.best_match("de-DE") == ""
+    assert set(i18n.available()) >= {"pt_BR", "en"}
+
+
+def test_js_prelude_only_has_script_texts():
+    js = "x = _t('Desfazer'); y = _t('não existe no catálogo');"
+    pre = i18n.js_prelude(js, "en")
+    table = json.loads(re.search(r"var __T = (.*);\n", pre).group(1))
+    assert table == {"Desfazer": "Undo"} and "function _t" in pre
+    assert i18n.js_prelude(js, "pt_BR").startswith("var __T = {};")
+
+
+def test_login_page_follows_browser_and_switch(inst):
+    _, app = inst
+    c = app.test_client()
+    html = c.get("/login", headers={"Accept-Language": "en-US,en;q=0.9"}).get_data(as_text=True)
+    assert '<html lang="en"' in html and "Sign in" in html and "Português (Brasil)" in html
+    html = c.get("/login", headers={"Accept-Language": "pt-BR"}).get_data(as_text=True)
+    assert '<html lang="pt-BR"' in html and "Entrar" in html
+    r = c.get("/idioma/en?next=/login")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/login")
+    assert "Sign in" in c.get("/login", headers={"Accept-Language": "pt-BR"}).get_data(as_text=True)
+    assert c.get("/idioma/zz").status_code == 404
+    assert c.get("/idioma/en?next=https://evil.example/").headers["Location"].startswith("/")
+
+
+def test_user_preference_and_default(inst):
+    root, app = inst
+    c = login(app)
+    assert "Minha conta" in c.get("/conta").get_data(as_text=True)
+    r = c.post("/preferencias/idioma", data={"csrf": tok(c.get("/conta")), "language": "en"})
+    page = c.get(r.headers["Location"]).get_data(as_text=True)
+    assert "My account" in page and "Language updated." in page and '<html lang="en"' in page
+    js = c.get("/static/app.js?l=en").get_data(as_text=True)
+    assert js.startswith("var __T = ") and "nothing found" in js
+    # o idioma do navegador não muda a escolha do usuário
+    assert "Device management" in c.get("/equipamentos", headers={"Accept-Language": "pt-BR"}).get_data(as_text=True)
+    c.post("/preferencias/idioma", data={"csrf": tok(c.get("/conta")), "language": ""})
+    st = root / "config" / "settings.yaml"
+    txt = st.read_text()
+    txt = re.sub(r"(?m)^  language: .*\n", "", txt).replace("general:\n", "general:\n  language: en\n", 1)
+    st.write_text(txt)
+    assert "My account" in c.get("/conta").get_data(as_text=True)          # sem preferência: general.language
+    assert c.post("/preferencias/idioma", data={"csrf": tok(c.get("/conta")), "language": "xx"}).status_code == 400
+    from noc_toolkit.core import audit
+    rows, _ = audit.read(root / "logs")
+    assert "idioma-usuario" in {x["action"] for x in rows}
+
+
+def test_pages_render_in_english(inst):
+    _, app = inst
+    app.extensions["noc"]["users"].set_pref("admin", "language", "en")
+    c = login(app)
+    pt_words = re.compile(r"\b(Gravar|Apagar|Equipamentos|Configurações|Usuários|Relatórios|Coletas|Senha)\b")
+    for url in ("/", "/coletas", "/equipamentos", "/relatorios", "/credenciais", "/jump-hosts", "/usuarios",
+                "/grupos", "/backup", "/firewall", "/agendas", "/auditoria", "/conta", "/equipamentos/ssh-sha1",
+                "/host-keys", "/desempenho", "/identificacao", "/manual"):
+        r = c.get(url)
+        assert r.status_code == 200, url
+        text = re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", r.get_data(as_text=True), flags=re.S)
+        text = re.sub(r"Nome do Provedor|CGR — Centro de Gerência de Rede", "", text)
+        bad = pt_words.findall(text)
+        assert not bad, (url, bad[:5])
+
+
+def test_manual_per_language(inst):
+    _, app = inst
+    from noc_toolkit.web import manual
+    assert manual.path_for("en").name == "MANUAL.en.md" and manual.path_for("pt_BR").name == "MANUAL.md"
+    assert manual.path_for("xx").name == "MANUAL.md"
+    heads_pt = [t for lvl, t, _ in manual.load("pt_BR")[1] if lvl == 2 and re.match(r"\d+\. ", t)]
+    heads_en = [t for lvl, t, _ in manual.load("en")[1] if lvl == 2 and re.match(r"\d+\. ", t)]
+    assert len(heads_pt) == len(heads_en) and [h.split(".")[0] for h in heads_pt] == [h.split(".")[0] for h in heads_en]
+    app.extensions["noc"]["users"].set_pref("admin", "language", "en")
+    c = login(app)
+    html = c.get("/manual").get_data(as_text=True)
+    assert "Operation manual" in html and "Shift routine" in html
+    # o botão ? leva à seção certa no manual em inglês
+    assert 'href="/manual#12-administration"' in c.get("/usuarios").get_data(as_text=True)
+
+
+@pytest.mark.parametrize("doc", ["README.en.md", "noc_toolkit/web/MANUAL.en.md"])
+def test_english_docs_exist_and_link_back(doc):
+    text = (ROOT / doc).read_text(encoding="utf-8")
+    assert len(text) > 5000
+    if doc == "README.en.md":
+        assert "[Português](README.md)" in text and "## Translations" in text
+        assert "[English](README.en.md)" in (ROOT / "README.md").read_text(encoding="utf-8")

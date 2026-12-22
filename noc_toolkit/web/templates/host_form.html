@@ -1,45 +1,45 @@
 {% extends "base.html" %}{% from "_m.html" import csrf_field, tag_picker with context %}{% block title %}{{ name or 'Novo equipamento' }}{% endblock %}
 {% block body %}
-<h1>{{ 'Editar ' ~ name if name else 'Novo equipamento' }}</h1>
+<h1>{{ 'Editar ' ~ name if name else _s('Novo equipamento') }}</h1>
 <div class="card">
 <form method="post">{{ csrf_field() }}
 <fieldset {{ 'disabled' if not is_admin }} style="border:0;padding:0;margin:0">
 <div class="row">
-  <div><label>Nome *</label><input name="name" value="{{ d.get('name', '') }}" required maxlength="64" style="width:100%"></div>
-  <div><label>Host (IP ou DNS) *</label><input name="host" value="{{ d.get('host', '') }}" required style="width:100%"></div>
-  <div style="max-width:110px"><label>Porta</label><input name="port" value="{{ d.get('port', 22) }}" style="width:100%"></div>
+  <div><label>{{ _("Nome *") }}</label><input name="name" value="{{ d.get('name', '') }}" required maxlength="64" style="width:100%"></div>
+  <div><label>{{ _("Host (IP ou DNS) *") }}</label><input name="host" value="{{ d.get('host', '') }}" required style="width:100%"></div>
+  <div style="max-width:110px"><label>{{ _("Porta") }}</label><input name="port" value="{{ d.get('port', 22) }}" style="width:100%"></div>
 </div>
 <div class="row">
-  <div><label>Plataforma *</label><select name="platform" required style="width:100%">{% for p in meta.platforms %}<option value="{{ p }}" {{ 'selected' if p == d.get('platform') }}>{{ p }}</option>{% endfor %}</select></div>
-  <div><label>Série (opcional)</label><input name="series" value="{{ d.get('series', '') }}" placeholder="ex.: olt, srx, s" style="width:100%"></div>
-  <div><label>Grupo</label><select name="group" style="width:100%"><option value="">—</option>{% for gname in meta.groups %}<option value="{{ gname }}" {{ 'selected' if gname == d.get('group') }}>{{ gname }}</option>{% endfor %}</select></div>
+  <div><label>{{ _("Plataforma *") }}</label><select name="platform" required style="width:100%">{% for p in meta.platforms %}<option value="{{ p }}" {{ 'selected' if p == d.get('platform') }}>{{ p }}</option>{% endfor %}</select></div>
+  <div><label>{{ _("Série (opcional)") }}</label><input name="series" value="{{ d.get('series', '') }}" placeholder='{{ _s("ex.: olt, srx, s") }}' style="width:100%"></div>
+  <div><label>{{ _("Grupo") }}</label><select name="group" style="width:100%"><option value="">—</option>{% for gname in meta.groups %}<option value="{{ gname }}" {{ 'selected' if gname == d.get('group') }}>{{ gname }}</option>{% endfor %}</select></div>
 </div>
 <div class="row">
   <div><label>Site/POP</label><input name="site" value="{{ d.get('site', '') }}" style="width:100%"></div>
-  <div><label>Função (role)</label><input name="role" value="{{ d.get('role', '') }}" placeholder="borda, core, pe, agregador, acesso, olt, bng" style="width:100%"></div>
-  {% if is_admin %}<div><label>Credencial</label><select name="credential" style="width:100%"><option value="">(padrão do inventário)</option>{% for c in meta.credentials %}<option value="{{ c }}" {{ 'selected' if c == d.get('credential') }}>{{ c }}</option>{% endfor %}</select></div>{% endif %}
+  <div><label>{{ _("Função (role)") }}</label><input name="role" value="{{ d.get('role', '') }}" placeholder='{{ _s("borda, core, pe, agregador, acesso, olt, bng") }}' style="width:100%"></div>
+  {% if is_admin %}<div><label>{{ _("Credencial") }}</label><select name="credential" style="width:100%"><option value="">{{ _("(padrão do inventário)") }}</option>{% for c in meta.credentials %}<option value="{{ c }}" {{ 'selected' if c == d.get('credential') }}>{{ c }}</option>{% endfor %}</select></div>{% endif %}
 </div>
 {% if is_admin %}<div class="row">
-  <div><label>Jump host (gateway SSH)</label><select name="jump_host" style="width:100%"><option value="">(do grupo/padrão; nenhum = direto)</option><option value="direto" {{ 'selected' if d.get('jump_host') == 'direto' }}>direto — sem jump host</option>{% for j in meta.jump_hosts %}<option value="{{ j }}" {{ 'selected' if j == d.get('jump_host') }}>{{ j }}</option>{% endfor %}</select>
-  <div class="small muted">Os jump hosts são cadastrados em <a href="{{ url_for('jump_hosts') }}">Configurações → Jump hosts</a>.</div></div>
+  <div><label>{{ _("Jump host (gateway SSH)") }}</label><select name="jump_host" style="width:100%"><option value="">{{ _("(do grupo/padrão; nenhum = direto)") }}</option><option value="direto" {{ 'selected' if d.get('jump_host') == 'direto' }}>{{ _("direto — sem jump host") }}</option>{% for j in meta.jump_hosts %}<option value="{{ j }}" {{ 'selected' if j == d.get('jump_host') }}>{{ j }}</option>{% endfor %}</select>
+  <div class="small muted">{{ _("Os jump hosts são cadastrados em <a href=\"{jump_hosts}\">Configurações → Jump hosts</a>.", jump_hosts=url_for('jump_hosts')) }}</div></div>
 </div>{% endif %}
-<label>Tags (separadas por vírgula; as do grupo já valem)</label>{{ tag_picker('tags', d.get('tags', ''), meta, 'ex.: regiao-sul, olt') }}
-<h2>Criticidade por item neste equipamento</h2>
-<p class="small muted">Aumente ou reduza a criticidade de um item só neste equipamento. Item: um código do catálogo (ex.: <span class="mono">mgmt.https</span>) ou o <b>assunto exato</b> de uma ocorrência do relatório (interface, peer, "CPU"...). "OK (ignorar)" tira o item da contagem; a mensagem no relatório mostra o ajuste.</p>
+<label>{{ _("Tags (separadas por vírgula; as do grupo já valem)") }}</label>{{ tag_picker('tags', d.get('tags', ''), meta, 'ex.: regiao-sul, olt') }}
+<h2>{{ _("Criticidade por item neste equipamento") }}</h2>
+<p class="small muted">{{ _("Aumente ou reduza a criticidade de um item só neste equipamento. Item: um código do catálogo (ex.: <span class=\"mono\">mgmt.https</span>) ou o <b>assunto exato</b> de uma ocorrência do relatório (interface, peer, \"CPU\"...). \"OK (ignorar)\" tira o item da contagem; a mensagem no relatório mostra o ajuste.") }}</p>
 <datalist id="dl-items">{% for k, l in meta.catalog.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</datalist>
-<div class="tbl"><table><tr><th>Item</th><th>Criticidade</th></tr>
+<div class="tbl"><table><tr><th>{{ _("Item") }}</th><th>{{ _("Criticidade") }}</th></tr>
 {% for k, lv in ov.items() %}<tr><td><input name="ov_key" value="{{ k }}" list="dl-items" style="width:100%"><div class="small muted">{{ meta.catalog.get(k, 'assunto exato') }}</div></td>
-<td><select name="ov_level"><option value="">— remover ajuste —</option>{% for v, l in meta.levels.items() %}<option value="{{ v }}" {{ 'selected' if v == lv }}>{{ l }}</option>{% endfor %}</select></td></tr>{% endfor %}
-{% for _ in range(3) %}<tr><td><input name="ov_key" list="dl-items" placeholder="ex.: mgmt.https ou GE0/0/1" style="width:100%"></td>
+<td><select name="ov_level"><option value="">{{ _("— remover ajuste —") }}</option>{% for v, l in meta.levels.items() %}<option value="{{ v }}" {{ 'selected' if v == lv }}>{{ l }}</option>{% endfor %}</select></td></tr>{% endfor %}
+{% for _ in range(3) %}<tr><td><input name="ov_key" list="dl-items" placeholder='{{ _s("ex.: mgmt.https ou GE0/0/1") }}' style="width:100%"></td>
 <td><select name="ov_level"><option value="">—</option>{% for v, l in meta.levels.items() %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></td></tr>{% endfor %}
 </table></div>
-{% if is_admin %}<p><button>Gravar</button> <a class="btn sec" href="{{ url_for('hosts') }}">Cancelar</a></p>{% endif %}
+{% if is_admin %}<p><button>{{ _("Gravar") }}</button> {{ _("<a class=\"btn sec\" href=\"{hosts}\">Cancelar</a>", hosts=url_for('hosts')) }}</p>{% endif %}
 </fieldset>
 </form>
-{% if name %}<p><a class="btn sec" href="{{ url_for('host_limits', name=name) }}">Limites dos módulos só deste equipamento{% if lim_count %} ({{ lim_count }} próprio(s)){% endif %}</a></p>{% endif %}
+{% if name %}<p>{{ _("<a class=\"btn sec\" href=\"{name}\">Limites dos módulos só deste equipamento", name=url_for('host_limits', name=name)) }}{% if lim_count %} {{ _("({lim_count} próprio(s))", lim_count=lim_count) }}{% endif %}</a></p>{% endif %}
 {% if name and is_admin %}
-<form method="post" action="{{ url_for('host_delete', name=name) }}" data-confirm="Apagar {{ name }} do inventário?">{{ csrf_field() }}<button class="danger">Apagar equipamento</button></form>
+<form method="post" action="{{ url_for('host_delete', name=name) }}" data-confirm='{{ _s("Apagar {name} do inventário?", name=name) }}'>{{ csrf_field() }}<button class="danger">{{ _("Apagar equipamento") }}</button></form>
 {% endif %}
-<p class="muted small">O devices.yaml é gravado com backup (devices.yaml.bak-&lt;data&gt;), mantendo comentários e campos que não aparecem aqui (BGP esperado, variáveis). Senhas nunca vão no inventário.</p>
+<p class="muted small">{{ _("O devices.yaml é gravado com backup (devices.yaml.bak-&lt;data&gt;), mantendo comentários e campos que não aparecem aqui (BGP esperado, variáveis). Senhas nunca vão no inventário.") }}</p>
 </div>
 {% endblock %}

@@ -12,6 +12,7 @@ import threading
 import time
 from collections import deque
 from typing import Any
+from ..core.i18n import gettext as _
 
 # endpoints pesados (Chromium, coleta, leitura de todos os relatórios) e os de login, que atraem força bruta
 DEFAULTS: dict[str, str] = {
@@ -51,7 +52,7 @@ def parse_rate(value: Any) -> tuple[int, float] | None:
         return None
     m = _RATE.match(str(value))
     if not m or int(m.group(1)) <= 0:
-        raise ValueError(f"limite inválido: {value!r} (use N/s, N/min ou N/h, ex.: 30/min)")
+        raise ValueError(_("limite inválido: {value!r} (use N/s, N/min ou N/h, ex.: 30/min)", value=value))
     return int(m.group(1)), float(int(m.group(2) or 1) * _UNIT[m.group(3).lower()])
 
 

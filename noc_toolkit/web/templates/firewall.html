@@ -1,102 +1,101 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}Firewall da aplicação{% endblock %}
-{% macro cc(code) %}{% if code == 'LAN' %}<span class="pill neutral" title="Rede privada ou local">rede local</span>{% elif code %}<span class="pill {{ 'ok' if code in pol.geo.countries else ('warning' if pol.geo.countries else 'neutral') }}" title="País pela base DB-IP">{{ code }}</span>{% else %}<span class="muted">—</span>{% endif %}{% endmacro %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}{{ _("Firewall da aplicação") }}{% endblock %}
+{% macro cc(code) %}{% if code == 'LAN' %}{{ _("<span class=\"pill neutral\" title=\"Rede privada ou local\">rede local</span>") }}{% elif code %}<span class="pill {{ 'ok' if code in pol.geo.countries else ('warning' if pol.geo.countries else 'neutral') }}" title="País pela base DB-IP">{{ code }}</span>{% else %}<span class="muted">—</span>{% endif %}{% endmacro %}
 {% block body %}
-<h1>Firewall da aplicação</h1>
+<h1>{{ _("Firewall da aplicação") }}</h1>
 {% for w in pol_warns %}<div class="flash error small">config/settings.yaml: {{ w }}</div>{% endfor %}
-<p class="muted small">Bloqueio progressivo por IP para senha ou código 2FA errados: <b>{{ pol_text }}</b>. {{ human(pol.reset_after) }} sem falhas ou um login certo zera a contagem. Ajuste em <span class="mono">web.firewall</span> do <span class="mono">config/settings.yaml</span> (vale sem reiniciar).
-Bloqueio também no servidor: {% if pol.server.method == 'none' %}<b>desligado</b>{% else %}<b>{{ pol.server.method }}</b>, para bloqueios a partir de {{ human(pol.server.min_block) }}{{ ' (inclui os manuais)' if pol.server.manual }}, portas {{ pol.server.ports|join(', ') }} — {{ s.server|length }} endereço(s) agora{% endif %}. IP bloqueado não abre nenhuma página do painel. Seu IP agora: <span class="mono">{{ me_ip }}</span>{% if white_me %} <span class="pill ok">na lista branca</span>{% endif %}. Tudo o que é feito aqui vai para a Auditoria.</p>
+<p class="muted small">{{ _("Bloqueio progressivo por IP para senha ou código 2FA errados: <b>{pol_text}</b>. {reset_after} sem falhas ou um login certo zera a contagem. Ajuste em <span class=\"mono\">web.firewall</span> do <span class=\"mono\">config/settings.yaml</span> (vale sem reiniciar).\nBloqueio também no servidor:", pol_text=pol_text, reset_after=human(pol.reset_after)) }} {% if pol.server.method == 'none' %}<b>desligado</b>{% else %}{{ _("<b>{method}</b>, para bloqueios a partir de {min_block}{manual}, portas {ports} — {server} endereço(s) agora", method=pol.server.method, min_block=human(pol.server.min_block), manual=' (inclui os manuais)' if pol.server.manual, ports=pol.server.ports|join(', '), server=s.server|length) }}{% endif %}{{ _(". IP bloqueado não abre nenhuma página do painel. Seu IP agora: <span class=\"mono\">{me_ip}</span>", me_ip=me_ip) }}{% if white_me %} {{ _("<span class=\"pill ok\">na lista branca</span>") }}{% endif %}{{ _(". Tudo o que é feito aqui vai para a Auditoria.") }}</p>
 <div class="grid kpis">
-  <div class="card kpi"><div class="v{{ ' crit' if s.fails_24h >= 20 else (' warn' if s.fails_24h else '') }}">{{ s.fails_24h }}</div><div class="l">Logins com falha nas últimas 24 h</div></div>
-  <div class="card kpi"><div class="v">{{ s.ips_24h }}</div><div class="l">IPs com falha nas últimas 24 h</div></div>
-  <div class="card kpi"><div class="v{{ ' crit' if s.blocks }}">{{ s.blocks|length }}</div><div class="l">Bloqueios ativos</div></div>
-  <div class="card kpi"><div class="v">{{ s.allow|length }}</div><div class="l">Na lista branca</div></div>
+  <div class="card kpi"><div class="v{{ ' crit' if s.fails_24h >= 20 else (' warn' if s.fails_24h else '') }}">{{ s.fails_24h }}</div><div class="l">{{ _("Logins com falha nas últimas 24 h") }}</div></div>
+  <div class="card kpi"><div class="v">{{ s.ips_24h }}</div><div class="l">{{ _("IPs com falha nas últimas 24 h") }}</div></div>
+  <div class="card kpi"><div class="v{{ ' crit' if s.blocks }}">{{ s.blocks|length }}</div><div class="l">{{ _("Bloqueios ativos") }}</div></div>
+  <div class="card kpi"><div class="v">{{ s.allow|length }}</div><div class="l">{{ _("Na lista branca") }}</div></div>
 </div>
 
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr))">
 <div class="card">
-  <h2 style="margin-top:0">Bloqueio no servidor</h2>
+  <h2 style="margin-top:0">{{ _("Bloqueio no servidor") }}</h2>
   {% set badge = {'ok': 'ok', 'pending': 'warning', 'stale': 'critical', 'error': 'critical', 'missing': 'critical', 'off': 'neutral', 'fail2ban': 'info'}[sync.state] %}
-  <p><span class="pill {{ badge }}">{{ {'ok': 'Sincronizado', 'pending': 'Aguardando sincronização', 'stale': 'Sincronização parada', 'error': 'Erro na sincronização', 'missing': 'Não instalado', 'off': 'Desligado', 'fail2ban': 'fail2ban'}[sync.state] }}</span>
-  {% if pol.server.method != 'none' %}<span class="small muted">método <b>{{ pol.server.method }}</b></span>{% endif %}</p>
+  <p><span class="pill {{ badge }}">{{ {'ok': _s('Sincronizado'), 'pending': _s('Aguardando sincronização'), 'stale': _s('Sincronização parada'), 'error': _s('Erro na sincronização'), 'missing': _s('Não instalado'), 'off': _s('Desligado'), 'fail2ban': 'fail2ban'}[sync.state] }}</span>
+  {% if pol.server.method != 'none' %}{{ _("<span class=\"small muted\">método <b>{method}</b></span>", method=pol.server.method) }}{% endif %}</p>
   <p class="small">{{ sync.text }}</p>
-  {% if sync.ts %}<p class="small muted">Última sincronização: {{ ts(sync.ts) }} (há {{ human(sync.age) }}) · {{ sync.bans }} endereço(s) bloqueado(s){% if sync.geo %} · país: {{ sync.geo_nets }} redes permitidas{% endif %} · portas {{ (sync.ports or [])|join(', ') }}</p>{% endif %}
+  {% if sync.ts %}<p class="small muted">{{ _("Última sincronização: {ts} (há {age}) · {bans} endereço(s) bloqueado(s)", ts=ts(sync.ts), age=human(sync.age), bans=sync.bans) }}{% if sync.geo %} {{ _("· país: {geo_nets} redes permitidas", geo_nets=sync.geo_nets) }}{% endif %} {{ _("· portas {v}", v=(sync.ports or [])|join(', ')) }}</p>{% endif %}
   {% if sync.note %}<p class="small" style="color:var(--warn)">{{ sync.note }}</p>{% endif %}
-  {% if sync.state == 'fail2ban' and sync.last %}<p class="small muted">Última linha para o fail2ban: {{ ts(sync.last) }}</p>{% endif %}
-  {% if pol.server.method == 'none' %}<p class="small muted">Para ligar: <span class="mono">sudo scripts/install_server_ban.sh nftables</span> e <span class="mono">server_ban: {method: nftables}</span> em <span class="mono">web.firewall</span>.</p>{% endif %}
+  {% if sync.state == 'fail2ban' and sync.last %}<p class="small muted">{{ _("Última linha para o fail2ban: {last}", last=ts(sync.last)) }}</p>{% endif %}
+  {% if pol.server.method == 'none' %}<p class="small muted">{{ _("Para ligar: <span class=\"mono\">sudo scripts/install_server_ban.sh nftables</span> e <span class=\"mono\">server_ban: {{method: nftables}}</span> em <span class=\"mono\">web.firewall</span>.", x=1) }}</p>{% endif %}
 </div>
 <div class="card">
-  <h2 style="margin-top:0">Bloqueio por país</h2>
+  <h2 style="margin-top:0">{{ _("Bloqueio por país") }}</h2>
   {% if not pol.geo.countries %}
-  <p><span class="pill neutral">Desligado</span></p>
-  <p class="small muted">Para aceitar só acessos de um país, no <span class="mono">config/settings.yaml</span>: <span class="mono">web.firewall.geo.allow_countries: [BR]</span>. Redes privadas e a lista branca sempre passam.</p>
-  {% if pol.geo.lookup %}<form method="post">{{ csrf_field() }}<input type="hidden" name="action" value="geo-update"><button class="sec">{{ 'Atualizar' if ccmeta else 'Baixar' }} a base de países (país de cada IP)</button></form>{% endif %}
+  <p>{{ _("<span class=\"pill neutral\">Desligado</span>") }}</p>
+  <p class="small muted">{{ _("Para aceitar só acessos de um país, no <span class=\"mono\">config/settings.yaml</span>: <span class=\"mono\">web.firewall.geo.allow_countries: [BR]</span>. Redes privadas e a lista branca sempre passam.") }}</p>
+  {% if pol.geo.lookup %}<form method="post">{{ csrf_field() }}<input type="hidden" name="action" value="geo-update"><button class="sec">{{ _("{baixar} a base de países (país de cada IP)", baixar=_s('Atualizar') if ccmeta else _s('Baixar')) }}</button></form>{% endif %}
   {% else %}
-  <p>Só abrem o painel: <b>{{ pol.geo.countries|join(', ') }}</b>{% if gmeta %} <span class="pill ok">ativo</span>{% else %} <span class="pill warning">sem a lista de redes</span>{% endif %}</p>
+  <p>{{ _("Só abrem o painel: <b>{countries}</b>", countries=pol.geo.countries|join(', ')) }}{% if gmeta %} {{ _("<span class=\"pill ok\">ativo</span>") }}{% else %} {{ _("<span class=\"pill warning\">sem a lista de redes</span>") }}{% endif %}</p>
   {% if gmeta %}
-  <p class="small muted">Lista de {{ ts(gmeta.updated) }} (há {{ human(now - gmeta.updated) }}): {{ gmeta.total_v4 }} redes IPv4 e {{ gmeta.total_v6 }} IPv6{% for cc, d in (gmeta.per_country or {}).items() %} · {{ cc }} {{ d.v4 }}/{{ d.v6 }}{% endfor %}.{% if now - gmeta.updated > 45 * 86400 %} <b style="color:var(--warn)">Desatualizada: atualize.</b>{% endif %}</p>
-  {% if gmeta.countries != pol.geo.countries %}<p class="small" style="color:var(--warn)">A lista é de {{ gmeta.countries|join(', ') }}, mas o settings.yaml pede {{ pol.geo.countries|join(', ') }}: atualize.</p>{% endif %}
-  {% else %}<p class="small" style="color:var(--warn)">Sem a lista de redes, <b>ninguém é bloqueado por país</b> (para não trancar todo mundo fora). Clique em Atualizar.</p>{% endif %}
-  <p class="small">Seu IP ({{ me_ip }}): {% if me_geo is none %}—{% elif me_geo %}<span class="pill ok">permitido</span>{% elif white_me %}<span class="pill ok">lista branca</span>{% else %}<span class="pill critical">fora do país</span>{% endif %}</p>
-  <p class="small muted">No servidor: {% if pol.server.method == 'nftables' and pol.geo.server %}também no nftables (só as portas {{ pol.server.ports|join(', ') }}){% elif pol.server.method == 'fail2ban' %}o fail2ban não faz bloqueio por país; só o painel bloqueia{% else %}só o painel bloqueia{% endif %}.</p>
-  <form method="post">{{ csrf_field() }}<input type="hidden" name="action" value="geo-update"><button class="sec">Atualizar redes de {{ pol.geo.countries|join(', ') }}</button></form>
-  <p class="small muted">Fonte: {{ (pol.geo.source_v4 or 'https://www.ipdeny.com').split('/')[2] }}. Atualize uma vez por semana (ou agende <span class="mono">noc-toolkit web-firewall geo-update</span>).</p>
+  <p class="small muted">{{ _("Lista de {updated} (há {updated2}): {total_v4} redes IPv4 e {total_v6} IPv6", updated=ts(gmeta.updated), updated2=human(now - gmeta.updated), total_v4=gmeta.total_v4, total_v6=gmeta.total_v6) }}{% for cc, d in (gmeta.per_country or {}).items() %} · {{ cc }} {{ d.v4 }}/{{ d.v6 }}{% endfor %}.{% if now - gmeta.updated > 45 * 86400 %} {{ _("<b style=\"color:var(--warn)\">Desatualizada: atualize.</b>") }}{% endif %}</p>
+  {% if gmeta.countries != pol.geo.countries %}<p class="small" style="color:var(--warn)">{{ _("A lista é de {countries}, mas o settings.yaml pede {countries2}: atualize.", countries=gmeta.countries|join(', '), countries2=pol.geo.countries|join(', ')) }}</p>{% endif %}
+  {% else %}<p class="small" style="color:var(--warn)">{{ _("Sem a lista de redes, <b>ninguém é bloqueado por país</b> (para não trancar todo mundo fora). Clique em Atualizar.") }}</p>{% endif %}
+  <p class="small">{{ _("Seu IP ({me_ip}):", me_ip=me_ip) }} {% if me_geo is none %}—{% elif me_geo %}{{ _("<span class=\"pill ok\">permitido</span>") }}{% elif white_me %}{{ _("<span class=\"pill ok\">lista branca</span>") }}{% else %}{{ _("<span class=\"pill critical\">fora do país</span>") }}{% endif %}</p>
+  <p class="small muted">{{ _("No servidor:") }} {% if pol.server.method == 'nftables' and pol.geo.server %}{{ _("também no nftables (só as portas {ports})", ports=pol.server.ports|join(', ')) }}{% elif pol.server.method == 'fail2ban' %}{{ _("o fail2ban não faz bloqueio por país; só o painel bloqueia") }}{% else %}{{ _("só o painel bloqueia") }}{% endif %}.</p>
+  <form method="post">{{ csrf_field() }}<input type="hidden" name="action" value="geo-update"><button class="sec">{{ _("Atualizar redes de {countries}", countries=pol.geo.countries|join(', ')) }}</button></form>
+  <p class="small muted">{{ _("Fonte: {split}. Atualize uma vez por semana (ou agende <span class=\"mono\">noc-toolkit web-firewall geo-update</span>).", split=(pol.geo.source_v4 or 'https://www.ipdeny.com').split('/')[2]) }}</p>
   {% endif %}
 </div>
 </div>
 
 {% if pol.geo.countries or pol.geo.lookup %}
 <div class="card">
-  <h2 style="margin-top:0">Atualização automática das listas de países</h2>
+  <h2 style="margin-top:0">{{ _("Atualização automática das listas de países") }}</h2>
   {% set gb = {'ok': 'ok', 'error': 'critical', 'stale': 'critical', 'none': 'warning'}[gruns.state] %}
-  <p><span class="pill {{ gb }}">{{ {'ok': 'Em dia', 'error': 'Última falhou', 'stale': 'Parada', 'none': 'Sem agendamento'}[gruns.state] }}</span> <span class="small">{{ gruns.text }}.</span></p>
-  {% if gruns.last_auto %}<p class="small">Última automática: <b>{{ ts(gruns.last_auto.ts) }}</b> (há {{ human(now - gruns.last_auto.ts) }}) — {{ 'ok' if gruns.last_auto.ok else 'FALHOU' }}: {{ gruns.last_auto.details|join('; ') }}.</p>{% endif %}
-  <p class="small muted">Roda toda segunda por volta das 4h (até 30 min depois), como o usuário do painel. Instalar: <span class="mono">sudo scripts/install_server_ban.sh geo</span> · Log: <span class="mono">journalctl -u noc-toolkit-geo-update</span></p>
-  {% if gruns.recent %}<div class="tbl"><table><tr><th>Quando</th><th>Origem</th><th>Resultado</th><th>Detalhes</th></tr>
-  {% for r in gruns.recent %}<tr><td class="nw small">{{ ts(r.ts) }}</td><td class="small">{{ r.origin }}</td><td>{% if r.ok %}<span class="pill ok">ok</span>{% else %}<span class="pill critical">falhou</span>{% endif %}</td><td class="small">{{ r.details|join('; ') }}</td></tr>{% endfor %}
+  <p><span class="pill {{ gb }}">{{ {'ok': _s('Em dia'), 'error': _s('Última falhou'), 'stale': _s('Parada'), 'none': _s('Sem agendamento')}[gruns.state] }}</span> <span class="small">{{ gruns.text }}.</span></p>
+  {% if gruns.last_auto %}<p class="small">{{ _("Última automática: <b>{ts}</b> (há {ts2}) — {falhou}: {details}.", ts=ts(gruns.last_auto.ts), ts2=human(now - gruns.last_auto.ts), falhou='ok' if gruns.last_auto.ok else _s('FALHOU'), details=gruns.last_auto.details|join('; ')) }}</p>{% endif %}
+  <p class="small muted">{{ _("Roda toda segunda por volta das 4h (até 30 min depois), como o usuário do painel. Instalar: <span class=\"mono\">sudo scripts/install_server_ban.sh geo</span> · Log: <span class=\"mono\">journalctl -u noc-toolkit-geo-update</span>") }}</p>
+  {% if gruns.recent %}<div class="tbl"><table><tr><th>{{ _("Quando") }}</th><th>{{ _("Origem") }}</th><th>{{ _("Resultado") }}</th><th>{{ _("Detalhes") }}</th></tr>
+  {% for r in gruns.recent %}<tr><td class="nw small">{{ ts(r.ts) }}</td><td class="small">{{ r.origin }}</td><td>{% if r.ok %}{{ _("<span class=\"pill ok\">ok</span>") }}{% else %}{{ _("<span class=\"pill critical\">falhou</span>") }}{% endif %}</td><td class="small">{{ r.details|join('; ') }}</td></tr>{% endfor %}
   </table></div>{% endif %}
 </div>
 {% endif %}
 
-<h2>Bloqueios ativos</h2>
-{% if not s.blocks %}<p class="muted">Nenhum IP bloqueado agora.</p>{% else %}
-<div class="tbl"><table><tr><th>IP / rede</th><th>País</th><th>Tipo</th><th>Até</th><th>Detalhe</th><th></th></tr>
+<h2>{{ _("Bloqueios ativos") }}</h2>
+{% if not s.blocks %}<p class="muted">{{ _("Nenhum IP bloqueado agora.") }}</p>{% else %}
+<div class="tbl"><table><tr><th>{{ _("IP / rede") }}</th><th>{{ _("País") }}</th><th>{{ _("Tipo") }}</th><th>{{ _("Até") }}</th><th>{{ _("Detalhe") }}</th><th></th></tr>
 {% for b in s.blocks %}<tr>
 <td class="mono">{{ b.key }}</td><td>{{ cc(b.cc) }}</td>
-<td>{% if b.kind == 'auto' %}automático · {{ stage_label(b.stage) }}{% else %}manual{% endif %}{% if b.server %} <span class="pill critical" title="Também bloqueado no firewall do servidor ({{ pol.server.method }})">servidor</span>{% endif %}</td>
-<td class="nw">{% if b.until %}{{ ts(b.until) }} <span class="muted small">(falta {{ human(b.left) }})</span>{% else %}sem prazo{% endif %}</td>
-<td class="small">{% if b.kind == 'auto' %}último usuário tentado: <b>{{ b.user or '—' }}</b> · {{ b.total }} falha(s) no total{% else %}por {{ b.by }}{% if b.note %} — {{ b.note }}{% endif %}{% endif %}</td>
-<td><form method="post" data-confirm="Desbloquear {{ b.key }}?">{{ csrf_field() }}<input type="hidden" name="action" value="desbloquear"><input type="hidden" name="key" value="{{ b.key }}"><button class="sec">Desbloquear</button></form></td>
+<td>{% if b.kind == 'auto' %}{{ _("automático · {stage}", stage=stage_label(b.stage)) }}{% else %}{{ _("manual") }}{% endif %}{% if b.server %} {{ _("<span class=\"pill critical\" title=\"Também bloqueado no firewall do servidor ({method})\">servidor</span>", method=pol.server.method) }}{% endif %}</td>
+<td class="nw">{% if b.until %}{{ _("{until} <span class=\"muted small\">(falta {left})</span>", until=ts(b.until), left=human(b.left)) }}{% else %}{{ _("sem prazo") }}{% endif %}</td>
+<td class="small">{% if b.kind == 'auto' %}{{ _("último usuário tentado: <b>{v}</b> · {total} falha(s) no total", v=b.user or '—', total=b.total) }}{% else %}{{ _("por {by}", by=b.by) }}{% if b.note %} — {{ b.note }}{% endif %}{% endif %}</td>
+<td><form method="post" data-confirm='{{ _s("Desbloquear {key}?", key=b.key) }}'>{{ csrf_field() }}<input type="hidden" name="action" value="desbloquear"><input type="hidden" name="key" value="{{ b.key }}"><button class="sec">{{ _("Desbloquear") }}</button></form></td>
 </tr>{% endfor %}</table></div>{% endif %}
 
-<h2>Falhas de login nas últimas 24 h</h2>
-<p class="small muted">{% if ccmeta %}País de cada IP pela base de {{ ts(ccmeta.updated) }} — <a href="https://db-ip.com" rel="noopener" target="_blank">IP Geolocation by DB-IP</a> (CC BY 4.0). Atualizada pelo mesmo botão/timer da lista de redes, uma vez por mês.{% elif pol.geo.lookup %}Sem a base de países: clique em <b>Atualizar</b> no quadro "Bloqueio por país" (ou <span class="mono">noc-toolkit web-firewall geo-update</span>) para ver o país de cada IP.{% else %}País de cada IP desligado (<span class="mono">web.firewall.geo.lookup: false</span>).{% endif %}</p>
-{% if not s.recent %}<p class="muted">Nenhuma falha de login nas últimas 24 h.</p>{% else %}
-<div class="tbl"><table><tr><th>IP</th><th>País</th><th>Falhas</th><th>Usuários tentados</th><th>Última</th><th>Situação</th><th></th></tr>
+<h2>{{ _("Falhas de login nas últimas 24 h") }}</h2>
+<p class="small muted">{% if ccmeta %}{{ _("País de cada IP pela base de {updated} — <a href=\"https://db-ip.com\" rel=\"noopener\" target=\"_blank\">IP Geolocation by DB-IP</a> (CC BY 4.0). Atualizada pelo mesmo botão/timer da lista de redes, uma vez por mês.", updated=ts(ccmeta.updated)) }}{% elif pol.geo.lookup %}{{ _("Sem a base de países: clique em <b>Atualizar</b> no quadro \"Bloqueio por país\" (ou <span class=\"mono\">noc-toolkit web-firewall geo-update</span>) para ver o país de cada IP.") }}{% else %}{{ _("País de cada IP desligado (<span class=\"mono\">web.firewall.geo.lookup: false</span>).") }}{% endif %}</p>
+{% if not s.recent %}<p class="muted">{{ _("Nenhuma falha de login nas últimas 24 h.") }}</p>{% else %}
+<div class="tbl"><table><tr><th>{{ _("IP") }}</th><th>{{ _("País") }}</th><th>{{ _("Falhas") }}</th><th>{{ _("Usuários tentados") }}</th><th>{{ _("Última") }}</th><th>{{ _("Situação") }}</th><th></th></tr>
 {% for r in s.recent[:100] %}<tr>
 <td class="mono">{{ r.ip }}</td><td>{{ cc(r.cc) }}</td><td>{{ r.fails }}</td><td class="small">{{ r.users|join(', ') }}</td><td class="nw small">{{ ts(r.last) }}</td>
-<td class="small">{% if r.white %}<span class="pill ok">lista branca</span>{% elif r.blocked %}<span class="pill critical">bloqueado</span>{% elif r.pending %}{{ r.pending }}/{{ pol.fails }} para o próximo bloqueio{% else %}—{% endif %}</td>
-<td class="nw">{% if not r.white %}<form class="inline" method="post">{{ csrf_field() }}<input type="hidden" name="action" value="liberar"><input type="hidden" name="key" value="{{ r.ip }}"><input type="hidden" name="note" value="liberado a partir das falhas"><button class="link">lista branca</button></form>{% if not r.blocked and r.ip != me_ip %} · <form class="inline" method="post" data-confirm="Bloquear {{ r.ip }} por 1 dia?">{{ csrf_field() }}<input type="hidden" name="action" value="bloquear"><input type="hidden" name="key" value="{{ r.ip }}"><input type="hidden" name="duration" value="1d"><input type="hidden" name="note" value="bloqueado a partir das falhas"><button class="link">bloquear 1 dia</button></form>{% endif %}{% endif %}</td>
+<td class="small">{% if r.white %}{{ _("<span class=\"pill ok\">lista branca</span>") }}{% elif r.blocked %}{{ _("<span class=\"pill critical\">bloqueado</span>") }}{% elif r.pending %}{{ _("{pending}/{fails} para o próximo bloqueio", pending=r.pending, fails=pol.fails) }}{% else %}—{% endif %}</td>
+<td class="nw">{% if not r.white %}<form class="inline" method="post">{{ csrf_field() }}<input type="hidden" name="action" value="liberar"><input type="hidden" name="key" value="{{ r.ip }}"><input type="hidden" name="note" value="liberado a partir das falhas"><button class="link">{{ _("lista branca") }}</button></form>{% if not r.blocked and r.ip != me_ip %} · <form class="inline" method="post" data-confirm='{{ _s("Bloquear {ip} por 1 dia?", ip=r.ip) }}'>{{ csrf_field() }}<input type="hidden" name="action" value="bloquear"><input type="hidden" name="key" value="{{ r.ip }}"><input type="hidden" name="duration" value="1d"><input type="hidden" name="note" value="bloqueado a partir das falhas"><button class="link">{{ _("bloquear 1 dia") }}</button></form>{% endif %}{% endif %}</td>
 </tr>{% endfor %}</table></div>{% endif %}
 
-<h2>Bloquear IP ou rede</h2>
+<h2>{{ _("Bloquear IP ou rede") }}</h2>
 <form class="card row" method="post">{{ csrf_field() }}<input type="hidden" name="action" value="bloquear">
-  <div><label>IP ou rede (CIDR)</label><input name="key" required placeholder="203.0.113.7 ou 203.0.113.0/24"></div>
-  <div><label>Por quanto tempo</label><select name="duration"><option value="10m">10 minutos</option><option value="1h" selected>1 hora</option><option value="1d">1 dia</option><option value="7d">7 dias</option><option value="30d">30 dias</option><option value="perm">sem prazo</option></select></div>
-  <div><label>Motivo (opcional)</label><input name="note" maxlength="200"></div>
-  <div style="flex:0"><button class="danger">Bloquear</button></div>
+  <div><label>{{ _("IP ou rede (CIDR)") }}</label><input name="key" required placeholder='{{ _s("203.0.113.7 ou 203.0.113.0/24") }}'></div>
+  <div><label>{{ _("Por quanto tempo") }}</label><select name="duration"><option value="10m">{{ _("10 minutos") }}</option><option value="1h" selected>{{ _("1 hora") }}</option><option value="1d">{{ _("1 dia") }}</option><option value="7d">{{ _("7 dias") }}</option><option value="30d">{{ _("30 dias") }}</option><option value="perm">{{ _("sem prazo") }}</option></select></div>
+  <div><label>{{ _("Motivo (opcional)") }}</label><input name="note" maxlength="200"></div>
+  <div style="flex:0"><button class="danger">{{ _("Bloquear") }}</button></div>
 </form>
-<p class="small muted">Redes maiores que /16 (IPv4) ou /48 (IPv6) e as que incluem o seu próprio IP são recusadas.</p>
+<p class="small muted">{{ _("Redes maiores que /16 (IPv4) ou /48 (IPv6) e as que incluem o seu próprio IP são recusadas.") }}</p>
 
-<h2>Lista branca</h2>
-<p class="small muted">IPs e redes que nunca são bloqueados (ex.: a rede do NOC). As falhas deles continuam contadas e na Auditoria.</p>
-{% if s.allow %}<div class="tbl"><table><tr><th>IP / rede</th><th>Motivo</th><th>Incluído por</th><th></th></tr>
+<h2>{{ _("Lista branca") }}</h2>
+<p class="small muted">{{ _("IPs e redes que nunca são bloqueados (ex.: a rede do NOC). As falhas deles continuam contadas e na Auditoria.") }}</p>
+{% if s.allow %}<div class="tbl"><table><tr><th>{{ _("IP / rede") }}</th><th>{{ _("Motivo") }}</th><th>{{ _("Incluído por") }}</th><th></th></tr>
 {% for a in s.allow %}<tr><td class="mono">{{ a.key }}</td><td class="small">{{ a.note }}</td><td class="small">{{ a.by }} · {{ ts(a.since) }}</td>
-<td><form method="post" data-confirm="Tirar {{ a.key }} da lista branca?">{{ csrf_field() }}<input type="hidden" name="action" value="remover"><input type="hidden" name="key" value="{{ a.key }}"><button class="sec">Remover</button></form></td></tr>{% endfor %}
-</table></div>{% else %}<p class="muted">Lista branca vazia.</p>{% endif %}
+<td><form method="post" data-confirm='{{ _s("Tirar {key} da lista branca?", key=a.key) }}'>{{ csrf_field() }}<input type="hidden" name="action" value="remover"><input type="hidden" name="key" value="{{ a.key }}"><button class="sec">{{ _("Remover") }}</button></form></td></tr>{% endfor %}
+</table></div>{% else %}<p class="muted">{{ _("Lista branca vazia.") }}</p>{% endif %}
 <form class="card row" method="post">{{ csrf_field() }}<input type="hidden" name="action" value="liberar">
-  <div><label>IP ou rede (CIDR)</label><input name="key" required placeholder="10.0.0.0/8" value="{{ '' if white_me else me_ip }}"></div>
-  <div><label>Motivo (opcional)</label><input name="note" maxlength="200" placeholder="rede do NOC"></div>
-  <div style="flex:0"><button>Adicionar à lista branca</button></div>
+  <div><label>{{ _("IP ou rede (CIDR)") }}</label><input name="key" required placeholder="10.0.0.0/8" value="{{ '' if white_me else me_ip }}"></div>
+  <div><label>{{ _("Motivo (opcional)") }}</label><input name="note" maxlength="200" placeholder='{{ _s("rede do NOC") }}'></div>
+  <div style="flex:0"><button>{{ _("Adicionar à lista branca") }}</button></div>
 </form>
-<p class="small muted">Ficou bloqueado e sem acesso ao painel? No servidor: <span class="mono">.venv/bin/noc-toolkit web-firewall unblock SEU_IP</span> (ou <span class="mono">allow</span> para a lista branca).</p>
+<p class="small muted">{{ _("Ficou bloqueado e sem acesso ao painel? No servidor: <span class=\"mono\">.venv/bin/noc-toolkit web-firewall unblock SEU_IP</span> (ou <span class=\"mono\">allow</span> para a lista branca).") }}</p>
 {% endblock %}

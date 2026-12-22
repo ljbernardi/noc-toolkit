@@ -1,62 +1,60 @@
 {% macro csrf_field() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
-{% macro readonly_note() %}{% if not is_admin %}<p class="muted small">Seu perfil é de leitura: alterações e execuções ficam com quem tem acesso total.</p>{% endif %}{% endmacro %}
-{% macro pdf_form(r) %}<details class="pdfx"><summary>{{ 'Regerar PDF' if r.pdf else 'Gerar PDF' }}</summary>
+{% macro readonly_note() %}{% if not is_admin %}<p class="muted small">{{ _("Seu perfil é de leitura: alterações e execuções ficam com quem tem acesso total.") }}</p>{% endif %}{% endmacro %}
+{% macro pdf_form(r) %}<details class="pdfx"><summary>{{ _s('Regerar PDF') if r.pdf else _s('Gerar PDF') }}</summary>
 <form method="post" action="{{ url_for('report_pdf', name=r.name) }}" target="_blank" rel="noopener">{{ csrf_field() }}
 <input type="hidden" name="back" value="{{ request.full_path if request.query_string else request.path }}">
-<label>Título no topo (opcional, até 50)</label><input name="title" maxlength="50" placeholder="ex.: Chamado 12345">
-<label><input type="checkbox" name="only_problems" value="1"> Só equipamentos com problema</label>
-<p><button>Gerar PDF</button> <span class="muted small">abre em nova aba (alguns segundos)</span></p>
+<label>{{ _("Título no topo (opcional, até 50)") }}</label><input name="title" maxlength="50" placeholder='{{ _s("ex.: Chamado 12345") }}'>
+<label><input type="checkbox" name="only_problems" value="1"> {{ _("Só equipamentos com problema") }}</label>
+<p><button>{{ _("Gerar PDF") }}</button> {{ _("<span class=\"muted small\">abre em nova aba (alguns segundos)</span>") }}</p>
 </form></details>{% endmacro %}
 {% macro chips(r) %}{% for k, vals in r.filters.items() %}{% for v in vals %} <span class="fchip" title="filtro da execução: {{ k }}">{{ FILTER_LABELS.get(k, k ~ ' ') }}{{ v }}</span>{% endfor %}{% endfor %}{% endmacro %}
 {% macro status_pill(st) %}<span class="pill {{ st }}{{ ' neutral' if st == 'info' }}">{{ STATUS_LABEL.get(st, 'INFO') }}</span>{% endmacro %}
 {% macro tag_picker(name, value, meta, placeholder='', label='Tags existentes', list='') %}{% set tags = meta.tags or [] %}<div class="tagpick">
 <input name="{{ name }}" value="{{ value }}" data-tagpick autocomplete="off"{% if list %} list="{{ list }}"{% endif %} placeholder="{{ placeholder }}">
-{% if tags %}<details class="tagdd"><summary title="{{ label }}">Tags ({{ tags|length }})<span class="tagdd-n"></span></summary>
-<div class="tagdd-box">{% if tags|length > 8 %}<input type="search" class="tagdd-q" placeholder="filtrar tags">{% endif %}
+{% if tags %}<details class="tagdd"><summary title="{{ label }}">{{ _("Tags ({tags})<span class=\"tagdd-n\"></span>", tags=tags|length) }}</summary>
+<div class="tagdd-box">{% if tags|length > 8 %}<input type="search" class="tagdd-q" placeholder='{{ _s("filtrar tags") }}'>{% endif %}
 <div class="tagdd-list">{% for t in tags %}{% set n = (meta.tag_counts or {}).get(t, 0) %}{% set sim = (meta.tag_similar or {}).get(t) %}<label{% if sim %} class="sim" title="Parecida com {{ sim|join(', ') }} — talvez seja a mesma tag escrita de outro jeito (corrija em Tags)"{% endif %}><input type="checkbox" value="{{ t }}"> {{ t }}{% if sim %} <span class="tagdd-sim">≈ {{ sim|join(', ') }}</span>{% endif %}<span class="tagdd-c" title="equipamentos com esta tag (inclui as herdadas do grupo)">{{ n }}</span></label>{% endfor %}</div>
-<div class="tagdd-foot"><button type="button" class="sec tagdd-clear">Limpar</button>{% if meta.tag_similar %} <span class="small muted">≈ = tags parecidas</span>{% endif %}</div></div></details>{% endif %}
+<div class="tagdd-foot"><button type="button" class="sec tagdd-clear">{{ _("Limpar") }}</button>{% if meta.tag_similar %} {{ _("<span class=\"small muted\">≈ = tags parecidas</span>") }}{% endif %}</div></div></details>{% endif %}
 </div>{% endmacro %}
 
 {% macro msel(name, title, options, selected, labels={}, counts={}, placeholder='procurar') %}<details class="msel">
-<summary><span class="msel-t">{{ title }}</span> <span class="msel-sum" data-all="todos">{% if selected %}{{ selected|length }} selecionado(s){% else %}todos{% endif %}</span></summary>
+<summary><span class="msel-t">{{ title }}</span> <span class="msel-sum" data-all="todos">{% if selected %}{{ _("{selected} selecionado(s)", selected=selected|length) }}{% else %}{{ _("todos") }}{% endif %}</span></summary>
 <div class="msel-box">{% if options|length > 8 %}<input type="search" class="msel-q" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}">{% endif %}
-<div class="msel-list">{% for o in options %}<label class="msel-o"><input type="checkbox" name="{{ name }}" value="{{ o }}"{{ ' checked' if o in selected }}> <span>{{ labels.get(o, o) }}</span>{% if counts.get(o) is not none %} <span class="muted small">{{ counts.get(o) }}</span>{% endif %}</label>{% else %}<p class="small muted">Nada para escolher.</p>{% endfor %}</div>
-<div class="msel-act"><button type="button" class="link msel-clear">limpar</button></div></div></details>{% endmacro %}
+<div class="msel-list">{% for o in options %}<label class="msel-o"><input type="checkbox" name="{{ name }}" value="{{ o }}"{{ ' checked' if o in selected }}> <span>{{ labels.get(o, o) }}</span>{% if counts.get(o) is not none %} <span class="muted small">{{ counts.get(o) }}</span>{% endif %}</label>{% else %}<p class="small muted">{{ _("Nada para escolher.") }}</p>{% endfor %}</div>
+<div class="msel-act"><button type="button" class="link msel-clear">{{ _("limpar") }}</button></div></div></details>{% endmacro %}
 
-{% macro theme_cards(name, THEMES, THEME_CSS, current, disabled=False, empresa=None, live=True, preview='', empresa_label='Tema da empresa') %}<div class="themes" data-themes{{ ' data-live-theme' if live }}{% if preview %} data-preview="{{ preview }}"{% endif %}>
+{% macro theme_cards(name, THEMES, THEME_CSS, current, disabled=False, empresa=None, live=True, preview='', empresa_label=_s('Tema da empresa')) %}<div class="themes" data-themes{{ ' data-live-theme' if live }}{% if preview %} data-preview="{{ preview }}"{% endif %}>
 {% if empresa %}<label class="theme-opt{{ ' on' if current == '' }}"><input type="radio" name="{{ name }}" value="" data-css="{{ THEME_CSS.get(empresa, '') }}"{{ ' checked' if current == '' }}{{ ' disabled' if disabled }}>
-  {% set sw = THEMES[empresa].swatch %}<span class="sw"><span class="half" style="background:{{ sw[0] }}"><i style="background:{{ sw[1] }}"></i><b style="background:{{ sw[2] }}"></b></span><span class="half" style="background:{{ sw[3] }}"><i style="background:{{ sw[4] }}"></i><b style="background:{{ sw[5] }}"></b></span></span>
-  <span><b>{{ empresa_label }}</b><br><span class="small muted">hoje: {{ THEMES[empresa].label }}</span></span></label>{% endif %}
+  {% set sw = THEMES[empresa].swatch %}{{ _("<span class=\"sw\"><span class=\"half\" style=\"background:{sw}\"><i style=\"background:{sw2}\"></i><b style=\"background:{sw3}\"></b></span><span class=\"half\" style=\"background:{sw4}\"><i style=\"background:{sw5}\"></i><b style=\"background:{sw6}\"></b></span></span>\n  <span><b>{empresa_label}</b><br><span class=\"small muted\">hoje: {label}</span></span>", sw=sw[0], sw2=sw[1], sw3=sw[2], sw4=sw[3], sw5=sw[4], sw6=sw[5], empresa_label=empresa_label, label=_s(THEMES[empresa].label)) }}</label>{% endif %}
 {% for k, t in THEMES.items() %}{% set sw = t.swatch %}
   <label class="theme-opt{{ ' on' if current == k }}"><input type="radio" name="{{ name }}" value="{{ k }}" data-css="{{ THEME_CSS.get(k, '') }}"{{ ' checked' if current == k }}{{ ' disabled' if disabled }}>
     <span class="sw"><span class="half" style="background:{{ sw[0] }}"><i style="background:{{ sw[1] }}"></i><b style="background:{{ sw[2] }}"></b></span><span class="half" style="background:{{ sw[3] }}"><i style="background:{{ sw[4] }}"></i><b style="background:{{ sw[5] }}"></b></span></span>
-    <span><b>{{ t.label }}</b><br><span class="small muted">{{ t.hint }}</span></span></label>{% endfor %}
+    <span><b>{{ _s(t.label) }}</b><br><span class="small muted">{{ _s(t.hint) }}</span></span></label>{% endfor %}
 </div>
-{% if preview %}<p class="small"><a class="theme-preview-link" href="{{ preview }}?tema={{ current or empresa or 'padrao' }}" target="_blank" rel="noopener">ver um relatório com este tema ↗</a> <span class="muted">(abre o relatório mais recente com o tema escolhido, sem gravar)</span></p>{% endif %}
-{% if live %}<p class="small muted live-note" hidden>Prévia: o painel já mostra o tema escolhido — grave para manter.</p>{% endif %}{% endmacro %}
+{% if preview %}<p class="small">{{ _("<a class=\"theme-preview-link\" href=\"{preview}?tema={padrao}\" target=\"_blank\" rel=\"noopener\">ver um relatório com este tema ↗</a> <span class=\"muted\">(abre o relatório mais recente com o tema escolhido, sem gravar)</span>", preview=preview, padrao=current or empresa or 'padrao') }}</p>{% endif %}
+{% if live %}<p class="small muted live-note" hidden>{{ _("Prévia: o painel já mostra o tema escolhido — grave para manter.") }}</p>{% endif %}{% endmacro %}
 
 {% macro sched_missed(A, full=False) %}{% if A and A.missed %}<div class="flash error schedmiss" role="alert">
-<b>{{ A.missed|length }} agenda(s) não rodaram no horário previsto:</b>
-<ul>{% for x in A.missed %}<li><b>{{ x.job }}</b> — prevista para {{ x.expected.strftime('%d/%m %H:%M') }}{% if x.last %}; última execução registrada: {{ x.last.start_dt.strftime('%d/%m %H:%M') }} ({{ x.last.status }}){% else %}; nenhuma execução registrada{% endif %}</li>{% endfor %}</ul>
-<span class="small">{% if A.cron == 'nao_instalado' %}Motivo provável: <b>as agendas não estão instaladas no cron</b> — clique em "Instalar no cron".{% elif A.cron == 'desatualizado' %}Motivo provável: <b>o cron está desatualizado</b> em relação ao schedule.yaml — reinstale.{% elif A.cron == 'erro' %}Não consegui ler o crontab do usuário do serviço.{% else %}O cron está instalado: veja a saída do cron (servidor desligado na hora, serviço cron parado, erro antes de começar).{% endif %}
-{% if not full %} <a href="{{ url_for('schedules') }}#execucoes">Ver agendamentos</a>{% elif is_admin %} <a href="{{ url_for('schedule_log') }}">Ver a saída do cron</a>{% endif %}</span></div>{% endif %}{% endmacro %}
+{{ _("<b>{missed} agenda(s) não rodaram no horário previsto:</b>", missed=A.missed|length) }}
+<ul>{% for x in A.missed %}<li>{{ _("<b>{job}</b> — prevista para {v}", job=x.job, v=x.expected.strftime('%d/%m %H:%M')) }}{% if x.last %}{{ _("; última execução registrada: {v} ({status})", v=x.last.start_dt.strftime('%d/%m %H:%M'), status=x.last.status) }}{% else %}{{ _("; nenhuma execução registrada") }}{% endif %}</li>{% endfor %}</ul>
+<span class="small">{% if A.cron == 'nao_instalado' %}{{ _("Motivo provável: <b>as agendas não estão instaladas no cron</b> — clique em \"Instalar no cron\".") }}{% elif A.cron == 'desatualizado' %}{{ _("Motivo provável: <b>o cron está desatualizado</b> em relação ao schedule.yaml — reinstale.") }}{% elif A.cron == 'erro' %}{{ _("Não consegui ler o crontab do usuário do serviço.") }}{% else %}{{ _("O cron está instalado: veja a saída do cron (servidor desligado na hora, serviço cron parado, erro antes de começar).") }}{% endif %}
+{% if not full %} {{ _("<a href=\"{schedules}#execucoes\">Ver agendamentos</a>", schedules=url_for('schedules')) }}{% elif is_admin %} {{ _("<a href=\"{schedule_log}\">Ver a saída do cron</a>", schedule_log=url_for('schedule_log')) }}{% endif %}</span></div>{% endif %}{% endmacro %}
 
 {% macro pager(P, anchor='') -%}
 {%- if P and P.total -%}
 <nav class="pager" aria-label="Paginação{{ ' de ' ~ P.name if P.name }}">
-  <span class="pg-count">Mostrando <b>{{ P.start }}–{{ P.end }}</b> de <b>{{ '{:,}'.format(P.total)|replace(',', '.') }}</b>{{ ' ' ~ P.name if P.name }}</span>
-  <span class="pg-per">Por página: {% for v in ('20', '50', 'todos') %}{% if P.per == v %}<b>{{ v|capitalize if v == 'todos' else v }}</b>{% else %}<a href="{{ page_url(pp=v, pg=None) }}{{ anchor }}">{{ v|capitalize if v == 'todos' else v }}</a>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}</span>
+  {{ _("<span class=\"pg-count\">Mostrando <b>{start}–{end}</b> de <b>{total}</b>{name}</span>\n  <span class=\"pg-per\">Por página:", start=P.start, end=P.end, total='{:,}'.format(P.total)|replace(',', '.'), name=' ' ~ P.name if P.name) }} {% for v in ('20', '50', 'todos') %}{% if P.per == v %}<b>{{ v|capitalize if v == 'todos' else v }}</b>{% else %}<a href="{{ page_url(pp=v, pg=None) }}{{ anchor }}">{{ v|capitalize if v == 'todos' else v }}</a>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}</span>
   {% if P.pages > 1 %}<span class="pg-nav">
     {% if P.page > 1 %}<a href="{{ page_url(pg=1) }}{{ anchor }}" title="primeira">«</a> <a href="{{ page_url(pg=P.page - 1) }}{{ anchor }}" title="anterior">‹</a>{% else %}<span class="muted">« ‹</span>{% endif %}
     {% for n in range(1, P.pages + 1) %}{% if n == 1 or n == P.pages or (n - P.page)|abs <= 2 %}{% if n == P.page %}<b class="pg-cur">{{ n }}</b>{% else %}<a href="{{ page_url(pg=n) }}{{ anchor }}">{{ n }}</a>{% endif %}{% elif (n - P.page)|abs == 3 %}<span class="muted">…</span>{% endif %}{% endfor %}
     {% if P.page < P.pages %}<a href="{{ page_url(pg=P.page + 1) }}{{ anchor }}" title="próxima">›</a> <a href="{{ page_url(pg=P.pages) }}{{ anchor }}" title="última">»</a>{% else %}<span class="muted">› »</span>{% endif %}
   </span>{% endif %}
 </nav>
-{%- elif P -%}<p class="small muted pager">Nenhum item{{ ' ' ~ P.name if P.name }}.</p>{%- endif -%}
+{%- elif P -%}<p class="small muted pager">{{ _("Nenhum item{name}.", name=' ' ~ P.name if P.name) }}</p>{%- endif -%}
 {%- endmacro %}
 {# Filtros e buscas: minimizados como "Problemas da última leitura"; abertos quando há filtro ativo. #}
 {% macro fbox(title='Filtros e busca', active=False, note='', id='') -%}
-<details class="card probs fbox"{% if id %} id="{{ id }}"{% endif %}{{ ' open' if active }}><summary><h2 style="display:inline;margin:0;font-size:1.1em">{{ title }}</h2> <span class="muted small">— {{ note or ('filtro ativo' if active else 'clique para filtrar') }}</span></summary>
+<details class="card probs fbox"{% if id %} id="{{ id }}"{% endif %}{{ ' open' if active }}><summary><h2 style="display:inline;margin:0;font-size:1.1em">{{ title }}</h2> <span class="muted small">— {{ note or ('filtro ativo' if active else _s('clique para filtrar')) }}</span></summary>
 <div style="margin-top:10px">{{ caller() }}</div>
 </details>
 {%- endmacro %}

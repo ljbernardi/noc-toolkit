@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8">
+<html lang="{{ html_lang() }}"><head><meta charset="utf-8">
 <title>{{ title or 'Problemas da última leitura' }}{% if org.organization %} — {{ org.organization }}{% endif %}</title>
 <style>
 :root{--bg:#fff;--panel:#fff;--text:#1b2230;--muted:#5e6a7b;--border:#dfe4eb;--head:#f8f9fb;--critical:#c02626;--critical-bg:#fde8e8;--warning:#9a5a00;--warning-bg:#fff1d9;--accent:#1d4e89}
@@ -23,16 +23,16 @@ footer{margin-top:14px;font-size:10.5px;color:var(--muted);border-top:1px solid 
 <header>
   <div style="display:flex;align-items:center;gap:12px">{% if org.logo %}<img class="logo" src="{{ org.logo }}" alt="">{% endif %}
     <div><div class="org">{{ org.header }}</div><h1>{{ title or 'Problemas da última leitura' }}</h1></div></div>
-  <div class="meta">Gerado em {{ now.strftime('%d/%m/%Y %H:%M') }}<br>por {{ who }}</div>
+  <div class="meta">{{ _("Gerado em {v}<br>por {who}", v=now.strftime('%d/%m/%Y %H:%M'), who=who) }}</div>
 </header>
-<div class="filtros small"><b>Filtro:</b> {{ filtros|join(' · ') }}<br><span class="muted">Relatório mais recente de cada módulo do filtro. O mesmo problema do mesmo equipamento aparece só no primeiro módulo (ordem de prioridade); nos outros fica a referência.</span></div>
-<div class="kpis"><div class="kpi"><b>{{ P.total }}</b>problema(s)</div><div class="kpi"><b style="color:var(--critical)">{{ P.critical }}</b>crítico(s)</div><div class="kpi"><b style="color:var(--warning)">{{ P.warning }}</b>alerta(s)</div><div class="kpi"><b>{{ P.devices }}</b>equipamento(s)</div></div>
+<div class="filtros small">{{ _("<b>Filtro:</b> {filtros}<br><span class=\"muted\">Relatório mais recente de cada módulo do filtro. O mesmo problema do mesmo equipamento aparece só no primeiro módulo (ordem de prioridade); nos outros fica a referência.</span>", filtros=filtros|join(' · ')) }}</div>
+<div class="kpis"><div class="kpi">{{ _("<b>{total}</b>problema(s)", total=P.total) }}</div><div class="kpi">{{ _("<b style=\"color:var(--critical)\">{critical}</b>crítico(s)", critical=P.critical) }}</div><div class="kpi">{{ _("<b style=\"color:var(--warning)\">{warning}</b>alerta(s)", warning=P.warning) }}</div><div class="kpi">{{ _("<b>{devices}</b>equipamento(s)", devices=P.devices) }}</div></div>
 {% for S in P.sections %}
-<h2>{{ mod_labels.get(S.module, S.module) }} <span class="muted small">— leitura de {{ S.ts.strftime('%d/%m/%Y %H:%M') }} · {{ S.new }} problema(s){% if S.refs %} · {{ S.refs }} repetido(s){% endif %} · {{ S.report }}</span></h2>
-<table><tr><th style="width:80px">Severidade</th><th>Equipamento</th><th>Objeto</th><th>Descrição</th></tr>
-{% for p in S.rows %}{% if p.ref %}<tr class="ref"><td><span class="pill neutral">REPETIDO</span></td><td>{{ p.device }}</td><td class="mono">{{ p.subject }}</td><td>Mesmo problema listado em {{ mod_labels.get(p.ref.module, p.ref.module) }}.</td></tr>
-{% else %}<tr><td><span class="pill {{ p.severity }}">{{ 'CRÍTICO' if p.severity == 'critical' else 'ALERTA' }}</span></td><td>{{ p.device }}</td><td class="mono">{{ p.subject }}</td><td>{{ p.message }}{% if p.also %}<div class="muted small">também em: {% for m in p.also %}{{ mod_labels.get(m, m) }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</td></tr>{% endif %}{% endfor %}
+<h2>{{ _("{module} <span class=\"muted small\">— leitura de {v} · {new} problema(s)", module=mod_labels.get(S.module, S.module), v=S.ts.strftime('%d/%m/%Y %H:%M'), new=S.new) }}{% if S.refs %} {{ _("· {refs} repetido(s)", refs=S.refs) }}{% endif %} · {{ S.report }}</span></h2>
+<table><tr><th style="width:80px">{{ _("Severidade") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Objeto") }}</th><th>{{ _("Descrição") }}</th></tr>
+{% for p in S.rows %}{% if p.ref %}<tr class="ref"><td>{{ _("<span class=\"pill neutral\">REPETIDO</span>") }}</td><td>{{ p.device }}</td><td class="mono">{{ p.subject }}</td><td>{{ _("Mesmo problema listado em {module}.", module=mod_labels.get(p.ref.module, p.ref.module)) }}</td></tr>
+{% else %}<tr><td><span class="pill {{ p.severity }}">{{ _s('CRÍTICO') if p.severity == 'critical' else _s('ALERTA') }}</span></td><td>{{ p.device }}</td><td class="mono">{{ p.subject }}</td><td>{{ p.message }}{% if p.also %}<div class="muted small">{{ _("também em:") }} {% for m in p.also %}{{ mod_labels.get(m, m) }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</td></tr>{% endif %}{% endfor %}
 </table>
-{% else %}<p class="muted">Nenhum problema nos relatórios do filtro.</p>{% endfor %}
-<footer>{{ org.header }} · NOC Automation Toolkit v{{ version }} · bernardi.inf.br</footer>
+{% else %}<p class="muted">{{ _("Nenhum problema nos relatórios do filtro.") }}</p>{% endfor %}
+<footer>{{ _("{header} · NOC Automation Toolkit v{version} · bernardi.inf.br", header=org.header, version=version) }}</footer>
 </body></html>

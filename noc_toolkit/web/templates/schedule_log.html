@@ -1,6 +1,6 @@
-{% extends "base.html" %}{% block title %}Saída das agendas{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Saída das agendas") }}{% endblock %}
 {% block body %}
-<h1>Saída das agendas (cron)</h1>
-<p class="small muted">Últimas 1.500 linhas de <span class="mono">{{ path }}</span> — o que as agendas do cron escreveram (comandos rodados, avisos e erros). <a href="{{ url_for('schedules') }}#execucoes">Voltar às execuções</a></p>
+<h1>{{ _("Saída das agendas (cron)") }}</h1>
+<p class="small muted">{{ _("Últimas 1.500 linhas de <span class=\"mono\">{path}</span> — o que as agendas do cron escreveram (comandos rodados, avisos e erros). <a href=\"{schedules}#execucoes\">Voltar às execuções</a>", path=path, schedules=url_for('schedules')) }}</p>
 <pre class="log" style="max-height:75vh;overflow:auto">{{ text or '(vazio — nenhuma agenda rodou pelo cron ainda)' }}</pre>
 {% endblock %}

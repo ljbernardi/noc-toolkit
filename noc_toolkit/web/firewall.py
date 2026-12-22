@@ -24,6 +24,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable, Iterator
+from ..core.i18n import gettext as _
 
 FAILS_PER_STAGE = 5
 STAGES = (10 * 60, 60 * 60, 24 * 60 * 60)          # 10 min, 1 h, 1 dia
@@ -76,7 +77,7 @@ def parse_policy(cfg: dict[str, Any] | None) -> tuple[dict[str, Any], list[str]]
     if isinstance(f, int) and not isinstance(f, bool) and 1 <= f <= 1000:
         pol["fails"] = f
     else:
-        warn.append(f"web.firewall.fails: '{f}' inválido (1 a 1000) — usando {FAILS_PER_STAGE}")
+        warn.append(_("web.firewall.fails: '{f}' inválido (1 a 1000) — usando {fails_per_stage}", f=f, fails_per_stage=FAILS_PER_STAGE))
     st = cfg.get("stages", None)
     if st is not None:
         try:
@@ -85,13 +86,13 @@ def parse_policy(cfg: dict[str, Any] | None) -> tuple[dict[str, Any], list[str]]
                 raise ValueError(st)
             pol["stages"] = vals
         except ValueError:
-            warn.append(f"web.firewall.stages: '{st}' inválido (ex.: [10m, 1h, 1d]) — usando 10m, 1h, 1d")
+            warn.append(_("web.firewall.stages: '{st}' inválido (ex.: [10m, 1h, 1d]) — usando 10m, 1h, 1d", st=st))
     ra = cfg.get("reset_after", None)
     if ra is not None:
         try:
             pol["reset_after"] = parse_duration(ra)
         except ValueError:
-            warn.append(f"web.firewall.reset_after: '{ra}' inválido (ex.: 1d) — usando 1d")
+            warn.append(_("web.firewall.reset_after: '{ra}' inválido (ex.: 1d) — usando 1d", ra=ra))
     sb = cfg.get("server_ban") or {}
     if not isinstance(sb, dict):
         warn.append("web.firewall.server_ban: esperado um mapa — desligado")
@@ -100,42 +101,42 @@ def parse_policy(cfg: dict[str, Any] | None) -> tuple[dict[str, Any], list[str]]
     if m in ("false", "off", "no"):
         m = "none"
     if m not in SERVER_METHODS:
-        warn.append(f"web.firewall.server_ban.method: '{m}' inválido ({', '.join(SERVER_METHODS)}) — desligado")
+        warn.append(_("web.firewall.server_ban.method: '{m}' inválido ({server_methods}) — desligado", m=m, server_methods=', '.join(SERVER_METHODS)))
         m = "none"
     pol["server"]["method"] = m
     if "min_block" in sb:
         try:
             pol["server"]["min_block"] = parse_duration(sb["min_block"])
         except ValueError:
-            warn.append(f"web.firewall.server_ban.min_block: '{sb['min_block']}' inválido — usando 1d")
+            warn.append(_("web.firewall.server_ban.min_block: '{min_block}' inválido — usando 1d", min_block=sb['min_block']))
     pol["server"]["manual"] = bool(sb.get("manual", True))
     ports = sb.get("ports", [80, 443])
     if isinstance(ports, list) and ports and all(isinstance(x, int) and 1 <= x <= 65535 for x in ports):
         pol["server"]["ports"] = ports
     else:
-        warn.append(f"web.firewall.server_ban.ports: '{ports}' inválido — usando [80, 443]")
+        warn.append(_("web.firewall.server_ban.ports: '{ports}' inválido — usando [80, 443]", ports=ports))
     if sb.get("status_file"):
         pol["server"]["status_file"] = str(sb["status_file"])
     geo = cfg.get("geo") or {}
     if not isinstance(geo, dict):
-        warn.append("web.firewall.geo: esperado um mapa — bloqueio por país desligado")
+        warn.append(_("web.firewall.geo: esperado um mapa — bloqueio por país desligado"))
         geo = {}
     from .geo import GeoError, countries
     try:
         pol["geo"]["countries"] = countries(geo.get("allow_countries"))
     except GeoError as exc:
-        warn.append(f"web.firewall.geo.allow_countries: {exc} — bloqueio por país desligado")
+        warn.append(_("web.firewall.geo.allow_countries: {exc} — bloqueio por país desligado", exc=exc))
     pol["geo"]["server"] = bool(geo.get("server", True))
     pol["geo"]["lookup"] = bool(geo.get("lookup", True))
     ls = geo.get("lookup_source")
     if ls and (not str(ls).startswith("https://") or "{ym}" not in str(ls)):
-        warn.append("web.firewall.geo.lookup_source: precisa ser https:// com {ym} (ano-mês) — usando o padrão")
+        warn.append(_("web.firewall.geo.lookup_source: precisa ser https:// com {ym} (ano-mês) — usando o padrão"))
     elif ls:
         pol["geo"]["lookup_source"] = str(ls)
     for k in ("source_v4", "source_v6"):
         v = geo.get(k)
         if v and (not str(v).startswith("https://") or "{cc}" not in str(v) and "{CC}" not in str(v)):
-            warn.append(f"web.firewall.geo.{k}: precisa ser https:// com {{cc}} no lugar do país — usando o padrão")
+            warn.append(_("web.firewall.geo.{k}: precisa ser https:// com {{cc}} no lugar do país — usando o padrão", k=k))
         elif v:
             pol["geo"][k] = str(v)
     return pol, warn
@@ -148,8 +149,8 @@ def stage_label(pol: dict[str, Any], stage: int) -> str:
 
 def policy_text(pol: dict[str, Any]) -> str:
     n, st = pol["fails"], pol["stages"]
-    parts = [f"{n} falhas → {human(st[0])}"] + [f"mais {n} → {human(x)}" for x in st[1:]]
-    return ", ".join(parts) + f" (e {human(st[-1])} a cada {n} falhas depois)"
+    parts = [_("{n} falhas → {st}", n=n, st=human(st[0]))] + [_("mais {n} → {x}", n=n, x=human(x)) for x in st[1:]]
+    return ", ".join(parts) + _(" (e {st} a cada {n} falhas depois)", st=human(st[-1]), n=n)
 
 
 def parse_net(text: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network:
@@ -157,7 +158,7 @@ def parse_net(text: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network:
     try:
         net = ipaddress.ip_network(str(text).strip(), strict=False)
     except ValueError as exc:
-        raise FirewallError(f"'{text}' não é um IP nem uma rede válida (ex.: 203.0.113.7 ou 203.0.113.0/24)") from exc
+        raise FirewallError(_("'{text_}' não é um IP nem uma rede válida (ex.: 203.0.113.7 ou 203.0.113.0/24)", text_=text)) from exc
     return net
 
 
@@ -223,7 +224,8 @@ def human(seconds: float) -> str:
     s = int(max(0, seconds))
     if s >= 86400:
         d = s // 86400
-        return f"{d} dia{'s' if d > 1 else ''}" + (f" {s % 86400 // 3600} h" if s % 86400 >= 3600 else "")
+        return (_("{n} dias", n=d) if d > 1 else _("{n} dia", n=d)) + (f" {s % 86400 // 3600} h"
+                                                                         if s % 86400 >= 3600 else "")
     if s >= 3600:
         return f"{s // 3600} h" + (f" {s % 3600 // 60} min" if s % 3600 >= 60 else "")
     return f"{max(1, s // 60)} min"
@@ -422,14 +424,14 @@ class Firewall:
     def block(self, text: str, seconds: int | None, by: str, note: str = "", protect: str = "") -> str:
         net = parse_net(text)
         if (net.version == 4 and net.prefixlen < 16) or (net.version == 6 and net.prefixlen < 48):
-            raise FirewallError("rede larga demais para bloquear (mínimo /16 no IPv4 e /48 no IPv6)")
+            raise FirewallError(_("rede larga demais para bloquear (mínimo /16 no IPv4 e /48 no IPv6)"))
         if protect:
             try:
                 mine = ipaddress.ip_address(protect)
             except ValueError:
                 mine = None
             if mine is not None and mine in net:
-                raise FirewallError(f"{net} inclui o seu próprio IP ({protect}) — você perderia o acesso")
+                raise FirewallError(_("{net} inclui o seu próprio IP ({protect}) — você perderia o acesso", net=net, protect=protect))
         key = str(net) if net.num_addresses > 1 else str(net.network_address)
         pol = self.policy
         with self._edit() as data:
@@ -506,16 +508,14 @@ def server_status(fw: "Firewall", pol: dict[str, Any], geo_meta: dict[str, Any] 
         except OSError:
             pass
         return {"state": "fail2ban", "last": last,
-                "text": "o painel não consegue ler o fail2ban (só o root): confira com "
-                        "sudo fail2ban-client status noc-toolkit"}
+                "text": _("o painel não consegue ler o fail2ban (só o root): confira com sudo fail2ban-client status noc-toolkit")}
     path = Path(pol["server"].get("status_file") or STATUS_FILE)
     try:
         st = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(st, dict):
             raise ValueError
     except (OSError, ValueError):
-        return {"state": "missing", "text": f"o sincronizador nunca rodou ({path} não existe) — instale com "
-                                            "sudo scripts/install_server_ban.sh nftables"}
+        return {"state": "missing", "text": _("o sincronizador nunca rodou ({path} não existe) — instale com sudo scripts/install_server_ban.sh nftables", path=path)}
     age = now - float(st.get("ts") or 0)
     geo_on = fw.load().get("geo", {}).get("server")
     want = sync_digest(fw.server_bans(now).keys(), (geo_meta or {}).get("updated") if geo_on else None,
@@ -523,17 +523,14 @@ def server_status(fw: "Firewall", pol: dict[str, Any], geo_meta: dict[str, Any] 
     base = {"ts": st.get("ts"), "age": age, "bans": st.get("bans", 0), "geo": st.get("geo"),
             "geo_nets": st.get("geo_nets", 0), "note": st.get("note", ""), "ports": st.get("ports")}
     if not st.get("ok"):
-        return {**base, "state": "error", "text": f"a última sincronização falhou: {st.get('error') or '?'}"}
+        return {**base, "state": "error", "text": _("a última sincronização falhou: {v}", v=st.get('error') or '?')}
     if age > 180:
-        return {**base, "state": "stale", "text": f"parado: última sincronização há {human(age)} — confira "
-                                                  "sudo systemctl status noc-toolkit-nft-sync.timer"}
+        return {**base, "state": "stale", "text": _("parado: última sincronização há {age} — confira sudo systemctl status noc-toolkit-nft-sync.timer", age=human(age))}
     if st.get("digest") != want:
         if sorted(st.get("ports") or []) != sorted(pol["server"]["ports"]):
-            return {**base, "state": "pending", "text": "portas diferentes entre o settings.yaml e o timer "
-                                                        "(--ports do instalador) — reinstale com as mesmas portas"}
-        return {**base, "state": "pending", "text": "mudanças ainda não aplicadas — entram na próxima sincronização "
-                                                    "(até 1 min)"}
-    return {**base, "state": "ok", "text": "as regras no nftables batem com o painel (bloqueios, país e portas)"}
+            return {**base, "state": "pending", "text": _("portas diferentes entre o settings.yaml e o timer (--ports do instalador) — reinstale com as mesmas portas")}
+        return {**base, "state": "pending", "text": _("mudanças ainda não aplicadas — entram na próxima sincronização (até 1 min)")}
+    return {**base, "state": "ok", "text": _("as regras no nftables batem com o painel (bloqueios, país e portas)")}
 
 
 def _loopback(ip: str) -> bool:

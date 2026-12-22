@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from ..core.i18n import gettext as _
 
 VAR_RE = re.compile(r"^[A-Z_][A-Z0-9_]{0,63}$")
 _LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=")
@@ -25,7 +26,7 @@ def defined(path: Path) -> set[str]:
 
 def _quote(value: str) -> str:
     if any(c in value for c in "\r\n\0"):
-        raise ValueError("a senha não pode ter quebra de linha")
+        raise ValueError(_("a senha não pode ter quebra de linha"))
     if "'" not in value:
         return f"'{value}'"                       # aspas simples: o python-dotenv não interpreta nada dentro
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -38,7 +39,7 @@ def set_var(path: Path, name: str, value: str | None) -> None:
     rename): uma queda no meio nunca deixa o .env pela metade."""
     import fcntl
     if not VAR_RE.match(name):
-        raise ValueError(f"nome de variável inválido: {name}")
+        raise ValueError(_("nome de variável inválido: {v}", v=name))
     line_new = f"{name}={_quote(value)}" if value is not None else None
     path = Path(path)
     lock = path.with_name("." + path.name + ".lock")

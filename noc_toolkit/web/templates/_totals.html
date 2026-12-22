@@ -1,62 +1,62 @@
 {% from "_m.html" import pager, fbox with context %}{% set T = totals %}
 {% if T.warming %}{% set W = T.warming %}
-<div class="card" id="tot-warming"><h2 style="margin-top:0">Calculando os totais…</h2>
-<p>Lendo os relatórios gerados até agora{% if W.total %}: <b>{{ W.done }}</b> de <b>{{ W.total }}</b>{% endif %}, em <b>{{ W.workers }}</b> processo(s) em paralelo. Só acontece na primeira vez (ou depois de limpar o cache): depois, só os relatórios novos são lidos. O painel continua livre enquanto isso — esta tela atualiza sozinha.</p>
+<div class="card" id="tot-warming"><h2 style="margin-top:0">{{ _("Calculando os totais…") }}</h2>
+<p>{{ _("Lendo os relatórios gerados até agora") }}{% if W.total %}{{ _(": <b>{done}</b> de <b>{total}</b>", done=W.done, total=W.total) }}{% endif %}{{ _(", em <b>{workers}</b> processo(s) em paralelo. Só acontece na primeira vez (ou depois de limpar o cache): depois, só os relatórios novos são lidos. O painel continua livre enquanto isso — esta tela atualiza sozinha.", workers=W.workers) }}</p>
 <div style="height:10px;border-radius:5px;background:var(--line);overflow:hidden"><div style="height:100%;width:{{ ((W.done / W.total * 100) if W.total else 3)|round(1) }}%;background:var(--accent)"></div></div>
-<p class="small muted">Processos: Configurações → {% if is_admin %}<a href="{{ url_for('performance_page') }}">Desempenho</a>{% else %}Desempenho{% endif %}.</p>
+<p class="small muted">{{ _("Processos: Configurações →") }} {% if is_admin %}{{ _("<a href=\"{performance_page}\">Desempenho</a>", performance_page=url_for('performance_page')) }}{% else %}{{ _("Desempenho") }}{% endif %}.</p>
 </div>
 {% else %}
 {% set keep = {'view': 'totais', 't': sel_tags, 'op': op if sel_tags|length > 1 else None, 'dias': tp.days or None, 'sit': tp.sit or None} %}{% set keep_evo = dict(keep, evo=tp.evo or None) %}
-<p class="muted small">Todos os problemas (crítico e alerta) {% if tp.days %}dos relatórios dos <b>últimos {{ tp.days }} dias</b>{% else %}de todos os relatórios gerados até agora{% endif %}{% if T.first %}, de {{ T.first.strftime('%d/%m/%Y %H:%M') }} a {{ T.last.strftime('%d/%m/%Y %H:%M') }}{% endif %}, <b>cada problema contado uma vez só</b>: mesmo módulo, equipamento, objeto e descrição (números à parte — "CPU 87%" e "CPU 91%" no mesmo equipamento são o mesmo problema). <b>Aberto</b> = apareceu no relatório mais recente que verificou o equipamento.{% if T.demo_only %} Só há relatórios de demonstração: os totais usam eles.{% endif %}</p>
+<p class="muted small">{{ _("Todos os problemas (crítico e alerta)") }} {% if tp.days %}{{ _("dos relatórios dos <b>últimos {days} dias</b>", days=tp.days) }}{% else %}{{ _("de todos os relatórios gerados até agora") }}{% endif %}{% if T.first %}{{ _(", de {v} a {v2}", v=T.first.strftime('%d/%m/%Y %H:%M'), v2=T.last.strftime('%d/%m/%Y %H:%M')) }}{% endif %}{{ _(", <b>cada problema contado uma vez só</b>: mesmo módulo, equipamento, objeto e descrição (números à parte — \"CPU 87%\" e \"CPU 91%\" no mesmo equipamento são o mesmo problema). <b>Aberto</b> = apareceu no relatório mais recente que verificou o equipamento.") }}{% if T.demo_only %} {{ _("Só há relatórios de demonstração: os totais usam eles.") }}{% endif %}</p>
 
-{% set tot_active = sel_tags or tp.days or tp.sit %}{% call fbox('Filtros', tot_active, (('tags ' ~ sel_tags|join(', ')) if sel_tags else '') ~ ((' · ' if sel_tags else '') ~ 'últimos ' ~ tp.days ~ ' dias' if tp.days else '') ~ ((' · ' if sel_tags or tp.days else '') ~ tp.sit if tp.sit else '') if tot_active else 'tags, período e situação') %}<form method="get" id="totfilter">
+{% set tot_active = sel_tags or tp.days or tp.sit %}{% call fbox(_s('Filtros'), tot_active, (('tags ' ~ sel_tags|join(', ')) if sel_tags else '') ~ ((' · ' if sel_tags else '') ~ 'últimos ' ~ tp.days ~ _s(' dias') if tp.days else '') ~ ((' · ' if sel_tags or tp.days else '') ~ tp.sit if tp.sit else '') if tot_active else _s('tags, período e situação')) %}<form method="get" id="totfilter">
   <input type="hidden" name="view" value="totais">
   <div class="row" style="align-items:flex-start">
     <div style="flex:3">
-      <label>Filtrar por tag {% if meta.tags %}<span class="muted">({{ meta.tags|length }} tags)</span>{% endif %}</label>
-      {% if not meta.tags %}<p class="small muted">Nenhuma tag cadastrada nos equipamentos.</p>{% else %}
-      {% if meta.tags|length > 12 %}<input type="search" class="tot-q" placeholder="procurar tag" style="max-width:260px">{% endif %}
+      <label>{{ _("Filtrar por tag") }} {% if meta.tags %}{{ _("<span class=\"muted\">({tags} tags)</span>", tags=meta.tags|length) }}{% endif %}</label>
+      {% if not meta.tags %}<p class="small muted">{{ _("Nenhuma tag cadastrada nos equipamentos.") }}</p>{% else %}
+      {% if meta.tags|length > 12 %}<input type="search" class="tot-q" placeholder='{{ _s("procurar tag") }}' style="max-width:260px">{% endif %}
       <div class="tot-tags">{% for t in meta.tags %}<label class="tot-tag{{ ' on' if t in sel_tags }}"><input type="checkbox" name="t" value="{{ t }}"{{ ' checked' if t in sel_tags }}> {{ t }} <span class="muted">{{ meta.tag_counts.get(t, 0) }}</span></label>{% endfor %}</div>
       {% endif %}
     </div>
     <div style="flex:1;min-width:200px">
-      <label for="tot-dias">Período</label>
-      <select name="dias" id="tot-dias"><option value="">Tudo</option>{% for d in PERIODS %}<option value="{{ d }}"{{ ' selected' if tp.days == d }}>Últimos {{ d }} dias</option>{% endfor %}</select>
-      <label style="margin-top:8px">Situação</label>
-      <div class="segs">{% for v, l in (('', 'Todos'), ('abertos', 'Só abertos'), ('resolvidos', 'Só resolvidos')) %}<label class="seg{{ ' on' if tp.sit == v }}"><input type="radio" name="sit" value="{{ v }}"{{ ' checked' if tp.sit == v }}> {{ l }}</label>{% endfor %}</div>
+      <label for="tot-dias">{{ _("Período") }}</label>
+      <select name="dias" id="tot-dias"><option value="">{{ _("Tudo") }}</option>{% for d in PERIODS %}<option value="{{ d }}"{{ ' selected' if tp.days == d }}>{{ _("Últimos {v} dias", v=d) }}</option>{% endfor %}</select>
+      <label style="margin-top:8px">{{ _("Situação") }}</label>
+      <div class="segs">{% for v, l in (('', _s('Todos')), ('abertos', _s('Só abertos')), ('resolvidos', _s('Só resolvidos'))) %}<label class="seg{{ ' on' if tp.sit == v }}"><input type="radio" name="sit" value="{{ v }}"{{ ' checked' if tp.sit == v }}> {{ l }}</label>{% endfor %}</div>
       <div class="tot-op" {% if sel_tags|length < 2 %}hidden{% endif %}>
-        <label>Mais de uma tag</label>
-        <label class="radio"><input type="radio" name="op" value="or"{{ ' checked' if op != 'and' }}> <b>OU</b> — equipamentos com qualquer uma</label>
-        <label class="radio"><input type="radio" name="op" value="and"{{ ' checked' if op == 'and' }}> <b>E</b> — só os que têm todas</label>
+        <label>{{ _("Mais de uma tag") }}</label>
+        <label class="radio"><input type="radio" name="op" value="or"{{ ' checked' if op != 'and' }}> {{ _("<b>OU</b> — equipamentos com qualquer uma") }}</label>
+        <label class="radio"><input type="radio" name="op" value="and"{{ ' checked' if op == 'and' }}> {{ _("<b>E</b> — só os que têm todas") }}</label>
       </div>
-      <p><button>Filtrar</button> {% if sel_tags or tp.days or tp.sit %}<a class="btn sec" href="{{ url_for('index', view='totais') }}">Limpar</a>{% endif %}
-      <a class="btn sec" href="{{ url_for('totals_csv', dev=dev or None, **keep) }}" title="Baixa a lista de problemas com os filtros atuais (abre no Excel)">⬇ CSV</a></p>
+      <p><button>{{ _("Filtrar") }}</button> {% if sel_tags or tp.days or tp.sit %}{{ _("<a class=\"btn sec\" href=\"{totais}\">Limpar</a>", totais=url_for('index', view='totais')) }}{% endif %}
+      {{ _("<a class=\"btn sec\" href=\"{keep}\" title=\"Baixa a lista de problemas com os filtros atuais (abre no Excel)\">⬇ CSV</a>", keep=url_for('totals_csv', dev=dev or None, **keep)) }}</p>
     </div>
   </div>
-  {% if tp.sit %}<p class="small" style="margin-bottom:0">Mostrando <b>só os {{ tp.sit }}</b> ({{ T.total }} de {{ T.all_total }} problemas; {{ T.all_open }} abertos no período).</p>{% endif %}
-  {% if sel_tags %}<p class="small">Filtro: {% for t in sel_tags %}<span class="tag">{{ t }}</span>{% if not loop.last %} <b>{{ 'E' if op == 'and' else 'OU' }}</b> {% endif %}{% endfor %}</p>{% endif %}
+  {% if tp.sit %}<p class="small" style="margin-bottom:0">{{ _("Mostrando <b>só os {sit}</b> ({total} de {all_total} problemas; {all_open} abertos no período).", sit=tp.sit, total=T.total, all_total=T.all_total, all_open=T.all_open) }}</p>{% endif %}
+  {% if sel_tags %}<p class="small">Filtro: {% for t in sel_tags %}<span class="tag">{{ t }}</span>{% if not loop.last %} <b>{{ _s('E') if op == 'and' else _s('OU') }}</b> {% endif %}{% endfor %}</p>{% endif %}
 </form>{% endcall %}
 
 <div class="grid kpis">
-  <div class="card kpi"><div class="v {{ 'crit' if T.total else 'okv' }}">{{ T.total }}</div><div class="l">Problemas diferentes<br>em {{ T.reports }} relatório(s)</div></div>
-  <div class="card kpi"><div class="v {{ 'crit' if T.critical else 'okv' }}">{{ T.critical }}</div><div class="l">Críticos</div></div>
-  <div class="card kpi"><div class="v {{ 'warn' if T.warning else 'okv' }}">{{ T.warning }}</div><div class="l">Alertas</div></div>
-  <div class="card kpi"><div class="v {{ 'crit' if T.open else 'okv' }}">{{ T.open }}</div><div class="l">Ainda abertos<br>{{ T.total - T.open }} resolvido(s)</div></div>
-  <div class="card kpi"><div class="v">{{ T.devices }}</div><div class="l">Equipamentos com problema</div></div>
+  <div class="card kpi"><div class="v {{ 'crit' if T.total else 'okv' }}">{{ T.total }}</div><div class="l">{{ _("Problemas diferentes<br>em {reports} relatório(s)", reports=T.reports) }}</div></div>
+  <div class="card kpi"><div class="v {{ 'crit' if T.critical else 'okv' }}">{{ T.critical }}</div><div class="l">{{ _("Críticos") }}</div></div>
+  <div class="card kpi"><div class="v {{ 'warn' if T.warning else 'okv' }}">{{ T.warning }}</div><div class="l">{{ _("Alertas") }}</div></div>
+  <div class="card kpi"><div class="v {{ 'crit' if T.open else 'okv' }}">{{ T.open }}</div><div class="l">{{ _("Ainda abertos<br>{open} resolvido(s)", open=T.total - T.open) }}</div></div>
+  <div class="card kpi"><div class="v">{{ T.devices }}</div><div class="l">{{ _("Equipamentos com problema") }}</div></div>
 </div>
 
 {% set E = T.evo_chart %}
 {% if E %}{% set TR = T.trend %}
 <div class="card chart evo">
-  <h2 style="margin-top:0" id="evolucao">Evolução — problemas abertos por dia</h2>
+  <h2 style="margin-top:0" id="evolucao">{{ _("Evolução — problemas abertos por dia") }}</h2>
   <p class="small" style="margin:0 0 6px">
-    <span class="segs" style="display:inline-flex;margin-right:10px"><a class="seg{{ ' on' if not tp.evo }}" href="{{ url_for('index', evo=None, **keep) }}#evolucao">Total</a><a class="seg{{ ' on' if tp.evo }}" href="{{ url_for('index', evo='modulo', **keep) }}#evolucao">Por módulo</a></span>
+    {{ _("<span class=\"segs\" style=\"display:inline-flex;margin-right:10px\"><a class=\"seg{evo}\" href=\"{keep}#evolucao\">Total</a><a class=\"seg{evo2}\" href=\"{keep2}#evolucao\">Por módulo</a></span>", evo=' on' if not tp.evo, keep=url_for('index', evo=None, **keep), evo2=' on' if tp.evo, keep2=url_for('index', evo='modulo', **keep)) }}
     {% if E.series %}{% for s in E.series %}<span class="lg"><i class="sw" style="background:{{ s.color }}"></i>{{ s.label }} <span class="muted">{{ s.last }}</span></span>{% endfor %}
-    {% else %}<span class="lg"><i class="sw open"></i>Abertos</span> <span class="lg"><i class="sw crit"></i>Críticos abertos</span>{% endif %}
+    {% else %}{{ _("<span class=\"lg\"><i class=\"sw open\"></i>Abertos</span> <span class=\"lg\"><i class=\"sw crit\"></i>Críticos abertos</span>") }}{% endif %}
     · {{ TR.first_d.strftime('%d/%m') }}: <b>{{ '{:,}'.format(TR.first)|replace(',', '.') }}</b> → {{ TR.last_d.strftime('%d/%m') }}: <b>{{ '{:,}'.format(TR.last)|replace(',', '.') }}</b>
-    {% if TR.delta < 0 %}<span class="pill ok">▼ {{ '{:,}'.format(-TR.delta)|replace(',', '.') }} — melhorando</span>{% elif TR.delta > 0 %}<span class="pill critical">▲ {{ '{:,}'.format(TR.delta)|replace(',', '.') }} — piorando</span>{% else %}<span class="pill info">estável</span>{% endif %}
+    {% if TR.delta < 0 %}{{ _("<span class=\"pill ok\">▼ {delta} — melhorando</span>", delta='{:,}'.format(-TR.delta)|replace(',', '.')) }}{% elif TR.delta > 0 %}{{ _("<span class=\"pill critical\">▲ {delta} — piorando</span>", delta='{:,}'.format(TR.delta)|replace(',', '.')) }}{% else %}{{ _("<span class=\"pill info\">estável</span>") }}{% endif %}
   </p>
-  <svg viewBox="0 0 {{ E.W }} {{ E.H }}" role="img" aria-label="Problemas abertos por dia: de {{ TR.first }} para {{ TR.last }}">
+  <svg viewBox="0 0 {{ E.W }} {{ E.H }}" role="img" aria-label='{{ _s("Problemas abertos por dia: de {first} para {last}", first=TR.first, last=TR.last) }}'>
   {% for v in range(0, E.top + 1, E.step) %}{% set y = E.H - E.B - (E.H - E.B - E.T) * v / E.top %}
     <line x1="{{ E.L }}" x2="{{ E.W - 10 }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
     <text x="{{ E.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ '{:,}'.format(v)|replace(',', '.') }}</text>
@@ -66,7 +66,7 @@
     {% else %}<polyline class="ln open" points="{{ E.open }}"/>
     <polyline class="ln crit" points="{{ E.crit }}"/>{% endif %}
   {% for p in E.pts %}
-    <g class="pt"><title>{{ WEEKDAYS[p.e.d.weekday()] }} {{ p.e.d.strftime('%d/%m') }}: {{ p.e.open }} aberto(s), {{ p.e.critical }} crítico(s){% for s in E.series %}&#10;{{ s.label }}: {{ p.e.by_module.get(s.module, 0) }}{% endfor %}</title>
+    <g class="pt"><title>{{ _("{weekday} {v}: {open} aberto(s), {critical} crítico(s)", weekday=WEEKDAYS[p.e.d.weekday()], v=p.e.d.strftime('%d/%m'), open=p.e.open, critical=p.e.critical) }}{% for s in E.series %}&#10;{{ s.label }}: {{ p.e.by_module.get(s.module, 0) }}{% endfor %}</title>
       <rect x="{{ p.x - [E.slot / 2, 4]|max }}" y="{{ E.T }}" width="{{ [E.slot, 8]|max }}" height="{{ E.H - E.B - E.T }}" fill="transparent"/>
       <line class="hair" x1="{{ p.x }}" x2="{{ p.x }}" y1="{{ E.T }}" y2="{{ E.H - E.B }}"/>
       <circle class="dot open" cx="{{ p.x }}" cy="{{ p.y }}" r="4"/><circle class="dot crit" cx="{{ p.x }}" cy="{{ p.yc }}" r="4"/>
@@ -74,8 +74,8 @@
     </g>
   {% endfor %}
   </svg>
-  <details><summary>Ver dados</summary>
-    <div class="tbl" style="margin-top:8px"><table><tr><th>Dia</th><th>Abertos</th><th>Críticos abertos</th></tr>
+  <details><summary>{{ _("Ver dados") }}</summary>
+    <div class="tbl" style="margin-top:8px"><table><tr><th>{{ _("Dia") }}</th><th>{{ _("Abertos") }}</th><th>{{ _("Críticos abertos") }}</th></tr>
     {% for e in T.evolution|reverse %}<tr><td>{{ WEEKDAYS[e.d.weekday()] }} {{ e.d.strftime('%d/%m/%Y') }}</td><td>{{ e.open }}</td><td>{{ e.critical }}</td></tr>{% endfor %}
     </table></div>
   </details>
@@ -84,14 +84,14 @@
 {% set GR = T.growth %}
 {% if T.trend and T.trend.delta > 0 and (GR.devices or GR.types) %}
 <div class="card">
-  <h2 style="margin-top:0">De onde veio a alta ({{ T.trend.first_d.strftime('%d/%m') }} → {{ T.trend.last_d.strftime('%d/%m') }})</h2>
+  <h2 style="margin-top:0">{{ _("De onde veio a alta ({v} → {v2})", v=T.trend.first_d.strftime('%d/%m'), v2=T.trend.last_d.strftime('%d/%m')) }}</h2>
   <div class="row" style="align-items:flex-start">
-    <div style="flex:1;min-width:280px"><h3>Equipamentos que mais cresceram</h3>
-      <div class="tbl"><table><tr><th>Equipamento</th><th>Antes</th><th>Agora</th><th>Aumento</th></tr>
+    <div style="flex:1;min-width:280px"><h3>{{ _("Equipamentos que mais cresceram") }}</h3>
+      <div class="tbl"><table><tr><th>{{ _("Equipamento") }}</th><th>{{ _("Antes") }}</th><th>{{ _("Agora") }}</th><th>{{ _("Aumento") }}</th></tr>
       {% for g_ in GR.devices %}<tr><td><a href="{{ url_for('index', dev=g_.key[0], **keep) }}#problemas">{{ g_.key[0] }}</a></td><td>{{ g_.before }}</td><td>{{ g_.after }}</td><td><b class="crit-txt">+{{ g_.delta }}</b></td></tr>{% else %}<tr><td colspan="4" class="muted">—</td></tr>{% endfor %}
       </table></div></div>
-    <div style="flex:1.4;min-width:320px"><h3>Tipos de problema que mais cresceram</h3>
-      <div class="tbl"><table><tr><th>Módulo</th><th>Problema (exemplo)</th><th>Antes</th><th>Agora</th><th>Aumento</th></tr>
+    <div style="flex:1.4;min-width:320px"><h3>{{ _("Tipos de problema que mais cresceram") }}</h3>
+      <div class="tbl"><table><tr><th>{{ _("Módulo") }}</th><th>{{ _("Problema (exemplo)") }}</th><th>{{ _("Antes") }}</th><th>{{ _("Agora") }}</th><th>{{ _("Aumento") }}</th></tr>
       {% for g_ in GR.types %}<tr><td class="small">{{ MODULE_LABELS.get(g_.key[0], g_.key[0]) }}</td><td class="small">{{ g_.example }}</td><td>{{ g_.before }}</td><td>{{ g_.after }}</td><td><b class="crit-txt">+{{ g_.delta }}</b></td></tr>{% else %}<tr><td colspan="5" class="muted">—</td></tr>{% endfor %}
       </table></div></div>
   </div>
@@ -99,8 +99,8 @@
 {% endif %}
 {% if T.repeated %}
 <details class="card" id="repetidos"{{ ' open' if T.total > 200 }}>
-  <summary><h2 style="display:inline;margin:0;font-size:1.1em">Problemas mais repetidos (abertos)</h2> <span class="muted small">— mesmo tipo em vários equipamentos: candidatos a corrigir em lote, ignorar ou rebaixar com o Tratar ▾</span></summary>
-  <div class="tbl" style="margin-top:8px"><table><tr><th>Módulo</th><th>Problema (exemplo)</th><th>Ocorrências</th><th>Equipamentos</th><th>Críticos</th></tr>
+  <summary><h2 style="display:inline;margin:0;font-size:1.1em">{{ _("Problemas mais repetidos (abertos)") }}</h2> {{ _("<span class=\"muted small\">— mesmo tipo em vários equipamentos: candidatos a corrigir em lote, ignorar ou rebaixar com o Tratar ▾</span>") }}</summary>
+  <div class="tbl" style="margin-top:8px"><table><tr><th>{{ _("Módulo") }}</th><th>{{ _("Problema (exemplo)") }}</th><th>{{ _("Ocorrências") }}</th><th>{{ _("Equipamentos") }}</th><th>{{ _("Críticos") }}</th></tr>
   {% for r_ in T.repeated %}<tr><td class="small">{{ MODULE_LABELS.get(r_.module, r_.module) }}</td><td class="small"><span class="mono">{{ r_.subject }}</span> — {{ r_.example }}</td><td><b>{{ r_.count }}</b></td>
   <td class="small">{{ r_.n_devices }}: {{ r_.devices|join(', ') }}{% if r_.n_devices > r_.devices|length %} …{% endif %}</td><td>{{ r_.critical }}</td></tr>{% endfor %}
   </table></div>
@@ -109,27 +109,27 @@
 
 {% if T.total %}
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))">
-<div class="card"><h2 style="margin-top:0">Por módulo</h2>
-<div class="tbl"><table><tr><th>Módulo</th><th>Críticos</th><th>Alertas</th><th>Abertos</th><th>Total</th></tr>
+<div class="card"><h2 style="margin-top:0">{{ _("Por módulo") }}</h2>
+<div class="tbl"><table><tr><th>{{ _("Módulo") }}</th><th>{{ _("Críticos") }}</th><th>{{ _("Alertas") }}</th><th>{{ _("Abertos") }}</th><th>{{ _("Total") }}</th></tr>
 {% for m, b in T.by_module.items() %}<tr><td>{{ (REPORT_MODULES.get(m) or REPORT_MODULES.get(m|replace('_', '-')) or m) }}</td><td>{{ b.critical }}</td><td>{{ b.warning }}</td><td>{{ b.open }}</td><td><b>{{ b.total }}</b></td></tr>{% endfor %}
 </table></div></div>
-<div class="card"><h2 style="margin-top:0">Equipamentos com mais problemas</h2>
-<div class="tbl"><table><tr><th>Equipamento</th><th>Críticos</th><th>Alertas</th><th>Abertos</th></tr>
+<div class="card"><h2 style="margin-top:0">{{ _("Equipamentos com mais problemas") }}</h2>
+<div class="tbl"><table><tr><th>{{ _("Equipamento") }}</th><th>{{ _("Críticos") }}</th><th>{{ _("Alertas") }}</th><th>{{ _("Abertos") }}</th></tr>
 {% for d, b in T.by_device %}<tr><td><a href="{{ url_for('index', dev=d, **keep) }}#problemas">{{ d }}</a></td><td>{{ b.critical }}</td><td>{{ b.warning }}</td><td>{{ b.open }}</td></tr>{% endfor %}
 </table></div></div>
 </div>
 
-<h2 id="problemas">Problemas{% if dev %} de {{ dev }} <a class="small" href="{{ url_for('index', **keep) }}#problemas">(todos)</a>{% endif %}</h2>
+<h2 id="problemas">{{ _("Problemas") }}{% if dev %} {{ _("de {dev} <a class=\"small\" href=\"{keep}#problemas\">(todos)</a>", dev=dev, keep=url_for('index', **keep)) }}{% endif %}</h2>
 {{ pager(TP, '#problemas') }}
-<div class="tbl"><table><tr><th>Situação</th><th>Severidade</th><th>Módulo</th><th>Equipamento</th><th>Objeto</th><th>Descrição (última vez)</th><th>Vezes</th><th>Primeira</th><th>Última</th></tr>
+<div class="tbl"><table><tr><th>{{ _("Situação") }}</th><th>{{ _("Severidade") }}</th><th>{{ _("Módulo") }}</th><th>{{ _("Equipamento") }}</th><th>{{ _("Objeto") }}</th><th>{{ _("Descrição (última vez)") }}</th><th>{{ _("Vezes") }}</th><th>{{ _("Primeira") }}</th><th>{{ _("Última") }}</th></tr>
 {% for p in tpage %}<tr class="sev-{{ p.severity }}">
-<td>{% if p.open %}<span class="pill critical">aberto</span>{% else %}<span class="pill ok">resolvido</span>{% endif %}</td>
-<td><span class="pill {{ p.severity }}">{{ 'CRÍTICO' if p.severity == 'critical' else 'ALERTA' }}</span></td>
+<td>{% if p.open %}{{ _("<span class=\"pill critical\">aberto</span>") }}{% else %}{{ _("<span class=\"pill ok\">resolvido</span>") }}{% endif %}</td>
+<td><span class="pill {{ p.severity }}">{{ _s('CRÍTICO') if p.severity == 'critical' else _s('ALERTA') }}</span></td>
 <td class="small">{{ (REPORT_MODULES.get(p.module) or REPORT_MODULES.get(p.module|replace('_', '-')) or p.module) }}</td><td class="nw">{{ p.device }}</td><td class="mono small">{{ p.subject }}</td>
-<td class="small">{{ p.message }} {% if p.archived %}<span class="muted small" title="Relatório no arquivo mensal {{ p.archived }} (Relatórios → Arquivo mensal)">arquivado {{ p.archived }}</span>{% else %}<a href="{{ url_for('report_file', name=p.report) }}#device-{{ p.device }}" title="Abrir o relatório">↗</a>{% endif %}</td>
+<td class="small">{{ p.message }} {% if p.archived %}{{ _("<span class=\"muted small\" title=\"Relatório no arquivo mensal {archived} (Relatórios → Arquivo mensal)\">arquivado {archived}</span>", archived=p.archived) }}{% else %}<a href="{{ url_for('report_file', name=p.report) }}#device-{{ p.device }}" title="Abrir o relatório">↗</a>{% endif %}</td>
 <td>{{ p.count }}</td><td class="nw small">{{ p.first.strftime('%d/%m %H:%M') }}</td><td class="nw small">{{ p.last.strftime('%d/%m %H:%M') }}</td></tr>{% endfor %}
 </table></div>
 {{ pager(TP, '#problemas') }}
-{% elif T.reports %}<div class="flash ok">Nenhum problema crítico ou de alerta nos {{ T.reports }} relatório(s){{ ' com essas tags' if sel_tags }}.</div>
-{% else %}<div class="flash ok">Nenhum relatório{{ ' com equipamentos dessas tags' if sel_tags else '' }} ainda.</div>{% endif %}
+{% elif T.reports %}<div class="flash ok">{{ _("Nenhum problema crítico ou de alerta nos {reports} relatório(s){sel_tags}.", reports=T.reports, sel_tags=' com essas tags' if sel_tags) }}</div>
+{% else %}<div class="flash ok">{{ _("Nenhum relatório{v} ainda.", v=_s(' com equipamentos dessas tags') if sel_tags else '') }}</div>{% endif %}
 {% endif %}

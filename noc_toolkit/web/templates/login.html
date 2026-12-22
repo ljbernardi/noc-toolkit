@@ -1,19 +1,20 @@
-{% extends "base.html" %}{% block title %}Entrar{% endblock %}{% block header %}{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Entrar") }}{% endblock %}{% block header %}{% endblock %}
 {% block body %}
 <div class="card" style="max-width:380px;margin:60px auto">
   {% if ident.logo %}<p><img class="{{ 'lg-light' if ident.logo_dark }}" src="{{ ident.logo }}" alt="" style="max-height:50px">{% if ident.logo_dark %}<img class="lg-dark" src="{{ ident.logo_dark }}" alt="" style="max-height:50px">{% endif %}</p>{% endif %}
   <div class="muted small">{{ ident.header }}</div>
-  <h1>NOC Automation Toolkit</h1>
+  <h1>{{ _("NOC Automation Toolkit") }}</h1>
   {% if first %}
-  <p>Nenhum usuário cadastrado. No servidor, como o dono do toolkit, crie o primeiro administrador:</p>
+  <p>{{ _("Nenhum usuário cadastrado. No servidor, como o dono do toolkit, crie o primeiro administrador:") }}</p>
   <pre class="log">noc-toolkit web-user add admin --role admin</pre>
   {% else %}
   <form method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label for="u">Usuário</label><input id="u" name="user" autocomplete="username" required autofocus style="width:100%">
-    <label for="p">Senha</label><input id="p" name="password" type="password" autocomplete="current-password" required style="width:100%">
-    <p><button style="width:100%">Entrar</button></p>
+    <label for="u">{{ _("Usuário") }}</label><input id="u" name="user" autocomplete="username" required autofocus style="width:100%">
+    <label for="p">{{ _("Senha") }}</label><input id="p" name="password" type="password" autocomplete="current-password" required style="width:100%">
+    <p><button style="width:100%">{{ _("Entrar") }}</button></p>
   </form>
   {% endif %}
+  <p class="small muted" style="text-align:center;margin-top:12px">{% for code, name in LANGS().items() %}{% if not loop.first %} · {% endif %}{% if html_lang() == code.replace('_', '-') %}<b>{{ name }}</b>{% else %}<a href="{{ url_for('set_language', lang=code, next=request.full_path if request.query_string else request.path) }}" lang="{{ code.replace('_', '-') }}">{{ name }}</a>{% endif %}{% endfor %}</p>
 </div>
 {% endblock %}

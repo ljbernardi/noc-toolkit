@@ -1,15 +1,15 @@
-{% extends "base.html" %}{% block title %}Código de verificação{% endblock %}{% block header %}{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Código de verificação") }}{% endblock %}{% block header %}{% endblock %}
 {% block body %}
 <div class="card" style="max-width:380px;margin:60px auto">
   <div class="muted small">{{ ident.header }}</div>
-  <h1>Verificação em duas etapas</h1>
-  <p class="small">Digite o código de 6 dígitos do aplicativo autenticador (Google Authenticator, Authy, Microsoft Authenticator…). Sem o celular, use um código de recuperação.</p>
+  <h1>{{ _("Verificação em duas etapas") }}</h1>
+  <p class="small">{{ _("Digite o código de 6 dígitos do aplicativo autenticador (Google Authenticator, Authy, Microsoft Authenticator…). Sem o celular, use um código de recuperação.") }}</p>
   <form method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label for="c">Código</label>
+    <label for="c">{{ _("Código") }}</label>
     <input id="c" name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus maxlength="16" style="width:100%;font-size:20px;letter-spacing:.2em">
-    <p><button style="width:100%">Confirmar</button></p>
+    <p><button style="width:100%">{{ _("Confirmar") }}</button></p>
   </form>
-  <p class="small"><a href="{{ url_for('login') }}">Voltar ao login</a></p>
+  <p class="small">{{ _("<a href=\"{login}\">Voltar ao login</a>", login=url_for('login')) }}</p>
 </div>
 {% endblock %}

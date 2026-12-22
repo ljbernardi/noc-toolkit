@@ -1,41 +1,41 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, tag_picker, pager, fbox with context %}{% block title %}Gestão de equipamentos{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, readonly_note, tag_picker, pager, fbox with context %}{% block title %}{{ _("Gestão de equipamentos") }}{% endblock %}
 {% block body %}
-<h1>Gestão de equipamentos</h1>
-{% if inv_err %}<div class="flash error">Inventário com erro: {{ inv_err }}</div>{% endif %}
+<h1>{{ _("Gestão de equipamentos") }}</h1>
+{% if inv_err %}<div class="flash error">{{ _("Inventário com erro: {inv_err}", inv_err=inv_err) }}</div>{% endif %}
 <div class="row" style="margin-bottom:10px;align-items:center">
-  {% if is_admin %}<div style="flex:0"><a class="btn" href="{{ url_for('host_form') }}">+ Novo</a></div>
-  <div style="flex:0"><a class="btn sec" href="{{ url_for('hosts_import') }}">Importar TXT/CSV</a></div>{% endif %}
-  <div style="flex:0;white-space:nowrap" class="small">Modelos: <a href="{{ url_for('hosts_template', kind='txt') }}">TXT</a> · <a href="{{ url_for('hosts_template', kind='csv') }}">CSV</a></div>
+  {% if is_admin %}<div style="flex:0">{{ _("<a class=\"btn\" href=\"{host_form}\">+ Novo</a>", host_form=url_for('host_form')) }}</div>
+  <div style="flex:0">{{ _("<a class=\"btn sec\" href=\"{hosts_import}\">Importar TXT/CSV</a>", hosts_import=url_for('hosts_import')) }}</div>{% endif %}
+  <div style="flex:0;white-space:nowrap" class="small">{{ _("Modelos: <a href=\"{txt}\">TXT</a> · <a href=\"{csv}\">CSV</a>", txt=url_for('hosts_template', kind='txt'), csv=url_for('hosts_template', kind='csv')) }}</div>
 </div>
-{% call fbox('Filtros e busca', q or tag, ('filtro ativo: ' ~ ([q, tag]|select|join(' · '))) if (q or tag) else ('nome, IP, plataforma, site, credencial, jump host, tag' if is_admin else 'nome, IP, plataforma, site, tag'), 'filtros') %}<form class="row" method="get">
-  <div><label>Buscar</label><input name="q" value="{{ q }}" placeholder="nome, IP, plataforma, site, função{{ ', credencial, jump host' if is_admin }}, tag" style="width:100%"></div>
-  <div><label>Tag (várias: qualquer uma)</label>{{ tag_picker('tag', tag, meta, 'ex.: regiao-sul, olt') }}</div>
-  <div style="flex:0"><button>Filtrar</button></div>
+{% call fbox(_s('Filtros e busca'), q or tag, ('filtro ativo: ' ~ ([q, tag]|select|join(' · '))) if (q or tag) else (_s('nome, IP, plataforma, site, credencial, jump host, tag') if is_admin else _s('nome, IP, plataforma, site, tag')), 'filtros') %}<form class="row" method="get">
+  <div><label>{{ _("Buscar") }}</label><input name="q" value="{{ q }}" placeholder="nome, IP, plataforma, site, função{{ ', credencial, jump host' if is_admin }}, tag" style="width:100%"></div>
+  <div><label>{{ _("Tag (várias: qualquer uma)") }}</label>{{ tag_picker('tag', tag, meta, 'ex.: regiao-sul, olt') }}</div>
+  <div style="flex:0"><button>{{ _("Filtrar") }}</button></div>
 </form>{% endcall %}
 {{ readonly_note() }}
-<p class="muted small">{{ rows|length }} de {{ total }} equipamento(s) · arquivo <span class="mono">{{ inv_path }}</span> · tags e credencial já somam o que vem do grupo e dos padrões.</p>
-<form method="post" action="{{ url_for('hosts_bulk') }}" data-confirm="Aplicar a ação aos equipamentos selecionados?">{{ csrf_field() }}
+<p class="muted small">{{ _("{rows} de {total} equipamento(s) · arquivo <span class=\"mono\">{inv_path}</span> · tags e credencial já somam o que vem do grupo e dos padrões.", rows=rows|length, total=total, inv_path=inv_path) }}</p>
+<form method="post" action="{{ url_for('hosts_bulk') }}" data-confirm='{{ _s("Aplicar a ação aos equipamentos selecionados?") }}'>{{ csrf_field() }}
 {% if is_admin %}
 <div class="row card">
-  <div><label>Ação com os selecionados</label><select name="action">
-    <option value="add_tag">Adicionar tag</option><option value="remove_tag">Remover tag</option>
-    <option value="set_credential">Trocar credencial</option><option value="set_jump">Vincular jump host</option><option value="delete">Apagar</option></select></div>
-  <div class="bulk-val"><label>Tag(s) ou perfil</label>{{ tag_picker('value', '', meta, 'ex.: regiao-sul ou default', list='dl-creds') }}</div>
-  <div class="bulk-jump" hidden><label>Jump host</label><select name="jump_value" style="width:100%"><option value="">— remover (vale o do grupo/padrão) —</option><option value="direto">direto — sem jump host</option>{% for j in meta.jump_hosts %}<option value="{{ j }}">{{ j }}</option>{% endfor %}</select></div>
+  <div><label>{{ _("Ação com os selecionados") }}</label><select name="action">
+    <option value="add_tag">{{ _("Adicionar tag") }}</option><option value="remove_tag">{{ _("Remover tag") }}</option>
+    <option value="set_credential">{{ _("Trocar credencial") }}</option><option value="set_jump">{{ _("Vincular jump host") }}</option><option value="delete">{{ _("Apagar") }}</option></select></div>
+  <div class="bulk-val"><label>{{ _("Tag(s) ou perfil") }}</label>{{ tag_picker('value', '', meta, 'ex.: regiao-sul ou default', list='dl-creds') }}</div>
+  <div class="bulk-jump" hidden><label>{{ _("Jump host") }}</label><select name="jump_value" style="width:100%"><option value="">{{ _("— remover (vale o do grupo/padrão) —") }}</option><option value="direto">{{ _("direto — sem jump host") }}</option>{% for j in meta.jump_hosts %}<option value="{{ j }}">{{ j }}</option>{% endfor %}</select></div>
   <datalist id="dl-creds">{% for c in meta.credentials %}<option value="{{ c }}">{% endfor %}</datalist>
-  <div style="flex:0"><button>Aplicar</button></div>
+  <div style="flex:0"><button>{{ _("Aplicar") }}</button></div>
 </div>
 {% endif %}
 {{ pager(P) }}
 <div class="tbl"><table>
-<tr>{% if is_admin %}<th><input type="checkbox" id="sel-all" title="todos"></th>{% endif %}<th>Nome</th><th>Host</th><th>Plataforma</th><th>Grupo</th><th>Site</th><th>Função</th>{% if is_admin %}<th>Credencial</th><th>Jump host</th>{% endif %}<th>Tags</th>{% if is_admin %}<th></th>{% endif %}</tr>
+<tr>{% if is_admin %}<th><input type="checkbox" id="sel-all" title='{{ _s("todos") }}'></th>{% endif %}<th>{{ _("Nome") }}</th><th>{{ _("Host") }}</th><th>{{ _("Plataforma") }}</th><th>{{ _("Grupo") }}</th><th>{{ _("Site") }}</th><th>{{ _("Função") }}</th>{% if is_admin %}<th>{{ _("Credencial") }}</th><th>{{ _("Jump host") }}</th>{% endif %}<th>{{ _("Tags") }}</th>{% if is_admin %}<th></th>{% endif %}</tr>
 {% for d in rows %}{% set r = raw.get(d.name, {}) %}
 <tr>{% if is_admin %}<td><input type="checkbox" name="sel" value="{{ d.name }}"></td>{% endif %}
 <td><b>{{ d.name }}</b></td><td class="mono">{{ d.host }}{% if d.port != 22 %}:{{ d.port }}{% endif %}</td>
 <td>{{ d.platform }}{% if d.series %} <span class="muted">{{ d.series }}</span>{% endif %}</td><td>{{ r.get('group', '') }}</td>
-<td>{{ d.site }}</td><td>{{ d.role }}</td>{% if is_admin %}<td>{{ d.credential }}</td><td>{% if d.jump_host %}<span class="tag">{{ d.jump_host }}</span>{% else %}<span class="muted small">direto</span>{% endif %}</td>{% endif %}
-<td>{% for t in d.tags %}<span class="tag">{{ t }}</span>{% endfor %}{% if d.vars.get('severity_overrides') %} <span class="pill warning" title="criticidade ajustada: {% for k, v in d.vars.severity_overrides.items() %}{{ k }}={{ v }} {% endfor %}">{{ d.vars.severity_overrides|length }} ajuste(s)</span>{% endif %}</td>
-{% if is_admin %}<td><a href="{{ url_for('host_form', name=d.name) }}">editar</a></td>{% endif %}</tr>
+<td>{{ d.site }}</td><td>{{ d.role }}</td>{% if is_admin %}<td>{{ d.credential }}</td><td>{% if d.jump_host %}<span class="tag">{{ d.jump_host }}</span>{% else %}{{ _("<span class=\"muted small\">direto</span>") }}{% endif %}</td>{% endif %}
+<td>{% for t in d.tags %}<span class="tag">{{ t }}</span>{% endfor %}{% if d.vars.get('severity_overrides') %} <span class="pill warning" title="criticidade ajustada: {% for k, v in d.vars.severity_overrides.items() %}{{ k }}={{ v }} {% endfor %}">{{ _("{severity_overrides} ajuste(s)</span>", severity_overrides=d.vars.severity_overrides|length) }}{% endif %}</td>
+{% if is_admin %}<td>{{ _("<a href=\"{name}\">editar</a>", name=url_for('host_form', name=d.name)) }}</td>{% endif %}</tr>
 {% endfor %}
 </table></div>
 {{ pager(P) }}
