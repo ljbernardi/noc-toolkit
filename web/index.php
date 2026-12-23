@@ -60,7 +60,7 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '1.16.1';
+const VERSION = '1.16.2';
 // i18n:begin — os textos (valores) destas constantes passam por t() na exibição; scripts/i18n_check.py lê este bloco
 const MODULES = [
     'bgp'         => 'BGP Health Check',
@@ -865,13 +865,13 @@ ksort($tagsPresent);
 <title><?= h(t('Relatórios')) ?> — <?= h($config['title']) ?></title>
 <style>
 :root{
-  --bg:#f4f6f9; --panel:#ffffff; --text:#1b2230; --muted:#5e6a7b; --border:#dfe4eb; --head:#f8f9fb;
+  --bg:#f4f6f9; --panel:#ffffff; --text:#1b2230; --muted:#5e6a7b; --border:#dfe4eb; --field:#7f8a99; --head:#f8f9fb;
   --ok:#1b7a43; --ok-bg:#e5f5ec; --info:#245fc0; --info-bg:#e7effc;
   --warning:#9a5a00; --warning-bg:#fff1d9; --critical:#c02626; --critical-bg:#fde8e8; --accent:#1d4e89;
   --on-accent:#ffffff; --series-1:#257de0;
 }
 <?php /* tema: sem data-theme segue o sistema; data-theme="light"|"dark" fixa (botão no cabeçalho, igual aos relatórios) */
-$dark = '--bg:#0f141b; --panel:#171d26; --text:#e4e8ee; --muted:#93a0b1; --border:#29323f; --head:#1c2430;
+$dark = '--bg:#0f141b; --panel:#171d26; --text:#e4e8ee; --muted:#93a0b1; --border:#29323f; --field:var(--border); --head:#1c2430;
         --ok:#4cc38a; --ok-bg:#14301f; --info:#6ea8ff; --info-bg:#16243d;
         --warning:#f0a43a; --warning-bg:#382811; --critical:#ff6b6b; --critical-bg:#3b1818; --accent:#6ea8ff; --on-accent:#0b0f14; --series-1:#338ced;'; ?>
 :root{color-scheme:light dark}
@@ -924,7 +924,7 @@ tr.sev-warning td{background:color-mix(in srgb,var(--warning-bg) 55%,transparent
 .pill.info.neutral,.pill.demo{color:var(--muted);background:transparent;border-color:var(--border);font-weight:600}
 .muted{color:var(--muted)} .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
 .toolbar{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;margin:10px 0}
-.toolbar input[type=search],.toolbar select{padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text)}
+.toolbar input[type=search],.toolbar select{padding:7px 10px;border:1px solid var(--field);border-radius:8px;background:var(--panel);color:var(--text)}
 .toolbar input[type=search]{min-width:280px}
 .toolbar label{color:var(--muted);user-select:none}
 .seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
@@ -953,7 +953,7 @@ dialog#execdlg::backdrop{background:rgba(0,0,0,.45)}
 #pdfdlg h3{margin:0 0 4px;font-size:17px}
 #pdfdlg label{display:block;margin-top:12px;font-weight:600;font-size:13px}
 #pdfdlg .namebox{display:flex;align-items:center;gap:6px;margin-top:4px}
-#pdfdlg input[type=text]{flex:1;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+#pdfdlg input[type=text]{flex:1;padding:7px 9px;border:1px solid var(--field);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
 #pdfdlg .small{font-size:12px;color:var(--muted);margin-top:4px}
 #pdfdlg .warn{color:var(--warning);min-height:16px}
 #pdfdlg .chk{font-weight:400}

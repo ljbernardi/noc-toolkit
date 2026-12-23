@@ -50,3 +50,13 @@ def test_verde_e_laranja_iguais_nas_tres_superficies():
     assert p["panel"]["--ok"] == p["report"]["--ok"] == p["php"]["--ok"]
     assert p["panel"]["--warn"] == p["report"]["--warning"] == p["php"]["--warning"]
     assert COLOR_THEMES["padrao"]["swatch"][2] == p["panel"]["--accent"]
+
+
+@pytest.mark.parametrize("target,theme", [(t, n) for t in FILES for n in _themes(t)])
+def test_borda_de_campo_no_tema_claro(target, theme):
+    """WCAG 2.2, 1.4.11: a borda do campo tem 3:1 com o fundo da página e com o quadro."""
+    v = _palettes(target)["light"]
+    names = _VARS.get(target, {})
+    v.update({names[k]: c for k, c in COLOR_THEMES[theme]["light"].items() if k in names})
+    card = v["--card" if target == "panel" else "--panel"]
+    assert _ratio(v["--field"], v["--bg"]) >= 3 and _ratio(v["--field"], card) >= 3

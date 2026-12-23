@@ -13,12 +13,12 @@
 <meta name="noc-org" content="{{ header }}">
 <style>
 :root{
-  --bg:#f4f6f9; --panel:#ffffff; --text:#1b2230; --muted:#5e6a7b; --border:#dfe4eb; --head:#f8f9fb;
+  --bg:#f4f6f9; --panel:#ffffff; --text:#1b2230; --muted:#5e6a7b; --border:#dfe4eb; --field:#7f8a99; --head:#f8f9fb;
   --ok:#1b7a43; --ok-bg:#e5f5ec; --info:#245fc0; --info-bg:#e7effc;
   --warning:#9a5a00; --warning-bg:#fff1d9; --critical:#c02626; --critical-bg:#fde8e8; --accent:#1d4e89;
 }
 {#- tema: sem data-theme segue o sistema; data-theme="light"|"dark" fixa (botão no cabeçalho) -#}
-{% set dark_vars %}--bg:#0f141b; --panel:#171d26; --text:#e4e8ee; --muted:#93a0b1; --border:#29323f; --head:#1c2430;
+{% set dark_vars %}--bg:#0f141b; --panel:#171d26; --text:#e4e8ee; --muted:#93a0b1; --border:#29323f; --field:var(--border); --head:#1c2430;
     --ok:#4cc38a; --ok-bg:#14301f; --info:#6ea8ff; --info-bg:#16243d;
     --warning:#f0a43a; --warning-bg:#382811; --critical:#ff6b6b; --critical-bg:#3b1818; --accent:#6ea8ff;{% endset %}
 :root{color-scheme:light dark}
@@ -79,7 +79,7 @@ section.suppressed tr.sup td{opacity:.85}
 .pill.critical{color:var(--critical);background:var(--critical-bg);border-color:var(--critical)}
 .muted{color:var(--muted)} .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
 .toolbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:10px 0}
-.toolbar input[type=search]{padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text);min-width:280px}
+.toolbar input[type=search]{padding:7px 10px;border:1px solid var(--field);border-radius:8px;background:var(--panel);color:var(--text);min-width:280px}
 .toolbar label{color:var(--muted);user-select:none}
 .toolbar button{padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text);cursor:pointer}
 details.device{background:var(--panel);border:1px solid var(--border);border-radius:10px;margin-bottom:10px;overflow:hidden}
