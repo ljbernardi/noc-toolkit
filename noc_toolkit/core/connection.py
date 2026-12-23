@@ -158,10 +158,11 @@ class SSHSession:
             params["sock"] = jumphost.open_channel(self.device.jump_host, settings, self.device.host,
                                                    self.device.port, timeout=float(params["conn_timeout"]))
             log.debug("%s: via jump host %s (host key: %s)", self.device.name, self.device.jump_host, self.jump_key)
-        if self.device.platform in ("datacom", "fiberhome", "a10"):  # drivers próprios (core/drivers.py)
-            from .drivers import A10AcosSSH, DatacomDmosSSH, FiberhomeOltSSH
+        if self.device.platform in ("datacom", "fiberhome", "a10", "juniper"):  # drivers próprios (core/drivers.py)
+            from .drivers import A10AcosSSH, DatacomDmosSSH, FiberhomeOltSSH, JunosSSH
 
-            cls = {"datacom": DatacomDmosSSH, "fiberhome": FiberhomeOltSSH, "a10": A10AcosSSH}[self.device.platform]
+            cls = {"datacom": DatacomDmosSSH, "fiberhome": FiberhomeOltSSH, "a10": A10AcosSSH,
+                   "juniper": JunosSSH}[self.device.platform]
         else:
             from netmiko.ssh_dispatcher import CLASS_MAPPER  # import tardio: CLI inicia mais rápido
 
@@ -251,7 +252,7 @@ class SSHSession:
         if not base:
             return False
         try:
-            self.conn.write_channel("\x03")
+            self.conn.write_channel("\x03\n")      # Junos: Ctrl-C com o prompt vazio não mostra nada; o Enter mostra
             self.conn.read_until_pattern(pattern=re.escape(base) + r"[^\n]*[>\]#%]\s*$", read_timeout=timeout)
             return base in self.conn.find_prompt()
         except Exception as exc:          # noqa: BLE001
@@ -356,6 +357,9 @@ def classify_error(exc: BaseException, stage: str = "") -> str:
     first = text.strip().splitlines()[0] if text.strip() else ""
     if isinstance(exc, UnsafeCommandError):
         return str(exc)
+    if name == "CommandRejected":
+        return _("O equipamento recusou {stage} ({err}): o usuário do toolkit não tem permissão para ele, ou o comando "
+                 "não existe nesta versão", stage=stage, err=first)
     if "no acceptable kex" in low or "incompatible ssh peer" in low or "no matching key exchange" in low:
         import paramiko
         old = int(paramiko.__version__.split(".")[0]) >= 5

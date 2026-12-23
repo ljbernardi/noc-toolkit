@@ -7,6 +7,7 @@ import time
 
 from netmiko.a10.a10_ssh import A10SSH
 from netmiko.cisco_base_connection import CiscoSSHConnection
+from netmiko.juniper.juniper import JuniperSSH
 from .i18n import gettext as _
 
 log = logging.getLogger(__name__)
@@ -64,6 +65,27 @@ class FiberhomeOltSSH(CiscoSSHConnection):
 
 
 AUTHZ_FAILED = re.compile(r"command authori[sz]ation failed|authori[sz]ation (?:failed|denied)", re.I)
+
+
+class CommandRejected(RuntimeError):
+    """O equipamento recusou o comando enquanto ele era digitado (sem permissão ou inexistente)."""
+
+
+class JunosSSH(JuniperSSH):
+    """Junos: a CLI confere cada palavra ao receber o espaço. Se o usuário não tem permissão para o comando (ou ele
+    não existe), ela mostra o erro, apaga o espaço e redesenha a linha a cada palavra: o eco nunca aparece inteiro e
+    o Netmiko esperaria o tempo limite. Aqui a recusa é reconhecida na hora."""
+
+    _REJECTED = r"(?:syntax error|unknown command)[^\n]*\n"
+
+    def command_echo_read(self, cmd: str, read_timeout: float) -> str:
+        out = self.read_until_pattern(pattern=rf"(?:{re.escape(cmd)}|{self._REJECTED})", read_timeout=read_timeout)
+        m = re.search(self._REJECTED, out)
+        if m and cmd not in out:
+            self.clear_buffer()            # o resto das palavras recusadas; a sessão continua utilizável
+            raise CommandRejected(m[0].strip())
+        self._read_buffer = out + self._read_buffer
+        return super().command_echo_read(cmd, read_timeout)
 
 
 class A10AcosSSH(A10SSH):

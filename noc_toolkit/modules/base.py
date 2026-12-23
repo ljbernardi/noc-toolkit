@@ -30,6 +30,10 @@ class BaseModule(ABC):
         """True se a falta de resposta a este comando não deve descartar o resto da coleta do equipamento."""
         return False
 
+    def permission_hint(self, device: Device, command: str) -> str:
+        """Complemento da mensagem de comando recusado: a permissão que falta no equipamento (opcional)."""
+        return ""
+
     @abstractmethod
     def commands_for(self, device: Device, settings: dict[str, Any]) -> list[str]:
         """Comandos (somente leitura) a executar no equipamento."""

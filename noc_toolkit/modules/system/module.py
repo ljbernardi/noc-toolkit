@@ -115,6 +115,12 @@ class SystemHealthModule(BaseModule):
         # log grande ou RE lenta: sem os logs, CPU, disco e alarmes continuam valendo
         return kinds_of(command) == {"logs"}
 
+    def permission_hint(self, device: Device, command: str) -> str:
+        if device.platform == "juniper" and kinds_of(command) == {"logs"}:
+            return _(" — no Junos, a classe read-only não lê logs: use uma classe com allow-commands \"show log\" "
+                     "(README, seção 12)")
+        return ""
+
     # ------------------------------------------------------------------ parsing
     def parse(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
         res: list[Resource] = []

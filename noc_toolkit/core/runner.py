@@ -87,6 +87,11 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
                     dr.raw_outputs[cmd] = session.run(cmd)
                 except Exception as exc:     # noqa: BLE001
                     secs = time.monotonic() - t
+                    if type(exc).__name__ == "CommandRejected" and module.is_optional(cmd):
+                        dr.skipped[cmd] = _("{error}. Este item não foi verificado e o resto da coleta seguiu",
+                                            error=classify_error(exc, stage) + module.permission_hint(device, cmd))
+                        log.warning("%s: %s", device.name, dr.skipped[cmd])
+                        return
                     recover = getattr(session, "recover", None)
                     if not (is_read_timeout(exc) and module.is_optional(cmd) and callable(recover) and recover()):
                         raise

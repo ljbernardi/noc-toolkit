@@ -822,8 +822,11 @@ The report depends on how often the checks run: run `bgp`, `ospf-mpls`, `system`
 
 **Juniper**
 ```
-set system login user noc-ro class read-only authentication ssh-ed25519 "ssh-ed25519 AAAA..."
+set system login class noc-toolkit permissions view
+set system login class noc-toolkit allow-commands "show log"
+set system login user noc-ro class noc-toolkit authentication ssh-ed25519 "ssh-ed25519 AAAA..."
 ```
+The predefined `read-only` class only has the `view` permission, and `show log` requires `trace`: with it, the `system` module gets no logs (WARNING "The device rejected the command"). `allow-commands` grants only `show log`, without the rest of the `trace` permission.
 
 **Huawei VRP**
 ```

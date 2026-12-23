@@ -43,7 +43,8 @@ class _Srv(paramiko.ServerInterface):
 
 class FakeJunos:
     """`mode`: ok = só "| last" sem "| no-more" para no paginador; slow = nenhum log responde, Ctrl-C volta ao
-    prompt; dead = nem o Ctrl-C responde, só outra sessão; gone = nem outra sessão abre."""
+    prompt; dead = nem o Ctrl-C responde, só outra sessão; gone = nem outra sessão abre;
+    denied = usuário sem permissão para "show log": a recusa vem palavra por palavra, com a linha redesenhada."""
 
     def __init__(self, mode):
         self.mode = mode
@@ -89,6 +90,17 @@ class FakeJunos:
                             send("^C\n[abort]\n\n{master}\n" + PROMPT)
                     elif k == "\n":
                         cmd, line = line.strip(), ""
+                        if self.mode == "denied" and cmd.startswith("show log"):
+                            words = cmd.split()[2:]
+                            typed = "show log"
+                            send(typed)
+                            for w in words:
+                                send("\n" + " " * 43 + "^\nsyntax error, expecting <command>.\n\n" + PROMPT + typed
+                                     + "   \b\b\b" + w)
+                                typed += w
+                                time.sleep(0.02)
+                            send("\n" + " " * 43 + "^\nsyntax error, expecting <command>.\n\n" + PROMPT)
+                            continue
                         send(cmd + "\n")
                         stuck = self._answer(cmd, send)
                     elif k != "\r":
@@ -186,3 +198,19 @@ def test_resolved_mark_is_not_validated_without_the_logs(collect, tmp_path):
     assert store.apply(run, "r.html")["validated"] == 0
     dr.skipped.clear()
     assert store.apply(run, "r.html")["validated"] == 1
+
+
+def test_denied_command_is_reported_as_permission(collect):
+    """Classe read-only do Junos: sem "show log". Aviso claro, sem esperar o tempo limite, na mesma sessão."""
+    srv, dr = collect("denied")
+    assert dr.error is None and list(dr.skipped) == [LOGS] and srv.sessions == 1
+    assert "não tem permissão" in dr.skipped[LOGS] and "syntax error, expecting <command>" in dr.skipped[LOGS]
+    assert 'allow-commands "show log"' in dr.skipped[LOGS]
+    assert dr.data["resources"] and dr.data["alarms"] and "show chassis alarms" in srv.commands
+    assert [f.severity for f in dr.findings if f.subject == LOGS] == [Severity.WARNING]
+
+
+def test_denied_mandatory_command_is_an_error(collect, monkeypatch):
+    monkeypatch.setattr(SystemHealthModule, "is_optional", lambda self, command: False)
+    _, dr = collect("denied")
+    assert dr.error and "não tem permissão" in dr.error and "parou de responder" not in dr.error
