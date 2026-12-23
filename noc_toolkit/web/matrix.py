@@ -118,12 +118,14 @@ def _latest(reports: Iterable[dict[str, Any]], rdir: Path) -> dict[tuple[str, st
 
 
 def build(reports: list[dict[str, Any]], rdir: Path, sites: dict[str, str] | None = None,
-          marks: dict[str, dict[str, Any]] | None = None, now: datetime | None = None) -> dict[str, Any]:
+          marks: dict[str, dict[str, Any]] | None = None, now: datetime | None = None,
+          tags: dict[str, list[str]] | None = None) -> dict[str, Any]:
     """Grupos de equipamentos com as células, e a contagem de problemas sem repetir o mesmo entre módulos.
 
     ``sites``: equipamento -> site do inventário. Fora dele, o equipamento só aparece em demonstração.
+    ``tags``: equipamento -> tags do inventário (já com as do grupo e dos padrões), para o filtro da tela.
     """
-    sites, marks, now = sites or {}, marks or {}, now or datetime.now()
+    sites, marks, tags, now = sites or {}, marks or {}, tags or {}, now or datetime.now()
     reports = [r for r in reports if r["module"] in MODULES]
     real = [r for r in reports if not r.get("demo")]
     demo = not real
@@ -133,8 +135,8 @@ def build(reports: list[dict[str, Any]], rdir: Path, sites: dict[str, str] | Non
     devices: dict[str, dict[str, Any]] = {}
     uniq: dict[tuple[str, str, str], str] = {}
     for (mod, dev), read in latest.items():
-        d = devices.setdefault(dev, {"name": dev, "site": sites.get(dev, ""), "cells": {}, "critical": 0, "warning": 0,
-                                     "mods": set(), "read": set()})
+        d = devices.setdefault(dev, {"name": dev, "site": sites.get(dev, ""), "tags": [t.lower() for t in tags.get(dev, [])],
+                                     "cells": {}, "critical": 0, "warning": 0, "mods": set(), "read": set()})
         d["mods"].add(mod)
         if not read["error"]:
             d["read"].add(mod)
