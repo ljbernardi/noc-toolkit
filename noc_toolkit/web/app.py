@@ -1301,8 +1301,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         key = (p.name, mtime)
         if key in _meta_cache:
             return _meta_cache[key]
+        # até o primeiro <h2 (o status vem antes): logotipo e fontes embutidos empurram o status para depois dos 96 KB
         with p.open("rb") as fh:
-            head = fh.read(96 * 1024).decode("utf-8", "replace")
+            raw = b""
+            while len(raw) < 2 * 1024 * 1024 and b"<h2" not in raw:
+                part = fh.read(96 * 1024)
+                if not part:
+                    break
+                raw += part
+        head = raw.decode("utf-8", "replace")
         m = re.search(r'<div class="banner (critical|warning|ok)">\s*(.*?)\s*</div>', head, re.S)
         title = re.search(r"<h1>(.*?)</h1>", head, re.S)
         summary = _html.unescape(re.sub(r"<[^>]+>", "", m.group(2))) if m else ""

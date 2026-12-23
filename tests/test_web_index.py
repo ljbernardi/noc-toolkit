@@ -324,3 +324,12 @@ def test_release_install_finds_fonts_and_language_in_venv(tmp_path):
     assert font == (ROOT / "noc_toolkit/fonts/ibm-plex-mono-400.woff2").read_bytes()
     assert run('$_GET["font"]="../i18n/en"; ') == b""
     assert b"Reports" in run("")
+
+
+def test_status_is_read_past_embedded_logo_and_fonts(tmp_path):
+    rep = tmp_path / "reports"
+    rep.mkdir()
+    (rep / "bgp_health_20261223_120000.html").write_text(
+        f"<style>/*{'x' * 200_000}*/</style><h1>BGP</h1>"
+        '<div class="banner critical">Status geral: X — resumo longe</div><h2>y</h2>', encoding="utf-8")
+    assert "resumo longe" in php('include "web/index.php";', rep)

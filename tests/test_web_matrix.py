@@ -175,7 +175,7 @@ def test_fonts_are_served_without_login(panel):
     c = app.test_client()
     r = c.get("/static/fontes/ibm-plex-mono-400.woff2")
     assert r.status_code == 200 and r.data[:4] == b"wOF2" and "font-src 'self'" in r.headers["Content-Security-Policy"]
-    assert c.get("/static/fontes/OFL-Barlow.woff2").status_code == 404
+    assert c.get("/static/fontes/OFL-Open-Runde.woff2").status_code == 404
 
 
 def test_identity_page_is_not_in_tv_mode(panel):
@@ -183,3 +183,13 @@ def test_identity_page_is_not_in_tv_mode(panel):
     _app, login, _dev, _name, _root = panel
     page = login("admin").get("/identificacao").get_data(as_text=True)
     assert '<body class="tv' not in page and "Tema automático" in page
+
+
+def test_status_is_read_past_embedded_logo_and_fonts(panel):
+    """Logotipo e fontes embutidos empurram o status para depois dos primeiros 96 KB do relatório."""
+    _app, login, _dev, name, root = panel
+    f = root / "reports" / name
+    page = f.read_text(encoding="utf-8").replace('class="banner critical">x', 'class="banner critical">Status geral: X — resumo longe')
+    f.write_text(f"<style>/*{'x' * 200_000}*/</style>" + page, encoding="utf-8")
+    html = login("admin").get("/relatorios").get_data(as_text=True)
+    assert "resumo longe" in html and "CRÍTICO" in html

@@ -11,6 +11,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Alterado
+- **Formas e fonte mais arredondadas** no painel com login, nos relatórios HTML e no painel PHP: botões, etiquetas e abas em
+  pílula, quadros, campos e células da matriz com cantos redondos, e fonte Open Runde (licença OFL) no lugar da Barlow
+  Semi Condensed. As cores e a organização das telas não mudam.
+
+### Corrigido
+- Lista de relatórios (painel com login e PHP) mostrava RELATÓRIO no lugar de CRÍTICO ou ALERTA quando o logotipo da
+  empresa era grande: na 1.18.0, com as fontes embutidas, bastavam cerca de 15 KB. Vale também para os relatórios já gerados.
+
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.

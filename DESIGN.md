@@ -51,46 +51,48 @@ colors:
   ctl-dark: "#17191a"
 typography:
   screen-title:
-    fontFamily: '"Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif'
+    fontFamily: '"Open Runde", ui-rounded, -apple-system, "Segoe UI", Roboto, Arial, sans-serif'
     fontSize: "36px"
     fontWeight: 600
     lineHeight: 1.1
   headline:
-    fontFamily: '"Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif'
+    fontFamily: '"Open Runde", ui-rounded, -apple-system, "Segoe UI", Roboto, Arial, sans-serif'
     fontSize: "32px"
     fontWeight: 600
     lineHeight: 1.1
   kpi:
-    fontFamily: '"Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif'
+    fontFamily: '"Open Runde", ui-rounded, -apple-system, "Segoe UI", Roboto, Arial, sans-serif'
     fontSize: "32px"
     fontWeight: 600
     lineHeight: 1.1
   title:
-    fontFamily: '"Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif'
-    fontSize: "21px"
+    fontFamily: '"Open Runde", ui-rounded, -apple-system, "Segoe UI", Roboto, Arial, sans-serif'
+    fontSize: "20px"
     fontWeight: 600
     lineHeight: 1.2
   body:
-    fontFamily: '"Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif'
-    fontSize: "16px"
+    fontFamily: '"Open Runde", ui-rounded, -apple-system, "Segoe UI", Roboto, Arial, sans-serif'
+    fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.4
   table-header:
-    fontFamily: '"Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif'
-    fontSize: "15px"
+    fontFamily: '"Open Runde", ui-rounded, -apple-system, "Segoe UI", Roboto, Arial, sans-serif'
+    fontSize: "14px"
     fontWeight: 600
     lineHeight: 1.4
   label:
-    fontFamily: '"Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif'
-    fontSize: "14px"
+    fontFamily: '"Open Runde", ui-rounded, -apple-system, "Segoe UI", Roboto, Arial, sans-serif'
+    fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.4
   mono:
     fontFamily: '"IBM Plex Mono", Consolas, ui-monospace, monospace'
-    fontSize: "14px"
+    fontSize: "13px"
 rounded:
-  none: "0"
-  control: "2px"
+  small: "8px"
+  field: "12px"
+  card: "18px"
+  pill: "99px"
 spacing:
   grid-gap: "16px"
   card-y: "16px"
@@ -100,30 +102,34 @@ components:
   button-primary:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.on-accent}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.pill}"
   button-secondary:
     textColor: "{colors.fg}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.pill}"
   card:
     backgroundColor: "{colors.card}"
     textColor: "{colors.fg}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.card}"
     padding: "16px 18px"
   input:
     backgroundColor: "{colors.ctl}"
     textColor: "{colors.fg}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.field}"
     padding: "5px 10px"
   nav-link-active:
+    rounded: "{rounded.pill}"
     backgroundColor: "{colors.bg}"
     textColor: "{colors.fg}"
   cell-critical:
+    rounded: "{rounded.small}"
     backgroundColor: "{colors.crit-fill}"
     textColor: "{colors.on-crit}"
   cell-warning:
+    rounded: "{rounded.small}"
     backgroundColor: "{colors.warn-fill}"
     textColor: "{colors.on-warn}"
   cell-unread:
+    rounded: "{rounded.small}"
     backgroundColor: "{colors.fg}"
     textColor: "{colors.bg}"
 ---
@@ -136,7 +142,8 @@ Registro do visual que existe no código. O contexto de produto está no [PRODUC
 
 A referência é a tela de sala de controle: fundo cinza neutro, texto quase preto e nenhuma cor enquanto a rede está
 normal. Vermelho e amarelo aparecem em bloco cheio, no lugar exato do problema. A tela inicial é uma matriz de
-equipamento por protocolo, e o tratamento acontece ao lado dela.
+equipamento por protocolo, e o tratamento acontece ao lado dela. As formas são arredondadas, com botões em pílula e uma fonte
+de terminações redondas, tendo o site da Apple como referência de estilo.
 
 São três superfícies, com a mesma linguagem e folhas de estilo separadas:
 
@@ -169,7 +176,7 @@ Nos relatórios e no PHP, `--crit-fill` se chama `--critical-fill` e `--warn-fil
 - **Fundo** (`bg`), **quadro** (`card`) e **cabeçalho ou faixa** (`head`): três tons do mesmo cinza. A diferença entre eles
   separa as áreas, sem borda no quadro.
 - **Texto** (`fg`) e **secundário** (`muted`).
-- **Linha** (`line`): divisória de tabela. **Borda de campo** (`field`): 2 px, acima de 3:1 no claro e no escuro.
+- **Linha** (`line`): divisória de tabela. **Borda de campo** (`field`): 1 px, acima de 3:1 no claro e no escuro.
 - **Barra do topo** (`bar`, `on-bar`, `bar-muted`): escura nos dois modos.
 
 ### Ação
@@ -215,18 +222,20 @@ acompanha os temas.
 
 ## Typography
 
-**Texto:** Barlow Semi Condensed, pesos 400 e 600. É estreita, o que deixa mais colunas na mesma largura.
+**Texto:** Open Runde, pesos 400 e 600. É uma versão arredondada da Inter, de desenho próximo ao da SF Pro Rounded, que não
+pode ser embutida por licença.
 **Mono:** IBM Plex Mono 400, para IP, comando, chave, caminho e objeto do problema.
 
 Os arquivos `.woff2` ficam em `noc_toolkit/fonts/`, com as licenças OFL. O painel os serve em `/static/fontes/`, o PHP em
-`?font=` e o relatório os leva embutidos, para abrir direto do disco. Nada vem de fora: a CSP só aceita a própria origem.
+`?font=` e o relatório os leva embutidos no fim do arquivo, para abrir direto do disco sem atrasar a leitura do status pelas
+listas. Nada vem de fora: a CSP só aceita a própria origem.
 
 - **Título da tela Rede** (600, 36 px): uma frase com o estado da rede. No modo TV, 46 px.
 - **Headline** (600, 32 px): `h1`; 28 px até 900 px de largura. **KPI:** mesmo tamanho.
-- **Title** (600, 21 px): `h2`.
-- **Body** (400, 16 px, entrelinha 1,4).
-- **Table header** (600, 15 px): sem caixa alta, com linha de 2 px embaixo.
-- **Label** (14 px) e mono (14 px). O menor texto é 13 px.
+- **Title** (600, 20 px): `h2`.
+- **Body** (400, 15 px, entrelinha 1,4).
+- **Table header** (600, 14 px): sem caixa alta, com linha de 1 px embaixo.
+- **Label** (13 px) e mono (13 px). O menor texto é 12 px.
 
 Números usam `tabular-nums`. Caixa alta só na palavra da severidade.
 
@@ -250,9 +259,15 @@ módulo, e recarrega sozinho (120 s por padrão).
 
 ## Elevation & Shapes
 
-Tudo plano. O que abre por cima do conteúdo (submenu, lista de tags, janela "Tratar") tem borda de 2 px na cor do texto, e
-nada tem sombra. Os cantos são retos; botões e campos têm 2 px. Não há pílula nem faixa
-colorida na lateral.
+| Variável | Raio | Onde |
+|---|---|---|
+| `--r-s` | 8 px | célula da matriz, logotipo |
+| `--r` | 12 px | campos, opções de menu, blocos dentro de um quadro |
+| `--r-l` | 18 px | quadros, tabelas, avisos, menus e janelas |
+| `--pill` | 99 px | botões, etiquetas, tags, abas, item ativo do menu |
+
+Um bloco dentro de outro usa o raio menor. Quadro não tem borda nem sombra. Só o que abre por cima do conteúdo (submenu,
+listas, janela "Tratar") tem sombra, com borda fina.
 
 ## Components
 
@@ -262,15 +277,15 @@ colorida na lateral.
   protocolo e estado.
 - **Painel lateral** (`#net-side`, `_net_detail.html`): as outras colunas do equipamento, coletar, abrir relatório e um
   bloco por problema. Troca por `fetch` e funciona como link comum sem JavaScript.
-- **Botões:** primário (`accent`), secundário (`.sec`, contorno de 2 px na cor do texto), destrutivo (`.danger`), link.
+- **Botões:** em pílula. Primário (`accent`), secundário (`.sec`, contorno de 1 px na cor do texto), destrutivo (`.danger`), link.
   Formulário que apaga leva `data-confirm`.
-- **Etiqueta de severidade** (`.pill`, macro `status_pill`): retângulo cheio em crítico e alerta, contorno nas demais.
-- **Quadro** (`.card`): fundo `card`, sem borda. KPIs e módulos dividem uma grade com linhas de 1 px.
-- **Tabela:** divisória `line`, cabeçalho sobre `bg` com linha de 2 px. A tabela larga rola dentro do próprio quadro.
-- **Campos:** borda de 2 px, rótulo acima. Listas longas usam `msel` ou `tag_picker`. Filtros ficam em `fbox`.
+- **Etiqueta de severidade** (`.pill`, macro `status_pill`): pílula cheia em crítico e alerta, contorno nas demais.
+- **Quadro** (`.card`): fundo `card`, sem borda. KPIs e módulos dividem um só quadro, com linhas de 1 px entre eles.
+- **Tabela:** quadro arredondado, divisória `line`, cabeçalho com linha de 1 px na cor `field`. A tabela larga rola dentro do próprio quadro.
+- **Campos:** borda de 1 px (`field`), rótulo acima. Listas longas usam `msel` ou `tag_picker`. Filtros ficam em `fbox`.
 - **Avisos** (`.flash` no painel, `.banner` nos relatórios): fundo cheio em erro e alerta, neutro nos demais.
-- **Menu:** Rede, Relatórios, Coletas, Tratativas, Equipamentos, Configurações e Manual. O item atual fica com o fundo da
-  página.
+- **Menu:** Rede, Relatórios, Coletas, Tratativas, Equipamentos, Configurações e Manual. O item atual é uma pílula com o fundo
+  da página. As abas são um controle segmentado.
 - **Gráficos:** SVG gerado no servidor, em cinza; crítico em `crit-fill`. "Ver dados" traz a tabela.
 
 ## Do's and Don'ts
@@ -288,7 +303,9 @@ colorida na lateral.
 
 - **Don't** carregar fonte, ícone, script ou imagem de fora. A CSP bloqueia.
 - **Don't** usar cor para dizer que está tudo bem.
-- **Don't** pôr canto arredondado, sombra ou borda colorida em quadro.
+- **Don't** pôr sombra ou borda colorida em quadro.
+- **Don't** usar raio fora das quatro variáveis.
+- **Don't** separar KPIs em cartões soltos.
 - **Don't** fixar texto branco sobre o `accent`: no escuro ele é claro. Use `var(--on-accent)`.
 - **Don't** gravar nome, logotipo ou cor de provedor no código. Vêm de `general.*`.
 
