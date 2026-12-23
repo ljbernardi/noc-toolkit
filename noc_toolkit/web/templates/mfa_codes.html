@@ -3,7 +3,7 @@
 <h1>{{ _("Verificação em duas etapas ativada") }}</h1>
 <div class="card" style="max-width:520px">
   <p>{{ _("<b>Guarde estes códigos de recuperação agora</b> — eles não serão mostrados de novo. Cada um entra <b>uma vez</b> no lugar do código do aplicativo, se você perder o celular.") }}</p>
-  <pre class="log" style="font-size:16px;line-height:1.8">{% for c in codes %}{{ c }}
+  <pre class="log" style="font-size:15px;line-height:1.8">{% for c in codes %}{{ c }}
 {% endfor %}</pre>
   <p class="small muted">{{ _("Sem o celular e sem códigos: um administrador redefine o 2FA em Usuários (ou, no servidor: <span class=\"mono\">noc-toolkit web-user reset-2fa NOME</span>).") }}</p>
   <p>{{ _("<a class=\"btn\" href=\"{index}\">Continuar</a>", index=url_for('index')) }}</p>

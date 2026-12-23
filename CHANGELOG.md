@@ -18,6 +18,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.18.1] - 2026-12-23
+
+### Alterado
+- **Formas e fonte mais arredondadas** no painel com login, nos relatórios HTML e no painel PHP: botões, etiquetas e abas em
+  pílula, quadros, campos e células da matriz com cantos redondos, e fonte Open Runde (licença OFL) no lugar da Barlow
+  Semi Condensed. As cores e a organização das telas não mudam.
+
+### Corrigido
+- Lista de relatórios (painel com login e PHP) mostrava RELATÓRIO no lugar de CRÍTICO ou ALERTA quando o logotipo da
+  empresa era grande: na 1.18.0, com as fontes embutidas, bastavam cerca de 15 KB. Vale também para os relatórios já gerados.
+
+---
+
 ## [1.18.0] - 2026-12-23
 
 ### Adicionado

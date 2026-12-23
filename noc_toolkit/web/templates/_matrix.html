@@ -2,7 +2,7 @@
 {% macro cell_text(c) %}{% if c.error %}{{ _("sem leitura") }}{% elif c.frac %}{{ c.frac[0] }}/{{ c.frac[1] }}{% elif c.problems %}{{ c.problems|length }}{% else %}{{ _("ok") }}{% endif %}{% endmacro %}
 {% macro cell_class(c) %}cell {{ 'err' if c.error else c.sev }}{{ ' treated' if c.treated }}{{ ' old' if c.stale }}{% endmacro %}
 {% macro cell_say(c) %}{% if c.error %}{{ _s("não foi possível ler") }}{% elif c.problems %}{{ _s("{n} problema(s)", n=c.problems|length) }}, {{ _s("crítico") if c.sev == 'critical' else _s("alerta") }}{% else %}{{ _s("normal") }}{% endif %}{% if c.frac %}, {{ _s("{a} de {b} ativas", a=c.frac[0], b=c.frac[1]) }}{% endif %}{% if c.treated %}, {{ _s("tratado, aguarda a próxima coleta") }}{% endif %}{% if c.stale %}, {{ _s("leitura com mais de 24 h") }}{% endif %}{% endmacro %}
-{% macro matrix(G, link=True, cur=None, curcol='') %}<div style="overflow-x:auto"><table class="mx">
+{% macro matrix(G, link=True, cur=None, curcol='') %}<div class="mx-box"><table class="mx">
 <thead><tr><th scope="col" class="l">{{ _("Equipamento") }}</th>{% if G.sites %}<th scope="col" class="l site">{{ _("Site") }}</th>{% endif %}{% for c, t in G.cols %}<th scope="col">{{ t }}</th>{% endfor %}</tr></thead>
 <tbody>{% for d in G.rows %}<tr data-q="{{ (d.name ~ ' ' ~ d.site)|lower }}"{% if d.critical or d.warning or d.error %} data-bad{% endif %}>
 <th scope="row" class="dev">{{ d.name }}</th>{% if G.sites %}<td class="site">{{ d.site }}</td>{% endif %}

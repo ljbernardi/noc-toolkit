@@ -6,8 +6,8 @@ from functools import lru_cache
 from pathlib import Path
 
 DIR = Path(__file__).resolve().parent.parent / "fonts"
-FACES = (("Barlow Semi Condensed", 400, "barlow-semi-condensed-400"),
-         ("Barlow Semi Condensed", 600, "barlow-semi-condensed-600"),
+FACES = (("Open Runde", 400, "open-runde-400"),
+         ("Open Runde", 600, "open-runde-600"),
          ("IBM Plex Mono", 400, "ibm-plex-mono-400"))
 FILES = tuple(f for _family, _weight, f in FACES)
 
