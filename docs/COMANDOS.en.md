@@ -2117,7 +2117,7 @@ noc-toolkit identity --no-logo --dry-run                      # preview, without
 | `--favicon FILE` | Browser tab icon (reports, web panel and PHP panel): PNG, ICO, SVG, JPG, WEBP or GIF up to 64 KB, preferably square (32×32 to 256×256) | the logo |
 | `--no-favicon` | Removes the custom icon (the tab goes back to using the logo) | — |
 | `--theme NAME` | Color theme of the panel and reports (`general.color_theme`), each with a light and a dark version: `padrao` (blue), `rosa` (pink/magenta shades), `roxo` (purple shades), `azul` (navy blue). Changes background, cards, borders, texts and highlights; replaces the standalone color (`--color`). In the panel: Settings → Company identification | `padrao` |
-| `--color #RRGGBB` | Standalone company color (`general.brand_color`, legacy — the theme wins) for buttons, links and highlights in the panel and reports; the dark theme gets a lighter version. Colors that are too light are refused (minimum 3:1 contrast with the buttons' white text) | default blue |
+| `--color #RRGGBB` | Standalone company color (`general.brand_color`, legacy — the theme wins) for buttons, links and highlights in the panel and reports; the dark theme gets a lighter version. Colors that are too light are refused (minimum 4.5:1 contrast with the buttons' white text, WCAG 2.2 AA); the message suggests the closest shade that passes. A color saved before 1.16.1 with contrast between 3:1 and 4.5:1 stays in use, darkened to the minimum, and `check-config` warns about it | default blue |
 | `--no-color` | Goes back to the default color | — |
 | `-i`, `--interactive` | Asks for provider and department on the terminal | — |
 | `--dry-run` | Shows what would change, without writing | — |

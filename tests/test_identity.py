@@ -227,3 +227,34 @@ def test_brand_color(tmp_path):
     assert "brand_color" not in cfg.read_text().split("general:")[1].split("\n\n")[0] or \
         "#e4007c" not in cfg.read_text()
     assert "--accent:#e4007c" not in render_html(EnvironmentHealthModule(), run, load_settings(cfg))
+
+
+def test_brand_color_wcag_aa(tmp_path):
+    """Mínimo de 4,5:1 (WCAG 2.2 AA): cor nova é recusada com sugestão; a já gravada é escurecida, com aviso."""
+    from noc_toolkit.core.settings import (BRAND_CONTRAST, COLOR_THEMES, brand_color_check, brand_colors,
+                                           darken_to_contrast, white_contrast)
+    old = "#e8590c"                                     # 3,6:1 — aceita até a 1.16.0
+    assert 3 < white_contrast(old) < BRAND_CONTRAST
+    fixed = darken_to_contrast(old)
+    assert white_contrast(fixed) >= BRAND_CONTRAST and brand_color_check(fixed) == (fixed, None)
+    c, why = brand_color_check(old)
+    assert c == "" and "clara demais" in why and fixed in why
+    assert darken_to_contrast("#e4007c") == "#e4007c"   # quem já passa não muda
+    assert all(white_contrast(darken_to_contrast(x)) >= BRAND_CONTRAST for x in ("#ffffff", "#ffff00", "#00ff00"))
+    assert "4.4:1" in brand_color_check("#777777")[1]   # 4,48 não aparece arredondado para 4.5
+
+    colors, warn = brand_colors({"general": {"brand_color": old}})
+    assert colors == {"color": fixed, "color_dark": "#f2a479"} and old in warn and fixed in warn
+    assert brand_colors({"general": {"brand_color": "#ffff00"}})[0] == {}
+    assert all(white_contrast(t["light"]["accent"]) >= BRAND_CONTRAST for t in COLOR_THEMES.values() if t["light"])
+
+    (tmp_path / "config").mkdir()
+    cfg = tmp_path / "config" / "settings.yaml"
+    cfg.write_text(SETTINGS_TXT)
+    r = _cli("identity", "--color", old, cwd=tmp_path)
+    assert r.returncode != 0 and fixed in r.stderr and old not in cfg.read_text()
+    cfg.write_text(cfg.read_text().replace("general:\n", f"general:\n  brand_color: '{old}'\n", 1))
+    out = _cli("identity", cwd=tmp_path).stdout
+    assert f"Cor:        {fixed}" in out and "[AVISO] general.brand_color" in out
+    out = _cli("check-config", cwd=tmp_path).stdout
+    assert f"em uso no tema claro: {fixed}" in out and "usando a cor padrão" not in out

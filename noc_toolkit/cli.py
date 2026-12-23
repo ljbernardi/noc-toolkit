@@ -1277,8 +1277,8 @@ def cmd_identity(args) -> int:
             print(_("Favicon:    {fp}", fp=fp) + (_("  [AVISO] {why}", why=why) if why else ""))
         from .core.settings import brand_colors
         bc, bwhy = brand_colors(settings)
-        print(_("Cor:        {color} (tema escuro: {color_dark})", color=bc['color'], color_dark=bc['color_dark']) if bc else
-              _("Cor:        (padrão — general.brand_color)") + (_("  [AVISO] {bwhy}", bwhy=bwhy) if bwhy else ""))
+        print((_("Cor:        {color} (tema escuro: {color_dark})", color=bc['color'], color_dark=bc['color_dark']) if bc else
+               _("Cor:        (padrão — general.brand_color)")) + (_("  [AVISO] {bwhy}", bwhy=bwhy) if bwhy else ""))
         from .core.settings import COLOR_THEMES, color_theme
         th, twhy = color_theme(settings)
         print(_("Tema:       {th} — {label} ({hint})", th=th, label=_(COLOR_THEMES[th]['label']), hint=_(COLOR_THEMES[th]['hint']))
@@ -1528,7 +1528,7 @@ def cmd_check_config(args) -> int:
     elif _th != "padrao":
         print(_("[OK]  tema de cores: {th}", th=_th))
     if _cw:
-        print(_("[AVISO] {cw} — usando a cor padrão", cw=_cw))
+        print(_("[AVISO] {w}", w=_cw) if _c else _("[AVISO] {cw} — usando a cor padrão", cw=_cw))
     elif _c:
         print(_("[OK]  cor da empresa: {color}", color=_c['color']))
     from .web.firewall import parse_policy, policy_text

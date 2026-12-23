@@ -2116,7 +2116,7 @@ noc-toolkit identity --no-logo --dry-run                      # prévia, sem gra
 | `--favicon ARQUIVO` | Ícone da aba do navegador (relatórios, painel web e painel PHP): PNG, ICO, SVG, JPG, WEBP ou GIF de até 64 KB, de preferência quadrado (32×32 a 256×256) | o logotipo |
 | `--no-favicon` | Remove o ícone próprio (a aba volta a usar o logotipo) | — |
 | `--theme NOME` | Tema de cores do painel e dos relatórios (`general.color_theme`), cada um com versão clara e escura: `padrao` (azul), `rosa` (tons de rosa/magenta), `roxo` (tons de roxo), `azul` (azul-marinho). Troca fundo, cartões, bordas, textos e destaques; substitui a cor avulsa (`--color`). No painel: Configurações → Identificação da Empresa | `padrao` |
-| `--color #RRGGBB` | Cor avulsa da empresa (`general.brand_color`, legado — o tema prevalece) em botões, links e destaques do painel e dos relatórios; no tema escuro vai uma versão mais clara. Cores claras demais são recusadas (contraste mínimo 3:1 com o texto branco dos botões) | azul padrão |
+| `--color #RRGGBB` | Cor avulsa da empresa (`general.brand_color`, legado — o tema prevalece) em botões, links e destaques do painel e dos relatórios; no tema escuro vai uma versão mais clara. Cores claras demais são recusadas (contraste mínimo 4,5:1 com o texto branco dos botões, WCAG 2.2 AA); a mensagem sugere o tom mais próximo que passa. Cor gravada antes da 1.16.1 com contraste entre 3:1 e 4,5:1 continua valendo, escurecida até o mínimo, e o `check-config` avisa | azul padrão |
 | `--no-color` | Volta à cor padrão | — |
 | `-i`, `--interactive` | Pergunta provedor e setor no terminal | — |
 | `--dry-run` | Mostra o que mudaria, sem gravar | — |
