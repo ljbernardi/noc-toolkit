@@ -159,7 +159,30 @@ def _lum(rgb: tuple[int, int, int]) -> float:
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
-def brand_color_check(value: Any) -> tuple[str, str | None]:
+BRAND_CONTRAST = 4.5          # WCAG 2.2 AA para texto normal (branco sobre a cor, nos botões)
+BRAND_CONTRAST_OLD = 3.0      # mínimo até a 1.16.0: cores já gravadas entre os dois são escurecidas, não descartadas
+
+
+def _hex_rgb(color: str) -> tuple[int, int, int]:
+    return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
+
+
+def white_contrast(color: str) -> float:
+    """Contraste WCAG entre '#rrggbb' e o texto branco dos botões."""
+    return 1.05 / (_lum(_hex_rgb(color)) + 0.05)
+
+
+def darken_to_contrast(color: str, minimum: float = BRAND_CONTRAST) -> str:
+    """O tom mais próximo de color, só mais escuro, que chega ao contraste mínimo com o branco."""
+    out = color
+    for pct in range(99, -1, -1):
+        if white_contrast(out) >= minimum:
+            break
+        out = "#" + "".join(f"{x * pct // 100:02x}" for x in _hex_rgb(color))
+    return out
+
+
+def brand_color_check(value: Any, minimum: float = BRAND_CONTRAST) -> tuple[str, str | None]:
     """'#1A2b3c' → ('#1a2b3c', None); inválida ou clara demais para botão de texto branco → ('', motivo)."""
     import re as _re
     v = str(value or "").strip()
@@ -168,21 +191,27 @@ def brand_color_check(value: Any) -> tuple[str, str | None]:
     if not _re.fullmatch(r"#?[0-9a-fA-F]{6}", v):
         return "", f"general.brand_color: '{v}' — use #RRGGBB (ex.: #e4007c)"
     v = "#" + v.lstrip("#").lower()
-    rgb = tuple(int(v[i:i + 2], 16) for i in (1, 3, 5))
-    contrast = 1.05 / (_lum(rgb) + 0.05)            # contra o texto branco dos botões
-    if contrast < 3:
-        return "", (_("general.brand_color: {v} é clara demais (contraste {contrast:.1f}:1 com o texto branco dos botões; mínimo 3:1) — escolha um tom mais escuro", v=v, contrast=contrast))
+    contrast = white_contrast(v)
+    if contrast < minimum:
+        # trunca: 4,46 não pode aparecer como "4.5:1" ao lado do mínimo
+        return "", _("general.brand_color: {v} é clara demais (contraste {contrast:.1f}:1 com o texto branco dos botões; mínimo 4,5:1) — escolha um tom mais escuro, como {sugestao}", v=v, contrast=int(contrast * 10) / 10, sugestao=darken_to_contrast(v))
     return v, None
 
 
 def brand_colors(settings: dict[str, Any]) -> tuple[dict[str, str], str | None]:
-    """Cor da empresa para o tema claro e uma versão mais clara para o tema escuro (legível em fundo escuro)."""
-    c, why = brand_color_check((settings.get("general") or {}).get("brand_color"))
+    """Cor da empresa para o tema claro e uma versão mais clara para o tema escuro (legível em fundo escuro).
+
+    Cor gravada antes do mínimo de 4,5:1 (contraste entre 3 e 4,5) continua valendo, escurecida até o mínimo no tema
+    claro; volta também o aviso. Abaixo de 3:1 ou inválida: sem cor, com o motivo.
+    """
+    c, why = brand_color_check((settings.get("general") or {}).get("brand_color"), BRAND_CONTRAST_OLD)
     if not c:
         return {}, why
-    rgb = [int(c[i:i + 2], 16) for i in (1, 3, 5)]
-    dark = "#" + "".join(f"{round(x + (255 - x) * 0.45):02x}" for x in rgb)
-    return {"color": c, "color_dark": dark}, None
+    dark = "#" + "".join(f"{round(x + (255 - x) * 0.45):02x}" for x in _hex_rgb(c))
+    light = darken_to_contrast(c)
+    if light != c:
+        why = _("general.brand_color: {v} tem menos de 4,5:1 de contraste com o texto branco dos botões; em uso no tema claro: {color}", v=c, color=light)
+    return {"color": light, "color_dark": dark}, why
 
 
 # ---------------------------------------------------------------------------------------------- temas de cores

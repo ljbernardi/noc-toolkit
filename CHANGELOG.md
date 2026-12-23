@@ -18,6 +18,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.16.1] - 2026-12-23
+
+### Alterado
+- **Cor da empresa com contraste WCAG 2.2 AA:** o mínimo com o texto branco dos botões passou de 3:1 para 4,5:1
+  (`general.brand_color`, `identity --color`). A mensagem de recusa sugere o tom mais próximo que passa.
+- Cor já gravada com contraste entre 3:1 e 4,5:1 continua valendo, escurecida até o mínimo no tema claro (o
+  `settings.yaml` não muda). `identity` e `check-config` mostram o aviso com o tom em uso. O tema escuro não muda, e
+  os temas Padrão, Rosa, Roxo e Azul já passavam.
+
+### Corrigido
+- Painel PHP no tema escuro: o botão principal da janela *Gerar PDF* tinha texto branco sobre azul claro (2,4:1).
+  Agora o texto é escuro (8:1), como no painel com login.
+
 ## [1.16.0] - 2026-12-22
 
 ### Adicionado
