@@ -258,3 +258,17 @@ def test_brand_color_wcag_aa(tmp_path):
     assert f"Cor:        {fixed}" in out and "[AVISO] general.brand_color" in out
     out = _cli("check-config", cwd=tmp_path).stdout
     assert f"em uso no tema claro: {fixed}" in out and "usando a cor padrão" not in out
+
+
+def test_php_primary_button_contrast():
+    """Botão principal do painel PHP: texto legível (WCAG 2.2 AA) sobre a cor de destaque, no claro e no escuro."""
+    import re
+
+    from noc_toolkit.core.settings import BRAND_CONTRAST, _hex_rgb, _lum
+    src = (ROOT / "web" / "index.php").read_text(encoding="utf-8")
+    assert re.search(r"button\.primary\{background:var\(--accent\);[^}]*color:var\(--on-accent\)\}", src)
+    pairs = re.findall(r"--accent:(#[0-9a-f]{6});\s+--on-accent:(#[0-9a-f]{6});", src)
+    assert len(pairs) == 2                              # tema claro e escuro
+    for pair in pairs:
+        lo, hi = sorted(_lum(_hex_rgb(c)) for c in pair)
+        assert (hi + 0.05) / (lo + 0.05) >= BRAND_CONTRAST, pair

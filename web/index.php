@@ -868,12 +868,12 @@ ksort($tagsPresent);
   --bg:#f4f6f9; --panel:#ffffff; --text:#1b2230; --muted:#5e6a7b; --border:#dfe4eb; --head:#f8f9fb;
   --ok:#1d7f46; --ok-bg:#e5f5ec; --info:#245fc0; --info-bg:#e7effc;
   --warning:#9a5a00; --warning-bg:#fff1d9; --critical:#c02626; --critical-bg:#fde8e8; --accent:#1d4e89;
-  --series-1:#257de0;
+  --on-accent:#ffffff; --series-1:#257de0;
 }
 <?php /* tema: sem data-theme segue o sistema; data-theme="light"|"dark" fixa (botão no cabeçalho, igual aos relatórios) */
 $dark = '--bg:#0f141b; --panel:#171d26; --text:#e4e8ee; --muted:#93a0b1; --border:#29323f; --head:#1c2430;
         --ok:#4cc38a; --ok-bg:#14301f; --info:#6ea8ff; --info-bg:#16243d;
-        --warning:#f0a43a; --warning-bg:#382811; --critical:#ff6b6b; --critical-bg:#3b1818; --accent:#6ea8ff; --series-1:#338ced;'; ?>
+        --warning:#f0a43a; --warning-bg:#382811; --critical:#ff6b6b; --critical-bg:#3b1818; --accent:#6ea8ff; --on-accent:#0b0f14; --series-1:#338ced;'; ?>
 :root{color-scheme:light dark}
 :root[data-theme=light]{color-scheme:light}
 @media (prefers-color-scheme: dark){ :root:not([data-theme=light]){ <?= $dark ?> } }
@@ -959,7 +959,7 @@ dialog#execdlg::backdrop{background:rgba(0,0,0,.45)}
 #pdfdlg .chk{font-weight:400}
 #pdfdlg .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 #pdfdlg .btns button{padding:7px 14px;border-radius:8px;border:1px solid var(--border);background:var(--panel);color:var(--text);cursor:pointer;font:inherit}
-#pdfdlg .btns button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#pdfdlg .btns button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 #pdfdlg .btns button:disabled{opacity:.6;cursor:wait}
 body.tv{font-size:17px}
 body.tv main{max-width:none;padding:22px 34px}

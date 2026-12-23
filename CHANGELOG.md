@@ -27,6 +27,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
   `settings.yaml` não muda). `identity` e `check-config` mostram o aviso com o tom em uso. O tema escuro não muda, e
   os temas Padrão, Rosa, Roxo e Azul já passavam.
 
+### Corrigido
+- Painel PHP no tema escuro: o botão principal da janela *Gerar PDF* tinha texto branco sobre azul claro (2,4:1).
+  Agora o texto é escuro (8:1), como no painel com login.
+
 ## [1.16.0] - 2026-12-22
 
 ### Adicionado
