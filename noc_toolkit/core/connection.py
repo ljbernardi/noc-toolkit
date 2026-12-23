@@ -230,6 +230,20 @@ class SSHSession:
         return out
 
 
+    def recover(self, timeout: float = 20.0) -> bool:
+        """Depois de um comando sem resposta: Ctrl-C interrompe a saída (ou sai do paginador) e a sessão volta ao
+        prompt. False = o prompt não voltou, a sessão não serve para os próximos comandos."""
+        base = getattr(self.conn, "base_prompt", "") or ""
+        if not base:
+            return False
+        try:
+            self.conn.write_channel("\x03")
+            self.conn.read_until_pattern(pattern=re.escape(base) + r"[^\n]*[>\]#%]\s*$", read_timeout=timeout)
+            return base in self.conn.find_prompt()
+        except Exception as exc:          # noqa: BLE001 — quem chamou decide com o erro original
+            log.debug("%s: a sessão não voltou ao prompt depois do Ctrl-C: %s", self.device.name, exc)
+            return False
+
     def _run_paged(self, command: str) -> str:
         """Comando que pode parar perguntando "Are you sure to display next [Y/N]" (Huawei, ex.:
         display radius-server configuration): responde "y" e junta as páginas. Outra pergunta [Y/N] recebe
@@ -314,6 +328,11 @@ def auth_failure_text(exc: BaseException) -> str:
     return _("Falha de autenticação: {text} ({tail})", text=text, tail=tail)
 
 
+def is_read_timeout(exc: BaseException) -> bool:
+    """O equipamento não mostrou o prompt (ou o eco do comando) no tempo limite, com a conexão ainda aberta."""
+    return type(exc).__name__ == "ReadTimeout" or "pattern not detected" in str(exc).lower()
+
+
 def classify_error(exc: BaseException, stage: str = "") -> str:
     """Mensagem curta para o relatório. `stage` vazio = falhou ao abrir a sessão (conexão, login, preparação
     da sessão — enable, paginação); preenchido = falhou durante um comando, com a sessão já aberta."""
@@ -351,7 +370,7 @@ def classify_error(exc: BaseException, stage: str = "") -> str:
             return _("Login aceito, mas a senha do enable foi recusada — configure 'enable_password_env' no perfil "
                      "de credencial (settings.yaml) com a senha de enable do equipamento")
         return _("Login aceito, mas o modo enable foi recusado — rode com -v para ver o diálogo")
-    if name == "ReadTimeout" or "pattern not detected" in low:
+    if is_read_timeout(exc):
         if stage:
             return _("Sessão aberta, mas o equipamento parou de responder durante {stage} — saída muito grande "
                      "(aumente ssh.read_timeout) ou prompt diferente do esperado; rode com -v para ver o diálogo",

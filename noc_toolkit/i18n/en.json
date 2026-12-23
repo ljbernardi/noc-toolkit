@@ -2550,6 +2550,7 @@
  "reinício/recarga registrado no log em {last}: {text_}": "restart/reload recorded in the log at {last}: {text_}",
  " — o equipamento não informou o horário do pico": " — the device did not report the peak time",
  "{used_pct:.0f}% ≥ limite crítico {crit:.0f}%": "{used_pct:.0f}% ≥ critical limit {crit:.0f}%",
+ "o equipamento não terminou de responder em {secs:.0f} s; este item não foi verificado e o resto da coleta seguiu": "the device did not finish responding within {secs:.0f} s; this item was not checked and the rest of the collection continued",
  "comando não suportado nesta versão ({err}); ajuste modules.system.commands.{platform}": "command not supported in this version ({err}); adjust modules.system.commands.{platform}",
  " — nas últimas {crit_h:g}h": " — in the last {crit_h:g}h",
  "{used_pct:.0f}% ≥ limite de alerta {warn:.0f}%": "{used_pct:.0f}% ≥ warning limit {warn:.0f}%",
@@ -3667,6 +3668,8 @@
  " (inválido: {bad})": " (invalid: {bad})",
  "_log": {
   "%s: %r pediu confirmação; respondendo %s": "%s: %r asked for confirmation; answering %s",
+  "%s: '%s' sem resposta; a coleta segue sem ele": "%s: '%s' got no response; the collection continues without it",
+  "%s: a sessão não voltou ao prompt depois do Ctrl-C: %s": "%s: the session did not return to the prompt after Ctrl-C: %s",
   "%s: '%s' falhou: %s": "%s: '%s' failed: %s",
   "%s: SSH ainda depende de SHA-1 (%s)": "%s: SSH still depends on SHA-1 (%s)",
   "%s: a chave apresentada pelo jump host %s NÃO confere com a que o jump host conhece — não foi aceita": "%s: the key presented through jump host %s does NOT match the one the jump host knows — not accepted",

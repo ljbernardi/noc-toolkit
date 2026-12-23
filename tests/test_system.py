@@ -98,6 +98,7 @@ def test_kinds_and_errors():
 
 
 @pytest.mark.parametrize("cmd", ["display cpu-usage", "dir", "dir bootflash:", "show log messages | last 300",
+                                 "show log messages | last 300 | no-more",
                                  "show processes cpu | include CPU utilization", "show log | nomore"])
 def test_system_commands_allowed(cmd):
     assert_read_only(cmd)
@@ -143,8 +144,8 @@ def test_window_and_checks():
     s = load_settings(None)
     m.configure(argparse.Namespace(check=["cpu", "logs"], hours=2, demo=True), s)
     dev = Device("R", "1.1.1.1", "juniper")
-    assert m.commands_for(dev, s) == ["show chassis routing-engine | display xml", "show log messages | last 300"]
-    data = m.parse(dev, {"show log messages | last 300": sample("juniper_messages.txt")})
+    assert m.commands_for(dev, s) == ["show chassis routing-engine | display xml", "show log messages | last 300 | no-more"]
+    data = m.parse(dev, {"show log messages | last 300 | no-more": sample("juniper_messages.txt")})
     m.evaluate(dev, data, s)
     assert all(e.timestamp >= datetime(2026, 12, 6, 7, 30) for e in data["log_window"])
 

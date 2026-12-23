@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Any, Callable
 
 from . import mgmtplane, overrides, savedconfig
-from .connection import classify_error
+from .connection import classify_error, is_read_timeout
 from .credentials import Credential
 from .models import Device, DeviceResult, Finding, RunResult, Severity
 from .i18n import msg as _
@@ -83,7 +83,16 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
             _record_ssh(dr, session)
             def run_cmd(cmd: str) -> None:
                 t = time.monotonic()
-                dr.raw_outputs[cmd] = session.run(cmd)
+                try:
+                    dr.raw_outputs[cmd] = session.run(cmd)
+                except Exception as exc:     # noqa: BLE001
+                    secs = time.monotonic() - t
+                    recover = getattr(session, "recover", None)
+                    if not (is_read_timeout(exc) and module.is_optional(cmd) and callable(recover) and recover()):
+                        raise
+                    log.warning("%s: '%s' sem resposta; a coleta segue sem ele", device.name, cmd)
+                    dr.skipped[cmd] = _("o equipamento não terminou de responder em {secs:.0f} s; este item não foi "
+                                        "verificado e o resto da coleta seguiu", secs=secs)
                 dr.timings[cmd] = round(time.monotonic() - t, 2)
                 log.debug("%s: '%s' em %.1f s", device.name, cmd, dr.timings[cmd])
 
@@ -128,6 +137,7 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
         try:
             dr.data = module.parse(device, dr.raw_outputs)
             dr.findings = module.evaluate(device, dr.data, settings)
+            dr.findings += [Finding(Severity.WARNING, device.name, c, why) for c, why in dr.skipped.items()]
             f = savedconfig.finding(device, dr.saved_config) if dr.saved_config else None
             if f:
                 dr.findings.append(f)

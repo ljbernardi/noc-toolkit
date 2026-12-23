@@ -114,6 +114,7 @@
     <div class="err">{{ r.error }}</div>
   {% else %}
     {% for sev, cmd, msg in r.data.get('notes', []) %}<div class="note {{ sev.css }}"><b class="mono">{{ cmd }}</b>: {{ msg }}</div>{% endfor %}
+    {% for cmd, why in r.skipped.items() %}<div class="note warning"><b class="mono">{{ cmd }}</b>: {{ why }}</div>{% endfor %}
     {% if r.data.get('unparsed') %}
     <details class="unparsed"><summary>{{ _("Saída bruta dos comandos não reconhecidos ({unparsed}) — envie para ajustar o leitor", unparsed=r.data.unparsed|length) }}</summary>
     {% for cmd, out in r.data.unparsed.items() %}<div class="mono"><b>{{ cmd }}</b>{% if r.timings and r.timings.get(cmd) is not none %} <span class="muted small">{{ '%.1f'|format(r.timings[cmd]) }} s</span>{% endif %} {{ sample_link(r, cmd, out) }}</div><pre>{{ out }}</pre>{% endfor %}
