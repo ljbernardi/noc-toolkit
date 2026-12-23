@@ -2,16 +2,16 @@
 name: NOC Automation Toolkit
 description: Painel e relatórios de health check de rede, com a severidade em primeiro plano.
 colors:
-  accent: "#1a73e8"
+  accent: "#1967d2"
   on-accent: "#ffffff"
   bg: "#f4f6f9"
   card: "#ffffff"
   fg: "#1d2430"
   muted: "#5f6b7a"
   line: "#e1e6ee"
-  ok: "#1e8e3e"
+  ok: "#1b7a43"
   ok-bg: "#e6f4ea"
-  warn: "#b06000"
+  warn: "#9a5a00"
   warn-bg: "#fef3e0"
   crit: "#c5221f"
   crit-bg: "#fce8e6"
@@ -148,7 +148,7 @@ components:
 
 ## Overview
 
-Registro do visual que existe no código na v1.16.1. Não é proposta de redesenho. O contexto de produto está no
+Registro do visual que existe no código. Não é proposta de redesenho. O contexto de produto está no
 [PRODUCT.md](PRODUCT.md).
 
 A interface é uma ferramenta de turno: fundo neutro, quadros brancos com borda fina, texto de 14 px e tabelas densas. A
@@ -188,9 +188,9 @@ As quatro são iguais em todos os temas, exceto `info`, que acompanha o tema.
 | Severidade | Rótulo | Painel: claro / escuro | Relatórios e PHP: claro / escuro |
 |---|---|---|---|
 | critical | CRÍTICO | `#c5221f` / `#f2716c` | `#c02626` / `#ff6b6b` |
-| warning | ALERTA | `#b06000` / `#f0a945` | `#9a5a00` / `#f0a43a` |
+| warning | ALERTA | `#9a5a00` / `#f0a945` | `#9a5a00` / `#f0a43a` |
 | info | INFO | `#1967d2` / `#7cacf8` | `#245fc0` / `#6ea8ff` |
-| ok | OK | `#1e8e3e` / `#57bb6f` | `#1d7f46` / `#4cc38a` |
+| ok | OK | `#1b7a43` / `#57bb6f` | `#1b7a43` / `#4cc38a` |
 
 Os fundos (`*-bg`) nos relatórios e no PHP: crítico `#fde8e8` / `#3b1818`, alerta `#fff1d9` / `#382811`, info `#e7effc` /
 `#16243d`, OK `#e5f5ec` / `#14301f`.
@@ -408,16 +408,12 @@ de tags (`tag_picker`), com busca acima de 8 opções. Filtros ficam recolhidos 
 
 ## Lacunas conhecidas
 
-Medidas sobre os valores acima, na v1.16.1. A meta é 4,5:1 para texto normal e 3:1 para borda de campo. Não é uma
-auditoria completa.
+A meta é 4,5:1 para texto normal e 3:1 para borda de campo. Não é uma auditoria completa.
 
-| Onde | Contraste |
-|---|---|
-| Painel, claro: texto OK sobre `ok-bg` (pílula e aviso) | 3,70:1 |
-| Painel, claro: texto ALERTA sobre `warn-bg` (pílula e aviso) | 4,23:1 |
-| Painel, claro, tema Padrão: link `accent` direto sobre `bg` | 4,16:1 |
-| Relatórios e PHP, claro: texto OK sobre `ok-bg` | 4,45:1 |
-| Painel, claro: borda de campo (`line`) sobre `card`, conforme o tema | 1,25:1 a 1,32:1 |
+- **Borda de campo:** no painel, em modo claro, `line` sobre `card` fica entre 1,25:1 e 1,32:1, conforme o tema.
+- **Cor da empresa:** o mínimo de 4,5:1 é medido contra o branco. No modo claro, um tom no limite fica em 4,16:1 quando
+  usado em link direto sobre `bg`.
+- **Tons diferentes:** no modo claro, o verde e o laranja são os mesmos no painel e nos relatórios. O vermelho, o `info`,
+  os fundos de severidade e todo o modo escuro ainda diferem um pouco.
 
-As cores têm valores um pouco diferentes entre o painel e os relatórios (o OK claro é `#1e8e3e` num e `#1d7f46` no outro).
-O mesmo estado muda levemente de tom ao abrir um relatório.
+`tests/test_contrast.py` confere o contraste das severidades e do link nos temas, claro e escuro.

@@ -219,7 +219,7 @@ def brand_colors(settings: dict[str, Any]) -> tuple[dict[str, str], str | None]:
 # traduzidas para as variáveis do painel (--card, --fg, --line) e dos relatórios (--panel, --text, --border).
 COLOR_THEMES: dict[str, dict[str, Any]] = {
     "padrao": {"label": N_("Padrão"), "hint": N_("azul do NOC Toolkit"), "light": {}, "dark": {},
-               "swatch": ("#f4f6f9", "#ffffff", "#1a73e8", "#0f141b", "#171e27", "#6ea8fe")},
+               "swatch": ("#f4f6f9", "#ffffff", "#1967d2", "#0f141b", "#171e27", "#6ea8fe")},
     "rosa": {"label": N_("Rosa"), "hint": N_("tons de rosa/magenta"),
              "light": {"bg": "#fbf6f9", "surface": "#ffffff", "text": "#2a1a22", "muted": "#7a5d6b",
                        "line": "#f0dbe5", "head": "#fdf0f6", "accent": "#c2185b", "info": "#ad1457",

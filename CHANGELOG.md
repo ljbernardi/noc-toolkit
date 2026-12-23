@@ -11,6 +11,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Corrigido
+- **Contraste WCAG 2.2 AA no tema claro:** o verde de OK (`#1b7a43`) e o laranja de ALERTA (`#9a5a00`) passam a ser os
+  mesmos no painel com login, nos relatórios e no painel PHP, com pelo menos 4,5:1 sobre o fundo da pílula. No painel
+  com login, o azul do tema Padrão (`#1967d2`) agora chega a 4,5:1 também nos links sobre o fundo da página. O tema
+  escuro não muda.
+
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.

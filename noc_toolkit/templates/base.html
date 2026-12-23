@@ -14,7 +14,7 @@
 <style>
 :root{
   --bg:#f4f6f9; --panel:#ffffff; --text:#1b2230; --muted:#5e6a7b; --border:#dfe4eb; --head:#f8f9fb;
-  --ok:#1d7f46; --ok-bg:#e5f5ec; --info:#245fc0; --info-bg:#e7effc;
+  --ok:#1b7a43; --ok-bg:#e5f5ec; --info:#245fc0; --info-bg:#e7effc;
   --warning:#9a5a00; --warning-bg:#fff1d9; --critical:#c02626; --critical-bg:#fde8e8; --accent:#1d4e89;
 }
 {#- tema: sem data-theme segue o sistema; data-theme="light"|"dark" fixa (botão no cabeçalho) -#}
@@ -64,9 +64,9 @@ tr:last-child td{border-bottom:none}
 tr.sev-critical td{background:color-mix(in srgb,var(--critical-bg) 55%,transparent)}
 tr.sev-warning td{background:color-mix(in srgb,var(--warning-bg) 55%,transparent)}
 .mk-arrow{position:relative;display:inline-block;margin-left:4px;font-size:12px;font-weight:700;cursor:help;outline:none}
-.mk-arrow.up{color:var(--critical,#c5221f)}.mk-arrow.down{color:var(--ok,#188038)}
+.mk-arrow.up{color:var(--critical,#c5221f)}.mk-arrow.down{color:var(--ok,#1b7a43)}
 .mk-arrow[data-tip]:hover::after,.mk-arrow[data-tip]:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 4px);z-index:20;width:max-content;max-width:320px;white-space:normal;font-weight:400;font-size:12px;line-height:1.35;padding:6px 9px;border-radius:6px;background:#202124;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-.mk-note{margin-top:4px;font-size:12px;color:var(--warning,#b06000)}
+.mk-note{margin-top:4px;font-size:12px;color:var(--warning,#9a5a00)}
 .pill.neutral{background:transparent;color:inherit;opacity:.75}
 section.suppressed tr.sup td{opacity:.85}
 .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;border:1px solid}
@@ -113,7 +113,7 @@ p.small a,.mono{overflow-wrap:anywhere}
 @media screen and (min-width:1800px){html{zoom:1.1}}
 @media screen and (min-width:2400px){html{zoom:1.35}}
 @media screen and (min-width:3200px){html{zoom:1.75}}
-@media print{ *{-webkit-print-color-adjust:exact;print-color-adjust:exact} h2{break-after:avoid} :root{ --bg:#f4f6f9 !important; --panel:#fff !important; --text:#1b2230 !important; --muted:#5e6a7b !important; --border:#dfe4eb !important; --head:#f8f9fb !important; --ok:#1d7f46 !important; --ok-bg:#e5f5ec !important; --info:#245fc0 !important; --info-bg:#e7effc !important; --warning:#9a5a00 !important; --warning-bg:#fff1d9 !important; --critical:#c02626 !important; --critical-bg:#fde8e8 !important; --accent:#1d4e89 !important; color-scheme:light !important; } .toolbar{display:none} .theme-btn{display:none} details.device{break-inside:avoid} body{background:#fff} th{position:static} }
+@media print{ *{-webkit-print-color-adjust:exact;print-color-adjust:exact} h2{break-after:avoid} :root{ --bg:#f4f6f9 !important; --panel:#fff !important; --text:#1b2230 !important; --muted:#5e6a7b !important; --border:#dfe4eb !important; --head:#f8f9fb !important; --ok:#1b7a43 !important; --ok-bg:#e5f5ec !important; --info:#245fc0 !important; --info-bg:#e7effc !important; --warning:#9a5a00 !important; --warning-bg:#fff1d9 !important; --critical:#c02626 !important; --critical-bg:#fde8e8 !important; --accent:#1d4e89 !important; color-scheme:light !important; } .toolbar{display:none} .theme-btn{display:none} details.device{break-inside:avoid} body{background:#fff} th{position:static} }
 </style>
 {% if org is defined and org and org.css_report %}<style id="theme-org">{{ org.css_report|safe }}</style>{% elif org is defined and org and org.color %}<style id="theme-org">:root{--accent:{{ org.color }}}@media (prefers-color-scheme: dark){:root:not([data-theme=light]){--accent:{{ org.color_dark }}}}:root[data-theme=dark]{--accent:{{ org.color_dark }}}@media print{:root{--accent:{{ org.color }} !important}}</style>{% endif %}
 </head>
