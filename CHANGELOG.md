@@ -11,14 +11,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
-### Adicionado
-- **Filtro da tela Rede busca por tag:** o campo procura em equipamento, site e tags do inventário, incluindo as que vêm do
-  grupo e dos padrões. `regiao` acha `regiao-sul` e `regiao-norte`; `#regiao-sul` traz só quem tem exatamente essa tag.
-
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
 - [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
+
+---
+
+## [1.19.0] - 2026-12-23
+
+### Adicionado
+- **Filtro da tela Rede busca por tag:** o campo procura em equipamento, site e tags do inventário, incluindo as que vêm do
+  grupo e dos padrões. `regiao` acha `regiao-sul` e `regiao-norte`; `#regiao-sul` traz só quem tem exatamente essa tag.
 
 ---
 
