@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.19.3] - 2026-12-23
+
+### Corrigido
+- **Juniper: comando recusado por falta de permissão aparecia como "o equipamento parou de responder".** O Junos recusa a
+  linha palavra por palavra e a coleta esperava o eco até o tempo esgotar. Agora a recusa é reconhecida na hora e a
+  mensagem diz que falta permissão. No comando de logs do `system`, vira ALERTA e o resto da coleta segue na mesma sessão.
+- README: o usuário recomendado para Juniper usava a classe `read-only`, que não lê logs. O exemplo agora cria uma classe
+  com `allow-commands "show log"`.
+- Ctrl-C no Junos com o prompt vazio não mostra nada, e a coleta esperava 20 s à toa antes de seguir.
+
+---
+
 ## [1.19.2] - 2026-12-23
 
 ### Corrigido

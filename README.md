@@ -820,8 +820,11 @@ O relatório depende da frequência das verificações: rode `bgp`, `ospf-mpls`,
 
 **Juniper**
 ```
-set system login user noc-ro class read-only authentication ssh-ed25519 "ssh-ed25519 AAAA..."
+set system login class noc-toolkit permissions view
+set system login class noc-toolkit allow-commands "show log"
+set system login user noc-ro class noc-toolkit authentication ssh-ed25519 "ssh-ed25519 AAAA..."
 ```
+A classe pronta `read-only` só tem a permissão `view`, e o `show log` exige `trace`: com ela, o módulo `system` fica sem os logs (ALERTA "O equipamento recusou o comando"). O `allow-commands` libera só o `show log`, sem dar o resto da permissão `trace`.
 
 **Huawei VRP**
 ```
