@@ -35,7 +35,7 @@ MARKS_JS = r"""
     '.mk-hist div{font-size:12px;margin:3px 0;line-height:1.35}.mk-hist .n{color:var(--muted,#5e6a7b)}',
     '.mk-toast{position:fixed;right:18px;bottom:18px;z-index:60;max-width:360px;padding:10px 14px;border-radius:8px;',
     'background:var(--panel,#fff);color:var(--text,#1b2230);border:1px solid var(--border,#ccc);',
-    'border-left:4px solid var(--ok,#1d7f46);box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:13px;',
+    'border-left:4px solid var(--ok,#1b7a43);box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:13px;',
     'transition:opacity .3s,transform .3s}.mk-toast.out{opacity:0;transform:translateY(8px)}',
     '.mk-toast.err{border-left-color:var(--critical,#c02626)}',
     '.mk-toast button{margin-left:10px;font:inherit;font-weight:600;background:none;border:0;padding:0;cursor:pointer;',
