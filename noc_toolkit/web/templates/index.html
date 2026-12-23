@@ -13,7 +13,7 @@
 {% if nd %}{% from "_matrix.html" import matrix, headline, subline, legend with context %}
 <div class="net"><div class="net-l">
 <div><h1>{{ headline(net) }}</h1><p class="net-sub">{{ subline(net) }}</p></div>
-<form class="net-f" hidden><input type="search" id="net-q" placeholder='{{ _s("Equipamento ou site") }}' aria-label='{{ _s("Filtrar por equipamento ou site") }}'><label><input type="checkbox" id="net-only"> {{ _("Só com problema") }}</label></form>
+<form class="net-f" hidden><input type="search" id="net-q" placeholder='{{ _s("Equipamento, site ou tag") }}' aria-label='{{ _s("Filtrar por equipamento, site ou tag") }}' title='{{ _s("#regiao-sul busca só a tag exata") }}'><label><input type="checkbox" id="net-only"> {{ _("Só com problema") }}</label></form>
 <p id="net-none" class="muted" hidden>{{ _("Nenhum equipamento com esse filtro.") }}</p>
 {% for G in net.groups if G.id == 'core' %}<section aria-label="{{ G.title }}">{{ matrix(G, True, nd.name, nc.col) }}</section>{% endfor %}
 {% if net.groups|rejectattr('id', 'equalto', 'core')|list %}<div class="net-g">{% for G in net.groups if G.id != 'core' %}<section><h2>{{ G.title }}</h2>{{ matrix(G, True, nd.name, nc.col) }}</section>{% endfor %}</div>{% endif %}

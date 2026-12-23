@@ -138,6 +138,20 @@ def test_home_and_detail(panel):
     assert "1 crítico em" in tv and 'a class="cell' not in tv
 
 
+def test_filter_gets_device_and_group_tags(panel):
+    """O filtro da tela Rede procura nas tags do inventário, somadas às do grupo; a TV não tem filtro nem tags."""
+    _app, login, dev, _name, root = panel
+    inv = root / "inventory/devices.yaml"
+    s = inv.read_text(encoding="utf-8")
+    inv.write_text(s.replace(f"- name: {dev}\n", f"- name: {dev}\n    tags: [Regiao-Sul]\n", 1), encoding="utf-8")
+    group = load_inventory(inv)[0].tags
+    assert "Regiao-Sul" in group and "transito" in group
+    c = login("admin")
+    tags = re.search(r'data-tags="([^"]*)"', c.get("/").get_data(as_text=True)).group(1).split(",")
+    assert sorted(tags) == sorted(t.lower() for t in group)
+    assert "data-tags" not in c.get("/?tv=1").get_data(as_text=True)
+
+
 def test_mark_and_undo_from_detail(panel):
     app, login, dev, name, root = panel
     c = login("admin")
