@@ -6,7 +6,7 @@ Guia de uso do NOC Automation Toolkit no dia a dia: o que fazer em cada tela do 
 
 1. [Acesso ao painel](#1-acesso-ao-painel)
 2. [Rotina do turno](#2-rotina-do-turno)
-3. [Início: última leitura e totais](#3-início-última-leitura-e-totais)
+3. [Rede: última leitura e totais](#3-rede-última-leitura-e-totais)
 4. [Relatórios](#4-relatórios)
 5. [Tratativas](#5-tratativas)
 6. [Rodar uma coleta](#6-rodar-uma-coleta)
@@ -33,7 +33,7 @@ Há dois perfis:
 
 Grupos (Configurações → Grupos) liberam módulos específicos para usuários de leitura, inclusive a permissão de executar coletas.
 
-Em **Minha conta** (clique no seu nome, no topo) você troca a senha, ativa o 2FA, escolhe o **idioma** e o tema de cores e vê as **sessões abertas** da sua conta, com **Encerrar as outras sessões** (use se esqueceu o painel aberto em outro computador). **Sair** encerra a sessão no servidor na hora. Cada função do painel tem um limite de pedidos por minuto: a mensagem "muitos pedidos para esta função" diz quantos segundos esperar (ajuste em `web.rate_limit`). O botão Automático/Claro/Escuro troca o modo de cor e **modo TV** abre a visão para a tela de parede do NOC.
+Em **Minha conta** (clique no seu nome, no topo) você troca a senha, ativa o 2FA, escolhe o **idioma** e o tema de cores e vê as **sessões abertas** da sua conta, com **Encerrar as outras sessões** (use se esqueceu o painel aberto em outro computador). **Sair** encerra a sessão no servidor na hora. Cada função do painel tem um limite de pedidos por minuto: a mensagem "muitos pedidos para esta função" diz quantos segundos esperar (ajuste em `web.rate_limit`). O botão **Tema automático/claro/escuro** troca o modo de cor e **Modo TV** abre a visão para a tela de parede do NOC.
 
 Idioma: o painel está em português (Brasil) e inglês. Cada usuário escolhe o seu em **Minha conta → Idioma**; na tela de login, os links no rodapé trocam o idioma e, sem escolha, vale o do navegador. Quem não escolheu usa o padrão do sistema (`general.language` no `config/settings.yaml`). Os relatórios são gravados no padrão do sistema e, abertos no painel, aparecem no seu idioma, com as descrições dos problemas traduzidas (o arquivo baixado e o PDF ficam no idioma em que o relatório foi gerado); numa agenda, o campo **Idioma dos relatórios** troca o idioma só daquela tarefa. As datas seguem o idioma do usuário (painel) ou do relatório.
 
@@ -43,24 +43,40 @@ Perdeu o celular do 2FA: peça a um administrador **Redefinir 2FA** em Configura
 
 ## 2. Rotina do turno
 
-1. Abra o **Início** e veja os avisos do topo (host key trocada, agenda que não rodou, falhas de autenticação). Eles têm prioridade.
-2. Na aba **Última leitura**, confira os módulos com crítico ou alerta e o horário da última execução de cada um. Uma execução antiga indica agenda parada.
-3. Abra **Equipamentos → Relatório**, filtre pelo que interessa (tag, módulo) e trabalhe a lista "Problemas da última leitura".
-4. Para cada problema tratado, use **Tratar ▾** no relatório (resolvido, ignorar ou alterar criticidade). Veja a seção 5.
+1. Abra **Rede** (a tela inicial) e veja os avisos do topo (host key trocada, agenda que não rodou, falhas de autenticação). Eles têm prioridade.
+2. Na aba **Última leitura**, percorra a matriz: vermelho é crítico, amarelo é alerta e preto é equipamento sem leitura. A bolinha na célula indica leitura com mais de 24 h, sinal de agenda parada.
+3. Clique na célula para ver os problemas ao lado. Para trabalhar por tag ou módulo, abra **Relatórios** e use a lista "Problemas da última leitura".
+4. Para cada problema tratado, use **Tratar** no painel lateral ou **Tratar ▾** no relatório (resolvido, ignorar ou alterar criticidade). Veja a seção 5.
 5. Se houver equipamento em **Falhas de autenticação**, teste de novo depois de corrigir a credencial (seção 10).
-6. Precisou confirmar uma correção na hora: rode uma coleta só daquele equipamento (seção 6).
+6. Precisou confirmar uma correção na hora: use **Coletar só este equipamento** no painel lateral, ou a tela Coletas (seção 6).
 
-## 3. Início: última leitura e totais
+## 3. Rede: última leitura e totais
 
-O Início tem duas abas.
+A tela inicial tem duas abas.
 
-**Última leitura** mostra quantos relatórios existem, quantos foram gerados nas últimas 24 h, a última execução de cada módulo e os relatórios por dia dos últimos 14 dias.
+**Última leitura** mostra uma matriz com um equipamento por linha e um protocolo por coluna, montada com a última leitura de cada equipamento. OLT, BNG e CGNAT têm tabelas próprias.
+
+| Célula | Significado |
+|---|---|
+| Vermelha | Há problema crítico |
+| Amarela | Há alerta e nenhum crítico |
+| Só o texto | Lida e sem problema |
+| Preta, "sem leitura" | O SSH ou a coleta falhou |
+| Só o contorno | Todos os problemas já foram tratados; aguarda a próxima coleta |
+| Com bolinha | Leitura com mais de 24 h |
+| Vazia | O módulo não leu esse equipamento |
+
+Fração é sessão ativa sobre o total (11/14 em BGP: 11 de 14 estabelecidas). Número sozinho é quantidade de problemas. O campo de busca filtra por equipamento ou site e **Só com problema** esconde as linhas normais.
+
+Clique numa célula para abrir o painel lateral, com os problemas daquele equipamento naquele protocolo. Nele dá para **Tratar** cada problema, **Desfazer**, **Abrir relatório** no ponto do equipamento e **Coletar só este equipamento**: o andamento aparece ali mesmo e a matriz se atualiza no fim. Tratar e coletar dependem da mesma permissão das telas Tratativas e Coletas. O endereço da página guarda a célula aberta, então o link pode ser enviado a um colega.
+
+Abaixo da matriz ficam a última execução de cada módulo, os relatórios por dia dos últimos 14 dias e as coletas recentes.
 
 **Totais do servidor** soma todos os problemas (crítico e alerta) dos relatórios guardados, por tag, equipamento e módulo. Use o quadro **Filtros** para limitar por tags, período (últimos N dias) e situação. A leitura dos relatórios roda em segundo plano; se os números parecerem atrasados, um administrador pode usar **Ler os pendentes agora** em Configurações → Desempenho.
 
 ## 4. Relatórios
 
-Menu **Equipamentos → Relatório**.
+Menu **Relatórios**.
 
 Todos os filtros ficam no quadro recolhido **Filtros e busca** (clique no título para abrir). Campos:
 
@@ -76,7 +92,7 @@ Relatórios com mais de 90 dias (padrão de `general.archive_after_days`) viram 
 
 ## 5. Tratativas
 
-Marque um problema pelo botão **Tratar ▾** no relatório aberto pelo painel. A marcação vale para o mesmo problema no mesmo equipamento e é aplicada na próxima execução do módulo.
+Marque um problema pelo botão **Tratar** no painel lateral da tela Rede ou **Tratar ▾** no relatório aberto pelo painel. A marcação vale para o mesmo problema no mesmo equipamento e é aplicada na próxima execução do módulo.
 
 | Marcação | Efeito na próxima execução |
 |---|---|
@@ -84,11 +100,11 @@ Marque um problema pelo botão **Tratar ▾** no relatório aberto pelo painel. 
 | Ignorar | Sai da contagem e aparece no fim do relatório em *Problemas Suprimidos/Ignorados* até a marcação ser removida. |
 | Alterar criticidade | Muda a criticidade só naquele equipamento; o relatório mostra ▲ ou ▼ e quem alterou. |
 
-O menu **Equipamentos → Tratativas** lista as marcações ativas e as não validadas; **Todas (histórico)** mostra também as encerradas. Use **Remover** para desfazer uma marcação.
+O menu **Tratativas** lista as marcações ativas e as não validadas; **Todas (histórico)** mostra também as encerradas. Use **Remover** para desfazer uma marcação.
 
 ## 6. Rodar uma coleta
 
-Menu **Equipamentos → Coletas** (acesso total ou grupo com permissão de executar).
+Menu **Coletas** (acesso total ou grupo com permissão de executar).
 
 1. Escolha o **Módulo**: bgp, ospf-mpls, system, environment, gpon, bng ou cgnat.
 2. Selecione os alvos: Tags, Equipamentos (nomes), Função, Plataforma, Site ou Credencial. Sem filtro, roda em todos os equipamentos do módulo.
@@ -172,7 +188,7 @@ general:
   schedule_queue_minutes: 30
 ```
 
-**Execuções das agendas** mostra o histórico com resultado (ok, alerta, erro, pulada) e o motivo. Agenda que deveria ter rodado e não rodou aparece como aviso no Início.
+**Execuções das agendas** mostra o histórico com resultado (ok, alerta, erro, pulada) e o motivo. Agenda que deveria ter rodado e não rodou aparece como aviso na tela Rede.
 
 ## 12. Administração
 
@@ -185,7 +201,7 @@ Itens do menu Configurações visíveis só para acesso total.
 | Identificação da Empresa | Nome do provedor, setor, logotipos (claro e escuro), favicon e tema de cores do painel, dos relatórios e do modo TV. |
 | Desempenho | Conexões SSH simultâneas das coletas, threads do painel e processos de leitura dos Totais. |
 | Sistema (settings.yaml) | Edita as opções do `config/settings.yaml` com prévia das mudanças e histórico de versões para restaurar. Campo em branco usa o padrão. |
-| Backup | Duas abas. *Backup*: **Gerar backup agora**, backup automático local (diário ou semanal, horário e quantos manter; instala no cron) e envio automático para servidor externo por FTP/FTPS, SFTP, SCP ou Amazon S3 (com **Testar envio**; no FTPS o certificado é conferido, e um autoassinado é fixado com **Confiar neste certificado**), opcionalmente cifrado (AES-256-GCM; guarde a senha de criptografia fora do servidor); **Cifrar os backups locais** faz os backups de `state/backups` saírem como `.tar.gz.enc` com a mesma senha; a lista permite baixar, enviar e apagar. *Restauração*: restaurar um backup do servidor, do servidor externo (**Listar** e **Baixar e restaurar**) ou de um arquivo, inclusive `.tar.gz.enc` (digitando RESTAURAR e sua senha). Do servidor externo, backup sem criptografia é recusado quando a senha de criptografia está configurada (sem ela, só marcando **Restaurar mesmo sem criptografia**), e o `web/config.php` nunca vem de lá; nas outras restaurações ele só volta com **Restaurar também web/config.php** marcado. Falha ou atraso do backup automático aparece como aviso no Início. Na aba Restauração, o **teste de restauração** (manual ou periódico) baixa o backup, decifra e confere tudo sem restaurar; se falhar, abre um alarme vermelho para todos os administradores, que fica até alguém reconhecer e depois aguarda um teste com sucesso. O backup contém segredos: guarde com cuidado. |
+| Backup | Duas abas. *Backup*: **Gerar backup agora**, backup automático local (diário ou semanal, horário e quantos manter; instala no cron) e envio automático para servidor externo por FTP/FTPS, SFTP, SCP ou Amazon S3 (com **Testar envio**; no FTPS o certificado é conferido, e um autoassinado é fixado com **Confiar neste certificado**), opcionalmente cifrado (AES-256-GCM; guarde a senha de criptografia fora do servidor); **Cifrar os backups locais** faz os backups de `state/backups` saírem como `.tar.gz.enc` com a mesma senha; a lista permite baixar, enviar e apagar. *Restauração*: restaurar um backup do servidor, do servidor externo (**Listar** e **Baixar e restaurar**) ou de um arquivo, inclusive `.tar.gz.enc` (digitando RESTAURAR e sua senha). Do servidor externo, backup sem criptografia é recusado quando a senha de criptografia está configurada (sem ela, só marcando **Restaurar mesmo sem criptografia**), e o `web/config.php` nunca vem de lá; nas outras restaurações ele só volta com **Restaurar também web/config.php** marcado. Falha ou atraso do backup automático aparece como aviso na tela Rede. Na aba Restauração, o **teste de restauração** (manual ou periódico) baixa o backup, decifra e confere tudo sem restaurar; se falhar, abre um alarme vermelho para todos os administradores, que fica até alguém reconhecer e depois aguarda um teste com sucesso. O backup contém segredos: guarde com cuidado. |
 | Firewall da aplicação | Bloquear IP ou rede, lista branca, bloqueio por país e falhas de login das últimas 24 h. |
 | Auditoria | Aba *Alterações no painel*: quem fez o quê, encadeado por SHA-256 e sem como apagar. Aba *Logs de execução*: logs das coletas e da saída do cron, com filtros de tag, equipamento, IP, palavras-chave e nível. Nas duas abas: baixar o arquivo completo ou exportar o resultado do filtro (TXT ou CSV). Os logs são gravados em português; com o painel em outro idioma, as mensagens aparecem traduzidas na tela (o mouse sobre a mensagem mostra o texto gravado). Na aba de alterações, cada ação aparece com um rótulo no idioma (o mouse mostra a chave gravada). |
 
@@ -232,7 +248,7 @@ sudo systemctl restart noc-toolkit-web
 | "Senha do perfil X não encontrada" | Grave a senha do perfil em Credenciais (ou `noc-toolkit keyring-set X`). |
 | Timeout ou porta SSH bloqueada | Teste ping e SSH a partir do servidor. Se o equipamento exige jump host, confira se ele está definido no cadastro. |
 | "Host key SSH trocada" | Siga a seção 10. Não aceite sem confirmar a troca. |
-| Agenda não rodou (aviso no Início) | Em Agendamentos, compare esperado e instalado; reinstale no cron. Veja a aba Saída das agendas em Auditoria → Logs de execução. |
+| Agenda não rodou (aviso na tela Rede) | Em Agendamentos, compare esperado e instalado; reinstale no cron. Veja a aba Saída das agendas em Auditoria → Logs de execução. |
 | Agenda marcada como *pulada* | Faltou vaga no limite de execuções simultâneas. Aumente o limite ou o tempo de fila, ou espalhe os horários. |
 | Totais do servidor desatualizados | Configurações → Desempenho → Ler os pendentes agora. |
 | Backup automático com ERRO na última execução | Veja a mensagem em Configurações → Backup e o `logs/backup.log`. No envio externo, use **Testar envio**; host key desconhecida pede **Confiar nesta chave**. |

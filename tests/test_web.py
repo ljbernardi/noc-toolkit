@@ -649,8 +649,8 @@ def test_dashboard_like_panel(inst):
     _report(rep, "system_health_20200101_000000_DEMO.html", "System Health Check", status="ok")
     c = login(app, "leitor", READ_PW)
     page = c.get("/").get_data(as_text=True)
-    assert "Relatórios disponíveis" in page and "1 de demonstração" in page and "Gerados nas últimas 24h" in page
-    assert "Módulos em CRÍTICO" in page and "Módulos em ALERTA" in page
+    assert "3 relatórios guardados, 1 de demonstração. 2 gerados nas últimas 24 h." in page
+    assert '<span class="pill critical">CRÍTICO</span>' in page and '<span class="pill warning">ALERTA</span>' in page
     assert "BGP Health Check" in page and "#su-pr-parana" in page and "há " in page or "agora" in page
     assert "Peers BGP sem descrição" in page and "IPv4 61 · IPv6 10 · em 18 equipamento(s)" in page
     assert "Interfaces ativas sem descrição" in page and "#sem-descricao" in page
@@ -701,21 +701,21 @@ def test_theme_per_user_and_tv(inst):
     _, app = inst
     c = login(app, "leitor", READ_PW)
     page = c.get("/relatorios").get_data(as_text=True)
-    assert 'data-theme="auto"' in page and "◐ Automático" in page and "modo TV" in page
+    assert 'data-theme="auto"' in page and "Tema automático" in page and "Modo TV" in page
     # ordem no menu: tipo de acesso → tema → modo TV → Sair
-    i_role, i_theme, i_tv, i_out = (page.index(">Leitura</span>"), page.index("◐ Automático"),
-                                    page.index("modo TV</a>"), page.index(">Sair</button>"))
+    i_role, i_theme, i_tv, i_out = (page.index(">Leitura</span>"), page.index("Tema automático"),
+                                    page.index("Modo TV</a>"), page.index(">Sair</button>"))
     assert i_role < i_theme < i_tv < i_out
     r = post(c, "/preferencias/tema", back="/relatorios")
     assert r.headers["Location"].endswith("/relatorios")
     assert 'data-theme="light"' in c.get("/relatorios").get_data(as_text=True)
     post(c, "/preferencias/tema")
-    assert "☾ Escuro" in c.get("/").get_data(as_text=True)
+    assert "Tema escuro" in c.get("/").get_data(as_text=True)
     assert 'data-theme="dark"' in login(app, "leitor", READ_PW).get("/").get_data(as_text=True)   # outro login
     assert 'data-theme="auto"' in login(app).get("/").get_data(as_text=True)                      # outro usuário
     assert post(c, "/preferencias/tema", theme="roxo").status_code == 400
     tv = c.get("/?tv=1&refresh=45").get_data(as_text=True)
-    assert 'class="tv"' in tv and 'content="45"' in tv and "sair do modo TV" in tv and "Últimos relatórios" in tv
+    assert 'class="tv"' in tv and 'content="45"' in tv and "sair do modo TV" in tv and "Última execução de cada módulo" not in tv
     assert 'data-theme="dark"' in tv and 'nav class="main"' not in tv
     assert 'data-theme="light"' in c.get("/?tv=1&theme=light").get_data(as_text=True)
     assert 'content="30"' in c.get("/?tv=1&refresh=5").get_data(as_text=True)
@@ -1056,7 +1056,7 @@ def test_failed_login_shows_no_menus(inst):
     r = c.post("/login", data={"csrf": tok(c.get("/login")), "user": "admins", "password": "errada"})
     page = r.get_data(as_text=True)
     assert r.status_code == 401 and "Usuário ou senha inválidos" in page
-    for x in ('id="mainnav"', 'class="navtoggle"', ">Configurações", "Gestão de equipamentos", ">Sair<", ">admins<", "modo TV"):
+    for x in ('id="mainnav"', 'class="navtoggle"', ">Configurações", "Gestão de equipamentos", ">Sair<", ">admins<", "Modo TV"):
         assert x not in page, x
     # 2FA errado: senha certa do admin, código errado
     c = app.test_client()
@@ -1184,8 +1184,8 @@ def test_identity_color_themes(inst):
     txt = cfg.read_text()
     assert "color_theme: roxo" in txt and "brand_color: '#e4007c'" not in txt
     home = c.get("/").get_data(as_text=True)
-    assert ":root{--bg:#f8f5fb;--card:#ffffff" in home and "--accent:#660099" in home
-    assert ":root[data-theme=dark]{--bg:#120d18" in home and "[data-theme=auto]{--bg:#120d18" in home
+    assert ":root{--bg:#d6d0dd;--card:#f5f2f8" in home and "--accent:#660099" in home
+    assert ":root[data-theme=dark]{--bg:#17131c" in home and "[data-theme=auto]{--bg:#17131c" in home
     assert re.search(r'value="roxo" data-css="[^"]*" checked', c.get("/identificacao").get_data(as_text=True))
     r = c.post("/identificacao", data={"csrf": c.csrf, "organization": "Prov X", "department": "NOC",
                                       "color_theme": "verde"}, follow_redirects=True)
@@ -1207,7 +1207,7 @@ def test_color_theme_css_and_report():
         assert "--panel:" in css and "--border:" in css and "[data-theme=light]" in css and "!important" in css
         assert "--card:" in theme_css(k, "panel")
     idt = identity({"general": {"color_theme": "azul", "brand_color": "#e4007c"}})
-    assert idt["theme"] == "azul" and not idt["color"] and "--accent:#0050a0" in idt["css_report"]
+    assert idt["theme"] == "azul" and not idt["color"] and "--accent:#004a94" in idt["css_report"]
 
 
 def test_home_totals_view(inst):
@@ -1230,9 +1230,9 @@ def test_home_totals_view(inst):
                                                ("warning", b.name, "Disco", "disco 91%")], [a.name, b.name])
     c = login(app)
     page = c.get("/").get_data(as_text=True)
-    assert "Última leitura</a>" in page and "Totais do servidor</a>" in page and "Relatórios disponíveis" in page
+    assert "Última leitura</a>" in page and "Totais do servidor</a>" in page and "Relatórios por dia" in page
     page = c.get("/?view=totais").get_data(as_text=True)
-    assert "Problemas diferentes" in page and ">2</div>" in page and "Relatórios disponíveis" not in page
+    assert "Problemas diferentes" in page and ">2</div>" in page and "Relatórios por dia" not in page
     assert f'<input type="checkbox" name="t" value="{ta}"' in page and 'class="tot-op" hidden' in page
     page = c.get(f"/?view=totais&t={ta}").get_data(as_text=True)
     assert a.name in page and "Filtro:" in page
@@ -1394,7 +1394,7 @@ def test_user_theme_dark_logo_and_live_preview(inst):
     assert "color_theme: azul" in txt and "logo_dark: config/logo_dark.svg" in txt
     home = c.get("/").get_data(as_text=True)
     assert 'class="logo lg-light"' in home and 'class="logo lg-dark"' in home and '<style id="theme-org">' in home
-    assert "--accent:#0050a0" in home
+    assert "--accent:#004a94" in home
     page = c.get("/identificacao").get_data(as_text=True)
     assert 'data-live-theme' in page and 'value="azul" data-css=":root{' in page and "theme-live" in \
         c.get("/static/app.js").get_data(as_text=True)
@@ -1403,7 +1403,7 @@ def test_user_theme_dark_logo_and_live_preview(inst):
     assert "Tema da empresa" in acc and "hoje: Azul" in acc and 'name="color_theme" value="" ' in acc
     post(c, "/preferencias/cores", color_theme="rosa")
     home = c.get("/").get_data(as_text=True)
-    assert "--accent:#c2185b" in home and "--accent:#0050a0" not in home
+    assert "--accent:#a01049" in home and "--accent:#004a94" not in home
     assert 'value="azul" data-css' in c.get("/identificacao").get_data(as_text=True)      # empresa segue azul
     rep = root / "reports"
     rep.mkdir(exist_ok=True)
@@ -1411,10 +1411,10 @@ def test_user_theme_dark_logo_and_live_preview(inst):
     (rep / name).write_text('<html><head><style id="theme-org">:root{--accent:#0050a0}</style></head>'
                             '<body><h1>System Health Check</h1></body></html>')
     doc = c.get(f"/relatorios/{name}").get_data(as_text=True)
-    assert '<style id="theme-user">' in doc and "--accent:#c2185b" in doc and "#0050a0" not in doc
+    assert '<style id="theme-user">' in doc and "--accent:#a01049" in doc and "#0050a0" not in doc
     assert "#0050a0" in (rep / name).read_text()                                     # arquivo não muda
     post(c, "/preferencias/cores", color_theme="")
-    assert "--accent:#0050a0" in c.get("/").get_data(as_text=True)
+    assert "--accent:#004a94" in c.get("/").get_data(as_text=True)
     r = c.post("/preferencias/cores", data={"csrf": c.csrf, "color_theme": "verde"})
     assert r.status_code == 400
     # remover o logotipo escuro
@@ -1510,11 +1510,11 @@ def test_theme_preview_tv_theme_update_notice(inst):
     # tema do modo TV: só na TV
     post(c, "/identificacao", organization="Prov X", department="NOC", color_theme="azul", tv_color_theme="rosa")
     assert "tv_color_theme: rosa" in (root / "config" / "settings.yaml").read_text()
-    assert "--accent:#c2185b" in c.get("/?tv=1").get_data(as_text=True)
+    assert "--accent:#a01049" in c.get("/?tv=1").get_data(as_text=True)
     home = c.get("/").get_data(as_text=True)
-    assert "--accent:#0050a0" in home and "--accent:#c2185b" not in home
+    assert "--accent:#004a94" in home and "--accent:#a01049" not in home
     post(c, "/preferencias/cores", color_theme="roxo")                    # tema pessoal não muda a TV
-    assert "--accent:#c2185b" in c.get("/?tv=1").get_data(as_text=True)
+    assert "--accent:#a01049" in c.get("/?tv=1").get_data(as_text=True)
     # aviso de versão nova: só acesso total
     upd = app.extensions["noc"]["updater"]
     upd.fetch = lambda root: "99.0.0"

@@ -50,7 +50,7 @@ def test_translated_report_matches_one_generated_in_english(tmp_path, module):
         return sorted((s, dev, sub, totals.norm(m)) for s, dev, sub, m in rows)
 
     assert norm(doc) == norm(en) and norm(doc)
-    assert '"Auto"' in doc                          # rótulo do botão de tema, dentro do script
+    assert '"Automatic theme"' in doc                          # rótulo do botão de tema, dentro do script
     # chave das tratativas e scripts autorizados continuam os mesmos
     assert re.findall(r'data-k="(\w+)"', doc) == re.findall(r'data-k="(\w+)"', pt)
     for body in re.findall(r"<script>(.*?)</script>", doc, re.S):

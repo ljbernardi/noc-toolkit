@@ -1,0 +1,27 @@
+{% from "_matrix.html" import cell_class, cell_text, cell_say with context %}{% if nd %}
+{% set crit = nc.problems|selectattr('severity', 'equalto', 'critical')|list|length %}{% set warn = nc.problems|length - crit %}
+<div class="nd-h" data-dev="{{ nd.name }}" data-c="{{ nc.col }}" data-treated="{{ 1 if nc.treated else 0 }}" data-href="{{ url_for('index', eq=nd.name, col=nc.col) }}">
+<h2 tabindex="-1">{{ nd.name }}</h2>
+<p>{% if nc.error %}{{ MODULE_LABELS.get(nc.module, nc.module) }}: {{ _("sem leitura") }}{% else %}{{ _s(COLS[nc.col][0]) }}: {% if crit %}{{ _("{n} crítico(s)", n=crit) }}{% endif %}{{ ', ' if crit and warn }}{% if warn %}{{ _("{n} alerta(s)", n=warn) }}{% endif %}{% if not nc.problems %}{{ _("normal") }}{% endif %}{% if nc.frac %}, {{ _("{a} de {b} ativas", a=nc.frac[0], b=nc.frac[1]) }}{% endif %}{% endif %}</p>
+<p class="small muted">{{ _("Leitura de {when}, {ago}", when=nc.ts|dt('datetime_short'), ago=nd_ago) }}{% if nd.site %} · {{ nd.site }}{% endif %}</p>
+{% if nd.cells|length > 1 %}<nav class="nd-cols" aria-label='{{ _s("Outros assuntos deste equipamento") }}'>{% for c in COLS if c in nd.cells %}{% set x = nd.cells[c] %}<a class="{{ cell_class(x) }}" href="{{ url_for('index', eq=nd.name, col=c) }}#net-side"{% if c == nc.col %} aria-current="true"{% endif %} aria-label="{{ _s(COLS[c][0]) }}: {{ cell_say(x) }}"><small>{{ _s(COLS[c][0]) }}</small>{% if x.error %}–{% else %}{{ cell_text(x) }}{% endif %}</a>{% endfor %}</nav>{% endif %}
+<div class="nd-act">
+{% if nd_collect %}<form method="post" action="{{ url_for('runs') }}" data-net><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="module" value="{{ nc.module }}"><input type="hidden" name="device" value="{{ nd.name }}"><button>{{ _("Coletar só este equipamento") }}</button></form>{% endif %}
+<a class="btn sec" href="{{ url_for('report_file', name=nc.report) }}#device-{{ nd.name }}" target="_blank" rel="noopener">{{ _("Abrir relatório") }}</a></div>
+<div class="nd-job" role="status" hidden><b class="st">{{ _("Coletando") }}</b> · <a href="#">{{ _("ver o log") }}</a><div class="mono small ln"></div></div>
+</div>
+{% for p in nc.problems %}{% set m = nd_marks.get(p.key) %}<div class="nd-i">
+<span class="pill {{ p.severity }}">{{ STATUS_LABEL.get(p.severity, 'INFO') }}</span>
+<div class="msg">{{ p.message|retr(nc.lang) }}</div><div class="mono">{{ p.subject|retr(nc.lang) }}</div>
+{% if m %}<div class="nd-mk small"><p><b>{% if m.action == 'resolved' %}{{ _("Resolvido, aguarda a próxima coleta") }}{% elif m.action == 'ignore' %}{{ _("Ignorado a partir da próxima coleta") }}{% else %}{{ _("Criticidade muda para {level} na próxima coleta", level={'critical': STATUS_LABEL['critical'], 'warning': STATUS_LABEL['warning']}.get(m.level, 'INFO')) }}{% endif %}</b><br>{{ _("{by} em {at}", by=m.by, at=m.at_fmt) }}{% if m.comment %}: {{ m.comment }}{% endif %}</p>
+{% if nd_can %}<form method="post" action="{{ url_for('marks_remove') }}" data-net><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="k" value="{{ p.key }}"><button class="sec">{{ _("Desfazer") }}</button></form>{% endif %}</div>
+{% elif nd_can %}<details><summary>{{ _("Tratar") }}</summary><form method="post" action="{{ url_for('marks_set') }}" data-net>
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="report" value="{{ nc.report }}"><input type="hidden" name="k" value="{{ p.key }}"><input type="hidden" name="device" value="{{ nd.name }}"><input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="message" value="{{ p.message }}"><input type="hidden" name="severity" value="{{ p.severity }}">
+<label class="opt"><input type="radio" name="action" value="resolved" checked><span><b>{{ _("Resolvido") }}</b><br><span class="muted">{{ _("A próxima coleta confere se o problema sumiu.") }}</span></span></label>
+<label class="opt"><input type="radio" name="action" value="ignore"><span><b>{{ _("Ignorar") }}</b><br><span class="muted">{{ _("Sai da contagem até alguém remover a marcação.") }}</span></span></label>
+<label class="opt"><input type="radio" name="action" value="severity"><span><b>{{ _("Alterar criticidade para") }}</b> <select name="level" aria-label='{{ _s("Nova criticidade") }}'>{% for v in ('critical', 'warning', 'info') if v != p.severity %}<option value="{{ v }}">{{ {'critical': STATUS_LABEL['critical'], 'warning': STATUS_LABEL['warning']}.get(v, 'INFO') }}</option>{% endfor %}</select></span></label>
+<label for="cm{{ loop.index }}">{{ _("Comentário (opcional)") }}</label><input id="cm{{ loop.index }}" name="comment" maxlength="300" list="nd-presets" autocomplete="off">
+<p style="margin:12px 0 0"><button>{{ _("Gravar") }}</button></p></form></details>{% endif %}
+</div>{% else %}<p class="nd-none muted">{{ _("Nada anormal nesta leitura.") }}</p>{% endfor %}
+<datalist id="nd-presets">{% for c in mark_presets %}<option value="{{ c }}">{% endfor %}</datalist>
+{% endif %}

@@ -11,6 +11,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Adicionado
+- **Tela Rede no lugar do Início:** matriz de equipamento por protocolo com a última leitura de cada equipamento. Clicar
+  na célula abre os problemas ao lado, com Tratar, Desfazer, Abrir relatório e Coletar só este equipamento.
+- Fontes Barlow Semi Condensed e IBM Plex Mono (licença OFL) dentro do pacote e embutidas nos relatórios.
+
+### Alterado
+- **Visual novo no painel com login, nos relatórios HTML e no painel PHP:** fundo cinza neutro e cor só no que está
+  anormal. Os temas Rosa, Roxo e Azul foram refeitos no mesmo padrão. Relatórios já gerados mantêm o visual antigo.
+- Relatórios, Coletas e Tratativas passam a ficar direto no menu, fora de Equipamentos.
+- Modo TV mostra a matriz e a última execução de cada módulo; a lista dos 10 últimos relatórios saiu.
+- Borda de campo do tema escuro passa de 3:1.
+
+### Corrigido
+- A tela Identificação da Empresa abria em modo TV: tema claro fixo, letra maior e sem o botão de tema.
+
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.

@@ -27,7 +27,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
                    url_for)
 
 from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inventory, normalize_tag
-from ..core import i18n, retranslate
+from ..core import fonts as _fonts, i18n, retranslate
 from ..core.i18n import N_, gettext as _
 from ..core.settings import (DEFAULTS, COLOR_THEMES, color_theme, theme_css, with_user_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
                              identity_mutator, load_settings, logo_check, logo_path)
@@ -44,14 +44,14 @@ DEVICE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,63}$")
 HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-:]{0,252}$")
 FIELD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.\-/]{0,63}$")
 PANEL_CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; "
-             "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+             "font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 # relatórios servidos pelo painel: scripts inline só os dos modelos do toolkit (por SHA-256), nunca 'unsafe-inline'
 from .report_csp import allowed as allowed_scripts, script_hash, script_src as _report_scripts  # noqa: E402
 REPORT_CSP = (f"default-src 'none'; style-src 'unsafe-inline'; script-src {_report_scripts()}; img-src data:; "
-              "form-action 'none'; base-uri 'none'")
+              "font-src data:; form-action 'none'; base-uri 'none'")
 # relatório aberto no painel com o script das tratativas (mesma origem; nada de terceiros)
 REPORT_CSP_PANEL = (f"default-src 'none'; style-src 'unsafe-inline'; script-src 'self' {_report_scripts()}; "
-                    "connect-src 'self'; img-src data:; form-action 'self'; base-uri 'none'")
+                    "connect-src 'self'; img-src data:; font-src data:; form-action 'self'; base-uri 'none'")
 TOTAL_PERIODS = (7, 15, 30, 45, 60, 90)
 SERIES_COLORS = ("#2f6fdf", "#e3832a", "#1f9a6b", "#c23b5a", "#7d5bd6", "#1597a8", "#b2861d")
 MARK_COMMENTS = (N_("Manutenção programada"), N_("Falso positivo"), N_("Equipamento em desativação"),
@@ -237,14 +237,14 @@ document.querySelectorAll('form[data-credform]').forEach(nocCredAuth);
 document.addEventListener('change', function (e) { var f = e.target.closest && e.target.closest('form[data-credform]'); if (f) { nocCredAuth(f); } });
 /* totais em cálculo (1ª leitura dos relatórios): recarrega até terminar */
 if (document.getElementById('tot-warming') || document.querySelector('[data-warm-running]')) { setTimeout(function () { location.reload(); }, 3000); }
-/* menu ☰ em telas estreitas */
+/* menu em telas estreitas */
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('.navtoggle');
   if (!b) { return; }
   var h = b.closest('header.top'), open = !h.classList.contains('open');
   h.classList.toggle('open', open);
   b.setAttribute('aria-expanded', open ? 'true' : 'false');
-  b.firstChild.nodeValue = open ? '✕' : '☰';
+  b.querySelector('.lb').textContent = open ? _t('Fechar') : _t('Menu');
 });
 // Backup → servidor externo: mostra só os campos do protocolo escolhido
 (function () {
@@ -321,6 +321,92 @@ document.addEventListener('change', function (e) {
   var f = e.target.form || document;
   f.querySelectorAll('input[type=checkbox][name="' + n + '"]').forEach(function (c) { c.checked = e.target.checked; });
 });
+
+/* tela Rede: trocar de célula, tratar e coletar sem sair da matriz */
+(function () {
+  var box = document.getElementById('net-side'), net = document.querySelector('.net');
+  if (!box || !net) { return; }
+  var H = {'X-Requested-With': 'fetch', 'Accept': 'application/json'};
+  function cell(dev, col) {
+    return Array.prototype.filter.call(net.querySelectorAll('.mx a.cell'), function (a) {
+      return a.getAttribute('data-dev') === dev && a.getAttribute('data-c').split(' ').indexOf(col) >= 0;
+    })[0];
+  }
+  function sync() {
+    var d = box.querySelector('.nd-h'); if (!d) { return; }
+    net.querySelectorAll('.mx a.cell[aria-current]').forEach(function (a) { a.removeAttribute('aria-current'); });
+    var c = cell(d.getAttribute('data-dev'), d.getAttribute('data-c')); if (!c) { return; }
+    c.setAttribute('aria-current', 'true');
+    c.classList.toggle('treated', d.getAttribute('data-treated') === '1');
+  }
+  function fail(form, msg) {
+    var e = form.querySelector('.nd-err');
+    if (!e) { e = document.createElement('p'); e.className = 'nd-err'; e.setAttribute('role', 'alert'); form.appendChild(e); }
+    e.textContent = msg;
+  }
+  function load(href, push, focus) {
+    return fetch(box.getAttribute('data-src') + new URL(href, location.href).search, {credentials: 'same-origin'})
+      .then(function (r) { if (!r.ok || r.redirected) { throw new Error(r.status); } return r.text(); })
+      .then(function (t) {
+        box.innerHTML = t; box.scrollTop = 0; sync();
+        if (push) { history.replaceState(null, '', href.split('#')[0]); }
+        if (focus) { var h = box.querySelector('h2'); if (h) { h.focus({preventScroll: true}); }
+          if (box.getBoundingClientRect().top > window.innerHeight * 0.6 || window.innerWidth <= 1100) { box.scrollIntoView(); } }
+      }).catch(function () { location.href = href; });
+  }
+  function here() { var d = box.querySelector('.nd-h'); return d.getAttribute('data-href'); }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('.mx a.cell, .nd-cols a.cell');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) { return; }
+    e.preventDefault(); load(a.href, true, true);
+  });
+  function send(form) {
+    return fetch(form.getAttribute('action'), {method: 'POST', credentials: 'same-origin', headers: H, body: new URLSearchParams(new FormData(form))})
+      .then(function (r) { return r.json().catch(function () { return {ok: false, error: 'HTTP ' + r.status}; }); });
+  }
+  function watch(job, url, log) {
+    var t0 = Date.now();
+    job.hidden = false;
+    (function tick() {
+      fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (s) {
+        if (!document.contains(job)) { return; }
+        if (s.running) {
+          job.querySelector('.st').textContent = _t('Coletando há ') + Math.round((Date.now() - t0) / 1000) + ' s';
+          job.querySelector('.ln').textContent = s.last; setTimeout(tick, 2000); return;
+        }
+        if (s.failed) {
+          job.querySelector('.st').textContent = _t('A coleta não terminou'); job.querySelector('.ln').textContent = s.last; return;
+        }
+        location.href = here().split('#')[0]; if (location.href === here()) { location.reload(); }
+      }).catch(function () { setTimeout(tick, 5000); });
+    })();
+    job.querySelector('a').href = log;
+  }
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!box.contains(f) || !f.hasAttribute('data-net')) { return; }
+    e.preventDefault();
+    var b = f.querySelector('button'); b.disabled = true;
+    send(f).then(function (r) {
+      b.disabled = false;
+      if (!r.ok) { fail(f, r.error || _t('não foi possível salvar')); return; }
+      if (r.state) { b.disabled = true; watch(box.querySelector('.nd-job'), r.state, r.log); return; }
+      load(here(), false, true);
+    }, function () { b.disabled = false; fail(f, _t('sem conexão com o painel')); });
+  });
+  var q = document.getElementById('net-q'), only = document.getElementById('net-only'), none = document.getElementById('net-none');
+  function filter() {
+    var t = q.value.trim().toLowerCase(), n = 0;
+    net.querySelectorAll('.mx tbody tr').forEach(function (tr) {
+      tr.hidden = (t && tr.getAttribute('data-q').indexOf(t) < 0) || (only.checked && !tr.hasAttribute('data-bad'));
+      if (!tr.hidden) { n++; }
+    });
+    net.querySelectorAll('.net-l section').forEach(function (s) { s.hidden = !s.querySelector('tbody tr:not([hidden])'); });
+    none.hidden = n > 0;
+  }
+  if (q) { q.form.hidden = false; q.addEventListener('input', filter); only.addEventListener('change', filter);
+           q.form.addEventListener('submit', function (e) { e.preventDefault(); }); filter(); }
+})();
 """
 
 
@@ -766,7 +852,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         limited = _rate_limit()
         if limited is not None:
             return limited
-        if request.endpoint in ("login", "app_js", "health", "mfa", "favicon", "set_language"):
+        if request.endpoint in ("login", "app_js", "font", "health", "mfa", "favicon", "set_language"):
             if request.endpoint == "set_language":
                 name = session.get("user")
                 u = users.get(name) if name else None
@@ -826,7 +912,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Referrer-Policy"] = "no-referrer"
-        resp.headers["Cache-Control"] = "no-store"
+        if request.endpoint != "font":
+            resp.headers["Cache-Control"] = "no-store"
         if request.is_secure and web_cfg.get("hsts", True):
             resp.headers["Strict-Transport-Security"] = "max-age=31536000"
         return resp
@@ -865,6 +952,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     app.jinja_env.globals["page_url"] = page_url
 
     # ------------------------------------------------------------------ idiomas (core/i18n.py)
+    app.jinja_env.globals.update(FONT_FACES=_fonts.FACES, font_css=_fonts.embedded_css)
     i18n.install_jinja(app.jinja_env)
     app.jinja_env.filters["crumbs"] = _crumbs
 
@@ -985,6 +1073,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def app_js():
         lang = i18n.normalize(request.args.get("l")) or i18n.get()
         return Response(i18n.js_prelude(APP_JS, lang) + APP_JS, mimetype="application/javascript")
+
+    @app.get("/static/fontes/<name>.woff2")
+    def font(name: str):
+        """Fontes da interface; também na tela de login."""
+        data = _fonts.read(name)
+        if data is None:
+            abort(404)
+        resp = Response(data, mimetype="font/woff2")
+        resp.headers["Cache-Control"] = "public, max-age=2592000"
+        return resp
 
     @app.get("/favicon.ico")
     def favicon():
@@ -1295,7 +1393,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     # ------------------------------------------------------------------ totais do servidor (Início)
     from ..core import archive as _archive
-    from . import totals as _totals
+    from . import matrix as _matrix, totals as _totals
     TOTALS_SYNC_MAX = 40          # até tantos relatórios novos: lê na hora (em paralelo); acima: em segundo plano
     _totals.configure(state_dir / "cache" / "relatorios")
     _prune_at = [0.0]
@@ -1336,7 +1434,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     @app.before_request
     def _archive_tick():
-        if request.endpoint not in ("static", "app_js", None):
+        if request.endpoint not in ("static", "app_js", "font", None):
             _auto_archive()
 
     def _totals_params() -> dict[str, Any]:
@@ -1464,6 +1562,31 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return Response(buf.getvalue(), mimetype="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
+    def net_matrix(rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Matriz da tela Rede, só com os módulos que o usuário pode ver (list_reports já filtra)."""
+        devs, _unused = devices_safe()
+        return _matrix.build(list_reports(2000) if rows is None else rows, reports_dir(),
+                             {d.name: d.site or "" for d in devs}, marks_store.load())
+
+    def net_context(net: dict[str, Any]) -> dict[str, Any]:
+        """O que o painel lateral mostra: a célula pedida em ?eq=&col= ou a pior da rede."""
+        pick = _matrix.find(net, request.args.get("eq", ""), request.args.get("col", "")) or _matrix.worst(net)
+        if not pick:
+            return {"net": net, "nd": None}
+        dev, cell = pick
+        names = {d.name for d in devices_safe()[0]}
+        mod = cell["module"]
+        return {"net": net, "nd": dev, "nc": cell, "COLS": _matrix.COLUMNS, "nd_can": is_admin() or can_exec(mod),
+                "nd_collect": can_exec(mod) and dev["name"] in names and bool(FIELD_RE.match(dev["name"])),
+                "nd_ago": _ago(cell["ts"], datetime.now()), "mark_presets": mark_comments(),
+                "MODULE_LABELS": i18n.lazy_dict(MODULE_LABELS),
+                "nd_marks": {p["key"]: _mark_view(p["mark"]) for p in cell["problems"] if p["mark"]}}
+
+    @app.get("/rede/detalhe")
+    def net_detail():
+        """Só o painel lateral, para trocar de célula sem recarregar a tela."""
+        return render_template("_net_detail.html", **net_context(net_matrix()))
+
     @app.get("/")
     def index():
         tv = request.args.get("tv", "0") not in ("", "0")
@@ -1526,7 +1649,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     extra_tv["ident"] = with_user_theme(identity(settings(), with_logo=True), tvt)
                 except Exception:  # noqa: BLE001
                     pass
-            return render_template("index_tv.html", **extra_tv, rows=rows, real=real, last=last, desc=desc, now=now,
+            return render_template("index_tv.html", **extra_tv, net=net_matrix(rows), rows=rows, real=real, last=last, desc=desc, now=now,
                                    recent=[dict(r, ago=_ago(r["ts"], now)) for r in (real or rows)[:10]],
                                    count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
                                    crit=sum(1 for r in last.values() if r["status"] == "critical"),
@@ -1545,10 +1668,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         sched_alerts = schedule_alerts() if is_admin() else None
         from ..core import backup_auto as _bauto
         bk_health = _bauto.health(settings(), state_dir) if is_admin() else None
-        return render_template("index.html", sched_alerts=sched_alerts, bk_health=bk_health, rows=rows, real=real, last=last, desc=desc,
+        netctx = net_context(net_matrix(rows)) if view != "totais" else {}
+        return render_template("index.html", **netctx, sched_alerts=sched_alerts, bk_health=bk_health, rows=rows, real=real, last=last, desc=desc,
                                chart=chart,
                                view=view, totals=totals, sel_tags=tp["tags"], op=tp["op"], tp=tp, meta=inv_meta(),
-                               PERIODS=TOTAL_PERIODS, tpage=tpage, TP=TP, MODULE_LABELS=i18n.lazy_dict(MODULE_LABELS),
+                               PERIODS=TOTAL_PERIODS, tpage=tpage, TP=TP,
+                               **({} if "MODULE_LABELS" in netctx else {"MODULE_LABELS": i18n.lazy_dict(MODULE_LABELS)}),
                                dev=request.args.get("dev", ""), REPORT_MODULES=i18n.lazy_dict(REPORT_MODULES),
                                count24=sum(1 for r in rows if (now - r["ts"]).total_seconds() <= 86400),
                                crit=sum(1 for r in last.values() if r["status"] == "critical"),
@@ -3404,9 +3529,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         j = doc.find("</head>")
         if css and j >= 0:
             doc = doc[:j] + f'<style id="theme-preview">{css}</style>' + doc[j:]
-        bar = ('<div style="position:sticky;top:0;z-index:99;background:#202124;color:#fff;padding:8px 14px;'
-               'font:13px system-ui,sans-serif">'
-               + _("Prévia do tema <b>{label}</b> em {reps} — nada foi gravado. Use o botão ◐ do relatório para ver "
+        bar = ('<div style="position:sticky;top:0;z-index:99;background:#ffb700;color:#15181a;padding:8px 28px;'
+               'font-size:15px">'
+               + _("Prévia do tema <b>{label}</b> em {reps} — nada foi gravado. Use o botão de tema do relatório para ver "
                    "claro e escuro.", label=_html.escape(_(COLOR_THEMES[tema]["label"])),
                    reps=_html.escape(reps[0]["name"])) + "</div>")
         k = doc.find(">", doc.find("<body")) + 1 if "<body" in doc else 0
@@ -3829,7 +3954,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                                dept=g_.get("department") or g_.get("report_header") or "", logo=lp, warn=warn,
                                favicon=fp, fwarn=fwarn, twarn=color_theme(s)[1], THEMES=COLOR_THEMES,
                                logo_dark=dp, dwarn=dwarn, THEME_CSS={k: theme_css(k, "panel") for k in COLOR_THEMES},
-                               org_theme=color_theme(s)[0], tv_theme=tv_color_theme(s))
+                               org_theme=color_theme(s)[0], tv_colors=tv_color_theme(s))
 
     # ------------------------------------------------------------------ host keys SSH
     @app.route("/host-keys", methods=["GET", "POST"])
@@ -4020,9 +4145,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             try:
                 jid = jobs.start(args, g.user["name"], label)
             except RuntimeError as exc:
+                if _wants_json():
+                    return {"ok": False, "error": str(exc)}, 409
                 flash(str(exc), "error")
                 return redirect(url_for("runs"))
             audit("coleta", " ".join(args), job=jid)
+            if _wants_json():
+                return {"ok": True, "state": url_for("run_state", jid=jid), "log": url_for("run_view", jid=jid)}
             return redirect(url_for("run_view", jid=jid))
         return render_template("runs.html", modules=[(k, _(MODULE_LABELS.get(k, k))) for k in REGISTRY if can_exec(k)],
                                jobs=visible_jobs(50),
@@ -4038,6 +4167,19 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     def visible_jobs(n: int) -> list[dict[str, Any]]:
         return [m for m in jobs.list(300) if job_visible(m)][:n]
+
+    @app.get("/coletas/<jid>/estado")
+    def run_state(jid: str):
+        """Andamento de uma coleta, para o painel lateral da tela Rede."""
+        meta, log = jobs.get(jid)
+        if meta is None:
+            abort(404)
+        if not job_visible(meta):
+            abort(403)
+        lines = [x.strip() for x in log.splitlines() if x.strip()]
+        return {"status": meta.get("status", ""), "running": meta.get("status") == "rodando",
+                "failed": meta.get("status") in ("erro", "interrompida"),   # i18n: ok
+                "last": lines[-1][:200] if lines else ""}
 
     @app.get("/coletas/<jid>")
     def run_view(jid: str):

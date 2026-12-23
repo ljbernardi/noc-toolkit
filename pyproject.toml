@@ -43,7 +43,7 @@ where = ["."]
 include = ["noc_toolkit*"]
 
 [tool.setuptools.package-data]
-noc_toolkit = ["templates/*.html", "modules/*/samples/*", "web/templates/*.html", "web/MANUAL.md", "web/MANUAL.*.md", "i18n/*.json", "web/report_script_hashes.txt"]
+noc_toolkit = ["templates/*.html", "modules/*/samples/*", "web/templates/*.html", "web/MANUAL.md", "web/MANUAL.*.md", "i18n/*.json", "web/report_script_hashes.txt", "fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -2,7 +2,7 @@
 {% if T.warming %}{% set W = T.warming %}
 <div class="card" id="tot-warming"><h2 style="margin-top:0">{{ _("Calculando os totais…") }}</h2>
 <p>{{ _("Lendo os relatórios gerados até agora") }}{% if W.total %}{{ _(": <b>{done}</b> de <b>{total}</b>", done=W.done, total=W.total) }}{% endif %}{{ _(", em <b>{workers}</b> processo(s) em paralelo. Só acontece na primeira vez (ou depois de limpar o cache): depois, só os relatórios novos são lidos. O painel continua livre enquanto isso — esta tela atualiza sozinha.", workers=W.workers) }}</p>
-<div style="height:10px;border-radius:5px;background:var(--line);overflow:hidden"><div style="height:100%;width:{{ ((W.done / W.total * 100) if W.total else 3)|round(1) }}%;background:var(--accent)"></div></div>
+<div style="height:10px;background:var(--line);overflow:hidden"><div style="height:100%;width:{{ ((W.done / W.total * 100) if W.total else 3)|round(1) }}%;background:var(--accent)"></div></div>
 <p class="small muted">{{ _("Processos: Configurações →") }} {% if is_admin %}{{ _("<a href=\"{performance_page}\">Desempenho</a>", performance_page=url_for('performance_page')) }}{% else %}{{ _("Desempenho") }}{% endif %}.</p>
 </div>
 {% else %}

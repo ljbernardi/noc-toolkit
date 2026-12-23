@@ -19,6 +19,7 @@ from typing import Callable, NamedTuple
 from jinja2.utils import htmlsafe_json_dumps
 
 from . import i18n
+from .i18n import N_
 
 FIELD = re.compile(r"\{\{|\}\}|\{(\w*)[^{}]*\}")
 TAG = re.compile(r"""<!--.*?-->|<(?:[^<>"']|"[^"]*"|'[^']*')*>""", re.S)
@@ -38,6 +39,8 @@ SIMPLE = re.compile(r"(?=.*\d)[\w:./ -]{1,40}")       # "2d 03h00m", "23/12 10:0
 SHORT = 5                # modelo com menos letras que isso ("{x} e {y}") só vale com valores curtos
 MAX_TEXT = 1000          # texto maior que isso só por igualdade com o catálogo
 MAX_PIECES = 20
+# rótulos do botão de tema nos relatórios gerados até a v1.17: seguem no catálogo para traduzir esses relatórios
+OLD_LABELS = (N_("◐ Automático"), N_("Automático"), N_("Claro"), N_("Escuro"), N_("Tema: {name} — clique para trocar"))
 
 
 class _Model(NamedTuple):

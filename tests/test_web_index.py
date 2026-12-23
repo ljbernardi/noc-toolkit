@@ -98,7 +98,7 @@ def test_theme_toggle(tmp_path):
     make_reports(tmp_path)
     out = php('include "web/index.php";', tmp_path)
     assert 'id="theme-btn"' in out and "localStorage.getItem('noc-theme')" in out
-    assert ":root[data-theme=dark]{color-scheme:dark; --bg:#0f141b" in out
+    assert ":root[data-theme=dark]{color-scheme:dark; --bg:#17191a" in out
     assert ":root:not([data-theme=light])" in out and "<?" not in out
 
 

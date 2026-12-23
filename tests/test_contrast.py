@@ -25,8 +25,8 @@ def _palettes(target: str) -> dict[str, dict[str, str]]:
     out = {}
     for mode, start in (("light", light), ("dark", dark)):
         block = re.split(r"[}{]|'", src[start:], maxsplit=1)[0]
-        out[mode] = {k: v if len(v) == 7 else "#" + "".join(c * 2 for c in v[1:])
-                     for k, v in re.findall(r"(--[\w-]+):\s*(#[0-9a-fA-F]+)", block)}
+        out[mode] = {**out.get("light", {}), **{k: v if len(v) == 7 else "#" + "".join(c * 2 for c in v[1:])
+                     for k, v in re.findall(r"(--[\w-]+):\s*(#[0-9a-fA-F]+)", block)}}
     return out
 
 
@@ -45,6 +45,25 @@ def test_contraste_severidade_e_links(target, theme, mode):
     assert not low, f"{target}/{theme}/{mode}: {low}"
 
 
+FILLS = {"panel": (("--on-crit", "--crit-fill"), ("--on-warn", "--warn-fill")),
+         "report": (("--on-critical", "--critical-fill"), ("--on-warning", "--warning-fill")),
+         "php": (("--on-critical", "--critical-fill"), ("--on-warning", "--warning-fill"))}
+
+
+@pytest.mark.parametrize("target,theme", [(t, n) for t in FILES for n in _themes(t)])
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_contraste_das_celulas_cheias_botoes_e_barra(target, theme, mode):
+    """Célula e etiqueta de severidade com fundo cheio, botão primário, texto normal e barra do topo."""
+    v = _palettes(target)[mode]
+    names = _VARS.get(target, {})
+    v.update({names[k]: c for k, c in COLOR_THEMES[theme][mode].items() if k in names})
+    fg, card = ("--fg", "--card") if target == "panel" else ("--text", "--panel")
+    pairs = [*FILLS[target], ("--on-accent", "--accent"), (fg, "--bg"), (fg, card), ("--muted", card),
+             ("--on-bar", "--bar"), ("--bar-muted", "--bar")]
+    low = {p: round(_ratio(v[p[0]], v[p[1]]), 2) for p in pairs if _ratio(v[p[0]], v[p[1]]) < 4.5}
+    assert not low, f"{target}/{theme}/{mode}: {low}"
+
+
 def test_verde_e_laranja_iguais_nas_tres_superficies():
     p = {t: _palettes(t)["light"] for t in FILES}
     assert p["panel"]["--ok"] == p["report"]["--ok"] == p["php"]["--ok"]
@@ -53,10 +72,11 @@ def test_verde_e_laranja_iguais_nas_tres_superficies():
 
 
 @pytest.mark.parametrize("target,theme", [(t, n) for t in FILES for n in _themes(t)])
-def test_borda_de_campo_no_tema_claro(target, theme):
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_borda_de_campo(target, theme, mode):
     """WCAG 2.2, 1.4.11: a borda do campo tem 3:1 com o fundo da página e com o quadro."""
-    v = _palettes(target)["light"]
+    v = _palettes(target)[mode]
     names = _VARS.get(target, {})
-    v.update({names[k]: c for k, c in COLOR_THEMES[theme]["light"].items() if k in names})
+    v.update({names[k]: c for k, c in COLOR_THEMES[theme][mode].items() if k in names})
     card = v["--card" if target == "panel" else "--panel"]
     assert _ratio(v["--field"], v["--bg"]) >= 3 and _ratio(v["--field"], card) >= 3
