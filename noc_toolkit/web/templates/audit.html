@@ -11,14 +11,14 @@ tr.lv-ERROR td,tr.lv-CRITICAL td{background:rgba(207,34,46,.07)}tr.lv-WARNING td
 <h1>{{ _("Auditoria") }}</h1>
 <nav class="tabs">{{ _("<a href=\"{audit_page}\" class=\"{logs}\">Alterações no painel</a><a href=\"{logs2}\" class=\"{logs3}\">Logs de execução</a>", audit_page=url_for('audit_page'), logs='on' if aba != 'logs', logs2=url_for('audit_page', aba='logs'), logs3='on' if aba == 'logs') }}</nav>
 {% if aba == 'logs' %}
-<p class="muted small">{{ _("Logs da ferramenta em <span class=\"mono\">{log_dir}</span>: coletas, conexões, erros e avisos de cada execução (CLI, agendas e coletas do painel) — {files}. Mais recentes primeiro; senhas já saem mascaradas.", log_dir=log_dir, files=files|map('first')|join(', ') or 'nenhum arquivo ainda') }}</p>
+<p class="muted small">{{ _("Logs da ferramenta em <span class=\"mono\">{log_dir}</span>: coletas, conexões, erros e avisos de cada execução (CLI, agendas e coletas do painel) — {files}. Mais recentes primeiro; senhas já saem mascaradas.", log_dir=log_dir, files=files|map('first')|join(', ') or _s('nenhum arquivo ainda')) }}</p>
 <nav class="tabs" style="margin-bottom:8px;border:0">{% for k, v in sources.items() %}<a href="{{ url_for('audit_page', aba='logs', fonte=k) }}" class="{{ 'on' if src == k }}" style="border-bottom:1px solid var(--line)">{{ v[1] }}</a>{% endfor %}</nav>
-{% call fbox(_s('Filtros e busca'), filtered, ('filtro ativo — ' ~ matched ~ ' de ' ~ total ~ ' registro(s)') if filtered else _s('tag, equipamento, IP, palavras-chave e nível'), 'filtros') %}
+{% call fbox(_s('Filtros e busca'), filtered, _s('filtro ativo — {matched} de {total} registro(s)', matched=matched, total=total) if filtered else _s('tag, equipamento, IP, palavras-chave e nível'), 'filtros') %}
 <form method="get" class="row" style="align-items:flex-end">
   <input type="hidden" name="aba" value="logs"><input type="hidden" name="fonte" value="{{ src }}">
   <div style="flex:2;min-width:220px"><label>{{ _("Palavras-chave (todas)") }}</label><input name="q" value="{{ q }}" placeholder='{{ _s("ex.: timeout bgp") }}' style="width:100%"></div>
-  <div class="msel-wrap"><label>{{ _("Tags") }}</label>{{ msel('t', 'Tags', tags, tags_sel, counts=tag_counts, placeholder='procurar tag') }}</div>
-  <div class="msel-wrap"><label>{{ _("Equipamentos") }}</label>{{ msel('h', 'Hosts', hosts, hosts_sel, placeholder='procurar equipamento') }}</div>
+  <div class="msel-wrap"><label>{{ _("Tags") }}</label>{{ msel('t', _s('Tags'), tags, tags_sel, counts=tag_counts, placeholder=_s('procurar tag')) }}</div>
+  <div class="msel-wrap"><label>{{ _("Equipamentos") }}</label>{{ msel('h', _s('Hosts'), hosts, hosts_sel, placeholder=_s('procurar equipamento')) }}</div>
   <div style="flex:1;min-width:160px"><label>{{ _("IP") }}</label><input name="ip" value="{{ ip }}" placeholder='{{ _s("ex.: 10.255.0.1") }}' style="width:100%"></div>
   <div style="flex:0;min-width:140px"><label>{{ _("Nível mínimo") }}</label><select name="nivel"><option value="">{{ _("todos") }}</option>{% for l in levels[1:] %}<option{{ ' selected' if l == lvl }}>{{ l }}</option>{% endfor %}</select></div>
   <div style="flex:0" class="nw"><button>{{ _("Filtrar") }}</button>{% if filtered %} {{ _("<a class=\"btn sec\" href=\"{src}\">Limpar</a>", src=url_for('audit_page', aba='logs', fonte=src)) }}{% endif %}</div>

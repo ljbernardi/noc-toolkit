@@ -240,8 +240,8 @@ def build_parser() -> argparse.ArgumentParser:
     tr = sub.add_parser("tag-rename", parents=common,
                         help=_("troca uma tag por outra em todo o inventário (corrige grafias parecidas)"),
                         description=_("Troca a tag ANTIGA por NOVA em defaults, groups e devices do devices.yaml, mantendo comentários e o resto do arquivo (com backup). Por padrão pega todas as grafias parecidas de ANTIGA (Regiao_Sul, REGIAO-SUL, regiao.sul)."))
-    tr.add_argument("old", metavar=_("ANTIGA"), help="tag a trocar")
-    tr.add_argument("new", metavar=_("NOVA"), help="tag nova")
+    tr.add_argument("old", metavar=_("ANTIGA"), help=_("tag a trocar"))
+    tr.add_argument("new", metavar=_("NOVA"), help=_("tag nova"))
     tr.add_argument("--exact", action="store_true",
                     help=_("só a grafia exata de ANTIGA (sem diferenciar maiúsculas), não as parecidas"))
     tr.add_argument("--dry-run", action="store_true", help=_("mostra o que mudaria, sem gravar"))
@@ -251,10 +251,10 @@ def build_parser() -> argparse.ArgumentParser:
                          help=_("provedor, setor e logotipo do topo dos relatórios e do painel (settings.yaml)"),
                          description=_("Mostra ou grava general.organization, general.department e general.logo no config/settings.yaml, mantendo comentários, dono, grupo e ACL do arquivo (com backup). Sem opções, só mostra."))
     idn.add_argument("-o", "--organization", metavar=_("NOME"), help=_("nome do provedor/empresa"))
-    idn.add_argument("-d", "--department", metavar=_("SETOR"), help="setor que roda o toolkit")
+    idn.add_argument("-d", "--department", metavar=_("SETOR"), help=_("setor que roda o toolkit"))
     idn.add_argument("--logo", metavar=_("ARQUIVO"),
                      help=_("PNG/JPG/SVG/WEBP/GIF até 256 KB; relativo à instalação (ex.: config/logo.png)"))
-    idn.add_argument("--no-logo", action="store_true", help="remove o logotipo")
+    idn.add_argument("--no-logo", action="store_true", help=_("remove o logotipo"))
     idn.add_argument("--logo-dark", metavar=_("ARQUIVO"),
                      help=_("logotipo para o modo escuro (versão clara, mesmo formato e limite do --logo)"))
     idn.add_argument("--no-logo-dark", action="store_true", help=_("remove o logotipo do modo escuro"))
@@ -286,10 +286,10 @@ def build_parser() -> argparse.ArgumentParser:
                     choices=["list", "unblock", "block", "allow", "disallow", "nft-sync", "geo-update"],
                     default="list",
                     help=_("list (padrão), unblock IP, block IP|REDE, allow IP|REDE, disallow IP|REDE, nft-sync (root: aplica no nftables os bloqueios de servidor), geo-update (baixa as redes dos países de web.firewall.geo.allow_countries)"))
-    wf.add_argument("address", nargs="?", metavar=_("IP_OU_REDE"), help="IP ou rede (CIDR)")
+    wf.add_argument("address", nargs="?", metavar=_("IP_OU_REDE"), help=_("IP ou rede (CIDR)"))
     wf.add_argument("--duration", choices=["10m", "1h", "1d", "7d", "30d", "perm"], default="1h",
                     help=_("block: por quanto tempo (padrão 1h; perm = sem prazo)"))
-    wf.add_argument("--note", default="", help="motivo (block/allow)")
+    wf.add_argument("--note", default="", help=_("motivo (block/allow)"))
     wf.add_argument("--from-file", action="append", default=[], metavar=_("PAÍS=ARQUIVO"),
                     help=_("geo-update: redes do país lidas de um arquivo (uma por linha), sem baixar; ex.: BR=br.txt"))
     wf.add_argument("--lookup-file", metavar=_("ARQUIVO"),
@@ -383,7 +383,7 @@ def build_parser() -> argparse.ArgumentParser:
     tm = sub.add_parser("tag-remove", parents=common,
                         help=_("tira uma tag de todo o inventário"),
                         description=_("Remove a TAG de defaults, groups e devices do devices.yaml, mantendo comentários e o resto do arquivo (com backup). Por padrão pega todas as grafias parecidas."))
-    tm.add_argument("tag", metavar="TAG", help="tag a remover")
+    tm.add_argument("tag", metavar="TAG", help=_("tag a remover"))
     tm.add_argument("--exact", action="store_true", help=_("só a grafia exata de TAG, não as parecidas"))
     tm.add_argument("--dry-run", action="store_true", help=_("mostra o que mudaria, sem gravar"))
     tm.add_argument("--no-backup", action="store_true", help=_("não cria devices.yaml.bak-<data>"))
@@ -452,7 +452,7 @@ def _check_tags(devices) -> None:
         return
     items = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))
     shown = ", ".join(f"{t}: {n}" for t, n in items[:TAG_LIST_MAX])
-    more = f", ... e mais {len(items) - TAG_LIST_MAX}" if len(items) > TAG_LIST_MAX else ""
+    more = _(", ... e mais {n}", n=len(items) - TAG_LIST_MAX) if len(items) > TAG_LIST_MAX else ""
     print(_("[OK]  tags ({n}): {shown}{more}", n=len(counts), shown=shown, more=more) + (_(" · sem tag: {untagged}", untagged=untagged) if untagged else ""))
     groups: dict[str, list[str]] = {}
     for t in counts:
@@ -478,7 +478,7 @@ def _check_bad_tags(devices) -> None:
             if not re.fullmatch(TAG_OK, t):
                 where.setdefault(t, []).append(d.name)
     for tag, names in sorted(where.items()):
-        sample = ", ".join(names[:5]) + (f" e mais {len(names) - 5}" if len(names) > 5 else "")
+        sample = ", ".join(names[:5]) + (_(" e mais {n}", n=len(names) - 5) if len(names) > 5 else "")
         parts = [x for x in re.split(r"[\s,;|+]+", tag) if x]
         if len(parts) > 1:
             print(_("[AVISO] tag \"{tag}\" junta {n} tags numa só ({n2} equipamento(s): {sample}) — o -t {parts} não encontra esses equipamentos. No devices.yaml separe com vírgula dentro dos colchetes: tags: [{parts2}] — ou corrija tudo de uma vez: noc-toolkit tag-fix --dry-run", tag=tag, n=len(parts), n2=len(names), sample=sample, parts=parts[0], parts2=', '.join(parts)))
@@ -644,10 +644,10 @@ def cmd_backup(args) -> int:
         stamp = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
         if res["ok"]:
             sm = res["summary"]
-            print(_("[{stamp}] teste de restauração OK: {file} ({source}", stamp=stamp, file=res['file'], source=res['source'])
-                  + (_(", decifrado") if res.get("decrypted") else "") + _("): {files} arquivo(s) conferidos, backup de {created}", files=sm['files'], created=sm.get('created')) + ("; alarme encerrado" if res["alarm_change"] == "encerrado" else ""))
+            print(_("[{stamp}] teste de restauração OK: {file} ({source}", stamp=stamp, file=res['file'], source=_(res['source']))
+                  + (_(", decifrado") if res.get("decrypted") else "") + _("): {files} arquivo(s) conferidos, backup de {created}", files=sm['files'], created=sm.get('created')) + (_("; alarme encerrado") if res["alarm_change"] == "encerrado" else ""))
             return EXIT_OK
-        print(_(_("[{stamp}] teste de restauração FALHOU ({source}{v}): {error}"), stamp=stamp, source=res["source"], v=': ' + res["file"] if res.get("file") else '', error=res.get("error")) + (_("; alarme aberto no painel") if res["alarm_change"] == "aberto" else ""),
+        print(_(_("[{stamp}] teste de restauração FALHOU ({source}{v}): {error}"), stamp=stamp, source=_(res["source"]), v=': ' + res["file"] if res.get("file") else '', error=res.get("error")) + (_("; alarme aberto no painel") if res["alarm_change"] == "aberto" else ""),
               file=sys.stderr)
         return EXIT_ERROR
     if args.command == "backup" and getattr(args, "action", None) == "re-encrypt":
@@ -987,7 +987,7 @@ def cmd_web_firewall(args) -> int:
                 notes.append(_("ERRO na base de países: {exc}", exc=exc))
                 rc = EXIT_ERROR
         try:
-            record_run(st / "geoip", run_origin(), rc == EXIT_OK, notes or ["nada a atualizar"])
+            record_run(st / "geoip", run_origin(), rc == EXIT_OK, notes or [_("nada a atualizar")])
         except OSError as exc:
             print(_("AVISO: não gravei o histórico ({exc})", exc=exc), file=sys.stderr)
         return rc
@@ -1131,7 +1131,7 @@ def cmd_web_user(args) -> int:
         if args.password_stdin:
             return sys.stdin.readline().rstrip("\n")
         pw = getpass.getpass(_("Senha (mínimo 10 caracteres): "))
-        if pw != getpass.getpass("Confirme: "):
+        if pw != getpass.getpass(_("Confirme: ")):
             raise UserError(_("a confirmação não confere"))
         return pw
 
@@ -1282,7 +1282,7 @@ def cmd_identity(args) -> int:
         from .core.settings import COLOR_THEMES, color_theme
         th, twhy = color_theme(settings)
         print(_("Tema:       {th} — {label} ({hint})", th=th, label=_(COLOR_THEMES[th]['label']), hint=_(COLOR_THEMES[th]['hint']))
-              + (f"  [AVISO] {twhy}" if twhy else ""))
+              + (_("  [AVISO] {why}", why=twhy) if twhy else ""))
         print(_("Arquivo:    {source}", source=settings['_source']))
         return EXIT_OK
     if not settings_path.is_file():
@@ -1380,7 +1380,7 @@ def cmd_schedule(args) -> int:
         missing = [n for n in args.jobs if n.lower() not in by_name]
         if not args.jobs or missing:
             print(_(_("ERRO: informe as tarefas (ou --all)")) + (_(_("; não existem: {missing}"), missing=', '.join(missing)) if missing else "")
-                  + f". Tarefas: {', '.join(j.name for j in jobs)}", file=sys.stderr)
+                  + _(". Tarefas: {names}", names=', '.join(j.name for j in jobs)), file=sys.stderr)
             return EXIT_ERROR
         selected = [by_name[n.lower()] for n in args.jobs]
     worst = EXIT_OK
@@ -1559,7 +1559,7 @@ def cmd_check_config(args) -> int:
         if cfg is None:
             import difflib
             near = difflib.get_close_matches(profile, list(settings["credentials"]), n=1, cutoff=0.6)
-            print(_("[ERRO] perfil '{profile}' usado no inventário ({profile2} equipamento(s)) não existe em settings.yaml", profile=profile, profile2=per_profile[profile]) + (f" — seria '{near[0]}'?" if near else ""))
+            print(_("[ERRO] perfil '{profile}' usado no inventário ({profile2} equipamento(s)) não existe em settings.yaml", profile=profile, profile2=per_profile[profile]) + (_(" — seria '{name}'?", name=near[0]) if near else ""))
             ok = False
             continue
         user_ok = bool(os.environ.get(cfg.get("username_env", "")) or cfg.get("username"))
@@ -1586,7 +1586,7 @@ def cmd_check_config(args) -> int:
     for jn, js in sorted(_jh.specs(settings).items()):
         n = sum(1 for d in devices if d.jump_host == jn)
         print(_("[OK]  jump host '{jn}': {host}:{port}, perfil {credential}, {n} equipamento(s)", jn=jn, host=js.host, port=js.port, credential=js.credential, n=n)
-              + (f", caminho {_jh.chain_text(jn, settings)}" if js.via else "")
+              + (_(", caminho {path}", path=_jh.chain_text(jn, settings)) if js.via else "")
               + ("" if js.learn_host_keys else _(", sem aprender chaves pelo jump host")))
     sel = filter_devices(devices, args.device, args.site, args.role, args.tag, args.platform, args.credential)
     flt = _filter_text(args)
@@ -1611,7 +1611,7 @@ def cmd_check_config(args) -> int:
         path = write_missing_list(missing, Path(args.write_missing), inventory_path,
                                   filters=flt)
         print(_("[OK]  {n} equipamentos sem host key gravados em {path}", n=len(missing), path=path)
-              + (" — rode scripts/add_known_hosts.sh" if missing else ""))
+              + (_(" — rode scripts/add_known_hosts.sh") if missing else ""))
     return EXIT_OK if ok else EXIT_ERROR
 
 

@@ -25,7 +25,7 @@
   <h2 style="margin-top:0">{{ _("Colunas de {fname}", fname=fname) }}</h2>
   <p class="small muted">{{ _("{detectada} Troque o que estiver errado e clique em <b>Aplicar</b>; \"(ignorar)\" descarta a coluna. Obrigatórios: nome, ip e plataforma (ou só nome, para marcar já cadastrados).", detectada=_s('Escolhidas por você.') if mapped else (_s('Lidas do cabeçalho.') if sug.header else _s('Ordem padrão detectada.'))) }}</p>
   <div class="tbl"><table class="colmap"><tr>{% for i in range(sug.ncols) %}<th>
-    <select name="col">{% for k, lb in labels.items() %}<option value="{{ k }}"{{ ' selected' if order[i] == k }}>{{ lb }}</option>{% endfor %}</select>
+    <select name="col">{% for k, lb in labels.items() %}<option value="{{ k }}"{{ ' selected' if order[i] == k }}>{{ _s(lb) }}</option>{% endfor %}</select>
     {% if sug.header_cells and i < sug.header_cells|length %}<div class="small muted">"{{ sug.header_cells[i] }}"</div>{% endif %}</th>{% endfor %}</tr>
   {% for j in range(3) %}<tr>{% for c in sug.samples %}<td class="small mono">{{ c[j] if j < c|length else '' }}</td>{% endfor %}</tr>{% endfor %}
   </table></div>
@@ -40,14 +40,14 @@
   {% if res.errors %}<details open><summary>{{ _("Erros (ignorados)") }}</summary><ul>{% for e in res.errors[:50] %}<li class="small">{{ e }}</li>{% endfor %}</ul></details>{% endif %}
   {% if res.warnings %}<details><summary>{{ _("Avisos") }}</summary><ul>{% for e in res.warnings[:50] %}<li class="small">{{ e }}</li>{% endfor %}</ul></details>{% endif %}
   {% if rep %}<p>{{ _("Novos: <b>{added}</b> · atualizados: <b>{updated}</b> · sem mudança: {unchanged} · grupos novos: {groups_created}", added=rep.added|length, updated=rep.updated|length, unchanged=rep.unchanged|length, groups_created=rep.groups_created|length) }}{% if rep.not_found %} {{ _("· não encontrados: {not_found}", not_found=rep.not_found|length) }}{% endif %}</p>
-  {% if rep.added %}<p class="small">Novos: {{ rep.added[:60]|join(', ') }}{% if rep.added|length > 60 %}…{% endif %}</p>{% endif %}
-  {% if rep.updated %}<p class="small">Atualizados: {% for n, f in rep.updated[:60] %}{{ n }} ({{ f|join(', ') }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}{% endif %}
+  {% if rep.added %}<p class="small">{{ _("Novos:") }} {{ rep.added[:60]|join(', ') }}{% if rep.added|length > 60 %}…{% endif %}</p>{% endif %}
+  {% if rep.updated %}<p class="small">{{ _("Atualizados:") }} {% for n, f in rep.updated[:60] %}{{ n }} ({{ f|join(', ') }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}{% endif %}
   {% if tagmap %}<div class="flash ok small">{{ _("<b>Trocas de tag nesta importação</b> (o arquivo não muda):") }}
     {% for a, b in tagmap.items() %}<form class="inline" method="post">{{ csrf_field() }}{{ keep(skip=a) }}<span class="tag">{{ a }} → <b>{{ b }}</b> <span class="muted">{{ tag_used.get(a, 0) }}</span></span> <button class="link" title='{{ _s("Desfazer esta troca") }}'>{{ _("desfazer") }}</button></form> {% endfor %}</div>{% endif %}
   {% if newtags %}<div class="newtags"><p>{{ _("<b>Tags novas</b> (serão criadas):") }} {% for t in newtags %}<span class="tag{{ ' warn' if t.similar }}"{% if t.similar %} title='{{ _s("Já existe {similar}: talvez seja a mesma tag escrita de outro jeito", similar=t.similar) }}'{% endif %}>{{ t.tag }} <span class="muted">{{ t.count }}</span>{% if t.similar %} {{ _("≈ já existe <b>{similar}</b>", similar=t.similar) }}{% endif %}</span> {% endfor %}</p>
   {% set sims = newtags|selectattr('similar')|list %}
   {% if sims %}<p class="small" style="color:var(--warn)">{{ _("≈ marca tag nova parecida com uma que já existe (diferença só de hífen, sublinhado ou espaço). Se for a mesma, troque abaixo — vale só para esta importação, sem editar o arquivo.") }}</p>
-  <p>{% for t in sims %}<form class="inline" method="post" data-confirm="Atenção: trocar a tag nova '{{ t.tag }}' pela já existente '{{ t.similar }}' em {{ t.count }} equipamento(s) desta importação? A tag '{{ t.tag }}' não será criada. O arquivo enviado não é alterado e dá para desfazer antes de importar.">{{ csrf_field() }}{{ keep() }}<input type="hidden" name="tagmap" value="{{ t.tag }}={{ t.similar }}"><button class="sec">{{ _("Usar {similar} no lugar de {tag}", similar=t.similar, tag=t.tag) }}</button></form> {% endfor %}</p>{% endif %}</div>
+  <p>{% for t in sims %}<form class="inline" method="post" data-confirm="{{ _s("Atenção: trocar a tag nova '{tag}' pela já existente '{similar}' em {count} equipamento(s) desta importação? A tag '{tag}' não será criada. O arquivo enviado não é alterado e dá para desfazer antes de importar.", tag=t.tag, similar=t.similar, count=t.count) }}">{{ csrf_field() }}{{ keep() }}<input type="hidden" name="tagmap" value="{{ t.tag }}={{ t.similar }}"><button class="sec">{{ _("Usar {similar} no lugar de {tag}", similar=t.similar, tag=t.tag) }}</button></form> {% endfor %}</p>{% endif %}</div>
   {% elif res.entries %}<p class="small muted">{{ _("Nenhuma tag nova: todas as tags do arquivo já existem.") }}</p>{% endif %}
   <form method="post" enctype="multipart/form-data">{{ csrf_field() }}{{ keep() }}<input type="hidden" name="apply" value="1">
     <button{{ ' disabled' if not res.entries }}>{{ _("Importar agora") }}</button> {{ _("<a class=\"btn sec\" href=\"{hosts_import}\">Cancelar</a>", hosts_import=url_for('hosts_import')) }}

@@ -150,8 +150,8 @@ def problems(cfg: dict[str, Any], env: dict[str, str]) -> list[str]:
         if not cfg.get("bucket"):
             out.append(_("informe o bucket"))
         if not env.get(str(cfg.get("access_key_env") or "")) or not env.get(str(cfg.get("secret_key_env") or "")):
-            out.append(f"grave a access key e a secret key (.env: {cfg.get('access_key_env')}, "
-                       f"{cfg.get('secret_key_env')})")
+            out.append(_("grave a access key e a secret key (.env: {access}, {secret})",
+                         access=cfg.get("access_key_env"), secret=cfg.get("secret_key_env")))
         if http_blocked(cfg):
             out.append(_(HTTP_BLOCKED_MSG))
         return out
@@ -436,7 +436,7 @@ def _ssh_transport(cfg: dict[str, Any], env: dict[str, str], ssh_cfg: dict[str, 
             try:
                 t.auth_publickey(user, pkey)
             except paramiko.AuthenticationException:
-                tried.append(f"chave {pkey.get_name().removeprefix('ssh-')} recusada")
+                tried.append(_("chave {kind} recusada", kind=pkey.get_name().removeprefix("ssh-")))
         if not t.is_authenticated() and pw and t.is_active():
             try:
                 t.auth_password(user, pw)

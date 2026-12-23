@@ -138,7 +138,7 @@ def archive(reports: Path, older_than_days: int = 90, now: datetime | None = Non
 
     res = ArchiveResult()
     if older_than_days < 1:
-        res.errors.append("o prazo precisa ser de pelo menos 1 dia")
+        res.errors.append(_("o prazo precisa ser de pelo menos 1 dia"))
         return res
     if not reports.is_dir():
         res.errors.append(_("pasta não encontrada: {reports}", reports=reports))

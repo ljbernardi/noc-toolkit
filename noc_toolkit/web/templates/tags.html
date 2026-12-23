@@ -17,7 +17,7 @@
   <div style="flex:0"><button>{{ _("Renomear") }}</button></div>
 </form>
 <h2>{{ _("Corrigir tags juntadas") }}</h2>
-<form class="card" method="post" action="{{ url_for('tags_action', action='corrigir') }}" data-confirm="Separar tags juntadas (a+b, 'a, b') e padronizar as grafias em todo o inventário?">{{ csrf_field() }}
+<form class="card" method="post" action="{{ url_for('tags_action', action='corrigir') }}" data-confirm="{{ _s("Separar tags juntadas (a+b, 'a, b') e padronizar as grafias em todo o inventário?") }}">{{ csrf_field() }}
   <p class="small muted">{{ _("Separa <span class=\"mono\">[a+b]</span>, <span class=\"mono\">a, b</span> e <span class=\"mono\">[a b]</span> em <span class=\"mono\">[a, b]</span> e padroniza a grafia (Regiao_Sul → regiao-sul), como o <span class=\"mono\">tag-fix --normalize</span>.") }}</p>
   <button>{{ _("Corrigir") }}</button>
 </form>

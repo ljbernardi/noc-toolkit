@@ -11,6 +11,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Corrigido
+- **Textos que continuavam em português com o painel em inglês:** filtros da página Relatórios (módulos, tags, busca e o
+  contador de selecionados), dicas e confirmações das telas, origem das coletas e dos testes de backup, rótulos dos
+  relatórios, painel PHP, `--help` e mensagens da linha de comando. Nomes montados pelo toolkit ("regra 1", "grupo 0")
+  são traduzidos só na exibição: histórico, métricas e chaves das tratativas não mudam.
+- Histórico de tratativas em inglês mostrava "earlieres" no plural.
+
+### Alterado
+- `scripts/i18n_untranslated.py` passa a conferir também os templates, o JavaScript do painel e o painel PHP.
+
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.

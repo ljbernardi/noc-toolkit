@@ -7,9 +7,9 @@
   <div style="flex:0">{{ _("<a class=\"btn sec\" href=\"{hosts_import}\">Importar TXT/CSV</a>", hosts_import=url_for('hosts_import')) }}</div>{% endif %}
   <div style="flex:0;white-space:nowrap" class="small">{{ _("Modelos: <a href=\"{txt}\">TXT</a> · <a href=\"{csv}\">CSV</a>", txt=url_for('hosts_template', kind='txt'), csv=url_for('hosts_template', kind='csv')) }}</div>
 </div>
-{% call fbox(_s('Filtros e busca'), q or tag, ('filtro ativo: ' ~ ([q, tag]|select|join(' · '))) if (q or tag) else (_s('nome, IP, plataforma, site, credencial, jump host, tag') if is_admin else _s('nome, IP, plataforma, site, tag')), 'filtros') %}<form class="row" method="get">
-  <div><label>{{ _("Buscar") }}</label><input name="q" value="{{ q }}" placeholder="nome, IP, plataforma, site, função{{ ', credencial, jump host' if is_admin }}, tag" style="width:100%"></div>
-  <div><label>{{ _("Tag (várias: qualquer uma)") }}</label>{{ tag_picker('tag', tag, meta, 'ex.: regiao-sul, olt') }}</div>
+{% call fbox(_s('Filtros e busca'), q or tag, _s('filtro ativo: {f}', f=[q, tag]|select|join(' · ')) if (q or tag) else (_s('nome, IP, plataforma, site, credencial, jump host, tag') if is_admin else _s('nome, IP, plataforma, site, tag')), 'filtros') %}<form class="row" method="get">
+  <div><label>{{ _("Buscar") }}</label><input name="q" value="{{ q }}" placeholder="{{ _s('nome, IP, plataforma, site, função, credencial, jump host, tag') if is_admin else _s('nome, IP, plataforma, site, função, tag') }}" style="width:100%"></div>
+  <div><label>{{ _("Tag (várias: qualquer uma)") }}</label>{{ tag_picker('tag', tag, meta, _s('ex.: regiao-sul, olt')) }}</div>
   <div style="flex:0"><button>{{ _("Filtrar") }}</button></div>
 </form>{% endcall %}
 {{ readonly_note() }}
@@ -20,7 +20,7 @@
   <div><label>{{ _("Ação com os selecionados") }}</label><select name="action">
     <option value="add_tag">{{ _("Adicionar tag") }}</option><option value="remove_tag">{{ _("Remover tag") }}</option>
     <option value="set_credential">{{ _("Trocar credencial") }}</option><option value="set_jump">{{ _("Vincular jump host") }}</option><option value="delete">{{ _("Apagar") }}</option></select></div>
-  <div class="bulk-val"><label>{{ _("Tag(s) ou perfil") }}</label>{{ tag_picker('value', '', meta, 'ex.: regiao-sul ou default', list='dl-creds') }}</div>
+  <div class="bulk-val"><label>{{ _("Tag(s) ou perfil") }}</label>{{ tag_picker('value', '', meta, _s('ex.: regiao-sul ou default'), list='dl-creds') }}</div>
   <div class="bulk-jump" hidden><label>{{ _("Jump host") }}</label><select name="jump_value" style="width:100%"><option value="">{{ _("— remover (vale o do grupo/padrão) —") }}</option><option value="direto">{{ _("direto — sem jump host") }}</option>{% for j in meta.jump_hosts %}<option value="{{ j }}">{{ j }}</option>{% endfor %}</select></div>
   <datalist id="dl-creds">{% for c in meta.credentials %}<option value="{{ c }}">{% endfor %}</datalist>
   <div style="flex:0"><button>{{ _("Aplicar") }}</button></div>
@@ -34,7 +34,7 @@
 <td><b>{{ d.name }}</b></td><td class="mono">{{ d.host }}{% if d.port != 22 %}:{{ d.port }}{% endif %}</td>
 <td>{{ d.platform }}{% if d.series %} <span class="muted">{{ d.series }}</span>{% endif %}</td><td>{{ r.get('group', '') }}</td>
 <td>{{ d.site }}</td><td>{{ d.role }}</td>{% if is_admin %}<td>{{ d.credential }}</td><td>{% if d.jump_host %}<span class="tag">{{ d.jump_host }}</span>{% else %}{{ _("<span class=\"muted small\">direto</span>") }}{% endif %}</td>{% endif %}
-<td>{% for t in d.tags %}<span class="tag">{{ t }}</span>{% endfor %}{% if d.vars.get('severity_overrides') %} <span class="pill warning" title="criticidade ajustada: {% for k, v in d.vars.severity_overrides.items() %}{{ k }}={{ v }} {% endfor %}">{{ _("{severity_overrides} ajuste(s)</span>", severity_overrides=d.vars.severity_overrides|length) }}{% endif %}</td>
+<td>{% for t in d.tags %}<span class="tag">{{ t }}</span>{% endfor %}{% if d.vars.get('severity_overrides') %} <span class="pill warning" title="{{ _s("criticidade ajustada:") }} {% for k, v in d.vars.severity_overrides.items() %}{{ k }}={{ v }} {% endfor %}">{{ _("{severity_overrides} ajuste(s)</span>", severity_overrides=d.vars.severity_overrides|length) }}{% endif %}</td>
 {% if is_admin %}<td>{{ _("<a href=\"{name}\">editar</a>", name=url_for('host_form', name=d.name)) }}</td>{% endif %}</tr>
 {% endfor %}
 </table></div>

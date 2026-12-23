@@ -77,7 +77,7 @@
     {{ statuspill(r.severity) }}
     <span class="name">{{ dv.name }}</span>
     {% for t in dv.tags %}<span class="tag" title="{{ _s('marcação (filtre com -t {t})', t=t) }}">{{ t }}</span>{% endfor %}
-    <span class="muted mono">{{ dv.host }}</span>{% if dv.jump_host %} <span class="via" title="acesso pelo jump host {{ dv.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=dv.jump_host) }}{% endif %}
+    <span class="muted mono">{{ dv.host }}</span>{% if dv.jump_host %} <span class="via" title="{{ _s("acesso pelo jump host {jump_host}", jump_host=dv.jump_host) }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=dv.jump_host) }}{% endif %}
     <span class="muted">{{ dv.platform_label }}{% if dv.site %} · {{ dv.site }}{% endif %}</span>
     <span class="right">{% if r.error %}{{ _("falha na coleta") }}{% else %}{{ _("{pons} PONs · {onus} ONUs · {problem} com problema", pons=r.data.get('pons', []) | length, onus=onus | length, problem=problem | length) }}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
   </summary>
@@ -96,7 +96,7 @@
       <tbody>
       {% for o in problem[:cfg.report_onu_limit] %}
         {% set css = o.severity.css if o.issues else ('critical' if o.state == 'los' else 'warning') %}
-        <tr class="sev-{{ css }}" data-item><td><span class="pill {{ css }}">{{ "sinal ruim" if o.state == "online" else state_label[o.state] }}</span></td>
+        <tr class="sev-{{ css }}" data-item><td><span class="pill {{ css }}">{{ _s("sinal ruim") if o.state == "online" else _s(state_label[o.state]) }}</span></td>
           <td class="mono">{{ o.port }}</td><td class="mono">{{ o.onu_id }}</td><td>{{ o.state_raw or '—' }}</td>
           <td class="mono">{{ o.sn or '—' }}</td><td>{{ o.name or '—' }}</td>
           <td class="n">{{ d(o.rx_dbm) }}</td><td class="n">{{ d(o.tx_dbm) }}</td><td class="n">{{ d(o.olt_rx_dbm) }}</td>

@@ -120,7 +120,7 @@ p.small a,.mono{overflow-wrap:anywhere}
 <body>
 <header class="top">
   <div class="brand">
-    {% if org and org.logo %}<img class="logo{{ ' lg-light' if org.logo_dark }}" src="{{ org.logo }}" alt="{{ org.organization or 'logotipo' }}">{% if org.logo_dark %}<img class="logo lg-dark" src="{{ org.logo_dark }}" alt="{{ org.organization or 'logotipo' }}">{% endif %}{% endif %}
+    {% if org and org.logo %}<img class="logo{{ ' lg-light' if org.logo_dark }}" src="{{ org.logo }}" alt="{{ org.organization or _s('logotipo') }}">{% if org.logo_dark %}<img class="logo lg-dark" src="{{ org.logo_dark }}" alt="{{ org.organization or _s('logotipo') }}">{% endif %}{% endif %}
     <div>
       <div class="org">{{ header }}</div>
       <h1>{{ run.title }}</h1>

@@ -2918,8 +2918,9 @@ esses modelos e as traduções ficam na seção `"_log"` do catálogo (`{"Falha 
 mesmos `%s`/`%d` na mesma ordem). O painel compara cada linha com os modelos e mostra a tradução
 (`noc_toolkit/core/logmsg.py`). Mensagem de log nova: use `%s` com argumentos (não f-string) para o modelo virar chave.
 
-**Texto sem tradução no código (`scripts/i18n_untranslated.py`).** Procura textos em português no código Python fora de
-`_()`/`N_()`/`gettext()`/`msg()`. Não contam docstrings, chaves de dicionário, comparações, modelos do logger, a
+**Texto sem tradução no código (`scripts/i18n_untranslated.py`).** Procura textos em português fora da tradução no código
+Python (`_()`/`N_()`/`gettext()`/`msg()`), nos templates (`_()`/`_s()`), no JavaScript do painel (`_t()`) e no painel PHP
+(`t()`). Não contam docstrings, chaves de dicionário, comparações, modelos do logger, a
 auditoria, expressões regulares, rotas e chaves (`kebab-case`, `snake_case`). Os textos que ficam em português de
 propósito (chaves do histórico, rótulos de métricas, cabeçalhos de CSV, comentários gerados em arquivos) estão em
 `scripts/i18n_untranslated.txt`. O teste falha com texto novo fora dessa lista: envolva com `_()` ou, se for de

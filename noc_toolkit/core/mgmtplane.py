@@ -34,7 +34,7 @@ COMMANDS: dict[str, list[str]] = {
 COMMANDS["cisco_xe"] = COMMANDS["cisco_ios"]
 
 CODES = {
-    "mgmt.telnet": "Telnet habilitado",
+    "mgmt.telnet": N_("Telnet habilitado"),
     "mgmt.http": N_("HTTP (gerência web) habilitado"),
     "mgmt.https": N_("HTTPS (gerência web) habilitado"),
     "mgmt.ssh_acl": N_("Acesso SSH/VTY sem ACL"),

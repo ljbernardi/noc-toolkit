@@ -47,7 +47,9 @@ def valid_time(t: str) -> bool:
 
 
 def when_text(cfg: dict[str, Any]) -> str:
-    return (f"toda {WEEKDAYS[cfg['weekday']]}" if cfg["frequency"] == "weekly" else "todo dia") + f" às {cfg['time']}"
+    if cfg["frequency"] == "weekly":
+        return _("toda {weekday} às {time}", weekday=_(WEEKDAYS[cfg["weekday"]]), time=cfg["time"])
+    return _("todo dia às {time}", time=cfg["time"])
 
 
 def cron_block(cfg: dict[str, Any], root: Path, exe: str, log: str, global_args: list[str] | None = None,

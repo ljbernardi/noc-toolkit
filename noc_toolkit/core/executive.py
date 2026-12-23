@@ -81,7 +81,7 @@ class Executive:
     nodesc: dict[str, Any] = field(default_factory=dict)  # padronização: peers BGP / interfaces sem descrição
 
 
-TREND_METRICS = (("cpu", "CPU"), ("disk", "Disco"))
+TREND_METRICS = (("cpu", "CPU"), ("disk", N_("Disco")))
 
 
 def _d(ts: str) -> date:

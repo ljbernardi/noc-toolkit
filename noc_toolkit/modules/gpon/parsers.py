@@ -14,11 +14,12 @@ import statistics
 from dataclasses import dataclass, field
 from typing import Any
 
+from ...core.i18n import N_
 from ...core.models import Severity
 
 ONU_STATES = ("online", "offline", "los", "dying_gasp", "disabled", "unknown")
 STATE_LABEL = {"online": "online", "offline": "offline", "los": "LOS", "dying_gasp": "dying-gasp",
-               "disabled": "desativada", "unknown": "?"}
+               "disabled": N_("desativada"), "unknown": "?"}
 
 
 @dataclass

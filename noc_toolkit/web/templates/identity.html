@@ -27,7 +27,7 @@
   <label>{{ _("Tema de cores (painel e relatórios; cada tema tem a versão clara e a escura — o botão Automático/Claro/Escuro continua valendo)") }}</label>
   {{ theme_cards('color_theme', THEMES, THEME_CSS, org_theme, disabled=not is_admin, preview=url_for('identity_preview')) }}
   <label>{{ _("Tema do modo TV (tela de parede do NOC)") }}</label>
-  {{ theme_cards('tv_color_theme', THEMES, THEME_CSS, tv_theme, disabled=not is_admin, empresa=org_theme, live=False, empresa_label='Igual ao da empresa') }}
+  {{ theme_cards('tv_color_theme', THEMES, THEME_CSS, tv_theme, disabled=not is_admin, empresa=org_theme, live=False, empresa_label=_s('Igual ao da empresa')) }}
   <p class="small muted">{{ _("Vale só no 📺 modo TV, para qualquer usuário (o tema pessoal de quem está logado não muda a TV).") }}</p>
   {% if twarn %}<p class="flash error">{{ twarn }}</p>{% endif %}
   {% if org_theme == 'padrao' and ident.color %}<p class="small muted">{{ _("Hoje vale a cor avulsa <span class=\"mono\">{color}</span> (<span class=\"mono\">general.brand_color</span>). Escolher um tema a substitui.", color=ident.color) }}</p>{% endif %}

@@ -75,7 +75,7 @@
     <span class="pill {{ r.severity.css }}">{{ r.severity.label }}</span>
     <span class="name">{{ d.name }}</span>
     {% for t in d.tags %}<span class="tag" title="{{ _s('marcação (filtre com -t {t})', t=t) }}">{{ t }}</span>{% endfor %}
-    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=d.jump_host) }}{% endif %}
+    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="{{ _s("acesso pelo jump host {jump_host}", jump_host=d.jump_host) }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=d.jump_host) }}{% endif %}
     <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
     <span class="right">
       {% if r.error %}{{ _("falha na coleta") }}{% else %}{{ _("IGP {nbrs}/{nbrs2} · LDP {sess}/{sess2}", nbrs=nbrs | selectattr('full') | list | length, nbrs2=nbrs | length, sess=sess | selectattr('operational') | list | length, sess2=sess | length) }}{% if lsps %} {{ _("· TE {lsps}/{lsps2}", lsps=lsps | selectattr('is_up') | list | length, lsps2=lsps | length) }}{% endif %}{% if pws %} {{ _("· PW {pws}/{pws2}", pws=pws | selectattr('is_up') | list | length, pws2=pws | length) }}{% endif %}{% endif %}
@@ -86,12 +86,12 @@
   {% if r.error %}
     <div class="err">{{ r.error }}</div>
   {% else %}
-    <div class="muted" style="padding:8px 14px">Verificado: {{ feats | join(', ') if feats else '—' }}</div>
+    <div class="muted" style="padding:8px 14px">{{ _("Verificado:") }} {{ feats | join(', ') if feats else '—' }}</div>
 
     {% if nbrs or 'OSPF' in feats or 'OSPFv3' in feats or 'IS-IS' in feats %}
     <div class="sect">{{ _("Adjacências IGP") }}</div>
     <table>
-      <thead><tr><th>{{ _("Status") }}</th><th>Prot.</th><th>{{ _("Vizinho") }}</th><th>{{ _("Descrição") }}</th><th>{{ _("Endereço") }}</th><th>{{ _("Interface") }}</th><th>{{ _("Área/Nível") }}</th><th>{{ _("Estado") }}</th><th class="n">{{ _("Uptime") }}</th><th>{{ _("Sessão LDP") }}</th><th>{{ _("Adj. LDP") }}</th><th>{{ _("Observações") }}</th></tr></thead>
+      <thead><tr><th>{{ _("Status") }}</th><th>{{ _("Prot.") }}</th><th>{{ _("Vizinho") }}</th><th>{{ _("Descrição") }}</th><th>{{ _("Endereço") }}</th><th>{{ _("Interface") }}</th><th>{{ _("Área/Nível") }}</th><th>{{ _("Estado") }}</th><th class="n">{{ _("Uptime") }}</th><th>{{ _("Sessão LDP") }}</th><th>{{ _("Adj. LDP") }}</th><th>{{ _("Observações") }}</th></tr></thead>
       <tbody>
       {% for n in nbrs %}
         {% set psev = 'ok' if n.ignored else n.severity.css %}

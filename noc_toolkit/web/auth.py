@@ -95,7 +95,7 @@ class GroupMixin:
             known = set(data.get("groups") or {})
             bad = [x for x in groups if x not in known]
             if bad:
-                raise UserError(f"grupo(s) inexistente(s): {', '.join(bad)}")
+                raise UserError(_("grupo(s) inexistente(s): {names}", names=', '.join(bad)))
             u["groups"] = sorted(set(groups))
             self._save(data)
 
@@ -190,7 +190,7 @@ class UserStore(GroupMixin):
         """Filtro salvo da tela Relatórios (nome → query string), por usuário; mesmo nome substitui."""
         label = " ".join(label.split())[:40]
         if not label or len(query) > 2000:
-            raise UserError("nome do filtro vazio ou filtro grande demais")
+            raise UserError(_("nome do filtro vazio ou filtro grande demais"))
         with self._lock:
             data = self._load()
             u = data["users"].get(name)
@@ -198,7 +198,7 @@ class UserStore(GroupMixin):
                 raise UserError(_("usuário '{v}' não existe", v=name))
             f = u.setdefault("prefs", {}).setdefault("filters", {})
             if label not in f and len(f) >= 30:
-                raise UserError("limite de 30 filtros salvos — apague algum antes")
+                raise UserError(_("limite de 30 filtros salvos — apague algum antes"))
             f[label] = query
             self._save(data)
 

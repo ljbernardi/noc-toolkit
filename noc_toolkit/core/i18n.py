@@ -261,6 +261,7 @@ def install_jinja(env: Any) -> None:
     """Registra _(), _s(), html_lang(), LANGS() e os filtros de data (dt, d, dts) num ambiente Jinja."""
     env.globals.update(_=jinja_gettext, _s=jinja_gettext_s, html_lang=html_lang, LANGS=available)
     env.filters["dt"] = lambda v, kind="datetime": fmt_dt(v, kind)
+    env.filters["objname"] = lambda v: str(object_name(v)) if v else v
     env.filters["d"] = lambda v: fmt_dt(v, "date")
     env.filters["dts"] = lambda v: fmt_dt(v, "datetime_s")
 
@@ -273,6 +274,17 @@ def mdt(value: Any, kind: str = "datetime") -> Msg:
 def N_(text: str) -> str:
     """Marca o texto para tradução sem traduzir agora (constantes de módulo): traduza com _() na hora de exibir."""
     return text
+
+
+_OBJECT = re.compile(r"(?:(?<=^)|(?<=[ /]))(regra|grupo|lista|domínio) (?=\S)")
+OBJECT_WORDS = (N_("regra"), N_("grupo"), N_("lista"), N_("domínio"))
+
+
+def object_name(name: Any) -> Msg:
+    """Nome de objeto montado pelo toolkit ("regra 1", "HA grupo 0", "domínio x") no idioma atual. O histórico e as
+    métricas guardam sempre o português: traduza só ao exibir."""
+    src = source(name)
+    return Msg(_OBJECT.sub(lambda m: gettext(m[1]) + " ", src, count=1), src)
 
 
 def lazy_dict(d: dict[str, str]) -> dict[str, str]:

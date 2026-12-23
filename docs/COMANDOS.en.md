@@ -2917,8 +2917,9 @@ templates and the translations live in the catalog's `"_log"` section (`{"Falha 
 the same `%s`/`%d` in the same order). The panel compares each line with the templates and shows the translation
 (`noc_toolkit/core/logmsg.py`). New log message: use `%s` with arguments (not an f-string) so the template becomes the key.
 
-**Untranslated text in the code (`scripts/i18n_untranslated.py`).** Looks for Portuguese text in the Python code outside
-`_()`/`N_()`/`gettext()`/`msg()`. Docstrings, dictionary keys, comparisons, logger templates, the audit log, regular
+**Untranslated text in the code (`scripts/i18n_untranslated.py`).** Looks for untranslated Portuguese text in the Python
+code (`_()`/`N_()`/`gettext()`/`msg()`), the templates (`_()`/`_s()`), the panel's JavaScript (`_t()`) and the PHP panel
+(`t()`). Docstrings, dictionary keys, comparisons, logger templates, the audit log, regular
 expressions, routes and keys (`kebab-case`, `snake_case`) do not count. Texts that stay in Portuguese on purpose
 (history keys, metric labels, CSV headers, comments generated in files) are listed in
 `scripts/i18n_untranslated.txt`. The test fails with new text outside that list: wrap it with `_()` or, if it is on

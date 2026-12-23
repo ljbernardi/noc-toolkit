@@ -51,7 +51,7 @@
   <p class="small muted" style="margin:4px 0 0">{{ _("Cada ponto é uma execução concluída (passe o mouse para ver data, duração e resultado). Use o filtro \"Agenda\" abaixo para ver uma só.") }}</p>
 </div>{% endif %}
 <p class="small muted">{{ _("Cada execução de agenda (pelo cron, pelo botão \"rodar agora\" ou no terminal) fica registrada em <span class=\"mono\">state/schedule_runs.jsonl</span>, com o resultado de cada módulo e o relatório gerado. <b>Interrompida</b> = começou e não terminou em 6 h (processo morto ou servidor reiniciado). <b>Pulada</b> = não achou vaga de execução simultânea no prazo da fila.") }}{% if is_admin %} {{ _("<a href=\"{schedule_log}\">Ver a saída do cron (logs/schedule.log)</a>", schedule_log=url_for('schedule_log')) }}{% endif %}</p>
-{% call fbox(_s('Filtrar execuções'), sel_job or sel_res, ('agenda ' ~ sel_job if sel_job else '') ~ (' · ' if sel_job and sel_res else '') ~ ('resultado ' ~ sel_res if sel_res else '') if (sel_job or sel_res) else _s('por agenda e resultado')) %}<form method="get" class="row" style="align-items:flex-end;margin-bottom:8px">
+{% call fbox(_s('Filtrar execuções'), sel_job or sel_res, (_s('agenda {name}', name=sel_job) if sel_job else '') ~ (' · ' if sel_job and sel_res else '') ~ (_s('resultado {res}', res=_s(sel_res)) if sel_res else '') if (sel_job or sel_res) else _s('por agenda e resultado')) %}<form method="get" class="row" style="align-items:flex-end;margin-bottom:8px">
   <div style="flex:0;min-width:180px"><label for="rj">{{ _("Agenda") }}</label><select name="agenda" id="rj"><option value="">{{ _("todas") }}</option>{% for n in run_jobs %}<option{{ ' selected' if n == sel_job }}>{{ n }}</option>{% endfor %}</select></div>
   <div style="flex:0;min-width:160px"><label for="rs">{{ _("Resultado") }}</label><select name="resultado" id="rs"><option value="">{{ _("todos") }}</option>{% for v in ('ok', 'alerta', 'crítico', 'erro', 'interrompida', 'rodando', 'pulada') %}<option value="{{ v }}"{{ ' selected' if v == sel_res }}>{{ _s(v) }}</option>{% endfor %}</select></div>
   <div style="flex:0"><button class="sec">{{ _("Filtrar") }}</button></div>
@@ -61,10 +61,10 @@
 {% for r in runs %}<tr class="{{ 'sev-critical' if r.status in ('erro', 'interrompida') else '' }}"><td class="nw">{{ r.start_dt|dt('datetime_s') }}</td><td><b>{{ r.job }}</b><div class="small muted">{{ r.filters }}</div></td>
 <td class="small">{{ origin_label(r.origin) }}</td><td>{{ runpill(r.status) }}{% if r.reason %}<div class="small muted" style="max-width:260px">{{ r.reason }}</div>{% endif %}</td><td class="nw small">{{ '%.0f s'|format(r.seconds) if r.seconds is not none else '—' }}</td>
 <td class="small">{% for m in r.results %}<div>{{ runpill(m.status) }} {{ REPORT_MODULES.get(m.module, m.module) }}{% if m.report %} {{ _("· <a href=\"{report}\" target=\"_blank\" rel=\"noopener\">relatório</a>", report=url_for('report_file', name=m.report)) }}{% endif %} <span class="muted">{{ '%.0f s'|format(m.seconds) }}</span></div>{% else %}{{ r.modules|join(', ') }}{% endfor %}</td></tr>
-{% else %}<tr><td colspan="6" class="muted">{{ _("Nenhuma execução registrada{sel_res}. As agendas passam a registrar a partir desta versão.", sel_res=' com esse filtro' if sel_job or sel_res) }}</td></tr>{% endfor %}
+{% else %}<tr><td colspan="6" class="muted">{{ _("Nenhuma execução registrada{sel_res}. As agendas passam a registrar a partir desta versão.", sel_res=_s(' com esse filtro') if sel_job or sel_res) }}</td></tr>{% endfor %}
 </table></div>
 {{ pager(P, '#execucoes') }}
 <details style="margin-top:12px"><summary>{{ _("Linhas do cron") }}</summary>
-<h2>{{ _("Esperado (a partir do schedule.yaml)") }}</h2><pre class="log">{{ expected or '(nenhuma)' }}</pre>
+<h2>{{ _("Esperado (a partir do schedule.yaml)") }}</h2><pre class="log">{{ expected or _s('(nenhuma)') }}</pre>
 <h2>{{ _("Instalado") }}</h2><pre class="log">{{ installed or _s('(nenhum bloco do noc-toolkit no crontab)') }}</pre></details>
 {% endblock %}

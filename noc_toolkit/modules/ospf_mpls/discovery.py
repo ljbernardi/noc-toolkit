@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from ...core.i18n import _
 from ...core.utils import format_duration
 
 # (seção, lista, campos-chave, rótulo)
@@ -33,8 +34,8 @@ def _status(up: bool, down_seconds: int | None, days: int, state: str, today: st
     if up:
         return "enabled", f"{state or 'up'} ({today})"
     if down_seconds is not None and down_seconds > days * 86_400:
-        return "disabled", f"{state} há {format_duration(down_seconds)} ({today})"
-    tail = f" há {format_duration(down_seconds)}" if down_seconds is not None else ""
+        return "disabled", _("{state} há {t}", state=state, t=format_duration(down_seconds)) + f" ({today})"
+    tail = _(" há {t}", t=format_duration(down_seconds)) if down_seconds is not None else ""
     return "enabled", f"{state or 'down'}{tail} ({today})"
 
 

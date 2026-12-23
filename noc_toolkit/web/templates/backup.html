@@ -47,7 +47,7 @@
 <p class="bkst"><button>{{ _("Gravar e instalar no cron") }}</button></p>
 </form>
 <form method="post" action="{{ url_for('backup_auto_run_now') }}" data-confirm='{{ _s("Rodar o backup automático agora (gera, aplica a retenção e envia, se configurado)?") }}'>{{ csrf_field() }}<button class="sec">{{ _("Executar agora") }}</button></form>
-{% if status %}<p class="small" style="margin-bottom:0">{{ _("Última execução ({origin}", origin=status.origin) }}{% if status.by %}, {{ status.by }}{% endif %}): {{ (status.started or '').replace('T', ' ') }} —
+{% if status %}<p class="small" style="margin-bottom:0">{{ _("Última execução ({origin}", origin=_s(status.origin or "")) }}{% if status.by %}, {{ status.by }}{% endif %}): {{ (status.started or '').replace('T', ' ') }} —
 {% if status.ok %}{{ _("<span class=\"pill ok\">OK</span>") }}{% else %}{{ _("<span class=\"pill critical\">ERRO</span>") }}{% endif %}
 {% if status.file %} {{ _("<span class=\"mono\">{file}</span> ({v} MB)", file=status.file, v='%.1f'|format((status.size or 0) / 1048576)) }}{% endif %}
 {% if status.pruned_local %}{{ _("; apagados pela retenção: {pruned_local}", pruned_local=status.pruned_local|length) }}{% endif %}
@@ -129,8 +129,8 @@
 <div class="card" id="teste">
 <h2 style="margin-top:0">{{ _("Teste de restauração") }}</h2>
 <p class="small muted">{{ _("Confere se um backup realmente restauraria, sem restaurar: baixa o backup ({desligado}), decifra se for <span class=\"mono\">.enc</span>, confere o manifesto e o SHA-256 de cada arquivo e apaga a cópia. Falha abre um alarme em vermelho para todos os administradores, que fica até alguém reconhecer; reconhecido, aguarda um teste com sucesso. Arquivo: <span class=\"mono\">config/settings.yaml</span>, seção <span class=\"mono\">backup.verify</span>.", desligado=_s('do servidor externo') if rcfg.enabled else _s('local; o servidor externo está desligado')) }}</p>
-{% if vlast %}<p class="small">{{ _("Último teste ({origin}", origin=vlast.origin) }}{% if vlast.by %}, {{ vlast.by }}{% endif %}): {{ (vlast.finished or vlast.started or '').replace('T', ' ') }} —
-{% if vlast.ok %}{{ _("<span class=\"pill ok\">OK</span> <span class=\"mono\">{file}</span> ({source}{decrypted}): {files} arquivo(s) conferidos, backup de {v}", file=vlast.file, source=vlast.source, decrypted=', decifrado' if vlast.decrypted, files=vlast.summary.files, v=(vlast.summary.created or '').replace('T', ' ')) }}
+{% if vlast %}<p class="small">{{ _("Último teste ({origin}", origin=_s(vlast.origin or "")) }}{% if vlast.by %}, {{ vlast.by }}{% endif %}): {{ (vlast.finished or vlast.started or '').replace('T', ' ') }} —
+{% if vlast.ok %}{{ _("<span class=\"pill ok\">OK</span> <span class=\"mono\">{file}</span> ({source}{decrypted}): {files} arquivo(s) conferidos, backup de {v}", file=vlast.file, source=_s(vlast.source), decrypted=_s(', decifrado') if vlast.decrypted, files=vlast.summary.files, v=(vlast.summary.created or '').replace('T', ' ')) }}
 {% else %}{{ _("<span class=\"pill critical\">FALHOU</span>") }}{% if vlast.file %} <span class="mono">{{ vlast.file }}</span>{% endif %}: {{ vlast.error }}{% endif %}</p>{% endif %}
 {% if vrunning %}<p class="small">{{ _("<span class=\"pill info\">teste em andamento</span> recarregue em alguns segundos.") }}</p>{% endif %}
 <form method="post" action="{{ url_for('backup_verify_now') }}" class="bkst">{{ csrf_field() }}
@@ -148,7 +148,7 @@
 </form>
 {% if vhist %}<details><summary class="small">{{ _("Histórico dos testes ({vhist})", vhist=vhist|length) }}</summary>
 <div class="tbl"><table><tr><th>{{ _("Quando") }}</th><th>{{ _("Origem") }}</th><th>{{ _("Backup") }}</th><th>{{ _("Resultado") }}</th></tr>
-{% for h in vhist %}<tr><td class="nw small">{{ (h.finished or '').replace('T', ' ') }}</td><td class="small">{{ h.origin }}{% if h.by %} ({{ h.by }}){% endif %} · {{ h.source }}</td><td class="mono small">{{ h.file }}</td>
+{% for h in vhist %}<tr><td class="nw small">{{ (h.finished or '').replace('T', ' ') }}</td><td class="small">{{ _s(h.origin or "") }}{% if h.by %} ({{ h.by }}){% endif %} · {{ _s(h.source) if h.source }}</td><td class="mono small">{{ h.file }}</td>
 <td class="small">{% if h.ok %}{{ _("<span class=\"pill ok\">OK</span> {files} arquivo(s)", files=h.summary.files) }}{% else %}{{ _("<span class=\"pill critical\">FALHOU</span> {error}", error=h.error) }}{% endif %}</td></tr>{% endfor %}
 </table></div></details>{% endif %}
 {% if vlast_alarm %}<p class="small muted">{{ _("Último alarme: aberto em {v} ({fails} falha(s))", v=(vlast_alarm.since or '').replace('T', ' '), fails=vlast_alarm.fails) }}{% if vlast_alarm.ack_by %}{{ _(", reconhecido por {ack_by}", ack_by=vlast_alarm.ack_by) }}{% endif %}{{ _(", encerrado em {v} pelo teste de {closed_file}.", v=(vlast_alarm.closed_at or '').replace('T', ' '), closed_file=vlast_alarm.closed_file) }}</p>{% endif %}
@@ -175,7 +175,7 @@
 {% if remote_list is none %}{% if remote_err %}<div class="flash error">{{ _("Não consegui listar: {remote_err}", remote_err=remote_err) }}</div>{% endif %}
 <p>{{ _("<a class=\"btn sec\" href=\"{remoto}#externo-lista\">Listar backups do servidor externo</a>", remoto=url_for('backup_page', aba='restaurar', remoto=1)) }}</p>
 {% elif not remote_list %}<p class="muted" id="externo-lista">{{ _("Nenhum backup do toolkit no destino.") }}</p>
-{% else %}<div class="tbl" id="externo-lista"><table><tr><th>{{ _("Arquivo") }}</th><th>{{ _("Tamanho") }}</th><th>{{ _("Restaurar (baixa, {remote_list}confere e restaura)", remote_list='decifra, ' if remote_list|selectattr('encrypted')|list) }}</th></tr>
+{% else %}<div class="tbl" id="externo-lista"><table><tr><th>{{ _("Arquivo") }}</th><th>{{ _("Tamanho") }}</th><th>{{ _("Restaurar (baixa, {remote_list}confere e restaura)", remote_list=_s('decifra, ') if remote_list|selectattr('encrypted')|list) }}</th></tr>
 {% for b in remote_list %}<tr><td class="mono small">{{ b.name }}{% if b.encrypted %} {{ _("<span class=\"pill info\">cifrado</span>") }}{% elif has_enc %} {{ _("<span class=\"pill warning\">sem criptografia: recusado</span>") }}{% endif %}</td><td class="nw">{{ _("{v} MB", v='%.1f'|format(b.size / 1048576)) }}</td>
 <td><form method="post" action="{{ url_for('backup_verify_now') }}" style="display:inline">{{ csrf_field() }}<input type="hidden" name="source" value="remoto"><input type="hidden" name="name" value="{{ b.name }}"><button class="sec">{{ _("Testar") }}</button></form>
 <details><summary>{{ _("restaurar") }}</summary>

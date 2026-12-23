@@ -361,7 +361,7 @@ def test_chain(name: str, settings: dict[str, Any], env: dict[str, Any] | None =
             h = sp[hn]
             row = {"n": i, "name": hn, "host": h.host, "port": h.port, "via": h.via, "ok": False}
             hops.append(row)
-            where = f"pelo {h.via}" if h.via else "direto deste servidor"
+            where = _("pelo {via}", via=h.via) if h.via else _("direto deste servidor")
             # 1) alcançar e ler a chave
             row["etapa"] = "rede"
             try:
@@ -529,7 +529,7 @@ def ensure_device_key(name: str, settings: dict[str, Any], host: str, port: int)
             continue
         if (key.get_name(), key.get_base64()) in known:
             path = save_known_host(ssh_cfg, host, port, key,
-                                   note=f"aprendida pelo jump host {name} ({fingerprint(key)})")
+                                   note=_("aprendida pelo jump host {via} ({sha256})", via=name, sha256=fingerprint(key)))
             log.info("%s: host key %s aceita — o jump host %s já conhecia (gravada em %s)", host, fingerprint(key),
                      name, path)
             return "aprendida"

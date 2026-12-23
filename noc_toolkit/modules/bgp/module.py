@@ -103,7 +103,7 @@ class BgpHealthModule(BaseModule):
             if nodesc:
                 v6 = sum(1 for p in nodesc if ":" in p.address)
                 names = ", ".join(f"{p.address} AS{p.remote_as}" for p in nodesc[:NODESC_LIST_MAX])
-                more = f" e mais {len(nodesc) - NODESC_LIST_MAX}" if len(nodesc) > NODESC_LIST_MAX else ""
+                more = _(" e mais {n}", n=len(nodesc) - NODESC_LIST_MAX) if len(nodesc) > NODESC_LIST_MAX else ""
                 findings.append(Finding(Severity.INFO, device.name, _("Peers sem descrição"),
                                         _("{n} peer(s) sem descrição (IPv4: {n2} · IPv6: {v6}): {names}{more}", n=len(nodesc), n2=len(nodesc) - v6, v6=v6, names=names, more=more), code="bgp.sem_descricao"))
         return findings

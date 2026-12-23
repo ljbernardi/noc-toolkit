@@ -9,6 +9,6 @@
   {% if job.status == 'rodando' %}<div class="small muted">{{ _("Atualiza a cada 4 s.") }}</div>{% endif %}
 </div>
 {% if files %}<div class="card">{% for kind, f in files %}{{ _("<a class=\"btn {sec}\" href=\"{v}\" target=\"_blank\" rel=\"noopener\">Abrir {sugeridos}</a>", sec='' if loop.first else 'sec', v=url_for('report_file', name=f), sugeridos=kind if kind != 'Comandos de descrição sugeridos' else _s('comandos sugeridos')) }} {% endfor %}</div>{% endif %}
-<pre class="log">{{ log or '(sem saída ainda)' }}</pre>
+<pre class="log">{{ log or _s('(sem saída ainda)') }}</pre>
 <p>{{ _("<a href=\"{runs}\">← Coletas</a> · <a href=\"{reports}\">Relatórios</a>", runs=url_for('runs'), reports=url_for('reports')) }}</p>
 {% endblock %}

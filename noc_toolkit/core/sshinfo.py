@@ -111,9 +111,9 @@ def write_missing_list(devices: Iterable[Device], path: Path, inventory: Path | 
     from datetime import datetime
 
     lines = [_("# Equipamentos de {rio} sem host key no known_hosts — gerado por 'noc-toolkit check-config --write-missing' em {now:%Y-%m-%d %H:%M}.", rio=inventory or 'inventário', now=datetime.now()),
-             "# Uso: scripts/add_known_hosts.sh -f " + str(path)]
+             _("# Uso: scripts/add_known_hosts.sh -f {path}", path=path)]
     if filters:
-        lines.insert(1, f"# Filtros: {filters}")
+        lines.insert(1, _("# Filtros: {filters}", filters=filters))
     for d in devices:
         lines.append(f"{host_lookup_key(d):<40} # {d.name}")
     path.parent.mkdir(parents=True, exist_ok=True)

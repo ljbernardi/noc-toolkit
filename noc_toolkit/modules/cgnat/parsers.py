@@ -140,14 +140,14 @@ def _cells(line: str, cols: list[tuple[int, str]]) -> dict[str, str]:
 
 def classify(label: str) -> tuple[str, bool] | None:
     """Contador relevante para CGNAT → (tipo, gauge). None = ignorar (ex.: portas alocadas/liberadas)."""
-    lb = label.lower()
+    lb = label.lower()  # o tipo é dado interno (N_): o relatório traduz na exibição
     gauge = lb.startswith("active ") or " active " in f" {lb} "
     if re.search(r"backup|burst|fallback", lb):
-        return "reserva", gauge
+        return N_("reserva"), gauge
     if re.search(r"quota exceeded|reached limit|using max|max port blocks|limit exceeded", lb):
-        return "limite", gauge
+        return N_("limite"), gauge
     if re.search(r"fail|unavailable|out of port|no (free )?port|exhaust|no resource|drop", lb):
-        return "falha", gauge
+        return N_("falha"), gauge
     return None
 
 

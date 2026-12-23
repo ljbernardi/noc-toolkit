@@ -118,13 +118,13 @@ def parse_jobs(data: Any, modules: Iterable[str]) -> list[Job]:
         name = str(raw.get("name", "")).strip()
         if not _NAME.match(name):
             raise ScheduleError(_("{where}: 'name' obrigatório (letras, números, '-', '_', '.')", where=where))
-        where = f"tarefa '{name}'"
+        where = _("tarefa '{name}'", name=name)
         if name.lower() in seen:
-            raise ScheduleError(f"{where}: nome repetido")
+            raise ScheduleError(_("{where}: nome repetido", where=where))
         seen.add(name.lower())
         unknown = set(raw) - KNOWN
         if unknown:
-            raise ScheduleError(f"{where}: campo(s) desconhecido(s): {', '.join(sorted(unknown))}")
+            raise ScheduleError(_("{where}: campo(s) desconhecido(s): {fields}", where=where, fields=', '.join(sorted(unknown))))
         mods = _list(raw.get("modules"))
         bad = [m for m in mods if m not in modules]
         if not mods or bad:
@@ -165,7 +165,7 @@ def parse_jobs(data: Any, modules: Iterable[str]) -> list[Job]:
                     raise ScheduleError(_("{where}: horário '{t}' inválido (HH:MM)", where=where, t=t))
                 cron.append(f"{int(m[2])} {int(m[1])} * * {dow}")
         elif raw.get("days"):
-            raise ScheduleError(f"{where}: 'days' precisa de 'at'")
+            raise ScheduleError(_("{where}: 'days' precisa de 'at'", where=where))
         if not cron:
             raise ScheduleError(_("{where}: informe 'at' (HH:MM) ou 'cron'", where=where))
         jobs.append(Job(name, mods, filters, options, cron, raw.get("enabled", True) is not False,

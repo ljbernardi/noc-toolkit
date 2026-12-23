@@ -3,7 +3,7 @@
 <h1>{{ _("Host keys SSH") }}</h1>
 {{ readonly_note() }}
 {% if inv_err %}<div class="flash error">{{ _("Inventário com erro: {inv_err}", inv_err=inv_err) }}</div>{% endif %}
-<p class="muted small">{{ _("A coleta só conecta em equipamento cuja chave SSH confere com o known_hosts\n(<span class=\"mono\">{target}</span>", target=target) }}{% if files|length > 1 %} e {% for f in files if f != target %}<span class="mono">{{ f }}</span>{% endfor %}{% endif %}{{ _(").\nA verificação busca a chave de cada equipamento só pela troca de chaves SSH — <b>sem login e sem comandos</b>.\nChave nova é gravada; chave <b>diferente da gravada nunca é trocada sozinha</b>: vira alerta aqui.") }}
+<p class="muted small">{{ _("A coleta só conecta em equipamento cuja chave SSH confere com o known_hosts\n(<span class=\"mono\">{target}</span>", target=target) }}{% if files|length > 1 %} {{ _("e") }} {% for f in files if f != target %}<span class="mono">{{ f }}</span>{% endfor %}{% endif %}{{ _(").\nA verificação busca a chave de cada equipamento só pela troca de chaves SSH — <b>sem login e sem comandos</b>.\nChave nova é gravada; chave <b>diferente da gravada nunca é trocada sozinha</b>: vira alerta aqui.") }}
 {% if auto %}{{ _("Roda sozinha ao importar equipamentos e ao restaurar backup.") }}{% else %}{{ _("Automática desligada (<span class=\"mono\">ssh.auto_hostkeys: false</span>).") }}{% endif %}
 {% if last %}{{ _("Última verificação: {v}.", v=last.replace('T', ' ')) }}{% endif %}</p>
 
@@ -24,7 +24,7 @@
 <td><b>{{ r.device }}</b><br><span class="mono small">{{ r.key }}</span>{% if via.get(r.device) %}{{ _("<br><span class=\"tag\">via {device}</span>", device=via[r.device]) }}{% endif %}</td>
 <td class="small">{% for o in r.old %}<div class="mono">{{ o.type }}<br>{{ o.sha256 }}<br><span class="muted">{{ o.md5 }}</span></div>{% else %}<span class="muted">—</span>{% endfor %}</td>
 <td class="small"><div class="mono"><b>{{ r.new.type }}<br>{{ r.new.sha256 }}</b><br><span class="muted">{{ r.new.md5 }}</span></div></td>
-<td class="small nw">{{ r.seen.replace('T', ' ') }}<br><span class="muted">{{ r.source }}{% if r.first != r.seen %} {{ _("· desde {v}", v=r.first.replace('T', ' ')) }}{% endif %}</span></td>
+<td class="small nw">{{ r.seen.replace('T', ' ') }}<br><span class="muted">{{ _s(r.source) if r.source }}{% if r.first != r.seen %} {{ _("· desde {v}", v=r.first.replace('T', ' ')) }}{% endif %}</span></td>
 {% if is_admin %}<td style="min-width:200px;max-width:240px">
 <form method="post" data-confirm='{{ _s("Trocar a host key de {device} pela nova {sha256}? Só confirme se conferiu no equipamento.", device=r.device, sha256=r.new.sha256) }}'>{{ csrf_field() }}
   <input type="hidden" name="action" value="aceitar"><input type="hidden" name="name" value="{{ r.device }}">

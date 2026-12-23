@@ -9,7 +9,7 @@
 {% set keep = {'view': 'totais', 't': sel_tags, 'op': op if sel_tags|length > 1 else None, 'dias': tp.days or None, 'sit': tp.sit or None} %}{% set keep_evo = dict(keep, evo=tp.evo or None) %}
 <p class="muted small">{{ _("Todos os problemas (crítico e alerta)") }} {% if tp.days %}{{ _("dos relatórios dos <b>últimos {days} dias</b>", days=tp.days) }}{% else %}{{ _("de todos os relatórios gerados até agora") }}{% endif %}{% if T.first %}{{ _(", de {v} a {v2}", v=T.first|dt('datetime'), v2=T.last|dt('datetime')) }}{% endif %}{{ _(", <b>cada problema contado uma vez só</b>: mesmo módulo, equipamento, objeto e descrição (números à parte — \"CPU 87%\" e \"CPU 91%\" no mesmo equipamento são o mesmo problema). <b>Aberto</b> = apareceu no relatório mais recente que verificou o equipamento.") }}{% if T.demo_only %} {{ _("Só há relatórios de demonstração: os totais usam eles.") }}{% endif %}</p>
 
-{% set tot_active = sel_tags or tp.days or tp.sit %}{% call fbox(_s('Filtros'), tot_active, (('tags ' ~ sel_tags|join(', ')) if sel_tags else '') ~ ((' · ' if sel_tags else '') ~ 'últimos ' ~ tp.days ~ _s(' dias') if tp.days else '') ~ ((' · ' if sel_tags or tp.days else '') ~ tp.sit if tp.sit else '') if tot_active else _s('tags, período e situação')) %}<form method="get" id="totfilter">
+{% set tot_active = sel_tags or tp.days or tp.sit %}{% call fbox(_s('Filtros'), tot_active, (('tags ' ~ sel_tags|join(', ')) if sel_tags else '') ~ ((' · ' if sel_tags else '') ~ _s('últimos {n} dias', n=tp.days) if tp.days else '') ~ ((' · ' if sel_tags or tp.days else '') ~ _s(tp.sit) if tp.sit else '') if tot_active else _s('tags, período e situação')) %}<form method="get" id="totfilter">
   <input type="hidden" name="view" value="totais">
   <div class="row" style="align-items:flex-start">
     <div style="flex:3">
@@ -34,7 +34,7 @@
     </div>
   </div>
   {% if tp.sit %}<p class="small" style="margin-bottom:0">{{ _("Mostrando <b>só os {sit}</b> ({total} de {all_total} problemas; {all_open} abertos no período).", sit=tp.sit, total=T.total, all_total=T.all_total, all_open=T.all_open) }}</p>{% endif %}
-  {% if sel_tags %}<p class="small">Filtro: {% for t in sel_tags %}<span class="tag">{{ t }}</span>{% if not loop.last %} <b>{{ _s('E') if op == 'and' else _s('OU') }}</b> {% endif %}{% endfor %}</p>{% endif %}
+  {% if sel_tags %}<p class="small">{{ _("Filtro:") }} {% for t in sel_tags %}<span class="tag">{{ t }}</span>{% if not loop.last %} <b>{{ _s('E') if op == 'and' else _s('OU') }}</b> {% endif %}{% endfor %}</p>{% endif %}
 </form>{% endcall %}
 
 <div class="grid kpis">
@@ -126,10 +126,10 @@
 <td>{% if p.open %}{{ _("<span class=\"pill critical\">aberto</span>") }}{% else %}{{ _("<span class=\"pill ok\">resolvido</span>") }}{% endif %}</td>
 <td><span class="pill {{ p.severity }}">{{ _s('CRÍTICO') if p.severity == 'critical' else _s('ALERTA') }}</span></td>
 <td class="small">{{ (REPORT_MODULES.get(p.module) or REPORT_MODULES.get(p.module|replace('_', '-')) or p.module) }}</td><td class="nw">{{ p.device }}</td><td class="mono small">{{ p.subject }}</td>
-<td class="small">{{ p.message }} {% if p.archived %}{{ _("<span class=\"muted small\" title=\"Relatório no arquivo mensal {archived} (Relatórios → Arquivo mensal)\">arquivado {archived}</span>", archived=p.archived) }}{% else %}<a href="{{ url_for('report_file', name=p.report) }}#device-{{ p.device }}" title="Abrir o relatório">↗</a>{% endif %}</td>
+<td class="small">{{ p.message }} {% if p.archived %}{{ _("<span class=\"muted small\" title=\"Relatório no arquivo mensal {archived} (Relatórios → Arquivo mensal)\">arquivado {archived}</span>", archived=p.archived) }}{% else %}<a href="{{ url_for('report_file', name=p.report) }}#device-{{ p.device }}" title="{{ _s("Abrir o relatório") }}">↗</a>{% endif %}</td>
 <td>{{ p.count }}</td><td class="nw small">{{ p.first|dt('datetime_short') }}</td><td class="nw small">{{ p.last|dt('datetime_short') }}</td></tr>{% endfor %}
 </table></div>
 {{ pager(TP, '#problemas') }}
-{% elif T.reports %}<div class="flash ok">{{ _("Nenhum problema crítico ou de alerta nos {reports} relatório(s){sel_tags}.", reports=T.reports, sel_tags=' com essas tags' if sel_tags) }}</div>
+{% elif T.reports %}<div class="flash ok">{{ _("Nenhum problema crítico ou de alerta nos {reports} relatório(s){sel_tags}.", reports=T.reports, sel_tags=_s(' com essas tags') if sel_tags) }}</div>
 {% else %}<div class="flash ok">{{ _("Nenhum relatório{v} ainda.", v=_s(' com equipamentos dessas tags') if sel_tags else '') }}</div>{% endif %}
 {% endif %}

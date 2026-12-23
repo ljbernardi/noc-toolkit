@@ -4,17 +4,17 @@
 {% macro sevcss(s) -%}{%- if s is none -%}info{%- elif s <= 2 -%}critical{%- elif s <= 4 -%}warning{%- else -%}info{%- endif -%}{%- endmacro %}
 {% macro meter(res, comp=True) -%}
   {%- if res -%}
-  <div class="meter" title="{{ res.component }}: {{ '%.1f'|format(res.used_pct) }}%{% for s, m in res.issues %} — {{ m }}{% endfor %}">
+  <div class="meter" title="{{ _s(res.component) }}: {{ '%.1f'|format(res.used_pct) }}%{% for s, m in res.issues %} — {{ m }}{% endfor %}">
     <div class="track"><div class="fill {{ res.severity.css }}" style="width:{{ [res.used_pct, 100] | min }}%"></div></div>
     <span class="val">{{ '%.0f'|format(res.used_pct) }}%</span>{% if res.severity.value >= 2 %}<span class="pill {{ res.severity.css }}">{{ res.severity.label }}</span>{% endif %}
   </div>
-  {% if comp %}<div class="muted small">{{ res.component }}{% if res.peak_pct is not none %} {{ _("· pico {v}%", v='%.0f'|format(res.peak_pct)) }}{% if res.peak_age %} {{ _("há {peak_age}", peak_age=res.peak_age) }}{% endif %}{% endif %}</div>{% endif %}
+  {% if comp %}<div class="muted small">{{ _s(res.component) }}{% if res.peak_pct is not none %} {{ _("· pico {v}%", v='%.0f'|format(res.peak_pct)) }}{% if res.peak_age %} {{ _("há {peak_age}", peak_age=res.peak_age) }}{% endif %}{% endif %}</div>{% endif %}
   {%- else -%}<span class="muted">—</span>{%- endif -%}
 {%- endmacro %}
 {% macro topcard(v, label, warn, crit) -%}
   {% set cls = 'critical' if v and v[0] >= crit else 'warning' if v and v[0] >= warn else 'ok' %}
   <div class="card {{ cls if v else '' }}"><div class="v">{{ '%.0f'|format(v[0]) ~ '%' if v else '—' }}</div>
-    <div class="l">{{ label }}{% if v %}<br><span class="muted">{{ v[1] }} · {{ v[2] }}</span>{% endif %}</div></div>
+    <div class="l">{{ label }}{% if v %}<br><span class="muted">{{ v[1] }} · {{ _s(v[2]) }}</span>{% endif %}</div></div>
 {%- endmacro %}
 {% block content %}
 {% if run.demo %}<div class="banner demo">{{ _("Modo demonstração — dados fictícios de exemplo, nenhum equipamento foi acessado.") }}</div>{% endif %}
@@ -105,7 +105,7 @@
     <span class="pill {{ r.severity.css }}">{{ r.severity.label }}</span>
     <span class="name">{{ d.name }}</span>
     {% for t in d.tags %}<span class="tag" title="{{ _s('marcação (filtre com -t {t})', t=t) }}">{{ t }}</span>{% endfor %}
-    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=d.jump_host) }}{% endif %}
+    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="{{ _s("acesso pelo jump host {jump_host}", jump_host=d.jump_host) }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=d.jump_host) }}{% endif %}
     <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
     <span class="right">{% if r.error %}{{ _("falha na coleta") }}{% else %}{{ _("{alarms} alarme(s) · {window} evento(s) no log", alarms=alarms | rejectattr('ignored') | rejectattr('expected') | list | length, window=window | length) }}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
   </summary>
@@ -128,7 +128,7 @@
         <tr class="sev-{{ x.severity.css }}" data-item data-sev="{{ x.severity.css }}">
           <td><span class="pill {{ x.severity.css }}">{{ x.severity.label }}</span></td>
           <td>{{ {'cpu': 'CPU', 'memory': _('Memória'), 'disk': _('Disco')}[x.kind] }}</td>
-          <td class="mono">{{ x.component }}</td>
+          <td class="mono">{{ _s(x.component) }}</td>
           <td style="min-width:180px">{{ meter(x, False) }}</td>
           <td class="muted">{{ x.detail }}{% if x.kind == 'cpu' and x.top and x.high %}<div class="cpu-top">{{ _("<b>Maiores consumidores agora:</b>") }} {% for n, p in x.top %}<span class="mono">{{ n }}</span> {{ '%.0f'|format(p) }}%{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}</td>
           <td>{% for s, m in x.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="{{ html_lang() }}"><head><meta charset="utf-8">
-<title>{{ title or 'Problemas da última leitura' }}{% if org.organization %} — {{ org.organization }}{% endif %}</title>
+<title>{{ title or _s('Problemas da última leitura') }}{% if org.organization %} — {{ org.organization }}{% endif %}</title>
 <style>
 :root{--bg:#fff;--panel:#fff;--text:#1b2230;--muted:#5e6a7b;--border:#dfe4eb;--head:#f8f9fb;--critical:#c02626;--critical-bg:#fde8e8;--warning:#9a5a00;--warning-bg:#fff1d9;--accent:#1d4e89}
 {% if org.css_report %}{{ org.css_report|safe }}{% endif %}
@@ -22,7 +22,7 @@ footer{margin-top:14px;font-size:10.5px;color:var(--muted);border-top:1px solid 
 <body>
 <header>
   <div style="display:flex;align-items:center;gap:12px">{% if org.logo %}<img class="logo" src="{{ org.logo }}" alt="">{% endif %}
-    <div><div class="org">{{ org.header }}</div><h1>{{ title or 'Problemas da última leitura' }}</h1></div></div>
+    <div><div class="org">{{ org.header }}</div><h1>{{ title or _s('Problemas da última leitura') }}</h1></div></div>
   <div class="meta">{{ _("Gerado em {v}<br>por {who}", v=now|dt('datetime'), who=who) }}</div>
 </header>
 <div class="filtros small">{{ _("<b>Filtro:</b> {filtros}<br><span class=\"muted\">Relatório mais recente de cada módulo do filtro. O mesmo problema do mesmo equipamento aparece só no primeiro módulo (ordem de prioridade); nos outros fica a referência.</span>", filtros=filtros|join(' · ')) }}</div>

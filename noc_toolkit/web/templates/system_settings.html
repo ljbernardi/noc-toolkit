@@ -65,7 +65,7 @@
 <p class="small muted">{{ _("Cada gravação pelo painel guarda o arquivo como estava antes (<span class=\"mono\">settings.yaml.bak-…</span>, na pasta config). Restaurar também guarda o atual — dá para voltar.") }}</p>
 {% if backups %}<div class="tbl"><table><tr><th>{{ _("Versão de") }}</th><th>{{ _("Substituída por") }}</th><th>{{ _("Onde") }}</th><th>{{ _("Tamanho") }}</th><th></th></tr>
 {% for b in backups %}<tr><td class="nw">{{ b.ts|dt('datetime_s') }}</td><td>{{ b.user or '—' }}{% if b.ip %} <span class="muted small">{{ b.ip }}</span>{% endif %}</td>
-<td class="small">{{ b.origin or '—' }}</td><td class="small nw">{{ _("{size} KB", size=(b.size / 1024)|round(1)) }}</td>
+<td class="small">{{ b.origin|crumbs or '—' }}</td><td class="small nw">{{ _("{size} KB", size=(b.size / 1024)|round(1)) }}</td>
 <td class="nw">{{ _("<a class=\"btn sec\" href=\"{name}\">ver diferenças</a>", name=url_for('system_settings_version', name=b.name)) }}
 <form class="inline" method="post" action="{{ url_for('system_settings_restore') }}" data-confirm="{{ _s('Restaurar o settings.yaml como estava em {v}? O atual fica guardado como versão.', v=b.ts|dt('datetime_s')) }}">{{ csrf_field() }}<input type="hidden" name="name" value="{{ b.name }}"><button class="sec">{{ _("Restaurar") }}</button></form></td></tr>{% endfor %}
 </table></div>{% else %}<p class="muted">{{ _("Nenhuma versão anterior ainda.") }}</p>{% endif %}

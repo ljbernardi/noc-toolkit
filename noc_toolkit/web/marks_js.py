@@ -127,7 +127,7 @@ MARKS_JS = r"""
       _t('<label><input type="radio" name="mk-a" value="severity"> <b>Alterar criticidade</b> para <select name="mk-l">') + opts + '</select></label>' +
       _t('<input type="text" name="mk-c" maxlength="300" placeholder="Comentário (opcional)">') +
       (presets.length ? '<div class="mk-chips"></div>' : '') +
-      '<div class="muted small" style="margin-top:4px">Enter salva · Esc cancela</div>' +
+      '<div class="muted small" style="margin-top:4px">' + _t('Enter salva · Esc cancela') + '</div>' +
       '<div class="err" hidden></div><div class="act">' +
       (m && m.active ? _t('<button type="button" class="sec rm">Remover marcação</button>') : '') +
       _t('<button type="button" class="sec cancel">Cancelar</button><button type="button" class="ok save">Salvar</button></div>');
@@ -164,7 +164,7 @@ MARKS_JS = r"""
         post(base + '/remover', {k: d.k});
       req.then(function (r) {
         if (!r.ok) { toast(_t('Não foi possível desfazer: ') + (r.error || _t('erro')), true); return; }
-        apply(r.mark); toast('Desfeito — ' + d.device + ' · ' + d.subject + '.');
+        apply(r.mark); toast(_t('Desfeito — ') + d.device + ' · ' + d.subject + '.');
       }, function () { toast(_t('Não foi possível desfazer: sem conexão com o painel'), true); });
     }
     function done(res) {
@@ -212,7 +212,7 @@ MARKS_JS = r"""
       });
       if (list) {
         var h = document.querySelector('header .meta');
-        if (h) { var a = document.createElement('a'); a.href = list; a.textContent = 'Tratativas'; a.style.color = 'inherit';
+        if (h) { var a = document.createElement('a'); a.href = list; a.textContent = _t('Tratativas'); a.style.color = 'inherit';
                  h.appendChild(document.createElement('br')); h.appendChild(a); }
       }
     });

@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .inventory import PLATFORMS, SERIES, normalize_tag, resolve_platform
-from .i18n import gettext as _
+from .i18n import N_, gettext as _
 
 COLUMNS = ("name", "host", "platform", "group", "site", "port", "tags", "credential", "jump_host")
 HEADER_ALIASES = {
@@ -107,8 +107,10 @@ class ParseResult:
     order: list[str] = field(default_factory=list)       # o mapeamento de colunas usado
 
 
-COLUMN_LABELS = {"": "(ignorar)", "name": "nome", "host": "ip", "platform": "plataforma", "group": "grupo",
-                 "site": "site", "port": "porta", "role": "funcao", "tags": "tags", "credential": "credencial",
+# nomes aceitos em --columns e no cabeçalho do arquivo (não mudam com o idioma); o painel traduz só ao mostrar
+COLUMN_LABELS = {"": N_("(ignorar)"), "name": N_("nome"), "host": "ip", "platform": N_("plataforma"),
+                 "group": N_("grupo"), "site": "site", "port": N_("porta"), "role": N_("funcao"), "tags": "tags",
+                 "credential": N_("credencial"),
                  "jump_host": "jump_host"}
 XLSX_MAX_BYTES = 5 * 1024 * 1024
 
@@ -311,7 +313,7 @@ def read_source(path: Path) -> tuple[str, str]:
     Planilha .xlsx: a 1ª aba, convertida."""
     raw = path.read_bytes()
     if path.suffix.lower() in (".xlsx", ".xlsm"):
-        return xlsx_to_text(raw), "planilha .xlsx"
+        return xlsx_to_text(raw), _("planilha .xlsx")
     if path.suffix.lower() == ".xls":
         raise ImportFileError(_("planilha .xls antiga não é aceita — no Excel, Salvar como > .xlsx ou CSV"))
     try:
@@ -368,7 +370,7 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
             elif hdr:
                 order, res.header = hdr, cells
                 continue
-        where = f"linha {no}"
+        where = _("linha {n}", n=no)
         if res.header is None and columns is None and len(cells) > 5:
             # sem cabeçalho e sem a coluna porta (nome ip plataforma grupo site tags [credencial]): o 6º valor não é
             # número de porta e parece tag → a porta ficou de fora; as colunas seguintes andam uma casa
@@ -380,7 +382,7 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
         vals = {k: ("" if v in ("-", "--") else v) for k, v in vals.items()}
         extra = [c for i, c in enumerate(cells) if i >= len(order) and c.strip()]
         if extra:
-            res.warnings.append(f"{where}: colunas a mais ignoradas: {' '.join(extra)}")
+            res.warnings.append(_("{where}: colunas a mais ignoradas: {extra}", where=where, extra=' '.join(extra)))
         name, host, plat = vals.get("name", ""), vals.get("host", ""), vals.get("platform", "")
         partial = bool(name) and not host and not plat
         if not name or (not partial and (not host or not plat)):
@@ -452,10 +454,10 @@ def parse_txt(text: str, default_port: int = 22, delimiter: str | None = None,
             bad_chain.setdefault(jump, []).append(no)
     res.order = order
     for jn, nos in bad_chain.items():
-        lst = ", ".join(map(str, nos[:10])) + (f" e mais {len(nos) - 10}" if len(nos) > 10 else "")
+        lst = ", ".join(map(str, nos[:10])) + (_(" e mais {n}", n=len(nos) - 10) if len(nos) > 10 else "")
         res.warnings.append(_("jump host '{jn}' com caminho inválido ({jn2}): {n} equipamento(s) não vão conectar até corrigir em Configurações → Jump hosts — linha(s) {lst}", jn=jn, jn2=(jump_problems or {})[jn], n=len(nos), lst=lst))
     if no_port:
-        lst = ", ".join(map(str, no_port[:10])) + (f" e mais {len(no_port) - 10}" if len(no_port) > 10 else "")
+        lst = ", ".join(map(str, no_port[:10])) + (_(" e mais {n}", n=len(no_port) - 10) if len(no_port) > 10 else "")
         res.warnings.insert(0, _("{n} linha(s) sem a coluna porta (nome ip plataforma grupo site tags [credencial]): a 6ª coluna foi lida como tags e a porta ficou {default_port} — linhas {lst}", n=len(no_port), default_port=default_port, lst=lst))
     return res
 

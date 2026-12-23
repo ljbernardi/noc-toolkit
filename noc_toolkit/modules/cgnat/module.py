@@ -27,7 +27,7 @@ from .parsers import (DYNAMIC, FIXED, HA_OK, CgnPool, Counter, HaGroup, Sessions
                       hillstone_ha, hillstone_pools, hillstone_sessions, srx_ha, srx_pools, srx_rule_failures,
                       srx_sessions)
 from ...core import i18n
-from ...core.i18n import N_, msg as _
+from ...core.i18n import N_, msg as _, object_name
 
 CHECKS = ("pools", "counters", "sessions", "ha", "config")
 
@@ -311,7 +311,7 @@ class CgnatHealthModule(BaseModule):
         pw, pc = float(cfg["pool_ports_warning"]), float(cfg["pool_ports_critical"])
         iw, ic = float(cfg["pool_ips_warning"]), float(cfg["pool_ips_critical"])
         for p in data["pools"]:
-            unit = "blocos" if p.mode == "PBA" and device.platform == "f5" else "portas"
+            unit = _("blocos") if p.mode == "PBA" and device.platform == "f5" else _("portas")
             if p.nat == FIXED:
                 # NAT fixo: os IPs/blocos são pré-distribuídos; o que importa são os contadores (assinante
                 # estourando o próprio bloco e uso do pool reserva), avaliados entre execuções
@@ -330,7 +330,7 @@ class CgnatHealthModule(BaseModule):
                     p.flag(Severity.WARNING, _("{ip_pct:.0f}% dos IPs em uso ({ips_used}/{ips_total})", ip_pct=p.ip_pct, ips_used=p.ips_used, ips_total=p.ips_total))
             for sev, msg in p.issues:
                 if sev >= Severity.WARNING:
-                    add(sev, f"Pool {p.name}", msg)
+                    add(sev, object_name(f"Pool {p.name}"), msg)
         # contadores instantâneos (gauge): avaliados agora, sem depender da execução anterior
         for ct in data["counters"]:
             if ct.gauge and ct.kind == "limite" and ct.value:
@@ -367,7 +367,7 @@ class CgnatHealthModule(BaseModule):
             if g.monitor:
                 g.flag(Severity.WARNING, _("falha de monitoramento: {monitor}", monitor=g.monitor))
             for sev, msg in g.issues:
-                add(sev, f"HA {g.name}", msg)
+                add(sev, object_name(f"HA {g.name}"), msg)
         return out
 
     # ------------------------------------------------------------------ entre execuções
@@ -457,12 +457,12 @@ class CgnatHealthModule(BaseModule):
                     msg = _("mudou de {old} para {new}{when} — houve failover", old=old['local'], new=g.local,
                             when=_(" em {since}", since=since) if since else "")
                     g.flag(Severity.WARNING, msg)
-                    dr.findings.append(Finding(Severity.WARNING, dr.device.name, f"HA {g.name}", msg))
+                    dr.findings.append(Finding(Severity.WARNING, dr.device.name, object_name(f"HA {g.name}"), msg))
                 elif g.failovers is not None and old.get("failovers") is not None and g.failovers > old["failovers"]:
                     msg = _("{n} failover(s){when} (total {total})", n=g.failovers - old['failovers'],
                             when=_(" em {since}", since=since) if since else "", total=g.failovers)
                     g.flag(Severity.WARNING, msg)
-                    dr.findings.append(Finding(Severity.WARNING, dr.device.name, f"HA {g.name}", msg))
+                    dr.findings.append(Finding(Severity.WARNING, dr.device.name, object_name(f"HA {g.name}"), msg))
             if store is not None:
                 store[dr.device.name] = {
                     "ts": run.started_at.isoformat(timespec="seconds"),
