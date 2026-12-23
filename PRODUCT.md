@@ -64,5 +64,4 @@ Um só kit para redes com vários fabricantes (Huawei, Juniper, Cisco, Datacom, 
 ## Accessibility & Inclusion
 
 - Padrão adotado: WCAG 2.2 nível AA, no painel e nos relatórios. É a meta; a conformidade atual ainda não foi auditada.
-- Já existe: rótulos de formulário, `aria-label` e contraste mínimo de 3:1 entre a cor da empresa e o texto branco dos botões.
-- Lacuna conhecida: o AA pede 4,5:1 para texto normal, acima do mínimo de 3:1 aceito hoje para a cor da empresa.
+- Já existe: rótulos de formulário, `aria-label` e, desde a 1.16.1, contraste mínimo de 4,5:1 entre a cor da empresa e o texto branco dos botões.
