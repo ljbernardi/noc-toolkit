@@ -18,11 +18,12 @@ from ...core.i18n import N_, mdt, msg as _
 CHECKS = ("cpu", "memory", "disk", "logs", "alarms")
 KIND_LABEL = {"cpu": "CPU", "memory": N_("Memória"), "disk": N_("Disco")}
 
+# Junos: "| last" guarda a saída inteira e fica no paginador (automore) à espera de tecla; "| no-more" volta ao prompt.
 DEFAULT_COMMANDS: dict[str, dict[str, list[str]]] = {
     "huawei": {"cpu": ["display cpu-usage"], "memory": ["display memory-usage"], "disk": ["dir"],
                "logs": ["display logbuffer"], "alarms": ["display alarm active"]},
     "juniper": {"cpu": ["show chassis routing-engine | display xml"], "memory": [],
-                "disk": ["show system storage | display xml"], "logs": ["show log messages | last 300"],
+                "disk": ["show system storage | display xml"], "logs": ["show log messages | last 300 | no-more"],
                 "alarms": ["show system alarms", "show chassis alarms"]},
     "cisco_ios": {"cpu": ["show processes cpu | include CPU utilization"],
                   "memory": ["show processes memory | include Processor"], "disk": ["show file systems"],
@@ -109,6 +110,10 @@ class SystemHealthModule(BaseModule):
                 if c not in cmds:
                     cmds.append(c)
         return cmds
+
+    def is_optional(self, command: str) -> bool:
+        # log grande ou RE lenta: sem os logs, CPU, disco e alarmes continuam valendo
+        return kinds_of(command) == {"logs"}
 
     # ------------------------------------------------------------------ parsing
     def parse(self, device: Device, outputs: dict[str, str]) -> dict[str, Any]:
@@ -355,7 +360,7 @@ class SystemHealthModule(BaseModule):
                             "display alarm active": "Info: No alarm.\n"},
             "CORE-JN-01": {"show chassis routing-engine | display xml": read("juniper_re.xml"),
                            "show system storage | display xml": read("juniper_storage.xml"),
-                           "show log messages | last 300": read("juniper_messages.txt"),
+                           "show log messages | last 300 | no-more": read("juniper_messages.txt"),
                            "show system alarms": read("juniper_system_alarms.txt"),
                            "show chassis alarms": read("juniper_chassis_alarms.txt")},
             "PE-XR-01": {"show processes cpu | include CPU utilization": read("cisco_xr_cpu.txt"),

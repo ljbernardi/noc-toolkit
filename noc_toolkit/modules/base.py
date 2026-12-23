@@ -26,6 +26,10 @@ class BaseModule(ABC):
         """Comandos de uma 2ª rodada, montados a partir das saídas da 1ª (ex.: uma consulta por PON)."""
         return []
 
+    def is_optional(self, command: str) -> bool:
+        """True se a falta de resposta a este comando não deve descartar o resto da coleta do equipamento."""
+        return False
+
     @abstractmethod
     def commands_for(self, device: Device, settings: dict[str, Any]) -> list[str]:
         """Comandos (somente leitura) a executar no equipamento."""

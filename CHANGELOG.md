@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.19.1] - 2026-12-23
+
+### Corrigido
+- **`system` em Juniper parava em `show log messages | last 300`:** o comando padrão agora termina com `| no-more`. Sem ele, o
+  Junos guarda a saída inteira e pode ficar no paginador à espera de uma tecla, e a coleta estourava `ssh.read_timeout`.
+- **Falta de resposta no comando de logs não descarta mais o equipamento** (todas as plataformas do `system`): a coleta
+  interrompe o comando com Ctrl-C, registra um ALERTA e segue com CPU, memória, disco e alarmes. Tratativas marcadas como
+  resolvidas não são validadas por uma coleta incompleta.
+
+---
+
 ## [1.19.0] - 2026-12-23
 
 ### Adicionado

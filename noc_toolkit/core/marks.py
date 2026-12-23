@@ -172,7 +172,7 @@ class MarkStore:
                         stats["not_validated"] += 1
                     keep.append(f)
                 dr.findings = keep
-                if dr.error:                     # equipamento não verificado: não dá para validar o "resolvido"
+                if dr.error or dr.skipped:       # não verificado (todo ou parte): não dá para validar o "resolvido"
                     continue
                 for m in marks.values():
                     if (m.get("active") and m.get("action") == "resolved" and m.get("status") == "pendente"
