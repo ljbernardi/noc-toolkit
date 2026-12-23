@@ -16,6 +16,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
 - [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
 
+---
+
+## [1.19.1] - 2026-12-23
+
 ### Corrigido
 - **`system` em Juniper parava em `show log messages | last 300`:** o comando padrão agora termina com `| no-more`. Sem ele, o
   Junos guarda a saída inteira e pode ficar no paginador à espera de uma tecla, e a coleta estourava `ssh.read_timeout`.
