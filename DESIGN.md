@@ -9,6 +9,7 @@ colors:
   fg: "#1d2430"
   muted: "#5f6b7a"
   line: "#e1e6ee"
+  field: "#7f8a99"
   ok: "#1b7a43"
   ok-bg: "#e6f4ea"
   warn: "#9a5a00"
@@ -199,7 +200,8 @@ Os fundos (`*-bg`) nos relatórios e no PHP: crítico `#fde8e8` / `#3b1818`, ale
 
 - **Fundo da página** (`bg`) e **quadro** (`card`): a separação entre os dois é o que organiza a tela.
 - **Texto** (`fg`) e **texto secundário** (`muted`): rótulos, datas, resumos e cabeçalhos de tabela usam o secundário.
-- **Linha** (`line`): borda de quadros, tabelas e campos.
+- **Linha** (`line`): borda de quadros e tabelas.
+- **Borda de campo** (`field`): campos de texto, seletores e listas. No escuro, repete a `line`.
 - **Log** (`code`, `code-text`): saída de coleta, escura nos dois modos.
 
 Nos relatórios e no PHP os neutros têm valores próprios:
@@ -211,6 +213,7 @@ Nos relatórios e no PHP os neutros têm valores próprios:
 | `--text` | `#1b2230` | `#e4e8ee` |
 | `--muted` | `#5e6a7b` | `#93a0b1` |
 | `--border` | `#dfe4eb` | `#29323f` |
+| `--field` | `#7f8a99` | igual à `--border` |
 | `--head` (cabeçalho de tabela) | `#f8f9fb` | `#1c2430` |
 | `--accent` | `#1d4e89` | `#6ea8ff` |
 
@@ -219,14 +222,14 @@ Nos relatórios e no PHP os neutros têm valores próprios:
 Definidos uma vez em `COLOR_THEMES` (`noc_toolkit/core/settings.py`). `theme_css()` traduz cada um para as variáveis do
 painel e dos relatórios. O Padrão usa os valores acima.
 
-| Tema | Modo | bg | surface | text | muted | line | head | accent | info | info_bg |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Rosa | claro | `#fbf6f9` | `#ffffff` | `#2a1a22` | `#7a5d6b` | `#f0dbe5` | `#fdf0f6` | `#c2185b` | `#ad1457` | `#fce4ef` |
-| Rosa | escuro | `#160d12` | `#21131b` | `#f3e6ec` | `#b394a3` | `#3d2533` | `#2a1823` | `#f472b6` | `#f9a8d4` | `#3d1a2d` |
-| Roxo | claro | `#f8f5fb` | `#ffffff` | `#231a2b` | `#6d6078` | `#e7dcf0` | `#f6effb` | `#660099` | `#6a1b9a` | `#f2e7fa` |
-| Roxo | escuro | `#120d18` | `#1b1424` | `#ece6f3` | `#a99bb8` | `#33264a` | `#22192f` | `#c084fc` | `#d8b4fe` | `#2e1a45` |
-| Azul | claro | `#f3f6fa` | `#ffffff` | `#142033` | `#5a6b82` | `#d8e2ee` | `#eef3f9` | `#0050a0` | `#004691` | `#e3edf9` |
-| Azul | escuro | `#0a1220` | `#111b2c` | `#e3eaf3` | `#8fa1b8` | `#21324d` | `#162238` | `#5ea0ef` | `#8dbdf5` | `#142a48` |
+| Tema | Modo | bg | surface | text | muted | line | field | head | accent | info | info_bg |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Rosa | claro | `#fbf6f9` | `#ffffff` | `#2a1a22` | `#7a5d6b` | `#f0dbe5` | `#9b7f8d` | `#fdf0f6` | `#c2185b` | `#ad1457` | `#fce4ef` |
+| Rosa | escuro | `#160d12` | `#21131b` | `#f3e6ec` | `#b394a3` | `#3d2533` | = line | `#2a1823` | `#f472b6` | `#f9a8d4` | `#3d1a2d` |
+| Roxo | claro | `#f8f5fb` | `#ffffff` | `#231a2b` | `#6d6078` | `#e7dcf0` | `#8f839a` | `#f6effb` | `#660099` | `#6a1b9a` | `#f2e7fa` |
+| Roxo | escuro | `#120d18` | `#1b1424` | `#ece6f3` | `#a99bb8` | `#33264a` | = line | `#22192f` | `#c084fc` | `#d8b4fe` | `#2e1a45` |
+| Azul | claro | `#f3f6fa` | `#ffffff` | `#142033` | `#5a6b82` | `#d8e2ee` | `#7d8ca1` | `#eef3f9` | `#0050a0` | `#004691` | `#e3edf9` |
+| Azul | escuro | `#0a1220` | `#111b2c` | `#e3eaf3` | `#8fa1b8` | `#21324d` | = line | `#162238` | `#5ea0ef` | `#8dbdf5` | `#142a48` |
 
 Quem decide a cor, na ordem:
 
@@ -361,7 +364,7 @@ fundo `--head`, e as linhas `sev-critical` e `sev-warning` levam 55% do fundo da
 
 ### Inputs
 
-Borda `line`, fundo `bg`, raio de 6 px, rótulo de 12 px acima do campo. Listas longas usam o seletor múltiplo (`msel`) ou o
+Borda `field`, fundo `bg`, raio de 6 px, rótulo de 12 px acima do campo. Listas longas usam o seletor múltiplo (`msel`) ou o
 de tags (`tag_picker`), com busca acima de 8 opções. Filtros ficam recolhidos em `fbox` e abrem quando há filtro ativo.
 
 ### Navigation
@@ -410,10 +413,10 @@ de tags (`tag_picker`), com busca acima de 8 opções. Filtros ficam recolhidos 
 
 A meta é 4,5:1 para texto normal e 3:1 para borda de campo. Não é uma auditoria completa.
 
-- **Borda de campo:** no painel, em modo claro, `line` sobre `card` fica entre 1,25:1 e 1,32:1, conforme o tema.
+- **Borda de campo no escuro:** repete a `line`, com cerca de 1,3:1 sobre `card`. No claro, `field` passa de 3:1.
 - **Cor da empresa:** o mínimo de 4,5:1 é medido contra o branco. No modo claro, um tom no limite fica em 4,16:1 quando
   usado em link direto sobre `bg`.
 - **Tons diferentes:** no modo claro, o verde e o laranja são os mesmos no painel e nos relatórios. O vermelho, o `info`,
   os fundos de severidade e todo o modo escuro ainda diferem um pouco.
 
-`tests/test_contrast.py` confere o contraste das severidades e do link nos temas, claro e escuro.
+`tests/test_contrast.py` confere o contraste das severidades, dos links e da borda de campo nos temas, claro e escuro.

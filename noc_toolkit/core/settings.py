@@ -222,21 +222,21 @@ COLOR_THEMES: dict[str, dict[str, Any]] = {
                "swatch": ("#f4f6f9", "#ffffff", "#1967d2", "#0f141b", "#171e27", "#6ea8fe")},
     "rosa": {"label": N_("Rosa"), "hint": N_("tons de rosa/magenta"),
              "light": {"bg": "#fbf6f9", "surface": "#ffffff", "text": "#2a1a22", "muted": "#7a5d6b",
-                       "line": "#f0dbe5", "head": "#fdf0f6", "accent": "#c2185b", "info": "#ad1457",
+                       "line": "#f0dbe5", "field": "#9b7f8d", "head": "#fdf0f6", "accent": "#c2185b", "info": "#ad1457",
                        "info_bg": "#fce4ef"},
              "dark": {"bg": "#160d12", "surface": "#21131b", "text": "#f3e6ec", "muted": "#b394a3",
                       "line": "#3d2533", "head": "#2a1823", "accent": "#f472b6", "info": "#f9a8d4",
                       "info_bg": "#3d1a2d"}},
     "roxo": {"label": N_("Roxo"), "hint": N_("tons de roxo"),
              "light": {"bg": "#f8f5fb", "surface": "#ffffff", "text": "#231a2b", "muted": "#6d6078",
-                       "line": "#e7dcf0", "head": "#f6effb", "accent": "#660099", "info": "#6a1b9a",
+                       "line": "#e7dcf0", "field": "#8f839a", "head": "#f6effb", "accent": "#660099", "info": "#6a1b9a",
                        "info_bg": "#f2e7fa"},
              "dark": {"bg": "#120d18", "surface": "#1b1424", "text": "#ece6f3", "muted": "#a99bb8",
                       "line": "#33264a", "head": "#22192f", "accent": "#c084fc", "info": "#d8b4fe",
                       "info_bg": "#2e1a45"}},
     "azul": {"label": N_("Azul"), "hint": N_("tons de azul-marinho"),
              "light": {"bg": "#f3f6fa", "surface": "#ffffff", "text": "#142033", "muted": "#5a6b82",
-                       "line": "#d8e2ee", "head": "#eef3f9", "accent": "#0050a0", "info": "#004691",
+                       "line": "#d8e2ee", "field": "#7d8ca1", "head": "#eef3f9", "accent": "#0050a0", "info": "#004691",
                        "info_bg": "#e3edf9"},
              "dark": {"bg": "#0a1220", "surface": "#111b2c", "text": "#e3eaf3", "muted": "#8fa1b8",
                       "line": "#21324d", "head": "#162238", "accent": "#5ea0ef", "info": "#8dbdf5",
@@ -246,9 +246,9 @@ for _t in COLOR_THEMES.values():
     if "swatch" not in _t:
         _t["swatch"] = (_t["light"]["bg"], _t["light"]["surface"], _t["light"]["accent"],
                         _t["dark"]["bg"], _t["dark"]["surface"], _t["dark"]["accent"])
-_VARS = {"panel": {"bg": "--bg", "surface": "--card", "text": "--fg", "muted": "--muted", "line": "--line",
+_VARS = {"panel": {"bg": "--bg", "surface": "--card", "text": "--fg", "muted": "--muted", "line": "--line", "field": "--field",
                    "accent": "--accent", "info": "--info", "info_bg": "--info-bg"},
-         "report": {"bg": "--bg", "surface": "--panel", "text": "--text", "muted": "--muted", "line": "--border",
+         "report": {"bg": "--bg", "surface": "--panel", "text": "--text", "muted": "--muted", "line": "--border", "field": "--field",
                     "head": "--head", "accent": "--accent", "info": "--info", "info_bg": "--info-bg"}}
 
 

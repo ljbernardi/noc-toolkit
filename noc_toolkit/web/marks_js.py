@@ -22,7 +22,7 @@ MARKS_JS = r"""
     '.mk-pop{position:absolute;z-index:50;width:320px;max-width:92vw;background:var(--panel,#fff);color:var(--text,#1b2230);accent-color:var(--accent,#1d4e89);',
     'border:1px solid var(--border,#ccc);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:12px;font-size:13px}',
     '.mk-pop h4{margin:0 0 8px;font-size:13px}.mk-pop label{display:block;margin:5px 0;cursor:pointer}',
-    '.mk-pop select,.mk-pop input[type=text]{font:inherit;padding:4px 6px;border:1px solid var(--border,#ccc);border-radius:6px;',
+    '.mk-pop select,.mk-pop input[type=text]{font:inherit;padding:4px 6px;border:1px solid var(--field,var(--border,#ccc));border-radius:6px;',
     'background:var(--bg,#fff);color:var(--text,#1b2230)}.mk-pop input[type=text]{width:100%;box-sizing:border-box;margin-top:6px}'+
     '.mk-pop input[type=text]::placeholder{color:var(--muted,#5e6a7b)}.mk-pop .muted{color:var(--muted,#5e6a7b)}',
     '.mk-pop .act{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}',
