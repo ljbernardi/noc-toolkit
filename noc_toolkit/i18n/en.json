@@ -2200,7 +2200,6 @@
  "MACs local/remoto": "Local/remote MACs",
  "Nenhuma instância/sessão EVPN.": "No EVPN instance/session.",
  "· pico {v}%": "· peak {v}%",
- "há {peak_age}": "{peak_age} ago",
  "Status geral: OK — recursos, logs e alarmes dentro dos limites.": "Overall status: OK — resources, logs and alarms within limits.",
  "Alarmes ativos<br><span class=\"muted\">{alarms_critical} critical/major</span>": "Active alarms<br><span class=\"muted\">{alarms_critical} critical/major</span>",
  "Eventos críticos no log<br><span class=\"muted\">{log_errors} erros · {log_events} eventos na janela</span>": "Critical events in the log<br><span class=\"muted\">{log_errors} errors · {log_events} events in the window</span>",
@@ -4080,5 +4079,6 @@
  "# confira o nome da interface no formato do DmOS (ex.: gigabit-ethernet-1/1/1)": "# check the interface name in the DmOS format (e.g. gigabit-ethernet-1/1/1)",
  "# troque <GRUPO> pelo grupo do peer: show configuration protocols bgp | display set | match <IP>": "# replace <GRUPO> with the peer's group: show configuration protocols bgp | display set | match <IP>",
  "# Uso: scripts/add_known_hosts.sh -f {path}": "# Usage: scripts/add_known_hosts.sh -f {path}",
- "# Filtros: {filters}": "# Filters: {filters}"
+ "# Filtros: {filters}": "# Filters: {filters}",
+ "· pico {v}% há {peak_age}": "· peak {v}% {peak_age} ago"
 }

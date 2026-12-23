@@ -92,7 +92,7 @@
       </table></div></div>
     <div style="flex:1.4;min-width:320px"><h3>{{ _("Tipos de problema que mais cresceram") }}</h3>
       <div class="tbl"><table><tr><th>{{ _("Módulo") }}</th><th>{{ _("Problema (exemplo)") }}</th><th>{{ _("Antes") }}</th><th>{{ _("Agora") }}</th><th>{{ _("Aumento") }}</th></tr>
-      {% for g_ in GR.types %}<tr><td class="small">{{ MODULE_LABELS.get(g_.key[0], g_.key[0]) }}</td><td class="small">{{ g_.example }}</td><td>{{ g_.before }}</td><td>{{ g_.after }}</td><td><b class="crit-txt">+{{ g_.delta }}</b></td></tr>{% else %}<tr><td colspan="5" class="muted">—</td></tr>{% endfor %}
+      {% for g_ in GR.types %}<tr><td class="small">{{ MODULE_LABELS.get(g_.key[0], g_.key[0]) }}</td><td class="small">{{ g_.example|retr(g_.lang) }}</td><td>{{ g_.before }}</td><td>{{ g_.after }}</td><td><b class="crit-txt">+{{ g_.delta }}</b></td></tr>{% else %}<tr><td colspan="5" class="muted">—</td></tr>{% endfor %}
       </table></div></div>
   </div>
 </div>
@@ -101,7 +101,7 @@
 <details class="card" id="repetidos"{{ ' open' if T.total > 200 }}>
   <summary><h2 style="display:inline;margin:0;font-size:1.1em">{{ _("Problemas mais repetidos (abertos)") }}</h2> {{ _("<span class=\"muted small\">— mesmo tipo em vários equipamentos: candidatos a corrigir em lote, ignorar ou rebaixar com o Tratar ▾</span>") }}</summary>
   <div class="tbl" style="margin-top:8px"><table><tr><th>{{ _("Módulo") }}</th><th>{{ _("Problema (exemplo)") }}</th><th>{{ _("Ocorrências") }}</th><th>{{ _("Equipamentos") }}</th><th>{{ _("Críticos") }}</th></tr>
-  {% for r_ in T.repeated %}<tr><td class="small">{{ MODULE_LABELS.get(r_.module, r_.module) }}</td><td class="small"><span class="mono">{{ r_.subject }}</span> — {{ r_.example }}</td><td><b>{{ r_.count }}</b></td>
+  {% for r_ in T.repeated %}<tr><td class="small">{{ MODULE_LABELS.get(r_.module, r_.module) }}</td><td class="small"><span class="mono">{{ r_.subject|retr(r_.lang) }}</span> — {{ r_.example|retr(r_.lang) }}</td><td><b>{{ r_.count }}</b></td>
   <td class="small">{{ r_.n_devices }}: {{ r_.devices|join(', ') }}{% if r_.n_devices > r_.devices|length %} …{% endif %}</td><td>{{ r_.critical }}</td></tr>{% endfor %}
   </table></div>
 </details>
@@ -125,8 +125,8 @@
 {% for p in tpage %}<tr class="sev-{{ p.severity }}">
 <td>{% if p.open %}{{ _("<span class=\"pill critical\">aberto</span>") }}{% else %}{{ _("<span class=\"pill ok\">resolvido</span>") }}{% endif %}</td>
 <td><span class="pill {{ p.severity }}">{{ _s('CRÍTICO') if p.severity == 'critical' else _s('ALERTA') }}</span></td>
-<td class="small">{{ (REPORT_MODULES.get(p.module) or REPORT_MODULES.get(p.module|replace('_', '-')) or p.module) }}</td><td class="nw">{{ p.device }}</td><td class="mono small">{{ p.subject }}</td>
-<td class="small">{{ p.message }} {% if p.archived %}{{ _("<span class=\"muted small\" title=\"Relatório no arquivo mensal {archived} (Relatórios → Arquivo mensal)\">arquivado {archived}</span>", archived=p.archived) }}{% else %}<a href="{{ url_for('report_file', name=p.report) }}#device-{{ p.device }}" title="{{ _s("Abrir o relatório") }}">↗</a>{% endif %}</td>
+<td class="small">{{ (REPORT_MODULES.get(p.module) or REPORT_MODULES.get(p.module|replace('_', '-')) or p.module) }}</td><td class="nw">{{ p.device }}</td><td class="mono small">{{ p.subject|retr(p.lang) }}</td>
+<td class="small">{{ p.message|retr(p.lang) }} {% if p.archived %}{{ _("<span class=\"muted small\" title=\"Relatório no arquivo mensal {archived} (Relatórios → Arquivo mensal)\">arquivado {archived}</span>", archived=p.archived) }}{% else %}<a href="{{ url_for('report_file', name=p.report) }}#device-{{ p.device }}" title="{{ _s("Abrir o relatório") }}">↗</a>{% endif %}</td>
 <td>{{ p.count }}</td><td class="nw small">{{ p.first|dt('datetime_short') }}</td><td class="nw small">{{ p.last|dt('datetime_short') }}</td></tr>{% endfor %}
 </table></div>
 {{ pager(TP, '#problemas') }}

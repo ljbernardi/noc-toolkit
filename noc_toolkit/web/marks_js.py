@@ -58,8 +58,10 @@ MARKS_JS = r"""
     var c = tr.cells, msg = c[3].cloneNode(true);
     msg.querySelectorAll('.mk,.mk-badge,.mk-btn').forEach(function (e) { e.remove(); });
     var sev = tr.getAttribute('data-sev') || ((tr.className.match(/sev-(critical|warning|info)/) || [])[1]) || 'warning';
-    return {k: tr.getAttribute('data-k') || '', device: c[1].textContent.trim(), subject: c[2].textContent.trim(),
-            message: msg.textContent.replace(/\s+/g, ' ').trim(), severity: sev, sup: tr.classList.contains('sup')};
+    // relatório traduzido pelo painel: vale o texto gravado (data-orig), que identifica a tratativa
+    return {k: tr.getAttribute('data-k') || '', device: c[1].textContent.trim(),
+            subject: c[2].getAttribute('data-orig') || c[2].textContent.trim(),
+            message: c[3].getAttribute('data-orig') || msg.textContent.replace(/\s+/g, ' ').trim(), severity: sev, sup: tr.classList.contains('sup')};
   }
   function badge(tr, m) {
     var old = tr.querySelector('.mk-badge'); if (old) { old.remove(); }
@@ -131,7 +133,7 @@ MARKS_JS = r"""
       '<div class="err" hidden></div><div class="act">' +
       (m && m.active ? _t('<button type="button" class="sec rm">Remover marcação</button>') : '') +
       _t('<button type="button" class="sec cancel">Cancelar</button><button type="button" class="ok save">Salvar</button></div>');
-    pop.querySelector('.muted.small').textContent = d.device + ' · ' + d.subject;
+    pop.querySelector('.muted.small').textContent = d.device + ' · ' + tr.cells[2].textContent.trim();
     if (m && m.active) {
       pop.querySelector('.cur').textContent = _t('Marcação atual: ') + (m.action === 'resolved' ? _t('resolvido') :
         m.action === 'ignore' ? _t('ignorar') : _t('criticidade ') + (LV[m.level] || m.level)) + ' (' + m.by + ')';

@@ -27,7 +27,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
                    url_for)
 
 from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inventory, normalize_tag
-from ..core import i18n
+from ..core import i18n, retranslate
 from ..core.i18n import N_, gettext as _
 from ..core.settings import (DEFAULTS, COLOR_THEMES, color_theme, theme_css, with_user_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
                              identity_mutator, load_settings, logo_check, logo_path)
@@ -46,7 +46,7 @@ FIELD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.\-/]{0,63}$")
 PANEL_CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; "
              "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 # relatórios servidos pelo painel: scripts inline só os dos modelos do toolkit (por SHA-256), nunca 'unsafe-inline'
-from .report_csp import script_src as _report_scripts  # noqa: E402
+from .report_csp import allowed as allowed_scripts, script_hash, script_src as _report_scripts  # noqa: E402
 REPORT_CSP = (f"default-src 'none'; style-src 'unsafe-inline'; script-src {_report_scripts()}; img-src data:; "
               "form-action 'none'; base-uri 'none'")
 # relatório aberto no painel com o script das tratativas (mesma origem; nada de terceiros)
@@ -868,6 +868,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     i18n.install_jinja(app.jinja_env)
     app.jinja_env.filters["crumbs"] = _crumbs
 
+    def retr(value: Any, lang: str = "") -> str:
+        """Texto gravado num relatório (no idioma ``lang``; sem ele, general.language) no idioma de quem está vendo."""
+        return retranslate.text(str(value or ""), lang or i18n.default())
+
+    app.jinja_env.filters["retr"] = retr
+
     def _pick_lang() -> str:
         """Idioma desta requisição: o do usuário (Minha conta) → o escolhido na tela de login → o do navegador →
         general.language."""
@@ -1222,7 +1228,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         dtags = [t.strip().lower() for t in _html.unescape(tm.group(1)).split(",") if t.strip()] if tm else []
         out = {"status": m.group(1) if m else "info", "summary": summary, "filters": filters, "counts": counts,
                "title": _html.unescape(re.sub(r"<[^>]+>", "", title.group(1))).strip() if title else p.name,
-               "dtags": dtags}
+               "dtags": dtags, "lang": retranslate.doc_lang(head)}
         if len(_meta_cache) > 5000:
             _meta_cache.clear()
         _meta_cache[key] = out
@@ -1265,7 +1271,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             try:
                 r.update(_read_meta(p, r.pop("_mt")))
             except OSError:
-                r.update(status="info", summary="", filters={}, counts={}, title=p.name, dtags=[])
+                r.update(status="info", summary="", filters={}, counts={}, title=p.name, dtags=[], lang="")
+            r["orig"] = f"{r['title']} {r['summary']}"               # a busca acha pelo texto gravado e pelo traduzido
+            r["title"], r["summary"] = retr(r["title"], r["lang"]), retr(r["summary"], r["lang"])
             r["mtime"] = r["ts"]
             r["tags"] = sorted({*r["dtags"], *[t.lower() for t in r["filters"].get("tag", [])]})
             r["pdf"] = p.with_suffix(".pdf").name if p.with_suffix(".pdf").exists() else None
@@ -1448,7 +1456,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             w.writerow(csv_row([_("aberto") if p["open"] else _("resolvido"),
                                 _("CRÍTICO") if p["severity"] == "critical" else _("ALERTA"),
                                 _(REPORT_MODULES.get(p["module"], p["module"])), p["device"], " ".join(p["tags"]),
-                                p["subject"], p["message"], p["count"], i18n.fmt_dt(p["first"]),
+                                retr(p["subject"], p["lang"]), retr(p["message"], p["lang"]), p["count"], i18n.fmt_dt(p["first"]),
                                 i18n.fmt_dt(p["last"]), p["report"]]))
         audit("exportar-totais", f"{len(items)} problema(s)", tags=",".join(tp["tags"]), dias=tp["days"],
               situacao=tp["sit"])
@@ -1662,7 +1670,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                         return False
             if exact:
                 return q[1:] in r["tags"]
-            return not q or q in " ".join([r["name"], r["title"], r["summary"], *r["tags"]]).lower()
+            return not q or q in " ".join([r["name"], r["title"], r["summary"], r["orig"], *r["tags"]]).lower()
         rows = [r for r in allrows if hit(r)]
         mods = sorted({r["module"] for r in allrows} | set(mods_sel),
                       key=lambda m: (list(REPORT_MODULES).index(m) if m in REPORT_MODULES else 99, m))
@@ -1764,7 +1772,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     _("Data da leitura"), _("Relatório")])
         for p in items:
             w.writerow(csv_row([_("CRÍTICO") if p["severity"] == "critical" else _("ALERTA"), p["module_label"],
-                                p["device"], p["subject"], p["message"], ", ".join(p["also_labels"]),
+                                p["device"], retr(p["subject"], p["lang"]), retr(p["message"], p["lang"]), ", ".join(p["also_labels"]),
                                 i18n.fmt_dt(p["ts"]), p["report"]]))
         audit("exportar-problemas", f"{len(items)} problema(s)", formato="csv", filtro="; ".join(_filter_summary(ctx)))
         name = f"problemas_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"
@@ -1834,9 +1842,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         mime = {"html": "text/html", "json": "application/json", "pdf": "application/pdf",
                 "txt": "text/plain"}[ext]
         mod = _report_module(name)
-        if ext == "html" and mod in MARK_MODULES and request.args.get("baixar") != "1":
-            # relatório aberto no painel: acrescenta o botão "Tratar" (o arquivo em disco não muda)
-            doc = p.read_text(encoding="utf-8", errors="replace")
+        if ext == "html" and request.args.get("baixar") != "1" and \
+                (mod in MARK_MODULES or _report_lang(name) not in ("", i18n.get())):
+            # relatório aberto no painel: no idioma do usuário e com o botão "Tratar" (o arquivo em disco não muda)
+            doc = retranslate.document(p.read_text(encoding="utf-8", errors="replace"),
+                                       script_ok=lambda s: script_hash(s) in allowed_scripts())
+            if mod not in MARK_MODULES:
+                resp = Response(doc, mimetype="text/html")
+                resp.headers["Content-Security-Policy"] = REPORT_CSP
+                return resp
             tag = (f'<script src="{url_for("marks_js", l=i18n.get())}" data-base="{url_for("marks_page")}" '
                    f'data-list="{url_for("marks_page")}" data-report="{_html.escape(name)}" '
                    f'data-csrf="{_html.escape(session.get("csrf", ""))}" '
@@ -1893,10 +1907,20 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     from ..core.marks import ACTIONS as MARK_ACTIONS, STATUS_LABEL as MARK_STATUS, MarkStore, issue_key
     marks_store = MarkStore(state_dir / "tratativas.json", group=gen.get("state_group"))
 
+    def _report_lang(name: str) -> str:
+        p = reports_dir() / name
+        try:
+            return _read_meta(p, p.stat().st_mtime)["lang"] if REPORT_NAME.match(name) else ""
+        except OSError:                       # relatório já apagado: vale o general.language
+            return ""
+
     def _mark_view(m: dict[str, Any]) -> dict[str, Any]:
         out = {k: m.get(k, "") for k in ("key", "module", "device", "subject", "message", "severity_orig", "action",
                                          "level", "by", "comment", "active", "status", "note", "report",
                                          "checked_report")}
+        lang = _report_lang(out["report"])
+        out["subject"], out["message"] = retr(out["subject"], lang), retr(out["message"], lang)
+
         def fmt(ts: Any) -> str:
             try:
                 return i18n.fmt_dt(datetime.fromisoformat(str(ts)))

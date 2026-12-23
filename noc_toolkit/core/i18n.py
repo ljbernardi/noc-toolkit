@@ -276,7 +276,7 @@ def N_(text: str) -> str:
     return text
 
 
-_OBJECT = re.compile(r"(?:(?<=^)|(?<=[ /]))(regra|grupo|lista|domínio) (?=\S)")
+OBJECT = re.compile(r"(?:(?<=^)|(?<=[ /]))(regra|grupo|lista|domínio) (?=\S)")
 OBJECT_WORDS = (N_("regra"), N_("grupo"), N_("lista"), N_("domínio"))
 
 
@@ -284,7 +284,7 @@ def object_name(name: Any) -> Msg:
     """Nome de objeto montado pelo toolkit ("regra 1", "HA grupo 0", "domínio x") no idioma atual. O histórico e as
     métricas guardam sempre o português: traduza só ao exibir."""
     src = source(name)
-    return Msg(_OBJECT.sub(lambda m: gettext(m[1]) + " ", src, count=1), src)
+    return Msg(OBJECT.sub(lambda m: gettext(m[1]) + " ", src, count=1), src)
 
 
 def lazy_dict(d: dict[str, str]) -> dict[str, str]:
@@ -325,8 +325,9 @@ def reload() -> None:
     _catalog.cache_clear()
     available.cache_clear()
     formats.cache_clear()
-    from . import logmsg
+    from . import logmsg, retranslate
     logmsg.reload()
+    retranslate.reload()
 
 
 _JS_RE = re.compile(r"_t\('((?:[^'\\\n]|\\.)*)'\)")
