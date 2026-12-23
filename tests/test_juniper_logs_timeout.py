@@ -43,21 +43,33 @@ class _Srv(paramiko.ServerInterface):
 
 class FakeJunos:
     """`mode`: ok = só "| last" sem "| no-more" para no paginador; slow = nenhum log responde, Ctrl-C volta ao
-    prompt; dead = nem o Ctrl-C responde."""
+    prompt; dead = nem o Ctrl-C responde, só outra sessão; gone = nem outra sessão abre."""
 
     def __init__(self, mode):
         self.mode = mode
         self.commands = []
+        self.sessions = 0
         self.key = paramiko.RSAKey.generate(2048)
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(5)
         self.port = self.sock.getsockname()[1]
-        threading.Thread(target=self._serve, daemon=True).start()
+        threading.Thread(target=self._loop, daemon=True).start()
 
-    def _serve(self):
+    def _loop(self):
+        while True:
+            try:
+                c, _ = self.sock.accept()
+            except OSError:
+                return
+            self.sessions += 1
+            if self.mode == "gone" and self.sessions > 1:
+                c.close()
+                continue
+            threading.Thread(target=self._serve, args=(c,), daemon=True).start()
+
+    def _serve(self, c):
         try:
-            c, _ = self.sock.accept()
             t = paramiko.Transport(c)
             t.add_server_key(self.key)
             t.start_server(server=_Srv())
@@ -72,7 +84,7 @@ class FakeJunos:
             while data := ch.recv(1024).decode(errors="replace"):
                 for k in data:
                     if stuck:
-                        if k == "\x03" and self.mode != "dead":
+                        if k == "\x03" and self.mode in ("ok", "slow"):
                             stuck = False
                             send("^C\n[abort]\n\n{master}\n" + PROMPT)
                     elif k == "\n":
@@ -140,10 +152,21 @@ def test_logs_timeout_keeps_the_rest(collect, mode, logs):
     assert [f.severity for f in dr.findings if f.subject == cmd] == [Severity.WARNING]
 
 
-def test_session_that_does_not_come_back_is_an_error(collect, monkeypatch):
+@pytest.fixture
+def short_recover(monkeypatch):
     recover = SSHSession.recover
     monkeypatch.setattr(SSHSession, "recover", lambda self: recover(self, timeout=2))
-    _, dr = collect("dead")
+
+
+def test_stuck_session_is_replaced(collect, short_recover):
+    """Na 1.19.1, num roteador real, o Ctrl-C também não devolveu o prompt."""
+    srv, dr = collect("dead")
+    assert dr.error is None and list(dr.skipped) == [LOGS] and srv.sessions == 2
+    assert dr.data["resources"] and dr.data["alarms"] and "show chassis alarms" in srv.commands
+
+
+def test_device_that_does_not_come_back_is_an_error(collect, short_recover):
+    _, dr = collect("gone")
     assert dr.error and LOGS in dr.error and not dr.skipped
 
 

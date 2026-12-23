@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.19.2] - 2026-12-23
+
+### Corrigido
+- **`system`: comando de logs que trava a sessão não descarta mais o equipamento.** Na 1.19.1 a coleta dependia de o Ctrl-C
+  devolver o prompt; quando ele não devolve, agora ela abre outra sessão, registra um ALERTA nos logs e segue com o resto.
+
+---
+
 ## [1.19.1] - 2026-12-23
 
 ### Corrigido

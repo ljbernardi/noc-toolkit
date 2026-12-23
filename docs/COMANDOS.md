@@ -795,7 +795,7 @@ noc-toolkit system [filtros] [-C CHECK ...] [--hours H] [-w N] [-o DIR] [--json]
 
 No Huawei, `display alarm active` é lido nos dois formatos: severidade por extenso numa linha (`Major`, `Minor`...) e o de colunas fixas com **Level numérico** (legenda `1:Critical 2:Major 3:Minor 4:Warning`) e data/hora e descrição quebradas em várias linhas — a descrição é remontada pela coluna e a data/hora vai entre colchetes no fim.
 
-⚠ = formato ainda não validado em equipamento real (o parser é genérico). No Datacom, disco não é verificado: listar arquivos não é um comando `show`. Um comando que não existir na versão do equipamento vira INFO "comando não suportado"; uma saída com dados que nada reconheceu vira ALERTA "saída não reconhecida". Se o comando de logs estourar `ssh.read_timeout`, a coleta o interrompe (Ctrl-C), registra um ALERTA e segue com os demais itens.
+⚠ = formato ainda não validado em equipamento real (o parser é genérico). No Datacom, disco não é verificado: listar arquivos não é um comando `show`. Um comando que não existir na versão do equipamento vira INFO "comando não suportado"; uma saída com dados que nada reconheceu vira ALERTA "saída não reconhecida". Se o comando de logs estourar `ssh.read_timeout`, a coleta o interrompe (Ctrl-C ou, se o prompt não voltar, uma sessão nova), registra um ALERTA e segue com os demais itens.
 
 O bloqueio de comandos foi ampliado só o necessário: além de `show`/`display`, aceita `dir [caminho]` e até dois pipes de filtro (`| include`, `| match`, `| exclude`, `| except`, `| section`, `| last N`, `| no-more`, `| nomore`, `| display xml/json/set`). Pipes que gravam ou desviam saída (`save`, `redirect`, `tee`, `append`) continuam bloqueados.
 

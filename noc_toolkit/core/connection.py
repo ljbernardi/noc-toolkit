@@ -232,7 +232,21 @@ class SSHSession:
 
     def recover(self, timeout: float = 20.0) -> bool:
         """Depois de um comando sem resposta: Ctrl-C interrompe a saída (ou sai do paginador) e a sessão volta ao
-        prompt. False = o prompt não voltou, a sessão não serve para os próximos comandos."""
+        prompt. Se o prompt não voltar, abre outra sessão. False = nem uma nem outra: não dá para seguir."""
+        return self._interrupt(timeout) or self._reopen()
+
+    def _reopen(self) -> bool:
+        log.debug("%s: abrindo outra sessão", self.device.name)
+        self.__exit__(None, None, None)
+        self.conn, self._partition = None, "shared"
+        try:
+            self.__enter__()
+            return True
+        except Exception as exc:          # noqa: BLE001 — quem chamou decide com o erro original
+            log.debug("%s: não consegui abrir outra sessão: %s", self.device.name, exc)
+            return False
+
+    def _interrupt(self, timeout: float) -> bool:
         base = getattr(self.conn, "base_prompt", "") or ""
         if not base:
             return False
@@ -240,7 +254,7 @@ class SSHSession:
             self.conn.write_channel("\x03")
             self.conn.read_until_pattern(pattern=re.escape(base) + r"[^\n]*[>\]#%]\s*$", read_timeout=timeout)
             return base in self.conn.find_prompt()
-        except Exception as exc:          # noqa: BLE001 — quem chamou decide com o erro original
+        except Exception as exc:          # noqa: BLE001
             log.debug("%s: a sessão não voltou ao prompt depois do Ctrl-C: %s", self.device.name, exc)
             return False
 
