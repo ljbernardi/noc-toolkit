@@ -60,7 +60,7 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 // i18n:begin — os textos (valores) destas constantes passam por t() na exibição; scripts/i18n_check.py lê este bloco
 const MODULES = [
     'bgp'         => 'BGP Health Check',
@@ -94,6 +94,18 @@ function h(?string $s): string
     return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+/** Pasta do pacote noc_toolkit (i18n, fonts): ao lado de web/ no checkout; dentro do .venv na instalação pela release. */
+function toolkit_pkg(string $sub): string
+{
+    $root = __DIR__ . '/..';
+    foreach (array_merge([$root . '/noc_toolkit'], glob($root . '/.venv/lib/python3*/site-packages/noc_toolkit') ?: []) as $d) {
+        if (is_dir($d . '/' . $sub)) {
+            return $d . '/' . $sub;
+        }
+    }
+    return $root . '/noc_toolkit/' . $sub;
+}
+
 /**
  * Idiomas: o texto-fonte é o português; os outros vêm dos catálogos do toolkit (noc_toolkit/i18n/<código>.json),
  * os mesmos do painel Python. Idioma: 'language' do web/config.php (ou NOC_LANG), senão general.language do
@@ -115,7 +127,7 @@ function i18n_catalog(): array
     if ($lang === '' || !preg_match('/^[A-Za-z]{2,3}(_[A-Za-z0-9]{2,8})?$/', $lang) || strcasecmp($lang, 'pt_BR') === 0) {
         return $cat;
     }
-    $dirI = (string)($config['i18n_dir'] ?? '') !== '' ? (string)$config['i18n_dir'] : __DIR__ . '/../noc_toolkit/i18n';
+    $dirI = (string)($config['i18n_dir'] ?? '') !== '' ? (string)$config['i18n_dir'] : toolkit_pkg('i18n');
     foreach ([$lang, explode('_', $lang)[0]] as $cand) {
         $data = json_decode((string)@file_get_contents($dirI . '/' . $cand . '.json'), true);
         if (is_array($data)) {
@@ -543,7 +555,7 @@ header('X-Frame-Options: SAMEORIGIN');
 const FONT_FACES = [['Barlow Semi Condensed', 400, 'barlow-semi-condensed-400'],
     ['Barlow Semi Condensed', 600, 'barlow-semi-condensed-600'], ['IBM Plex Mono', 400, 'ibm-plex-mono-400']];
 if (isset($_GET['font'])) {
-    $file = __DIR__ . '/../noc_toolkit/fonts/' . basename((string)$_GET['font']) . '.woff2';
+    $file = toolkit_pkg('fonts') . '/' . basename((string)$_GET['font']) . '.woff2';
     if (!in_array($_GET['font'], array_column(FONT_FACES, 2), true) || !is_readable($file)) {
         http_response_code(404);
         exit;

@@ -11,6 +11,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Planejado — aplicar ao fim da validação do IPv6 no `bng`
+- [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
+- [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
+- [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
+
+---
+
+## [1.18.0] - 2026-12-23
+
 ### Adicionado
 - **Tela Rede no lugar do Início:** matriz de equipamento por protocolo com a última leitura de cada equipamento. Clicar
   na célula abre os problemas ao lado, com Tratar, Desfazer, Abrir relatório e Coletar só este equipamento.
@@ -25,11 +34,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ### Corrigido
 - A tela Identificação da Empresa abria em modo TV: tema claro fixo, letra maior e sem o botão de tema.
-
-### Planejado — aplicar ao fim da validação do IPv6 no `bng`
-- [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
-- [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
-- [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
+- Painel PHP em inglês nas instalações feitas pela release: o catálogo de tradução não era encontrado no `.venv`.
 
 ---
 
