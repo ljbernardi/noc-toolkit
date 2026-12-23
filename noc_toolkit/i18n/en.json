@@ -3669,6 +3669,8 @@
  "_log": {
   "%s: %r pediu confirmação; respondendo %s": "%s: %r asked for confirmation; answering %s",
   "%s: '%s' sem resposta; a coleta segue sem ele": "%s: '%s' got no response; the collection continues without it",
+  "%s: abrindo outra sessão": "%s: opening another session",
+  "%s: não consegui abrir outra sessão: %s": "%s: could not open another session: %s",
   "%s: a sessão não voltou ao prompt depois do Ctrl-C: %s": "%s: the session did not return to the prompt after Ctrl-C: %s",
   "%s: '%s' falhou: %s": "%s: '%s' failed: %s",
   "%s: SSH ainda depende de SHA-1 (%s)": "%s: SSH still depends on SHA-1 (%s)",

@@ -796,7 +796,7 @@ noc-toolkit system [filters] [-C CHECK ...] [--hours H] [-w N] [-o DIR] [--json]
 
 On Huawei, `display alarm active` is read in both formats: the severity spelled out on one line (`Major`, `Minor`...) and the fixed-column one with a **numeric Level** (legend `1:Critical 2:Major 3:Minor 4:Warning`) and date/time and description wrapped over several lines — the description is rebuilt by column and the date/time goes in brackets at the end.
 
-⚠ = format not yet validated on a real device (the parser is generic). On Datacom, disk is not checked: listing files is not a `show` command. A command that does not exist in the device's version becomes INFO "command not supported"; an output with data that nothing recognized becomes WARNING "unrecognized output". If the logs command exceeds `ssh.read_timeout`, the collection interrupts it (Ctrl-C), records a WARNING and continues with the other items.
+⚠ = format not yet validated on a real device (the parser is generic). On Datacom, disk is not checked: listing files is not a `show` command. A command that does not exist in the device's version becomes INFO "command not supported"; an output with data that nothing recognized becomes WARNING "unrecognized output". If the logs command exceeds `ssh.read_timeout`, the collection interrupts it (Ctrl-C or, if the prompt does not come back, a new session), records a WARNING and continues with the other items.
 
 Command blocking was widened only as needed: besides `show`/`display`, it accepts `dir [path]` and up to two filter pipes (`| include`, `| match`, `| exclude`, `| except`, `| section`, `| last N`, `| no-more`, `| nomore`, `| display xml/json/set`). Pipes that write or redirect output (`save`, `redirect`, `tee`, `append`) remain blocked.
 
