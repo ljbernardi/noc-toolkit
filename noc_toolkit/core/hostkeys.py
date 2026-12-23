@@ -320,7 +320,7 @@ def verify(devices: Iterable[Device], ssh_cfg: dict[str, Any], state_dir: Path, 
             if add:
                 note = ""
                 if r.get("via"):
-                    note = (f"aprendida pelo jump host {r['via']} ({r['new']['sha256']})" if r.get("jump") == "confere"
+                    note = (_("aprendida pelo jump host {via} ({sha256})", via=r['via'], sha256=r['new']['sha256']) if r.get("jump") == "confere"
                             else _("gravada via jump host {via}, sem confirmação do jump host ({sha256})", via=r['via'], sha256=r['new']['sha256']))
                 append_key(ssh_cfg, r["name"], r["new"]["type"], r["new"]["b64"], note=note)
                 r["status"] = "added"
@@ -360,7 +360,7 @@ def replace(device: Device, ssh_cfg: dict[str, Any], state_dir: Path, expected_b
                 removed += remove_host(f, name)
     via = getattr(device, "jump_host", "") if settings is not None else ""
     path = append_key(ssh_cfg, name, got["type"], got["b64"],
-                      note=f"trocada via jump host {via} ({got['sha256']})" if via else "")
+                      note=_("trocada via jump host {via} ({sha256})", via=via, sha256=got['sha256']) if via else "")
     if via:
         from . import jumphost
         jumphost.close_all()

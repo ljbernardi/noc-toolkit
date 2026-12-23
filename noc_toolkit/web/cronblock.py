@@ -27,7 +27,7 @@ def check_block(block: str) -> None:
         if not s or s.startswith("#"):
             continue
         if not _ENTRY.match(s):
-            raise RuntimeError(f"bloco do crontab recusado: linha inesperada {s[:80]!r}")
+            raise RuntimeError(_("bloco do crontab recusado: linha inesperada {line!r}", line=s[:80]))
 
 
 def read_crontab() -> str:

@@ -24,7 +24,7 @@
   <a class="mod {{ r.status }}{{ ' stale' if r.stale }}" href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">
     <div class="t"><span>{{ REPORT_MODULES.get(mod, r.title) }}</span>{{ status_pill(r.status) }}</div>
     <div class="when"><b>{{ r.ts|dt('datetime') }}</b> · {{ r.ago }}{% if r.demo %} {{ _("· <span class=\"pill info\">DEMO</span>") }}{% endif %}{% if r.stale %} {{ _("· sem execução nas últimas 24h") }}{% endif %}</div>
-    <div class="sum">{{ ('Período ' ~ r.period ~ (' · ' ~ r.summary if r.summary else '')) if r.period else r.summary }}{{ chips(r) }}</div>
+    <div class="sum">{{ (_s('Período {period}', period=r.period) ~ (' · ' ~ r.summary if r.summary else '')) if r.period else r.summary }}{{ chips(r) }}</div>
   </a>
 {% endfor %}
 {% for c in desc %}

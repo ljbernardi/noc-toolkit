@@ -180,7 +180,7 @@ class HistoryStore:
             old_cred = prev_dev.get("_credential")
             if dr.credential and old_cred and old_cred != dr.credential:
                 self._event(run, module.name, dev, "credencial", "Equipamento", dev,
-                            detail=f"perfil de credencial {old_cred} → {dr.credential}")
+                            detail=_("perfil de credencial {old} → {new}", old=old_cred, new=dr.credential))
                 dr.findings.append(Finding(Severity.INFO, dev, "Credencial",
                                            _("perfil de credencial mudou desde a última verificação: {old_cred} → {credential}", old_cred=old_cred, credential=dr.credential)))
             objs: dict[str, tuple[str, Any]] = module.history_objects(dr)
@@ -233,13 +233,13 @@ class HistoryStore:
                 for sev, msg in msgs:
                     if hasattr(obj, "flag"):
                         obj.flag(sev, msg)
-                    dr.findings.append(Finding(sev, dr.device.name, label, msg))
+                    dr.findings.append(Finding(sev, dr.device.name, i18n.object_name(label), msg))
                     added += 1
 
             for key, p in prev_items.items():
                 if key not in objs and p.get("up"):
                     msg = _("Desapareceu desde a última verificação (estava ativo){since}", since=since)
-                    dr.findings.append(Finding(Severity.WARNING, dr.device.name, p.get("label", key), msg))
+                    dr.findings.append(Finding(Severity.WARNING, dr.device.name, i18n.object_name(p.get("label", key)), msg))
                     self._event(run, module.name, dev, "desapareceu", category_of(p.get("label", key)),
                                 p.get("label", key))
                     added += 1

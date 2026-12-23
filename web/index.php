@@ -60,7 +60,7 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '1.16.2';
+const VERSION = '1.17.0';
 // i18n:begin — os textos (valores) destas constantes passam por t() na exibição; scripts/i18n_check.py lê este bloco
 const MODULES = [
     'bgp'         => 'BGP Health Check',
@@ -275,7 +275,7 @@ function private_tmp(): string
     $st = @lstat($base);
     if ($st === false || is_link($base) || ($st['mode'] & 0077) !== 0
         || (function_exists('posix_geteuid') && $st['uid'] !== posix_geteuid())) {
-        pdf_fail(500, "Pasta temporária insegura: $base (precisa ser do usuário do PHP, 0700, sem link).");
+        pdf_fail(500, t('Pasta temporária insegura: {base} (precisa ser do usuário do PHP, 0700, sem link).', ['base' => $base]));
     }
     return $base;
 }
@@ -582,7 +582,7 @@ if (isset($_GET['pdfgen'])) {
                 http_response_code(500);
                 header('Content-Type: text/plain; charset=utf-8');
             }
-            echo 'Erro no PHP ao gerar o PDF: ' . $e['message'] . ' (detalhes no log do PHP-FPM).';
+            echo t('Erro no PHP ao gerar o PDF: {error} (detalhes no log do PHP-FPM).', ['error' => $e['message']]);
         }
     });
     set_error_handler(function (int $no, string $msg, string $file, int $line): bool {
@@ -597,7 +597,7 @@ if (isset($_GET['pdfgen'])) {
         pdf_respond_error($e->getCode() ?: 500, $e->getMessage());
     } catch (Throwable $e) {
         error_log('noc-toolkit Gerar PDF: ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine());
-        pdf_respond_error(500, 'Erro ao gerar o PDF: ' . $e->getMessage());
+        pdf_respond_error(500, t('Erro ao gerar o PDF: {error}', ['error' => $e->getMessage()]));
     }
     exit;
 }
@@ -1249,7 +1249,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
   function pad(x){ return (x < 10 ? '0' : '') + x; }
   setInterval(function(){
     var d = new Date(); c.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
-    left--; n.textContent = 'atualiza em ' + Math.max(left, 0) + ' s';
+    left--; n.textContent = <?= js(t('atualiza em {n} s')) ?>.replace('{n}', Math.max(left, 0));
     if (left <= 0) location.reload();
   }, 1000);
 })();
@@ -1328,7 +1328,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
   function check(){
     var raw = name.value, c = clean(raw);
     if (c !== raw) {
-      var bad = Array.from(new Set((raw.match(BAD) || []).map(function(x){ return x < ' ' ? 'controle' : x; })));
+      var bad = Array.from(new Set((raw.match(BAD) || []).map(function(x){ return x < ' ' ? <?= js(t('controle')) ?> : x; })));
       var pos = name.selectionStart - (raw.length - c.length);
       name.value = c; name.setSelectionRange(Math.max(pos, 0), Math.max(pos, 0));
       msg.textContent = <?= js(t('Caractere não permitido em nome de arquivo: ')) ?> + bad.join(' ');
@@ -1347,7 +1347,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
       document.getElementById('pdfsrc').textContent = src;
       name.value = src.replace(/\.html$/, '').slice(0, MAX);
       document.getElementById('pdfonlybox').hidden = b.getAttribute('data-mod') === 'executivo';
-      only.checked = false; go.textContent = 'Gerar PDF'; check();
+      only.checked = false; go.textContent = <?= js(t('Gerar PDF')) ?>; check();
       dlg.showModal(); name.select();
     });
   });

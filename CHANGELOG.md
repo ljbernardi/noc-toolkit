@@ -18,6 +18,27 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.17.0] - 2026-12-23
+
+### Adicionado
+- **Descrições dos problemas no idioma de quem vê:** Relatórios, Totais, tratativas, CSV e PDF de problemas e o relatório
+  aberto no painel com login aparecem no idioma do usuário, mesmo quando foram gerados noutro. Vale para os relatórios
+  que já existem. O arquivo em disco não muda, e a chave das tratativas também não. O relatório baixado, o PDF dele e o
+  painel PHP continuam no idioma da geração; nomes e logs dos equipamentos aparecem como estão.
+
+### Corrigido
+- **Textos que continuavam em português com o painel em inglês:** filtros da página Relatórios (módulos, tags, busca e o
+  contador de selecionados), dicas e confirmações das telas, origem das coletas e dos testes de backup, rótulos dos
+  relatórios, painel PHP, `--help` e mensagens da linha de comando. Nomes montados pelo toolkit ("regra 1", "grupo 0")
+  são traduzidos só na exibição: histórico, métricas e chaves das tratativas não mudam.
+- Botão de tema (claro/escuro) nos relatórios abertos no painel com login: a CSP recusava o script dele.
+- Histórico de tratativas em inglês mostrava "earlieres" no plural.
+
+### Alterado
+- `scripts/i18n_untranslated.py` passa a conferir também os templates, o JavaScript do painel e o painel PHP.
+
+---
+
 ## [1.16.2] - 2026-12-23
 
 ### Adicionado

@@ -433,7 +433,7 @@ def show(f: Field, value: Any) -> str:
     if value is None:
         return "—"
     if isinstance(value, bool):
-        return "sim" if value else "não"
+        return _("sim") if value else _("não")
     if isinstance(value, list):
-        return ", ".join(str(x) for x in value) or "(lista vazia)"
+        return ", ".join(str(x) for x in value) or _("(lista vazia)")
     return str(value)

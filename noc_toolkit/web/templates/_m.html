@@ -7,18 +7,18 @@
 <label><input type="checkbox" name="only_problems" value="1"> {{ _("Só equipamentos com problema") }}</label>
 <p><button>{{ _("Gerar PDF") }}</button> {{ _("<span class=\"muted small\">abre em nova aba (alguns segundos)</span>") }}</p>
 </form></details>{% endmacro %}
-{% macro chips(r) %}{% for k, vals in r.filters.items() %}{% for v in vals %} <span class="fchip" title="filtro da execução: {{ k }}">{{ FILTER_LABELS.get(k, k ~ ' ') }}{{ v }}</span>{% endfor %}{% endfor %}{% endmacro %}
+{% macro chips(r) %}{% for k, vals in r.filters.items() %}{% for v in vals %} <span class="fchip" title="{{ _s("filtro da execução: {k}", k=k) }}">{{ FILTER_LABELS.get(k, k ~ ' ') }}{{ v }}</span>{% endfor %}{% endfor %}{% endmacro %}
 {% macro status_pill(st) %}<span class="pill {{ st }}{{ ' neutral' if st == 'info' }}">{{ STATUS_LABEL.get(st, 'INFO') }}</span>{% endmacro %}
-{% macro tag_picker(name, value, meta, placeholder='', label='Tags existentes', list='') %}{% set tags = meta.tags or [] %}<div class="tagpick">
+{% macro tag_picker(name, value, meta, placeholder='', label=_s('Tags existentes'), list='') %}{% set tags = meta.tags or [] %}<div class="tagpick">
 <input name="{{ name }}" value="{{ value }}" data-tagpick autocomplete="off"{% if list %} list="{{ list }}"{% endif %} placeholder="{{ placeholder }}">
 {% if tags %}<details class="tagdd"><summary title="{{ label }}">{{ _("Tags ({tags})<span class=\"tagdd-n\"></span>", tags=tags|length) }}</summary>
 <div class="tagdd-box">{% if tags|length > 8 %}<input type="search" class="tagdd-q" placeholder='{{ _s("filtrar tags") }}'>{% endif %}
-<div class="tagdd-list">{% for t in tags %}{% set n = (meta.tag_counts or {}).get(t, 0) %}{% set sim = (meta.tag_similar or {}).get(t) %}<label{% if sim %} class="sim" title="Parecida com {{ sim|join(', ') }} — talvez seja a mesma tag escrita de outro jeito (corrija em Tags)"{% endif %}><input type="checkbox" value="{{ t }}"> {{ t }}{% if sim %} <span class="tagdd-sim">≈ {{ sim|join(', ') }}</span>{% endif %}<span class="tagdd-c" title="equipamentos com esta tag (inclui as herdadas do grupo)">{{ n }}</span></label>{% endfor %}</div>
+<div class="tagdd-list">{% for t in tags %}{% set n = (meta.tag_counts or {}).get(t, 0) %}{% set sim = (meta.tag_similar or {}).get(t) %}<label{% if sim %} class="sim" title="{{ _s('Parecida com {tags} — talvez seja a mesma tag escrita de outro jeito (corrija em Tags)', tags=sim|join(', ')) }}"{% endif %}><input type="checkbox" value="{{ t }}"> {{ t }}{% if sim %} <span class="tagdd-sim">≈ {{ sim|join(', ') }}</span>{% endif %}<span class="tagdd-c" title="{{ _s('equipamentos com esta tag (inclui as herdadas do grupo)') }}">{{ n }}</span></label>{% endfor %}</div>
 <div class="tagdd-foot"><button type="button" class="sec tagdd-clear">{{ _("Limpar") }}</button>{% if meta.tag_similar %} {{ _("<span class=\"small muted\">≈ = tags parecidas</span>") }}{% endif %}</div></div></details>{% endif %}
 </div>{% endmacro %}
 
-{% macro msel(name, title, options, selected, labels={}, counts={}, placeholder='procurar') %}<details class="msel">
-<summary><span class="msel-t">{{ title }}</span> <span class="msel-sum" data-all="todos">{% if selected %}{{ _("{selected} selecionado(s)", selected=selected|length) }}{% else %}{{ _("todos") }}{% endif %}</span></summary>
+{% macro msel(name, title, options, selected, labels={}, counts={}, placeholder=_s('procurar')) %}<details class="msel">
+<summary><span class="msel-t">{{ title }}</span> <span class="msel-sum" data-all="{{ _s('todos') }}">{% if selected %}{{ _("{selected} selecionado(s)", selected=selected|length) }}{% else %}{{ _("todos") }}{% endif %}</span></summary>
 <div class="msel-box">{% if options|length > 8 %}<input type="search" class="msel-q" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}">{% endif %}
 <div class="msel-list">{% for o in options %}<label class="msel-o"><input type="checkbox" name="{{ name }}" value="{{ o }}"{{ ' checked' if o in selected }}> <span>{{ labels.get(o, o) }}</span>{% if counts.get(o) is not none %} <span class="muted small">{{ counts.get(o) }}</span>{% endif %}</label>{% else %}<p class="small muted">{{ _("Nada para escolher.") }}</p>{% endfor %}</div>
 <div class="msel-act"><button type="button" class="link msel-clear">{{ _("limpar") }}</button></div></div></details>{% endmacro %}
@@ -53,8 +53,8 @@
 {%- elif P -%}<p class="small muted pager">{{ _("Nenhum item{name}.", name=' ' ~ P.name if P.name) }}</p>{%- endif -%}
 {%- endmacro %}
 {# Filtros e buscas: minimizados como "Problemas da última leitura"; abertos quando há filtro ativo. #}
-{% macro fbox(title='Filtros e busca', active=False, note='', id='') -%}
-<details class="card probs fbox"{% if id %} id="{{ id }}"{% endif %}{{ ' open' if active }}><summary><h2 style="display:inline;margin:0;font-size:1.1em">{{ title }}</h2> <span class="muted small">— {{ note or ('filtro ativo' if active else _s('clique para filtrar')) }}</span></summary>
+{% macro fbox(title=_s('Filtros e busca'), active=False, note='', id='') -%}
+<details class="card probs fbox"{% if id %} id="{{ id }}"{% endif %}{{ ' open' if active }}><summary><h2 style="display:inline;margin:0;font-size:1.1em">{{ title }}</h2> <span class="muted small">— {{ note or (_s('filtro ativo') if active else _s('clique para filtrar')) }}</span></summary>
 <div style="margin-top:10px">{{ caller() }}</div>
 </details>
 {%- endmacro %}

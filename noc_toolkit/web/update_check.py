@@ -36,9 +36,9 @@ def latest_from_git(root: Path) -> str:
         out = subprocess.run(["git", "ls-remote", "--tags", "--refs", "origin"], cwd=root, env=env,
                              capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise RuntimeError(f"git ls-remote falhou: {exc}") from exc
+        raise RuntimeError(_("git ls-remote falhou: {exc}", exc=exc)) from exc
     if out.returncode != 0:
-        raise RuntimeError((out.stderr or "git ls-remote falhou").strip().splitlines()[-1][:200])
+        raise RuntimeError((out.stderr or _("git ls-remote falhou")).strip().splitlines()[-1][:200])
     tags = [m.groups() for m in (TAG.search(ln.split("\t")[-1]) for ln in out.stdout.splitlines()) if m]
     if not tags:
         raise RuntimeError(_("nenhuma tag vX.Y.Z no repositório"))

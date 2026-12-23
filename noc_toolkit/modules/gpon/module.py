@@ -259,9 +259,10 @@ class GponHealthModule(BaseModule):
                 p.bad_signal = len(bad)
                 if bad:
                     worst = min(bad, key=lambda o: o.rx_dbm if o.rx_dbm is not None else 0)
-                    worst_txt = (f"pior: ONU {worst.onu_id}{f' ({worst.name})' if worst.name else ''} "
-                                 f"{worst.rx_dbm:.2f} dBm" if worst.rx_dbm is not None else
-                                 f"pior: ONU {worst.onu_id} — {worst.issues[0][1]}")
+                    worst_txt = (_("pior: ONU {onu} {rx:.2f} dBm", rx=worst.rx_dbm,
+                                   onu=f"{worst.onu_id} ({worst.name})" if worst.name else worst.onu_id)
+                                 if worst.rx_dbm is not None else
+                                 _("pior: ONU {onu} — {issue}", onu=worst.onu_id, issue=worst.issues[0][1]))
                     if len(with_rx) >= min_onus and 100 * len(bad) / len(with_rx) >= float(cfg["pon_bad_signal_pct"]):
                         p.flag(Severity.CRITICAL, _("sinal ruim generalizado: {n} de {n2} ONUs (mediana {rx_median:.2f} dBm; {worst_txt}) — verifique feeder, splitter ou o módulo da porta da OLT", n=len(bad), n2=len(with_rx), rx_median=p.rx_median, worst_txt=worst_txt))
                     else:

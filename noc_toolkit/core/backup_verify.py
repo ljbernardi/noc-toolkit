@@ -45,8 +45,8 @@ def config(settings: dict[str, Any]) -> dict[str, Any]:
 
 
 def when_text(cfg: dict[str, Any]) -> str:
-    from .backup_auto import WEEKDAYS
-    return (f"toda {WEEKDAYS[cfg['weekday']]}" if cfg["frequency"] == "weekly" else "todo dia") + f" às {cfg['time']}"
+    from .backup_auto import when_text as _when_text
+    return _when_text(cfg)
 
 
 def cron_line(cfg: dict[str, Any], root: Path, exe: str, log: str, global_args: list[str] | None = None,

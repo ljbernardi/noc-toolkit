@@ -2221,7 +2221,11 @@ preference (**My account → Language**), the language picked in the login scree
 manual opens in the user's language (`noc_toolkit/web/MANUAL.en.md`). Since 1.13.0, reports, PDFs, the executive report and
 issue messages use `general.language`; `--lang` (global option) or the `lang:` field of a schedule change the
 language of one run. Dates follow the language (pt_BR 31/12/2026 23:59; en 2026-12-31 23:59). Each problem's identity
-(handling marks) is computed from the Portuguese text, so switching languages does not lose marks. Since 1.14.0, the command line
+(handling marks) is computed from the Portuguese text, so switching languages does not lose marks. Since 1.17.0, the
+panel with login translates, at display time, what was stored in another language: the problem descriptions (Reports,
+Totals, handling marks, problem CSV and PDF) and the report opened in the panel come out in the user's language. The file
+does not change: the downloaded report, its PDF and the PHP panel keep the language it was generated in; device names and
+logs are shown as they are. Since 1.14.0, the command line
 (help and messages), this reference ([COMANDOS.en.md](COMANDOS.en.md)), the help of the options in Settings → System and the PHP
 panel follow the language too. Translations live in `noc_toolkit/i18n/<code>.json`; to check or add a language, see section 24 or the README, "Translations".
 
@@ -2917,8 +2921,9 @@ templates and the translations live in the catalog's `"_log"` section (`{"Falha 
 the same `%s`/`%d` in the same order). The panel compares each line with the templates and shows the translation
 (`noc_toolkit/core/logmsg.py`). New log message: use `%s` with arguments (not an f-string) so the template becomes the key.
 
-**Untranslated text in the code (`scripts/i18n_untranslated.py`).** Looks for Portuguese text in the Python code outside
-`_()`/`N_()`/`gettext()`/`msg()`. Docstrings, dictionary keys, comparisons, logger templates, the audit log, regular
+**Untranslated text in the code (`scripts/i18n_untranslated.py`).** Looks for untranslated Portuguese text in the Python
+code (`_()`/`N_()`/`gettext()`/`msg()`), the templates (`_()`/`_s()`), the panel's JavaScript (`_t()`) and the PHP panel
+(`t()`). Docstrings, dictionary keys, comparisons, logger templates, the audit log, regular
 expressions, routes and keys (`kebab-case`, `snake_case`) do not count. Texts that stay in Portuguese on purpose
 (history keys, metric labels, CSV headers, comments generated in files) are listed in
 `scripts/i18n_untranslated.txt`. The test fails with new text outside that list: wrap it with `_()` or, if it is on

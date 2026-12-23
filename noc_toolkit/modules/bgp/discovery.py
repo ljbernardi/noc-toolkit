@@ -64,11 +64,11 @@ def discover(peers: list[BgpPeer], disable_after_days: int = 30) -> list[Discove
         if d.established:
             d.status, d.reason = "enabled", "Established"
         elif d.down_seconds is None:
-            d.status, d.reason = "enabled", f"{d.state}, tempo down desconhecido"
+            d.status, d.reason = "enabled", _("{state}, tempo down desconhecido", state=d.state)
         elif d.down_seconds > limit:
-            d.status, d.reason = "disabled", f"{d.state} há {format_duration(d.down_seconds)}"
+            d.status, d.reason = "disabled", _("{state} há {t}", state=d.state, t=format_duration(d.down_seconds))
         else:
-            d.status, d.reason = "enabled", f"{d.state} há {format_duration(d.down_seconds)}"
+            d.status, d.reason = "enabled", _("{state} há {t}", state=d.state, t=format_duration(d.down_seconds))
     return sorted(groups.values(), key=lambda d: (d.vrf != "default", d.vrf, _ip_key(d.address)))
 
 

@@ -64,10 +64,10 @@
       <td class="nw">{{ statuspill(r.severity) }} <a href="#device-{{ r.device.name }}" data-jump="{{ r.device.name }}">{{ r.device.name }}</a><div class="muted small">{{ r.device.platform_label }}</div></td>
       {% if r.error %}<td colspan="5" class="muted">{{ _("falha na coleta: {error}", error=r.error) }}</td>{% else %}
       <td class="nw">{% for t in r.data.get('kinds', []) %}{{ nattag(t) }} {% endfor %}</td>
-      <td>{% if dyn %}{% set p = dyn[-1] %}{{ meter(p.port_pct, p.severity) }}<div class="muted small">{{ p.name }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if dyn %}{% set p = dyn[-1] %}{{ meter(p.port_pct, p.severity) }}<div class="muted small">{{ p.name|objname }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="n">{% set fails = r.data.get('counters', []) | selectattr('kind', 'ne', 'reserva') | rejectattr('gauge') | map(attribute='delta') | reject('none') | sum %}{{ n(fails) if r.data.get('since') is not none and r.data.get('since') != '' else '—' }}</td>
       <td>{% if s is not none and s.pct is not none %}{{ smeter(s) }}<div class="muted small">{{ _("{active} de {maximum}", active=n(s.active), maximum=n(s.maximum)) }}</div>{% elif s is not none %}{{ n(s.active) }}{% else %}<span class="muted">—</span>{% endif %}</td>
-      <td class="nw">{% for g in r.data.get('ha', []) %}{{ statuspill(g.severity) }} {{ g.name }}: {{ g.local or '?' }}{% if g.peer %} {{ _("/ par {peer}", peer=g.peer) }}{% endif %}<br>{% else %}{{ _("<span class=\"muted\">sem HA</span>") }}{% endfor %}</td>
+      <td class="nw">{% for g in r.data.get('ha', []) %}{{ statuspill(g.severity) }} {{ g.name|objname }}: {{ g.local or '?' }}{% if g.peer %} {{ _("/ par {peer}", peer=g.peer) }}{% endif %}<br>{% else %}{{ _("<span class=\"muted\">sem HA</span>") }}{% endfor %}</td>
       {% endif %}
     </tr>
   {% endfor %}
@@ -88,7 +88,7 @@
     {{ statuspill(r.severity) }}
     <span class="name">{{ d.name }}</span>
     {% for t in d.tags %}<span class="tag" title="{{ _s('marcação (filtre com -t {t})', t=t) }}">{{ t }}</span>{% endfor %}
-    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="acesso pelo jump host {{ d.jump_host }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=d.jump_host) }}{% endif %}
+    <span class="muted mono">{{ d.host }}</span>{% if d.jump_host %} <span class="via" title="{{ _s("acesso pelo jump host {jump_host}", jump_host=d.jump_host) }}{% if r.ssh.jump_key %} · host key: {{ r.ssh.jump_key }}{% endif %}">{{ _("via {jump_host}</span>", jump_host=d.jump_host) }}{% endif %}
     <span class="muted">{{ d.platform_label }}{% if d.site %} · {{ d.site }}{% endif %}{% if d.role %} · {{ d.role }}{% endif %}</span>
     <span class="right">{% if r.error %}{{ _("falha na coleta") }}{% else %}{{ _("{pools} pool(s)", pools=r.data.get('pools', []) | length) }}{% if s is not none %} {{ _("· {active} sessões", active=n(s.active)) }}{% endif %}{% endif %} · {{ "%.1f"|format(r.elapsed) }}s</span>
   </summary>
@@ -106,7 +106,7 @@
     <div class="sect">{{ _("Alta disponibilidade") }}</div>
     <table><thead><tr><th>{{ _("Status") }}</th><th>{{ _("Grupo") }}</th><th>{{ _("Este equipamento") }}</th><th>{{ _("Par") }}</th><th class="n">{{ _("Failovers") }}</th><th>{{ _("Observações") }}</th></tr></thead><tbody>
     {% for g in r.data.ha %}
-      <tr class="sev-{{ g.severity.css }}" data-item><td>{{ statuspill(g.severity) }}</td><td class="mono">{{ g.name }}</td><td>{{ g.local or '—' }}</td><td>{{ g.peer or '—' }}</td><td class="n">{{ n(g.failovers) }}</td>
+      <tr class="sev-{{ g.severity.css }}" data-item><td>{{ statuspill(g.severity) }}</td><td class="mono">{{ g.name|objname }}</td><td>{{ g.local or '—' }}</td><td>{{ g.peer or '—' }}</td><td class="n">{{ n(g.failovers) }}</td>
         <td>{% for sv, m in g.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
     {% endfor %}
     </tbody></table>
@@ -160,9 +160,9 @@
     <div class="sect">{{ _("NAT fixo — configuração <span class=\"muted small\">— portas por assinante: <code>ports-per-user</code> ou, sem ele, as portas dos IPs NAT divididas pelos assinantes</span>") }}</div>
     <table><thead><tr><th>{{ _("Inside (assinantes)") }}</th><th class="n">{{ _("IPs inside") }}</th><th>{{ _("NAT (públicos)") }}</th><th class="n">{{ _("IPs NAT") }}</th><th class="n">{{ _("Assinantes por IP NAT") }}</th><th class="n">{{ _("Portas por assinante") }}</th><th>{{ _("Outros") }}</th></tr></thead><tbody>
     {% for fr in r.data.fixed_rules %}
-      <tr data-item><td class="mono small">{{ fr.inside }}</td><td class="n">{{ n(fr.inside_ips) }}</td><td class="mono small">{{ fr.nat }}</td><td class="n">{{ n(fr.nat_ips) }}</td>
+      <tr data-item><td class="mono small">{{ fr.inside|objname }}</td><td class="n">{{ n(fr.inside_ips) }}</td><td class="mono small">{{ fr.nat|objname }}</td><td class="n">{{ n(fr.nat_ips) }}</td>
         <td class="n">{{ fr.users_per_nat_ip if fr.users_per_nat_ip is not none else '—' }}</td>
-        <td class="n"><b>{{ n(fr.ports_per_user) }}</b> <span class="muted small">{{ 'configurado' if fr.configured_ppu else ('calculado' if fr.ports_per_user else '') }}</span></td>
+        <td class="n"><b>{{ n(fr.ports_per_user) }}</b> <span class="muted small">{{ _s('configurado') if fr.configured_ppu else (_s('calculado') if fr.ports_per_user else '') }}</span></td>
         <td class="small muted">{{ fr.extra or '—' }}</td></tr>
     {% endfor %}
     </tbody></table>
@@ -175,7 +175,7 @@
     <div class="sect">{{ _("NAT fixo — simulação de portas por assinante <span class=\"muted small\">— IPs NAT necessários para cada opção ({nat_ips} configurados hoje). Não prevê a % de falhas: ela depende de quantas portas cada assinante usa; depois da mudança, acompanhe a tendência no executivo.</span>", nat_ips=n(w0.nat_ips)) }}</div>
     <table><thead><tr><th class="n">{{ _("Portas por assinante") }}</th><th class="n">{{ _("IPs NAT p/ toda a faixa inside ({inside_ips})", inside_ips=n(w0.inside_ips)) }}</th><th class="n">{{ _("A mais") }}</th>{% if w0.active is not none %}<th class="n">{{ _("IPs NAT p/ os ativos agora ({active})", active=n(w0.active)) }}</th><th class="n">{{ _("A mais") }}</th>{% endif %}</tr></thead><tbody>
     {% for w in r.data.ppu_whatif %}
-      <tr data-item class="{{ 'sev-info' if w.current else '' }}"><td class="n"><b>{{ n(w.ppu) if w.ppu is not none else w.label }}</b> <span class="muted small">{{ 'atual' if w.current else '×' ~ w.k }}</span></td>
+      <tr data-item class="{{ 'sev-info' if w.current else '' }}"><td class="n"><b>{{ n(w.ppu) if w.ppu is not none else w.label }}</b> <span class="muted small">{{ _s('atual') if w.current else '×' ~ w.k }}</span></td>
         <td class="n">{{ n(w.need_all) }}</td><td class="n">{{ ('+' ~ n(w.extra_all)) if w.extra_all else '—' }}</td>
         {% if w0.active is not none %}<td class="n">{{ n(w.need_active) }}</td><td class="n">{{ ('+' ~ n(w.extra_active)) if w.extra_active else '—' }}</td>{% endif %}</tr>
     {% endfor %}
@@ -187,7 +187,7 @@
     {% set with_users = r.data.pools | selectattr('users', 'ne', none) | list %}
     <div class="scroll"><table><thead><tr><th>{{ _("Status") }}</th><th>{{ _("Pool") }}</th><th>{{ _("NAT") }}</th><th>{{ _("Modo") }}</th><th class="n" title="{{ _s('em uso / total') }}">{{ _("IPs") }}</th><th class="n" title="{{ _s('em uso / total') }}">{{ _("Portas ou blocos") }}</th><th style="min-width:150px">{{ _("Uso") }}</th>{% if with_users %}<th class="n">{{ _("Assinantes") }}</th>{% endif %}<th style="min-width:170px">{{ _("Detalhe") }}</th><th style="min-width:170px">{{ _("Observações") }}</th></tr></thead><tbody>
     {% for p in r.data.pools %}
-      <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono nw">{{ p.name }}</td><td>{{ nattag(p.nat) }}</td><td>{{ _s(p.mode) if p.mode else '—' }}</td>
+      <tr class="sev-{{ p.severity.css }}" data-item><td>{{ statuspill(p.severity) }}</td><td class="mono nw">{{ p.name|objname }}</td><td>{{ nattag(p.nat) }}</td><td>{{ _s(p.mode) if p.mode else '—' }}</td>
         <td class="n">{{ n(p.ips_used) }} / {{ n(p.ips_total) }}</td><td class="n">{{ n(p.ports_used) }} / {{ n(p.ports_total) }}</td>
         <td>{{ meter(p.port_pct if p.port_pct is not none else p.ip_pct, p.severity) }}</td>{% if with_users %}<td class="n">{{ n(p.users) }}</td>{% endif %}
         <td class="small">{{ p.detail or '' }}{% if p.translations is not none %}{{ _("{v}{translations} traduções ativas", v=' · ' if p.detail else '', translations=n(p.translations)) }}{% endif %}</td>
@@ -201,7 +201,7 @@
     <div class="sect">{{ _("Contadores de falha, limite e reserva") }}{% if r.data.get('since') %} {{ _("<span class=\"muted small\">— variação em {since}</span>", since=r.data.since) }}{% endif %}</div>
     <table><thead><tr><th>{{ _("Status") }}</th><th>{{ _("NAT") }}</th><th>{{ _("Tipo") }}</th><th>{{ _("Contador") }}</th><th>{{ _("Pool") }}</th><th class="n">{{ _("Acumulado") }}</th><th class="n">{{ _("Variação") }}</th><th>{{ _("Observações") }}</th></tr></thead><tbody>
     {% for c in r.data.counters | sort(attribute='severity.value', reverse=true) %}
-      <tr class="sev-{{ c.severity.css }}" data-item><td>{{ statuspill(c.severity) }}</td><td>{{ nattag(c.nat) }}</td><td>{{ c.kind }}{% if c.gauge %} {{ _("<span class=\"muted small\">(agora)</span>") }}{% endif %}</td>
+      <tr class="sev-{{ c.severity.css }}" data-item><td>{{ statuspill(c.severity) }}</td><td>{{ nattag(c.nat) }}</td><td>{{ _s(c.kind) }}{% if c.gauge %} {{ _("<span class=\"muted small\">(agora)</span>") }}{% endif %}</td>
         <td>{{ c.label }}</td><td class="mono">{{ c.pool or '—' }}</td><td class="n">{{ n(c.value) }}</td>
         <td class="n">{% if c.gauge %}<span class="muted">—</span>{% elif c.delta is none %}{{ _("<span class=\"muted\">1ª leitura</span>") }}{% else %}{{ '+' if c.delta > 0 else '' }}{{ n(c.delta) }}{% endif %}</td>
         <td>{% for sv, m in c.issues %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>

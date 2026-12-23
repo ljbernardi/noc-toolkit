@@ -9,7 +9,7 @@
 </style>{% endblock %}
 {% block body %}
 <h1>{{ _("Limites só de {name}", name=name) }}</h1>
-<p class="muted">Valores que valem <b>só para este equipamento</b>, por cima do global (Configurações → <a href="{{ url_for('system_settings_page', s='modules-' ~ module) }}#modules-{{ module }}">Sistema</a>). Em branco = segue o global (mostrado no campo). Grava no <span class="mono">devices.yaml</span> (<span class="mono">{{ module }}: {chave: valor}</span> no equipamento), com backup.{% if group %} {{ _("Valores definidos no grupo <b>{group}</b> pelo arquivo continuam valendo quando o campo daqui está em branco.", group=group) }}{% endif %}</p>
+<p class="muted">{{ _("Valores que valem <b>só para este equipamento</b>, por cima do global (Configurações → <a href=\"{url}\">Sistema</a>). Em branco = segue o global (mostrado no campo). Grava no <span class=\"mono\">devices.yaml</span> (<span class=\"mono\">{module}: {{chave: valor}}</span> no equipamento), com backup.", url=url_for('system_settings_page', s='modules-' ~ module) ~ '#modules-' ~ module, module=module) }}{% if group %} {{ _("Valores definidos no grupo <b>{group}</b> pelo arquivo continuam valendo quando o campo daqui está em branco.", group=group) }}{% endif %}</p>
 {{ readonly_note() }}
 <p class="tabs">{% for m in modules %}<a class="{{ 'on' if m == module }}" href="{{ url_for('host_limits', name=name, m=m) }}">{{ m }}{% if counts[m] %} <span class="pill info">{{ counts[m] }}</span>{% endif %}</a>{% endfor %}</p>
 <form method="post" class="card">{{ csrf_field() }}<input type="hidden" name="m" value="{{ module }}">

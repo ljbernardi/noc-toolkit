@@ -31,7 +31,7 @@ def _progress(done: int, total: int, dr: DeviceResult, quiet: bool) -> None:
     if not dr.error and dr.timings:
         cmd, secs = max(dr.timings.items(), key=lambda kv: kv[1])
         if secs >= SLOW_CMD_S:
-            extra = f" — mais lento: '{cmd}' {secs:.1f}s"
+            extra = _(" — mais lento: '{cmd}' {secs:.1f}s", cmd=cmd, secs=secs)
     with _print_lock:
         print(f"  [{done:>3}/{total}] {mark} {dr.device.name:<24} {dr.elapsed:5.1f}s{extra}", file=sys.stderr)
 

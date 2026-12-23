@@ -333,12 +333,12 @@ def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tag
             p = probs.get(k)
             if p is None:
                 probs[k] = {"module": r["module"], "device": dev, "subject": subj, "message": msg, "severity": sev,
-                            "first": r["ts"], "last": r["ts"], "count": 1, "report": r["name"],
+                            "lang": r.get("lang", ""), "first": r["ts"], "last": r["ts"], "count": 1, "report": r["name"],
                             "archived": r.get("archived", "")}
             else:
                 p["count"] += 1
                 p["last"], p["message"], p["report"] = r["ts"], msg, r["name"]
-                p["archived"] = r.get("archived", "")
+                p["archived"], p["lang"] = r.get("archived", ""), r.get("lang", "")
                 if SEV_RANK[sev] > SEV_RANK[p["severity"]]:
                     p["severity"] = sev
     if day is not None:
@@ -382,6 +382,7 @@ def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tag
         for g_ in growth["types"]:
             k = sample.get(g_["key"])
             g_["example"] = probs[k]["message"] if k in probs else g_["key"][1]
+            g_["lang"] = probs[k]["lang"] if k in probs else ""
     # problemas mais repetidos: mesmo tipo (módulo + descrição sem números) em vários equipamentos, só abertos
     rep_: dict[tuple[str, str], dict[str, Any]] = {}
     for p in items:
@@ -389,7 +390,7 @@ def aggregate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], tag
             continue
         r_ = rep_.setdefault((p["module"], norm(p["message"])),
                              {"module": p["module"], "example": p["message"], "subject": p["subject"], "count": 0,
-                              "devices": set(), "critical": 0})
+                              "lang": p["lang"], "devices": set(), "critical": 0})
         r_["count"] += 1
         r_["devices"].add(p["device"])
         r_["critical"] += 1 if p["severity"] == "critical" else 0
@@ -448,11 +449,11 @@ def consolidate(reports: list[dict[str, Any]], dev_tags: dict[str, list[str]], t
             if ref is None:
                 n += 1
                 it = {"id": f"p{n}", "module": mod, "device": dev, "subject": subj, "message": msg, "severity": sev,
-                      "report": r["name"], "ref": None, "also": []}
+                      "report": r["name"], "lang": r.get("lang", ""), "ref": None, "also": []}
                 first[k] = it
             else:
                 it = {"module": mod, "device": dev, "subject": subj, "message": msg, "severity": sev,
-                      "report": r["name"], "ref": ref}
+                      "report": r["name"], "lang": r.get("lang", ""), "ref": ref}
                 ref["also"].append(mod)
             items.append(it)
         items.sort(key=lambda p: (p["ref"] is not None, -SEV_RANK[p["severity"]], p["device"]))

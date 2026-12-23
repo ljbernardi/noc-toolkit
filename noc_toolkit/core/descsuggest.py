@@ -60,7 +60,7 @@ def interface_commands(platform: str, interfaces: list[str]) -> list[str]:
         out = ["config"]
         for i in interfaces:
             out += [f"interface {i}", f" description {_q(d)}", " top"]
-        return out + ["# confira o nome da interface no formato do DmOS (ex.: gigabit-ethernet-1/1/1)", "commit", "end"]
+        return out + [_("# confira o nome da interface no formato do DmOS (ex.: gigabit-ethernet-1/1/1)"), "commit", "end"]
     if platform == "extreme_exos":
         return [f"configure ports {i} description-string {_q(d)}" for i in interfaces] + ["save configuration"]
     return [_("# plataforma '{platform}' sem modelo de comando — interface {i}: {d}", platform=platform, i=i, d=d) for i in interfaces]
@@ -104,7 +104,7 @@ def bgp_commands(platform: str, peers: list, local_as: str | None) -> list[str]:
                 out.append(" exit-address-family")
         return out + ["end", "write memory"]
     if platform == "juniper":
-        out = ["# troque <GRUPO> pelo grupo do peer: show configuration protocols bgp | display set | match <IP>",
+        out = [_("# troque <GRUPO> pelo grupo do peer: show configuration protocols bgp | display set | match <IP>"),
                "configure"]
         for vrf, fam in keys:
             base = "set protocols bgp" if vrf == "default" else f"set routing-instances {vrf} protocols bgp"

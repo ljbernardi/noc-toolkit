@@ -198,7 +198,7 @@ def _evaluate_te(device: Device, lsps: list[TeLsp], cfg: dict, findings: list[Fi
         else:
             if t.on_secondary:
                 t.flag(Severity.WARNING, _("LSP usando caminho de proteção ({active_path}) — primário indisponível", active_path=t.active_path))
-            _flapping(t, flap_s, "LSP estabelecida")
+            _flapping(t, flap_s, _("LSP estabelecida"))
     names = {t.name.lower() for t in lsps}
     for key, e in expected.items():
         if key not in names and not _disabled(e):
@@ -248,7 +248,7 @@ def _evaluate_l2(device: Device, services: list[L2Service], pws: list[L2Pw], cfg
         elif not p.is_up:
             p.flag(Severity.CRITICAL, _("PW {kind} down ({state_raw})", kind=kind, state_raw=p.state_raw))
         else:
-            _flapping(p, flap_s, f"PW {kind} estabelecido")
+            _flapping(p, flap_s, _("PW {kind} estabelecido", kind=kind))
         if p.flaps is not None and p.flaps >= max_flaps:
             p.flag(Severity.WARNING, _("{flaps} transições para Up desde a criação/limpeza (PW instável)", flaps=p.flaps))
     names = {s.name.lower() for s in services} | {p.service.lower() for p in pws}
@@ -276,7 +276,7 @@ def _evaluate_srte(device: Device, policies: list[SrtePolicy], cfg: dict, findin
         else:
             if p.active_preference is not None and p.best_preference and p.active_preference < p.best_preference:
                 p.flag(Severity.WARNING, _("Candidate path ativo (preferência {active_preference}) não é o de maior preferência ({best_preference}) — caminho preferido indisponível", active_preference=p.active_preference, best_preference=p.best_preference))
-            _flapping(p, flap_s, "SR-TE policy operacional")
+            _flapping(p, flap_s, _("SR-TE policy operacional"))
     keys = {p.key.lower() for p in policies}
     for key, e in expected.items():
         if key not in keys and not _disabled(e):

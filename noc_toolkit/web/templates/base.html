@@ -186,7 +186,7 @@ pre,code{overflow-wrap:anywhere}
   <nav class="main" id="mainnav">
     {{ _("<a href=\"{index}\" class=\"{index2}\">Início</a>", index=url_for('index'), index2='on' if ep == 'index') }}
     <div class="menu">
-      <button type="button" class="menu-btn{{ ' on' if eq_on }}" aria-haspopup="true">{{ _("Equipamentos") }}{% if hk_alerts or auth_fails %} <span class="pill critical" title="host keys trocadas + falhas de autenticação">{{ (hk_alerts or 0) + (auth_fails or 0) }}</span>{% endif %} <span class="caret">▾</span></button>
+      <button type="button" class="menu-btn{{ ' on' if eq_on }}" aria-haspopup="true">{{ _("Equipamentos") }}{% if hk_alerts or auth_fails %} <span class="pill critical" title="{{ _s("host keys trocadas + falhas de autenticação") }}">{{ (hk_alerts or 0) + (auth_fails or 0) }}</span>{% endif %} <span class="caret">▾</span></button>
       <div class="sub">
         {{ _("<a href=\"{runs}\" class=\"{run}\">Coletas</a>\n        <a href=\"{hosts}\" class=\"{host}\">Gestão de equipamentos</a>\n        <a href=\"{reports}\" class=\"{report}\">Relatório</a>\n        <a href=\"{marks_page}\" class=\"{marks}\">Tratativas</a>", runs=url_for('runs'), run='on' if ep.startswith('run'), hosts=url_for('hosts'), host='on' if ep.startswith('host'), reports=url_for('reports'), report='on' if ep.startswith('report'), marks_page=url_for('marks_page'), marks='on' if ep.startswith('marks')) }}
         {% if can_view('executivo') %}{{ _("<a href=\"{executive}\" class=\"{executive2}\">Relatório executivo</a>", executive=url_for('executive'), executive2='on' if ep == 'executive') }}{% endif %}
@@ -235,7 +235,7 @@ sudo systemctl restart noc-toolkit-web</pre>{{ _("<span class=\"small muted\">S�
 {% elif bk_alarm %}<div class="flash warning small">{{ _("<b>Alarme de backup reconhecido</b> por {ack_by} em {v}", ack_by=bk_alarm.ack_by, v=(bk_alarm.ack_at or '').replace('T', ' ')) }}{% if bk_alarm.ack_note %} ({{ bk_alarm.ack_note }}){% endif %}{{ _(": aguardando um teste de restauração com sucesso. Última falha: {message}. <a href=\"{restaurar}#teste\">Testar agora</a>", message=bk_alarm.last_fail.message, restaurar=url_for('backup_page', aba='restaurar')) }}</div>{% endif %}
 {% if hk_alerts and request.endpoint != 'ssh_keys' %}<div class="flash error">{{ _("<b>⚠ Host key SSH trocada em {hk_alerts} equipamento(s)</b> — a coleta nesses equipamentos é recusada até alguém conferir.", hk_alerts=hk_alerts) }} {% if is_admin %}{{ _("<a href=\"{ssh_keys}\">Revisar em Host keys</a>", ssh_keys=url_for('ssh_keys')) }}{% else %}{{ _("Um administrador precisa revisar em Host keys") }}{% endif %}.</div>{% endif %}
 {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
-{% if help_anchor %}<a class="helpq" href="{{ url_for('manual_page') }}#{{ help_anchor }}" title="Ajuda desta tela no manual" aria-label="Ajuda desta tela no manual">?</a>{% endif %}
+{% if help_anchor %}<a class="helpq" href="{{ url_for('manual_page') }}#{{ help_anchor }}" title="{{ _s("Ajuda desta tela no manual") }}" aria-label="{{ _s("Ajuda desta tela no manual") }}">?</a>{% endif %}
 {% block body %}{% endblock %}
 </main>
 <footer>{{ _("{header} · NOC Automation Toolkit v{version} · <a href=\"https://bernardi.inf.br\" rel=\"noopener\" target=\"_blank\">bernardi.inf.br</a>", header=ident.header, version=version) }}</footer>

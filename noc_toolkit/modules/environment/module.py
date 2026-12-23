@@ -175,7 +175,7 @@ class EnvironmentHealthModule(BaseModule):
         absent_sev = _sev(cfg.get("absent_severity", "warning"))
         for c in data["components"]:
             if any(p.search(c.name) for p in ign_c):
-                c.detail = (c.detail + " · ignorado").strip(" ·")
+                c.detail = (c.detail + _(" · ignorado")).strip(" ·")
                 continue
             label = _("{kind} {name}", kind=_(KIND_LABEL[c.kind]), name=c.name)
             if c.kind in ("power", "fans"):
@@ -223,7 +223,7 @@ class EnvironmentHealthModule(BaseModule):
             data["desc_known"] = any(c.description is not None for c in data["counters"])
             data["nodesc_checked"] = data["desc_known"]
             if nodesc:
-                more = f" e mais {len(nodesc) - NODESC_LIST_MAX}" if len(nodesc) > NODESC_LIST_MAX else ""
+                more = _(" e mais {n}", n=len(nodesc) - NODESC_LIST_MAX) if len(nodesc) > NODESC_LIST_MAX else ""
                 add(Severity.WARNING, _("Interfaces sem descrição"),
                     _("{n} interface(s) ativa(s) sem descrição: {nodesc_list_max}{more}", n=len(nodesc), nodesc_list_max=', '.join(nodesc[:NODESC_LIST_MAX]), more=more),
                     code="if.sem_descricao")
@@ -245,7 +245,7 @@ class EnvironmentHealthModule(BaseModule):
             return
         flags_sev = {"++": Severity.CRITICAL, "--": Severity.CRITICAL, "+": Severity.WARNING, "-": Severity.WARNING}
         for met, val, unit, name in (("rx", o.rx_dbm, "dBm", "Rx"), ("tx", o.tx_dbm, "dBm", "Tx"),
-                                     ("temp", o.temp_c, "°C", "temperatura")):
+                                     ("temp", o.temp_c, "°C", _("temperatura"))):
             if val is None:
                 continue
             fl = o.flags.get(met, "")
@@ -253,13 +253,17 @@ class EnvironmentHealthModule(BaseModule):
             ha, hw_, la, lw = (th.get(f"{met}_high_alarm"), th.get(f"{met}_high_warn"), th.get(f"{met}_low_alarm"),
                                th.get(f"{met}_low_warn"))
             if ha is not None and val >= ha:
-                sev, msg = Severity.CRITICAL, f"{name} {val:.2f} {unit} ≥ alarme alto {ha:.2f}"
+                sev, msg = Severity.CRITICAL, _("{metric} {val:.2f} {unit} ≥ alarme alto {lim:.2f}", metric=name, val=val,
+                                                unit=unit, lim=ha)
             elif la is not None and val <= la:
-                sev, msg = Severity.CRITICAL, f"{name} {val:.2f} {unit} ≤ alarme baixo {la:.2f}"
+                sev, msg = Severity.CRITICAL, _("{metric} {val:.2f} {unit} ≤ alarme baixo {lim:.2f}", metric=name, val=val,
+                                                unit=unit, lim=la)
             elif hw_ is not None and val >= hw_:
-                sev, msg = Severity.WARNING, f"{name} {val:.2f} {unit} ≥ aviso alto {hw_:.2f}"
+                sev, msg = Severity.WARNING, _("{metric} {val:.2f} {unit} ≥ aviso alto {lim:.2f}", metric=name, val=val,
+                                                unit=unit, lim=hw_)
             elif lw is not None and val <= lw:
-                sev, msg = Severity.WARNING, f"{name} {val:.2f} {unit} ≤ aviso baixo {lw:.2f}"
+                sev, msg = Severity.WARNING, _("{metric} {val:.2f} {unit} ≤ aviso baixo {lim:.2f}", metric=name, val=val,
+                                                unit=unit, lim=lw)
             elif fl in flags_sev or re.search(r"alarm|warn", fl, re.I):
                 s = flags_sev.get(fl) or (Severity.CRITICAL if re.search(r"alarm", fl, re.I) else Severity.WARNING)
                 sev, msg = s, _("{v} {val:.2f} {unit} fora da faixa (indicação do equipamento: {fl})", v=name, val=val, unit=unit, fl=fl)
@@ -270,9 +274,9 @@ class EnvironmentHealthModule(BaseModule):
                     sev, msg = Severity.WARNING, _("Rx {val:.2f} dBm ≤ {rx_low_warning} (limiar padrão)", val=val, rx_low_warning=cfg['rx_low_warning'])
             elif met == "temp" and ha is None and hw_ is None:
                 if val >= float(cfg["optic_temp_critical"]):
-                    sev, msg = Severity.CRITICAL, f"temperatura {val:.0f} °C ≥ {cfg['optic_temp_critical']} °C"
+                    sev, msg = Severity.CRITICAL, _("temperatura {val:.0f} °C ≥ {lim} °C", val=val, lim=cfg['optic_temp_critical'])
                 elif val >= float(cfg["optic_temp_warning"]):
-                    sev, msg = Severity.WARNING, f"temperatura {val:.0f} °C ≥ {cfg['optic_temp_warning']} °C"
+                    sev, msg = Severity.WARNING, _("temperatura {val:.0f} °C ≥ {lim} °C", val=val, lim=cfg['optic_temp_warning'])
             if sev:
                 o.flag(sev, msg)
         m = o.rx_margin

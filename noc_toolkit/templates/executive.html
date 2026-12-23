@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% macro hbars(rows, unit='queda(s)') -%}
+{% macro hbars(rows, unit=_s('queda(s)')) -%}
   {%- set mx = (rows | map(attribute=1) | max) if rows else 1 -%}
   <div class="hbars" role="list">
   {% for label, value in rows %}
@@ -121,10 +121,10 @@
 <div class="grid2">
 {% for t, g in trend_charts %}
   <div>
-  <h3>{{ t.label }} (%)</h3>
+  <h3>{{ _s(t.label) }} (%)</h3>
   <div class="panel chart trend" data-key="{{ t.key }}">
     <div class="legend">{{ _("<span class=\"key s1\"></span>Máximo <span class=\"key s2\"></span>Média <span class=\"key ref\"></span>Limite crítico ({limit}%)", limit=t.limit | int) }}</div>
-    <svg viewBox="0 0 {{ g.W }} {{ g.H }}" role="img" aria-label='{{ _s("Tendência diária de {label}: máximo e média", label=t.label) }}'>
+    <svg viewBox="0 0 {{ g.W }} {{ g.H }}" role="img" aria-label='{{ _s("Tendência diária de {label}: máximo e média", label=_s(t.label)) }}'>
       {% for v, y in g.grid %}
         <line x1="{{ g.L }}" x2="{{ g.W - g.R }}" y1="{{ y }}" y2="{{ y }}" class="grid"/>
         <text x="{{ g.L - 8 }}" y="{{ y + 4 }}" class="tick" text-anchor="end">{{ v }}%</text>
@@ -148,7 +148,7 @@
       <line x1="{{ g.L }}" x2="{{ g.W - g.R }}" y1="{{ g.H - g.B }}" y2="{{ g.H - g.B }}" class="axis"/>
     </svg>
     <details class="data"><summary>{{ _("Ver dados") }}</summary>
-      <table><thead><tr><th>{{ _("Dia") }}</th><th class="n">{{ _("Máximo") }}</th><th>{{ _("Equipamento") }}</th><th class="n">{{ _("Média") }}</th><th class="n">Equip.</th></tr></thead><tbody>
+      <table><thead><tr><th>{{ _("Dia") }}</th><th class="n">{{ _("Máximo") }}</th><th>{{ _("Equipamento") }}</th><th class="n">{{ _("Média") }}</th><th class="n">{{ _("Equip.") }}</th></tr></thead><tbody>
       {% for p in t.series %}<tr><td>{{ p.label }}</td><td class="n">{{ '%.1f'|format(p.max) if p.max is not none else '—' }}</td><td>{{ p.max_dev }}</td><td class="n">{{ '%.1f'|format(p.avg) if p.avg is not none else '—' }}</td><td class="n">{{ p.n }}</td></tr>{% endfor %}
       </tbody></table>
     </details>
@@ -270,7 +270,7 @@
 {% macro rxrow(x) -%}
   {% set css = {'no alarme': 'critical', 'atenção': 'warning', 'degradando': 'info', 'estável': 'ok'}[x.status] %}
   <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
-    <td><span class="pill {{ css }}">{{ _s(x.status) }}</span></td><td class="nw">{{ x.device }}</td><td class="mono">{{ x.link }}</td>
+    <td><span class="pill {{ css }}">{{ _s(x.status) }}</span></td><td class="nw">{{ x.device }}</td><td class="mono">{{ x.link|objname }}</td>
     <td class="n">{{ '%.2f'|format(x.first) }}</td><td class="n"><b>{{ '%.2f'|format(x.last) }}</b></td>
     <td class="n">{{ '%+.2f'|format(x.delta) }}</td>
     <td class="n">{{ ('%+.2f'|format(x.slope)) if x.slope is not none else '—' }}</td>
@@ -377,7 +377,7 @@
 {% macro poolrow(x) -%}
   {% set css = {'esgotado': 'critical', 'crítico': 'critical', 'atenção': 'warning', 'crescendo': 'info', 'estável': 'ok'}[x.status] %}
   <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
-    <td><span class="pill {{ css }}">{{ _s(x.status) }}</span></td><td class="nw">{{ x.device }}</td><td class="mono">{{ x.link }}</td><td>{{ _s(x.kind) }}</td>
+    <td><span class="pill {{ css }}">{{ _s(x.status) }}</span></td><td class="nw">{{ x.device }}</td><td class="mono">{{ x.link|objname }}</td><td>{{ _s(x.kind) }}</td>
     <td class="n">{{ '%.1f%%'|format(x.first) }}</td><td class="n"><b>{{ '%.1f%%'|format(x.last) }}</b></td>
     <td class="n">{{ '%+.1f'|format(x.delta) }}</td>
     <td class="n">{{ ('%+.2f'|format(x.slope)) if x.slope is not none else '—' }}</td>
@@ -441,8 +441,8 @@
     {% set css = {'crítico': 'critical', 'atenção': 'warning', 'subindo': 'info', 'estável': 'ok'}.get(r.status, 'ok') %}
     <tr class="{{ 'sev-' ~ css if css in ('critical', 'warning') else '' }}">
       <td><span class="pill {{ css }}">{{ _s(r.status) }}</span></td><td>{{ r.device }}</td>
-      <td>{% if r.pool %}<span class="mono small">{{ r.pool.link }}</span> <b>{{ '%.0f%%'|format(r.pool.last) }}</b>{% if r.pool.eta_days is not none %} {{ _("<span class=\"muted small\">esgota em ~{eta_days} dia(s)</span>", eta_days=r.pool.eta_days) }}{% endif %}{% else %}{{ _("<span class=\"muted\">— (só NAT fixo)</span>") }}{% endif %}</td>
-      <td>{% if r.fail %}{{ r.fail.link }} <b>{{ '%.1f%%'|format(r.fail.last) }}</b> <span class="muted small">{{ '%+.1f'|format(r.fail.delta) }} p.p.</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if r.pool %}<span class="mono small">{{ r.pool.link|objname }}</span> <b>{{ '%.0f%%'|format(r.pool.last) }}</b>{% if r.pool.eta_days is not none %} {{ _("<span class=\"muted small\">esgota em ~{eta_days} dia(s)</span>", eta_days=r.pool.eta_days) }}{% endif %}{% else %}{{ _("<span class=\"muted\">— (só NAT fixo)</span>") }}{% endif %}</td>
+      <td>{% if r.fail %}{{ r.fail.link | replace('dinâmico', _s('dinâmico')) | replace('fixo', _s('fixo')) | replace('Sessões', _s('Sessões')) }} <b>{{ '%.1f%%'|format(r.fail.last) }}</b> <span class="muted small">{{ '%+.1f'|format(r.fail.delta) }} p.p.</span>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{% if r.quota %}<b>{{ '%.1f%%'|format(r.quota.last) }}</b> <span class="muted small">{{ '%+.1f'|format(r.quota.delta) }} p.p.</span>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="n">{{ '{:,}'.format(r.sessions).replace(',', '.') if r.sessions is not none else '—' }}</td>
     </tr>
@@ -546,7 +546,7 @@
     {% set sev = 'ok' if e.type in ('recuperado', 'acessivel') else ('critical' if e.type in ('caiu', 'inacessivel', 'desapareceu') else 'warning') %}
     <tr data-row><td class="nw">{{ e.ts.replace('T', ' ')[:16] }}</td><td>{{ e.module }}</td><td class="nw">{{ e.device }}</td>
       <td class="nw"><span class="pill {{ sev }}">{{ type_label.get(e.type, e.type) }}</span></td>
-      <td class="mono">{{ e.subject }}</td><td class="n">{{ e.count }}</td><td class="muted">{{ e.detail }}</td></tr>
+      <td class="mono">{{ e.subject|objname }}</td><td class="n">{{ e.count }}</td><td class="muted">{{ e.detail }}</td></tr>
   {% else %}<tr><td colspan="7" class="muted">{{ _("Nenhum evento no período.") }}</td></tr>{% endfor %}
   </tbody>
 </table>

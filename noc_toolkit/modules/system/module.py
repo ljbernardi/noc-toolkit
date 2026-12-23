@@ -232,7 +232,7 @@ class SystemHealthModule(BaseModule):
         crit = [e for e in window if e.severity is not None and e.severity <= 2]
         for tag, items in _group(crit).items():
             last = items[-1]
-            kind = " (palavra-chave)" if last.heuristic else ""
+            kind = _(" (palavra-chave)") if last.heuristic else ""
             add(Severity.CRITICAL, f"Log {tag}",
                 _("{n} evento(s) {sev_name}{kind} em {hours}; último {last}: {text_}", n=len(items), sev_name=last.sev_name, kind=kind, hours=hours, last=_hm(last), text_=last.text[:180]))
 

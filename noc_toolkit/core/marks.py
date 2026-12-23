@@ -33,9 +33,9 @@ from .i18n import N_, msg as _
 
 NUM = re.compile(r"\d+(?:[.,:]\d+)*")
 LEVELS = {"critical": Severity.CRITICAL, "warning": Severity.WARNING, "info": Severity.INFO}
-ACTIONS = {"resolved": "Resolvido", "ignore": "Ignorar", "severity": "Alterar criticidade"}
+ACTIONS = {"resolved": N_("Resolvido"), "ignore": N_("Ignorar"), "severity": N_("Alterar criticidade")}
 STATUS_LABEL = {"pendente": N_("Resolvido — aguardando validação"), "validado": N_("Resolvido — validado"),
-                "nao_validado": N_("Solução não validada"), "ativo": "Ativo", "removido": "Removido"}
+                "nao_validado": N_("Solução não validada"), "ativo": N_("Ativo"), "removido": N_("Removido")}
 MAX_TEXT = 500
 
 

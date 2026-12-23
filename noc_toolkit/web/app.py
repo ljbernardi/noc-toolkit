@@ -27,7 +27,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
                    url_for)
 
 from ..core.inventory import PLATFORMS, SERIES_ALIASES, InventoryError, load_inventory, normalize_tag
-from ..core import i18n
+from ..core import i18n, retranslate
 from ..core.i18n import N_, gettext as _
 from ..core.settings import (DEFAULTS, COLOR_THEMES, color_theme, theme_css, with_user_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
                              identity_mutator, load_settings, logo_check, logo_path)
@@ -46,7 +46,7 @@ FIELD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.\-/]{0,63}$")
 PANEL_CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; "
              "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 # relatórios servidos pelo painel: scripts inline só os dos modelos do toolkit (por SHA-256), nunca 'unsafe-inline'
-from .report_csp import script_src as _report_scripts  # noqa: E402
+from .report_csp import allowed as allowed_scripts, script_hash, script_src as _report_scripts  # noqa: E402
 REPORT_CSP = (f"default-src 'none'; style-src 'unsafe-inline'; script-src {_report_scripts()}; img-src data:; "
               "form-action 'none'; base-uri 'none'")
 # relatório aberto no painel com o script das tratativas (mesma origem; nada de terceiros)
@@ -74,10 +74,22 @@ WEEKDAYS = [N_("seg"), N_("ter"), N_("qua"), N_("qui"), N_("sex"), N_("sáb"), N
 # textos de dados mostrados com _s() nas telas (marcados aqui para o catálogo de traduções)
 DATA_LABELS = (N_("ok"), N_("alerta"), N_("crítico"), N_("erro"), N_("interrompida"), N_("rodando"), N_("pulada"),
                N_("nenhum"), N_("ver"), N_("executar"), N_("Tema da empresa"), N_("Filtros e busca"), N_("Filtros"),
-               N_("Busca"), N_("Filtrar execuções"))
+               N_("Busca"), N_("Filtrar execuções"),
+               # origem e etapa gravadas em arquivo (host keys, backup, firewall, jump hosts)
+               N_("coleta"), N_("verificação"), N_("rede"), N_("remoto"), N_("agendamento"), N_("linha de comando"),
+               N_("Sistema"), N_("abertos"), N_("resolvidos"), "cron", N_("painel"),
+               # caminho da tela gravado nas versões anteriores do settings.yaml ("Backup → servidor externo")
+               N_("Equipamentos"), N_("SSH com SHA-1"), N_("Agendamentos"), N_("execuções simultâneas"), "Backup",
+               N_("teste de restauração"), N_("Cifrar os backups locais"), N_("backup automático"),
+               N_("servidor externo"), N_("confiar no certificado FTPS"))
 # permissões por módulo (grupos): o relatório "config-nao-salva" segue o system
 PERM_MODULES = ["bgp", "ospf-mpls", "system", "environment", "gpon", "bng", "cgnat", "executivo"]
 PERM_ALIAS = {"config-nao-salva": "system", "executive-report": "executivo"}
+
+
+def _crumbs(path: str | None) -> str:
+    """Caminho de tela gravado em português ("Backup → servidor externo") no idioma de quem está vendo."""
+    return " → ".join(_(p) for p in (path or "").split(" → "))
 
 
 def _report_module(name: str) -> str:
@@ -169,7 +181,7 @@ document.addEventListener('input', function (e) {
 /* seleção múltipla com checkbox (Relatórios): resumo, busca, limpar, OU/E com 2+ tags */
 function nocMselSync(d) {
   var n = d.querySelectorAll('.msel-list input:checked').length, sum = d.querySelector('.msel-sum');
-  if (sum) { sum.textContent = n ? n + ' selecionado(s)' : sum.getAttribute('data-all'); }
+  if (sum) { sum.textContent = n ? n + _t(' selecionado(s)') : sum.getAttribute('data-all'); }
   d.classList.toggle('has', n > 0);
   var f = d.closest('form'), op = f && f.querySelector('.rep-op');
   if (op) { op.hidden = f.querySelectorAll('input[name=t]:checked').length < 2; }
@@ -854,6 +866,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     # ------------------------------------------------------------------ idiomas (core/i18n.py)
     i18n.install_jinja(app.jinja_env)
+    app.jinja_env.filters["crumbs"] = _crumbs
+
+    def retr(value: Any, lang: str = "") -> str:
+        """Texto gravado num relatório (no idioma ``lang``; sem ele, general.language) no idioma de quem está vendo."""
+        return retranslate.text(str(value or ""), lang or i18n.default())
+
+    app.jinja_env.filters["retr"] = retr
 
     def _pick_lang() -> str:
         """Idioma desta requisição: o do usuário (Minha conta) → o escolhido na tela de login → o do navegador →
@@ -1209,7 +1228,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         dtags = [t.strip().lower() for t in _html.unescape(tm.group(1)).split(",") if t.strip()] if tm else []
         out = {"status": m.group(1) if m else "info", "summary": summary, "filters": filters, "counts": counts,
                "title": _html.unescape(re.sub(r"<[^>]+>", "", title.group(1))).strip() if title else p.name,
-               "dtags": dtags}
+               "dtags": dtags, "lang": retranslate.doc_lang(head)}
         if len(_meta_cache) > 5000:
             _meta_cache.clear()
         _meta_cache[key] = out
@@ -1252,7 +1271,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             try:
                 r.update(_read_meta(p, r.pop("_mt")))
             except OSError:
-                r.update(status="info", summary="", filters={}, counts={}, title=p.name, dtags=[])
+                r.update(status="info", summary="", filters={}, counts={}, title=p.name, dtags=[], lang="")
+            r["orig"] = f"{r['title']} {r['summary']}"               # a busca acha pelo texto gravado e pelo traduzido
+            r["title"], r["summary"] = retr(r["title"], r["lang"]), retr(r["summary"], r["lang"])
             r["mtime"] = r["ts"]
             r["tags"] = sorted({*r["dtags"], *[t.lower() for t in r["filters"].get("tag", [])]})
             r["pdf"] = p.with_suffix(".pdf").name if p.with_suffix(".pdf").exists() else None
@@ -1435,7 +1456,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             w.writerow(csv_row([_("aberto") if p["open"] else _("resolvido"),
                                 _("CRÍTICO") if p["severity"] == "critical" else _("ALERTA"),
                                 _(REPORT_MODULES.get(p["module"], p["module"])), p["device"], " ".join(p["tags"]),
-                                p["subject"], p["message"], p["count"], i18n.fmt_dt(p["first"]),
+                                retr(p["subject"], p["lang"]), retr(p["message"], p["lang"]), p["count"], i18n.fmt_dt(p["first"]),
                                 i18n.fmt_dt(p["last"]), p["report"]]))
         audit("exportar-totais", f"{len(items)} problema(s)", tags=",".join(tp["tags"]), dias=tp["days"],
               situacao=tp["sit"])
@@ -1649,7 +1670,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                         return False
             if exact:
                 return q[1:] in r["tags"]
-            return not q or q in " ".join([r["name"], r["title"], r["summary"], *r["tags"]]).lower()
+            return not q or q in " ".join([r["name"], r["title"], r["summary"], r["orig"], *r["tags"]]).lower()
         rows = [r for r in allrows if hit(r)]
         mods = sorted({r["module"] for r in allrows} | set(mods_sel),
                       key=lambda m: (list(REPORT_MODULES).index(m) if m in REPORT_MODULES else 99, m))
@@ -1751,7 +1772,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     _("Data da leitura"), _("Relatório")])
         for p in items:
             w.writerow(csv_row([_("CRÍTICO") if p["severity"] == "critical" else _("ALERTA"), p["module_label"],
-                                p["device"], p["subject"], p["message"], ", ".join(p["also_labels"]),
+                                p["device"], retr(p["subject"], p["lang"]), retr(p["message"], p["lang"]), ", ".join(p["also_labels"]),
                                 i18n.fmt_dt(p["ts"]), p["report"]]))
         audit("exportar-problemas", f"{len(items)} problema(s)", formato="csv", filtro="; ".join(_filter_summary(ctx)))
         name = f"problemas_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"
@@ -1821,9 +1842,15 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         mime = {"html": "text/html", "json": "application/json", "pdf": "application/pdf",
                 "txt": "text/plain"}[ext]
         mod = _report_module(name)
-        if ext == "html" and mod in MARK_MODULES and request.args.get("baixar") != "1":
-            # relatório aberto no painel: acrescenta o botão "Tratar" (o arquivo em disco não muda)
-            doc = p.read_text(encoding="utf-8", errors="replace")
+        if ext == "html" and request.args.get("baixar") != "1" and \
+                (mod in MARK_MODULES or _report_lang(name) not in ("", i18n.get())):
+            # relatório aberto no painel: no idioma do usuário e com o botão "Tratar" (o arquivo em disco não muda)
+            doc = retranslate.document(p.read_text(encoding="utf-8", errors="replace"),
+                                       script_ok=lambda s: script_hash(s) in allowed_scripts())
+            if mod not in MARK_MODULES:
+                resp = Response(doc, mimetype="text/html")
+                resp.headers["Content-Security-Policy"] = REPORT_CSP
+                return resp
             tag = (f'<script src="{url_for("marks_js", l=i18n.get())}" data-base="{url_for("marks_page")}" '
                    f'data-list="{url_for("marks_page")}" data-report="{_html.escape(name)}" '
                    f'data-csrf="{_html.escape(session.get("csrf", ""))}" '
@@ -1880,10 +1907,20 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     from ..core.marks import ACTIONS as MARK_ACTIONS, STATUS_LABEL as MARK_STATUS, MarkStore, issue_key
     marks_store = MarkStore(state_dir / "tratativas.json", group=gen.get("state_group"))
 
+    def _report_lang(name: str) -> str:
+        p = reports_dir() / name
+        try:
+            return _read_meta(p, p.stat().st_mtime)["lang"] if REPORT_NAME.match(name) else ""
+        except OSError:                       # relatório já apagado: vale o general.language
+            return ""
+
     def _mark_view(m: dict[str, Any]) -> dict[str, Any]:
         out = {k: m.get(k, "") for k in ("key", "module", "device", "subject", "message", "severity_orig", "action",
                                          "level", "by", "comment", "active", "status", "note", "report",
                                          "checked_report")}
+        lang = _report_lang(out["report"])
+        out["subject"], out["message"] = retr(out["subject"], lang), retr(out["message"], lang)
+
         def fmt(ts: Any) -> str:
             try:
                 return i18n.fmt_dt(datetime.fromisoformat(str(ts)))
@@ -1930,8 +1967,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         rows.sort(key=lambda r: r["at_iso"], reverse=True)
         rows.sort(key=lambda r: (0 if r["status"] == "nao_validado" else 1 if r["active"] else 2))
         rows, P = paginate(rows, _("tratativa(s)"))
-        return render_template("marks.html", rows=rows, P=P, show=show, ACTIONS=MARK_ACTIONS, MSTATUS=i18n.lazy_dict(MARK_STATUS),
-                               LV={"critical": "CRÍTICO", "warning": "ALERTA", "info": "INFO"},
+        return render_template("marks.html", rows=rows, P=P, show=show, ACTIONS=i18n.lazy_dict(MARK_ACTIONS), MSTATUS=i18n.lazy_dict(MARK_STATUS),
+                               LV={"critical": _("CRÍTICO"), "warning": _("ALERTA"), "info": "INFO"},
                                MODLAB=i18n.lazy_dict(MODULE_LABELS), can_mark=lambda m: is_admin() or can_exec(m))
 
     @app.get("/tratativas/estado")
@@ -2469,8 +2506,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                          "hops": len(_jump.chain_text(name, s).split(" → ")),
                          "feeds": _jump.users_of(name, s),
                          "used": sum(1 for d in devs if d.jump_host == name),
-                         "auth": "chave" if ((s.get("credentials") or {}).get(sp.credential) or {}).get("key_file")
-                         else "senha", "cred_issue": _profile_issue(sp.credential, s),
+                         "auth": _("chave") if ((s.get("credentials") or {}).get(sp.credential) or {}).get("key_file")
+                         else _("senha"), "cred_issue": _profile_issue(sp.credential, s),
                          "cred_ok": sp.credential in (s.get("credentials") or {})})
         return rows
 
@@ -2666,7 +2703,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             res["steps"].append(("ok", _("Caminho completo: {path} ({n} saltos).", path=' → '.join(r['path']), n=len(r['path']))))
         else:
             h = r["hops"][-1]
-            res["steps"].append(("erro", _("Parou no salto {n} de {n2} ({h}), etapa {etapa}: {msg}.", n=h['n'], n2=len(r['path']), h=h['name'], etapa=h['etapa'], msg=h['msg'])))
+            res["steps"].append(("erro", _("Parou no salto {n} de {n2} ({h}), etapa {etapa}: {msg}.", n=h['n'], n2=len(r['path']), h=h['name'], etapa=_(h['etapa']), msg=h['msg'])))
         audit("jump-host-teste-caminho", name, caminho=" > ".join(r.get("path") or []),
               resultado="ok" if r["ok"] else f"parou em {r.get('stopped') or name}")
         return render_template("jump_hosts.html", max_hops=_jump.MAX_HOPS, rows=_jump_rows(),
@@ -2843,7 +2880,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             t0 = _time.monotonic()
             try:
                 cred = resolve_credential(profile, run_s, interactive=False, env=env)
-                res["method"] = "chave SSH" if cred.key_file else "senha"
+                res["method"] = _("chave SSH") if cred.key_file else _("senha")
                 if dev.jump_host:
                     res["steps"].append(("ok", _("Acesso pelo jump host {jump_host}.", jump_host=dev.jump_host)))
                 with SSHSession(dev, cred, s["ssh"], settings=run_s) as sess:
@@ -3370,7 +3407,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         bar = ('<div style="position:sticky;top:0;z-index:99;background:#202124;color:#fff;padding:8px 14px;'
                'font:13px system-ui,sans-serif">'
                + _("Prévia do tema <b>{label}</b> em {reps} — nada foi gravado. Use o botão ◐ do relatório para ver "
-                   "claro e escuro.", label=_html.escape(COLOR_THEMES[tema]["label"]),
+                   "claro e escuro.", label=_html.escape(_(COLOR_THEMES[tema]["label"])),
                    reps=_html.escape(reps[0]["name"])) + "</div>")
         k = doc.find(">", doc.find("<body")) + 1 if "<body" in doc else 0
         doc = doc[:k] + bar + doc[k:]
@@ -3565,7 +3602,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if f.kind in ("bool", "choice"):
                     dtxt = {"true": _("sim"), "false": _("não")}.get(dtxt, dtxt)
                 ph = (_("padrão: {dtxt}", dtxt=dtxt) if dtxt else _("padrão: vazio") if hd else
-                      f"exemplo: {etxt}" if etxt else "vazio")
+                      _("exemplo: {etxt}", etxt=etxt) if etxt else _("vazio"))
                 value = _ss.fmt(f, cur) if has else ""
                 if preview and sec["id"] == preview["sid"]:
                     value = typed.get(f.name, "")
@@ -3655,7 +3692,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         for f in mfields:
             hd, dv = _ss.code_default(f.path, mods)
             gv = gl[f.key] if f.key in gl else dv if hd else None
-            src = "settings.yaml" if f.key in gl else "padrão" if hd else ""
+            src = "settings.yaml" if f.key in gl else _("padrão") if hd else ""
             rows.append({"f": f, "value": _ss.fmt(f, cur[f.key]) if f.key in cur else "", "set": f.key in cur,
                          "ph": f"global: {_ss.show(f, gv)}" + (f" ({src})" if src else "")})
         counts = {m: len(node[m]) if isinstance(node.get(m), dict) else 0 for m in _ss.DEVICE_MODULES}
@@ -3683,8 +3720,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 return redirect(url_for("performance_page"))
             vals: dict[str, int] = {}
             for key, lo, hi, label in (("workers", 1, 200, _("Coletas: conexões SSH simultâneas")),
-                                       ("threads", 2, 64, "Painel: threads"),
-                                       ("totals_workers", 0, 64, "Totais: processos")):
+                                       ("threads", 2, 64, _("Painel: threads")),
+                                       ("totals_workers", 0, 64, _("Totais: processos"))):
                 raw = request.form.get(key, "").strip()
                 if not raw.isdigit() or not lo <= int(raw) <= hi:
                     flash(_("{label}: use um número de {lo} a {hi}.", label=label, lo=lo, hi=hi), "error")
@@ -3708,7 +3745,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                        if v != {"workers": g.get("workers", 10), "threads": w.get("threads", 8),
                                 "totals_workers": w.get("totals_workers", 0)}[k]}
             audit("desempenho", "configuração gravada", **{k: str(v) for k, v in vals.items()})
-            msg = "Gravado."
+            msg = _("Gravado.")
             if "threads" in changed:
                 msg += _(" As threads do painel valem depois de reiniciar o serviço (sudo systemctl restart noc-toolkit-web).")
             flash(msg, "ok")
@@ -3753,8 +3790,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     return redirect(url_for("identity_page"))
                 if tvt != str((s.get("general") or {}).get("tv_color_theme") or ""):
                     want["tv_color_theme"] = tvt or None
-            for key, label, types, limit in (("logo", "Logotipo", LOGO_TYPES, LOGO_MAX_BYTES),
-                                             ("logo_dark", "Logotipo do modo escuro", LOGO_TYPES, LOGO_MAX_BYTES),
+            for key, label, types, limit in (("logo", _("Logotipo"), LOGO_TYPES, LOGO_MAX_BYTES),
+                                             ("logo_dark", _("Logotipo do modo escuro"), LOGO_TYPES, LOGO_MAX_BYTES),
                                              ("favicon", _("Ícone da aba"), FAVICON_TYPES, FAVICON_MAX_BYTES)):
                 up = request.files.get(key)
                 if up and up.filename:
@@ -3904,8 +3941,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                             audit("firewall-paises-atualizado", ",".join(res["countries"]), ipv4=res["total_v4"],
                                   ipv6=res["total_v6"])
                             flash(_("Redes de {countries} atualizadas: {total_v4} IPv4 e {total_v6} IPv6.", countries=', '.join(res['countries']), total_v4=res['total_v4'], total_v6=res['total_v6']), "ok")
-                            notes.append(f"redes de {', '.join(res['countries'])}: {res['total_v4']} IPv4, "
-                                         f"{res['total_v6']} IPv6")
+                            notes.append(_("redes de {countries}: {v4} IPv4, {v6} IPv6",
+                                           countries=', '.join(res['countries']), v4=res['total_v4'], v6=res['total_v6']))
                         except GeoError as exc:
                             audit("firewall-paises-falhou", ",".join(pol["geo"]["countries"]), erro=str(exc)[:200])
                             flash(_("Lista de redes não atualizada: {exc}.", exc=exc), "error")
@@ -3927,8 +3964,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                             notes.append(_("ERRO na base de países: {exc}", exc=exc))
                             ok_all = False
                     try:
-                        geo_record_run(state_dir / "geoip", f"painel ({g.user['name']})", ok_all,
-                                       notes or ["nada a atualizar"])
+                        geo_record_run(state_dir / "geoip", _("painel ({user})", user=g.user['name']), ok_all,
+                                       notes or [_("nada a atualizar")])
                     except OSError:
                         pass
                 elif action == "remover":
@@ -4332,7 +4369,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             abort(404)
         try:
             jid = jobs.start(["schedule", "run", "--file", str(schedule_path), name], g.user["name"],
-                             f"Agenda {name}")
+                             _("Agenda {name}", name=name))
         except RuntimeError as exc:
             flash(str(exc), "error")
             return redirect(url_for("schedules"))
@@ -4365,7 +4402,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 msg = _("Senha de {v} redefinida (sessões abertas dele foram encerradas).", v=name)
             elif action == "perfil":
                 users.set_role(name, request.form.get("role", ""))
-                msg = f"Perfil de {name} alterado."
+                msg = _("Perfil de {name} alterado.", name=name)
             elif action == "grupos":
                 users.set_user_groups(name, request.form.getlist("groups"))
                 msg = _("Grupos de {name} atualizados.", name=name)
@@ -4416,7 +4453,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     perms_ = {m: request.form.get(f"perm_{m}", "nenhum") for m in PERM_MODULES}
                     mfa_on = request.form.get("mfa") == "1"
                     users.set_group(name, request.form.get("desc", ""), perms_, PERM_MODULES, mfa=mfa_on)
-                    msg = f"Grupo {name} gravado."
+                    msg = _("Grupo {name} gravado.", name=name)
                     if mfa_on:
                         pend = [u["name"] for u in users.list()
                                 if name in (u.get("groups") or []) and not u.get("totp_enabled")]
@@ -4948,7 +4985,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except brem.UnknownHostKey as exc:
             session["bk_trust"] = {"host": exc.host, "port": exc.port, "type": exc.key.get_name(),
                                    "fp": exc.fingerprint}
-            return {"remote_list": None, "remote_err": f"{exc} (na aba Backup, servidor externo)"}
+            return {"remote_list": None, "remote_err": _("{exc} (na aba Backup, servidor externo)", exc=exc)}
         except brem.RemoteError as exc:
             _remember_cert(exc)
             return {"remote_list": None, "remote_err": str(exc)}
@@ -5052,7 +5089,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if proto == "s3" and endpoint.lower().startswith("http://") and f.get("allow_http") != "1":
             bad.append(_("endpoint por http:// bloqueado (sem TLS): use https://, ou marque 'Permitir endpoint http://' só em laboratório"))
         if keyf and not Path(keyf).is_absolute():
-            bad.append("a chave SSH precisa de caminho absoluto")
+            bad.append(_("a chave SSH precisa de caminho absoluto"))
         ca_file = f.get("ca_file", "").strip()
         if ca_file and (not Path(ca_file).is_absolute() or any(c in ca_file for c in "\r\n\x00")):
             bad.append(_("o arquivo de CA precisa de caminho absoluto"))

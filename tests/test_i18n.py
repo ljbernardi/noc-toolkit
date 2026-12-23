@@ -254,6 +254,47 @@ def test_untranslated_scanner_flags_new_text(tmp_path):
     assert found == ["{n} equipamento(s) sem resposta"] or found == [" equipamento(s) sem resposta"]
 
 
+def test_untranslated_scanner_covers_templates_js_and_php(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("i18n_untranslated", ROOT / "scripts" / "i18n_untranslated.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    t = tmp_path / "x.html"
+    t.write_text('{# comentário não conta #}<p title="{{ _s(\'Situação do módulo\') }}">{{ _("Situação") }}</p>\n'
+                 '<input placeholder="procurar função">\n{{ msel(\'t\', \'Seleção de módulos\') }}\n', encoding="utf-8")
+    texts = " | ".join(x for _l, x in mod.scan_template(t))
+    assert "procurar função" in texts and "Seleção de módulos" in texts
+    assert "Situação" not in texts and "comentário" not in texts
+    js = " | ".join(x for _l, x in mod.scan_js("a = _t('Situação'); // observação\nb = 'não salvo';"))
+    assert js == "não salvo"
+    php = tmp_path / "x.php"
+    php.write_text("<?php\n// observação\n$a = t('Situação');\n$b = 'não gerado';\n", encoding="utf-8")
+    assert [x for _l, x in mod.scan_php(php)] == ["não gerado"]
+
+
+def test_object_names_translated_only_for_display():
+    tok_ = i18n.set_lang("en")
+    try:
+        name = i18n.object_name("HA grupo 0")
+        assert str(name) == "HA group 0" and name.source == "HA grupo 0"
+        assert str(i18n.object_name("Pool regra-lista")) == "Pool regra-lista"
+    finally:
+        i18n._current.reset(tok_)
+    assert str(i18n.object_name("HA grupo 0")) == "HA grupo 0"
+
+
+def test_reports_filters_in_english(inst):
+    _root, app = inst
+    c = login(app)
+    pt = c.get("/relatorios").get_data(as_text=True)
+    assert 'data-all="todos"' in pt and "procurar equipamento" in pt
+    c.post("/preferencias/idioma", data={"csrf": tok(c.get("/conta")), "language": "en"})
+    html = c.get("/relatorios?q=x").get_data(as_text=True)
+    assert "active filter" in html and "search device" in html and 'data-all="all"' in html
+    for left in ("filtro ativo", "procurar", "Módulos", 'data-all="todos"'):
+        assert left not in html, left
+
+
 def test_log_lines_translated_for_display():
     from noc_toolkit.core import logmsg
     assert logmsg.translate("Conectando em R1 (192.0.2.1:22)", "en") == "Connecting to R1 (192.0.2.1:22)"

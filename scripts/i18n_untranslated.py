@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Procura textos em português no código Python que não passam pela tradução (_(), N_(), gettext(), msg()).
+"""Procura textos em português que não passam pela tradução: código Python (_(), N_(), gettext(), msg()), telas e
+relatórios (_() e _s()), scripts do painel (_t('...')) e painel PHP (t('...')).
 
     python3 scripts/i18n_untranslated.py              # lista os textos novos (fora da lista de exceções)
     python3 scripts/i18n_untranslated.py --all        # lista todos, inclusive os da lista de exceções
@@ -11,6 +12,9 @@ O que não conta (não é texto de tela): docstrings, chaves de dicionário, com
 das chamadas do logger (traduzido pela seção "_log" do catálogo), os registros da auditoria (audit.write), expressões
 regulares (re.*), comandos e saídas de equipamento, nomes de arquivo e linhas marcadas com o comentário ``# i18n: ok``.
 
+O que é português: letra acentuada ou palavra do vocabulário do próprio catálogo (aparece nos textos-fonte e em
+nenhuma tradução em inglês), então "Filtro:" e "selecionado(s)" também contam, mesmo sem acento.
+
 A lista de exceções (scripts/i18n_untranslated.txt, uma linha "arquivo :: texto") guarda os textos em português que
 ficam assim de propósito (chaves gravadas no histórico, rótulos de métricas, comentários gerados em YAML...).
 Texto novo de interface deve ir por _(); exceção nova só com motivo, por --update e revisão do diff.
@@ -19,17 +23,40 @@ from __future__ import annotations
 
 import argparse
 import ast
+import json
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "noc_toolkit"
+JS_FILES = ("app.py", "marks_js.py")                       # scripts do painel guardados em constantes *_JS
 BASELINE = ROOT / "scripts" / "i18n_untranslated.txt"
 
 PT = re.compile(r"[ãõçáéíóúâêôà]|\b(não|sem|com|para|equipamentos?|arquivos?|relatórios?|senhas?|usuários?|erro|falhou|"
                 r"falha|nenhum|nenhuma|padrão|ativa|desligad[oa]|ligad[oa]|mantid[oa]s?|apagad[oa]s?|grava[dr]|"
                 r"verifique|confira|informe|inválid[oa]|registros?|atualizad[oa]s?|todos|todas|nenhuma?s?)\b", re.I)
+WORD = re.compile(r"[a-zà-ÿ]{3,}")
+
+
+@lru_cache(maxsize=1)
+def vocabulary() -> frozenset[str]:
+    """Palavras que só existem no lado português do catálogo (en.json)."""
+    cat = json.loads((PKG / "i18n" / "en.json").read_text(encoding="utf-8"))
+    pt, en = set(), set()
+    for k, v in [*cat.items(), *cat.get("_log", {}).items()]:
+        if isinstance(v, str) and not k.startswith("_"):
+            plain = [re.sub(r"<[^>]*>|\{[^{}]*\}", " ", x).lower() for x in (k, v)]
+            pt.update(WORD.findall(plain[0]))
+            en.update(WORD.findall(plain[1]))
+    return frozenset(pt - en)
+
+
+def is_portuguese(text: str) -> bool:
+    return bool(PT.search(text)) or any(w in vocabulary() for w in WORD.findall(text.lower()))
+
+
 WRAPPERS = {"_", "N_", "gettext", "msg", "translate", "_s", "mdt", "lazy_dict"}
 SKIP_CALLS = {"compile", "search", "match", "fullmatch", "sub", "subn", "findall", "finditer", "split",  # re.*
               "get", "pop", "setdefault", "getenv", "startswith", "endswith", "replace", "strip", "rstrip", "lstrip",
@@ -108,7 +135,7 @@ def scan_file(path: Path) -> list[tuple[int, str]]:
         if not (isinstance(n, ast.Constant) and isinstance(n.value, str)) or id(n) in skip:
             continue
         text = n.value
-        if not PT.search(text) or not re.search(r"[A-Za-zÀ-ÿ]{3}", text):
+        if not is_portuguese(text) or not re.search(r"[A-Za-zÀ-ÿ]{2}", text):
             continue
         if text.startswith(("/", "http://", "https://")) or re.fullmatch(r"[\w.]*[-_+<>/][\w\-+<>/.:]*", text):
             continue                                      # rotas, ações da auditoria, chaves (kebab/snake)
@@ -123,6 +150,104 @@ def scan_file(path: Path) -> list[tuple[int, str]]:
     return sorted(out)
 
 
+def _line(src: str, pos: int) -> int:
+    return src.count("\n", 0, pos) + 1
+
+
+def _blank(m: re.Match[str]) -> str:
+    """Tira o trecho sem mudar a contagem de linhas."""
+    return " " + "\n" * m.group().count("\n")
+
+
+JS_STRING = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"")
+
+
+def scan_js(js: str) -> list[tuple[int, str]]:
+    """Textos entre aspas fora de _t('...') num script."""
+    js = re.sub(r"/\*.*?\*/", _blank, js, flags=re.S)
+    js = re.sub(r"(?m)(^|(?<=\s))//[^\n]*", " ", js)
+    js = re.sub(r"_t\('(?:[^'\\\n]|\\.)*'\)", " ", js)
+    out = []
+    for m in JS_STRING.finditer(js):
+        text = m.group(1) if m.group(1) is not None else m.group(2)
+        if is_portuguese(text) and not re.search(r"^[.#\[]|input\[|\bvar\(--", text):   # seletores e CSS
+            out.append((_line(js, m.start()), text))
+    return out
+
+
+ATTRS = re.compile(r"\b(title|placeholder|aria-label|alt|label|data-confirm|data-tip|data-all)=(\"[^\"]*\"|'[^']*')")
+
+
+def scan_html(html: str) -> list[tuple[int, str]]:
+    """Texto corrido e atributos visíveis (title, placeholder...) escritos direto no HTML."""
+    out = []
+    for m in ATTRS.finditer(html):
+        text = m.group(2)[1:-1]
+        if is_portuguese(text):
+            out.append((_line(html, m.start()), text.strip()))
+    html = re.sub(r"<[^>]*>", lambda m: "\0" + "\n" * m.group().count("\n"), html)
+    for m in re.finditer(r"[^\0]+", html):
+        if is_portuguese(m.group()):
+            out.append((_line(html, m.start()), m.group().strip()))
+    return out
+
+
+def scan_template(path: Path) -> list[tuple[int, str]]:
+    """Telas e relatórios (Jinja): HTML, scripts embutidos e textos dentro de {{ }} e {% %} fora de _() e _s()."""
+    from jinja2 import Environment, nodes
+    src = path.read_text(encoding="utf-8")
+    tree = Environment().parse(src)
+    skip: set[int] = set()
+    for n in tree.find_all((nodes.Call, nodes.Compare, nodes.Getitem, nodes.Test, nodes.Dict)):
+        if isinstance(n, nodes.Call):
+            fn = getattr(n.node, "name", None) or getattr(n.node, "attr", "")
+            args = [*n.args, *(k.value for k in n.kwargs)] if fn == "url_for" else \
+                n.args if fn in {"_", "_s"} | SKIP_CALLS else []
+        elif isinstance(n, nodes.Compare):
+            args = [n.expr, *(o.expr for o in n.ops)]
+        elif isinstance(n, nodes.Dict):
+            args = [p.key for p in n.items]
+        else:
+            args = [n.arg] if isinstance(n, nodes.Getitem) else [n]
+        for a in args:
+            if isinstance(a, (nodes.Tuple, nodes.List, nodes.Test)):
+                skip.update(id(c) for c in a.find_all(nodes.Const))
+            skip.add(id(a))
+    out = [(c.lineno, c.value) for c in tree.find_all(nodes.Const)
+           if id(c) not in skip and isinstance(c.value, str) and is_portuguese(c.value)
+           and not re.fullmatch(r"[#&?]?[\w.]*[-_/#=][\w\-/.=]*", c.value)]
+    html = re.sub(r"\{#.*?#\}", _blank, src, flags=re.S)
+    html = re.sub(r"\{%.*?%\}|\{\{.*?\}\}", _blank, html, flags=re.S)
+    for m in re.finditer(r"<script\b[^>]*>(.*?)</script>", html, re.S):
+        out += [(_line(html, m.start(1)) + ln - 1, t) for ln, t in scan_js(m.group(1))]
+    out += scan_html(re.sub(r"<(script|style)\b.*?</\1>", _blank, html, flags=re.S))
+    return sorted(set(out))
+
+
+def scan_php(path: Path) -> list[tuple[int, str]]:
+    """Painel PHP: HTML fora de <?php ?>, textos entre aspas fora de t('...') e do bloco // i18n:begin … end."""
+    src = path.read_text(encoding="utf-8")
+    src = re.sub(r"// i18n:begin.*?// i18n:end", _blank, src, flags=re.S)
+    out: list[tuple[int, str]] = []
+    php = []
+    html = src
+    for m in re.finditer(r"<\?(?:php|=)(.*?)(?:\?>|\Z)", src, re.S):
+        php.append((_line(src, m.start(1)), m.group(1)))
+    html = re.sub(r"<\?(?:php|=).*?(?:\?>|\Z)", _blank, html, flags=re.S)
+    for m in re.finditer(r"<script\b[^>]*>(.*?)</script>", html, re.S):
+        out += [(_line(html, m.start(1)) + ln - 1, t) for ln, t in scan_js(m.group(1))]
+    out += scan_html(re.sub(r"<(script|style)\b.*?</\1>", _blank, html, flags=re.S))
+    for first, code in php:
+        code = re.sub(r"/\*.*?\*/", _blank, code, flags=re.S)
+        code = re.sub(r"(?m)(^|(?<=\s))(//|#)[^\n]*", " ", code)
+        code = re.sub(r"(?<![A-Za-z0-9_])t\('(?:[^'\\]|\\.)*'", _blank, code)
+        for m in re.finditer(r"'((?:[^'\\]|\\.)*)'|\"((?:[^\"\\]|\\.)*)\"", code):
+            text = m.group(1) if m.group(1) is not None else m.group(2)
+            if is_portuguese(text) and not re.search(r"\bvar\(--", text):
+                out.append((first + _line(code, m.start()) - 1, text))
+    return sorted(set(out))
+
+
 def _norm(text: str) -> str:
     return " ".join(text.split())[:160]
 
@@ -131,8 +256,17 @@ def scan() -> dict[str, list[tuple[int, str]]]:
     res = {}
     for f in sorted(PKG.rglob("*.py")):
         found = scan_file(f)
+        if f.name in JS_FILES:
+            found = [x for x in found if len(x[1]) < 2000]      # o script inteiro: conferido linha a linha abaixo
+            for m in re.finditer(r'(?m)^([A-Z_]*JS) = r?"""(.*?)"""', src := f.read_text(encoding="utf-8"), re.S):
+                found += [(_line(src, m.start(2)) + ln - 1, t) for ln, t in scan_js(m.group(2))]
         if found:
+            res[str(f.relative_to(ROOT))] = sorted(found)
+    for f in sorted([*(PKG / "web" / "templates").glob("*.html"), *(PKG / "templates").glob("*.html")]):
+        if found := scan_template(f):
             res[str(f.relative_to(ROOT))] = found
+    if found := scan_php(ROOT / "web" / "index.php"):
+        res["web/index.php"] = found
     return res
 
 

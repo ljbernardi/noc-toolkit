@@ -15,13 +15,13 @@ ul.steps{list-style:none;padding:0}ul.steps li{margin:6px 0}
 <tr><th>{{ _("Salto") }}</th><th>{{ _("Jump host") }}</th><th>{{ _("Alcançado") }}</th><th>{{ _("Etapa") }}</th><th>{{ _("Resultado") }}</th></tr>
 {% for h in test.chain.hops %}<tr class="{{ '' if h.ok else 'sev-critical' }}">
 <td class="nw">{{ _("{v} de {path}", v=h.n, path=test.chain.path|length) }}</td><td><b>{{ h.name }}</b><br><span class="mono small muted">{{ h.host }}{% if h.port != 22 %}:{{ h.port }}{% endif %}</span></td>
-<td class="small">{{ 'pelo ' ~ h.via if h.via else _s('direto') }}</td>
-<td>{% if h.ok %}{{ _("<span class=\"pill ok\">ok</span>") }}{% else %}<span class="pill critical">{{ h.etapa }}</span>{% endif %}</td>
+<td class="small">{{ _s('pelo {via}', via=h.via) if h.via else _s('direto') }}</td>
+<td>{% if h.ok %}{{ _("<span class=\"pill ok\">ok</span>") }}{% else %}<span class="pill critical">{{ _s(h.etapa) }}</span>{% endif %}</td>
 <td class="small">{{ h.msg }}{% if h.fp %}<br><span class="mono muted">{{ h.fp }}</span>{% endif %}</td></tr>{% endfor %}
 {% for n in test.chain.path[test.chain.hops|length:] %}<tr><td class="nw">{{ _("{hops} de {path}", hops=test.chain.hops|length + loop.index, path=test.chain.path|length) }}</td><td><b>{{ n }}</b></td><td></td><td class="nw">{{ _("<span class=\"pill\">não testado</span>") }}</td><td class="small muted">{{ _("depende do salto anterior") }}</td></tr>{% endfor %}
 </table></div>
 {% endif %}
-<ul class="steps">{% for st, msg in test.steps %}<li class="{{ st }}"><span class="pill {{ {'ok': 'ok', 'alerta': 'warning', 'erro': 'critical'}[st] }}">{{ st|upper }}</span> {{ msg }}</li>{% endfor %}</ul>
+<ul class="steps">{% for st, msg in test.steps %}<li class="{{ st }}"><span class="pill {{ {'ok': 'ok', 'alerta': 'warning', 'erro': 'critical'}[st] }}">{{ _s(st)|upper }}</span> {{ msg }}</li>{% endfor %}</ul>
 {% if test.fp and not test.known and not test.mismatch and is_admin and strict %}
 <form method="post" action="{{ url_for('jump_trust', name=test.name) }}" data-confirm='{{ _s("Gravar a chave {ktype} {fp} do jump host {name} no known_hosts? Confira a fingerprint antes.", ktype=test.ktype, fp=test.fp, name=test.name) }}'>{{ csrf_field() }}<input type="hidden" name="fp" value="{{ test.fp }}">
 <p class="small">{{ _("Fingerprint apresentada: <b class=\"mono\">{ktype} {fp}</b> — confira no próprio jump host com <span class=\"mono\">ssh-keygen -lf /etc/ssh/ssh_host_{ecdsa}_key.pub</span>.", ktype=test.ktype, fp=test.fp, ecdsa=test.ktype.replace('ssh-', '').replace('ecdsa-sha2-nistp256', 'ecdsa')) }}</p>

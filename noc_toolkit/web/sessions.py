@@ -17,6 +17,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ..core.i18n import _
+
 FILE = "web_sessions.json"
 TOUCH_EVERY = 300           # grava o "último acesso" no máximo a cada 5 min por sessão
 MAX_PER_USER = 50
@@ -129,4 +131,4 @@ def _agent(ua: str) -> str:
                                    ("Chrome/", "Chrome"), ("Safari/", "Safari"), ("curl/", "curl")) if k in ua), "")
     osn = next((n for k, n in (("Windows", "Windows"), ("Android", "Android"), ("iPhone", "iPhone"),
                                ("Mac OS", "macOS"), ("Linux", "Linux")) if k in ua), "")
-    return " · ".join(x for x in (browser, osn) if x) or "navegador desconhecido"
+    return " · ".join(x for x in (browser, osn) if x) or _("navegador desconhecido")
