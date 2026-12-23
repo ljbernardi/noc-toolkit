@@ -12,7 +12,7 @@ from typing import Any
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from .. import __version__
-from . import i18n
+from . import fonts, i18n
 from .settings import identity
 from .models import RunResult
 from .utils import format_duration
@@ -27,6 +27,7 @@ def _env() -> Environment:
     )
     env.filters["duration"] = format_duration
     env.filters["num"] = lambda v: "—" if v is None else f"{v:,}".replace(",", ".")
+    env.globals["font_css"] = fonts.embedded_css
     i18n.install_jinja(env)
     env.filters["dt"] = lambda d, kind="datetime_s": i18n.fmt_dt(d, kind)
     return env

@@ -19,7 +19,7 @@
 <div class="card"{% if warm.running %} data-warm-running{% endif %}>
 {% if warm.running %}
 <p>{{ _("<b>Lendo agora:</b> {done} de {total} relatório(s) em {workers} processo(s)… (esta tela atualiza sozinha)", done=warm.done, total=warm.total, workers=warm.workers) }}</p>
-<div style="height:10px;border-radius:5px;background:var(--line);overflow:hidden"><div style="height:100%;width:{{ ((warm.done / warm.total * 100) if warm.total else 3)|round(1) }}%;background:var(--accent)"></div></div>
+<div style="height:10px;background:var(--line);overflow:hidden"><div style="height:100%;width:{{ ((warm.done / warm.total * 100) if warm.total else 3)|round(1) }}%;background:var(--accent)"></div></div>
 {% else %}
 <p>{{ _("{total_reports} relatório(s) de módulo; <b>{pending}</b> ainda não lido(s)", total_reports=total_reports, pending=pending) }}{% if pending == 0 %} {{ _("— tudo em cache: os Totais abrem na hora") }}{% endif %}.
 {% if warm.finished %}{{ _("<br><span class=\"small muted\">Última leitura: {total} relatório(s) em {seconds}s com {workers} processo(s).</span>", total=warm.total, seconds=warm.seconds, workers=warm.workers) }}{% endif %}</p>

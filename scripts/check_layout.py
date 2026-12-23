@@ -113,7 +113,7 @@ def main() -> int:
     problems: list[str] = []
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=args.browser or None, args=["--no-sandbox", "--no-proxy-server", "--disable-dev-shm-usage"])
-        pg = b.new_page()
+        pg = b.new_page(locale="pt-BR")   # a conferência da prévia procura o texto em português
 
         def check(w: int, h: int, path: str, tag: str = "") -> None:
             r = pg.evaluate(CHECK)

@@ -217,39 +217,40 @@ def brand_colors(settings: dict[str, Any]) -> tuple[dict[str, str], str | None]:
 # ---------------------------------------------------------------------------------------------- temas de cores
 # Cada tema tem a versão clara e a escura (o botão Automático/Claro/Escuro continua valendo). Chaves neutras,
 # traduzidas para as variáveis do painel (--card, --fg, --line) e dos relatórios (--panel, --text, --border).
+# O fundo é um cinza com um pouco da cor do tema; "bar" é a barra do topo, sempre escura.
 COLOR_THEMES: dict[str, dict[str, Any]] = {
-    "padrao": {"label": N_("Padrão"), "hint": N_("azul do NOC Toolkit"), "light": {}, "dark": {},
-               "swatch": ("#f4f6f9", "#ffffff", "#1967d2", "#0f141b", "#171e27", "#6ea8fe")},
+    "padrao": {"label": N_("Padrão"), "hint": N_("cinza de sala de controle"), "light": {}, "dark": {},
+               "swatch": ("#d3d5d2", "#f3f4f2", "#14509e", "#17191a", "#232627", "#8ab8ff")},
     "rosa": {"label": N_("Rosa"), "hint": N_("tons de rosa/magenta"),
-             "light": {"bg": "#fbf6f9", "surface": "#ffffff", "text": "#2a1a22", "muted": "#7a5d6b",
-                       "line": "#f0dbe5", "field": "#9b7f8d", "head": "#fdf0f6", "accent": "#c2185b", "info": "#ad1457",
-                       "info_bg": "#fce4ef"},
-             "dark": {"bg": "#160d12", "surface": "#21131b", "text": "#f3e6ec", "muted": "#b394a3",
-                      "line": "#3d2533", "head": "#2a1823", "accent": "#f472b6", "info": "#f9a8d4",
-                      "info_bg": "#3d1a2d"}},
+             "light": {"bg": "#ddcfd6", "surface": "#f8f1f4", "text": "#24141c", "muted": "#543f49",
+                       "line": "#bda3af", "field": "#543f49", "head": "#ebdfe5", "accent": "#a01049", "info": "#24141c",
+                       "info_bg": "#ebdfe5", "bar": "#3d0f24"},
+             "dark": {"bg": "#1b1318", "surface": "#2a1f25", "text": "#f3e6ec", "muted": "#c4a9b6",
+                      "line": "#5c4450", "field": "#c4a9b6", "head": "#352730", "accent": "#f79ac9", "info": "#f3e6ec",
+                      "info_bg": "#352730", "bar": "#10090d"}},
     "roxo": {"label": N_("Roxo"), "hint": N_("tons de roxo"),
-             "light": {"bg": "#f8f5fb", "surface": "#ffffff", "text": "#231a2b", "muted": "#6d6078",
-                       "line": "#e7dcf0", "field": "#8f839a", "head": "#f6effb", "accent": "#660099", "info": "#6a1b9a",
-                       "info_bg": "#f2e7fa"},
-             "dark": {"bg": "#120d18", "surface": "#1b1424", "text": "#ece6f3", "muted": "#a99bb8",
-                      "line": "#33264a", "head": "#22192f", "accent": "#c084fc", "info": "#d8b4fe",
-                      "info_bg": "#2e1a45"}},
+             "light": {"bg": "#d6d0dd", "surface": "#f5f2f8", "text": "#1d1525", "muted": "#4a4055",
+                       "line": "#aea3ba", "field": "#4a4055", "head": "#e5dfeb", "accent": "#660099", "info": "#1d1525",
+                       "info_bg": "#e5dfeb", "bar": "#2b0f3f"},
+             "dark": {"bg": "#17131c", "surface": "#251f2c", "text": "#ece6f3", "muted": "#b9acc6",
+                      "line": "#51465d", "field": "#b9acc6", "head": "#302838", "accent": "#d0a2ff", "info": "#ece6f3",
+                      "info_bg": "#302838", "bar": "#0e0a12"}},
     "azul": {"label": N_("Azul"), "hint": N_("tons de azul-marinho"),
-             "light": {"bg": "#f3f6fa", "surface": "#ffffff", "text": "#142033", "muted": "#5a6b82",
-                       "line": "#d8e2ee", "field": "#7d8ca1", "head": "#eef3f9", "accent": "#0050a0", "info": "#004691",
-                       "info_bg": "#e3edf9"},
-             "dark": {"bg": "#0a1220", "surface": "#111b2c", "text": "#e3eaf3", "muted": "#8fa1b8",
-                      "line": "#21324d", "head": "#162238", "accent": "#5ea0ef", "info": "#8dbdf5",
-                      "info_bg": "#142a48"}},
+             "light": {"bg": "#cdd5de", "surface": "#f1f4f8", "text": "#101b2b", "muted": "#3b4a5d",
+                       "line": "#9fadbd", "field": "#3b4a5d", "head": "#dee5ed", "accent": "#004a94", "info": "#101b2b",
+                       "info_bg": "#dee5ed", "bar": "#0b2242"},
+             "dark": {"bg": "#11171f", "surface": "#1c2530", "text": "#e3eaf3", "muted": "#a5b4c6",
+                      "line": "#435164", "field": "#a5b4c6", "head": "#26313e", "accent": "#7db4f7", "info": "#e3eaf3",
+                      "info_bg": "#26313e", "bar": "#090d13"}},
 }
 for _t in COLOR_THEMES.values():
     if "swatch" not in _t:
         _t["swatch"] = (_t["light"]["bg"], _t["light"]["surface"], _t["light"]["accent"],
                         _t["dark"]["bg"], _t["dark"]["surface"], _t["dark"]["accent"])
 _VARS = {"panel": {"bg": "--bg", "surface": "--card", "text": "--fg", "muted": "--muted", "line": "--line", "field": "--field",
-                   "accent": "--accent", "info": "--info", "info_bg": "--info-bg"},
+                   "head": "--head", "accent": "--accent", "info": "--info", "info_bg": "--info-bg", "bar": "--bar"},
          "report": {"bg": "--bg", "surface": "--panel", "text": "--text", "muted": "--muted", "line": "--border", "field": "--field",
-                    "head": "--head", "accent": "--accent", "info": "--info", "info_bg": "--info-bg"}}
+                    "head": "--head", "accent": "--accent", "info": "--info", "info_bg": "--info-bg", "bar": "--bar"}}
 
 
 def color_theme(settings: dict[str, Any]) -> tuple[str, str | None]:

@@ -231,19 +231,18 @@
 {% endfor %}
 
 <style>
-.sect{padding:12px 14px 4px;font-weight:600;border-top:1px solid var(--border)}
-.small{font-size:11.5px}
-.note{margin:8px 14px;font-size:13px}
+.sect{padding:14px 14px 4px;font-size:18px;font-weight:600;border-top:1px solid var(--border)}
+.note{margin:8px 14px;font-size:15px}
 .kv{display:flex;flex-wrap:wrap;gap:8px 22px;padding:6px 14px 10px}
-.kv div{display:flex;flex-direction:column} .kv b{font-size:18px;font-variant-numeric:tabular-nums}
+.kv div{display:flex;flex-direction:column} .kv b{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
 .meter{display:flex;align-items:center;gap:8px;min-width:140px}
-.meter .track{flex:1;height:8px;border-radius:4px;background:var(--head);border:1px solid var(--border);overflow:hidden;min-width:60px}
-.meter .fill{height:100%;border-radius:4px;background:var(--ok)}
-.meter .fill.warning{background:var(--warning)} .meter .fill.critical{background:var(--critical)}
+.meter .track{flex:1;height:10px;background:var(--border);overflow:hidden;min-width:60px}
+.meter .fill{height:100%;background:var(--muted)}
+.meter .fill.warning{background:var(--warning-fill)} .meter .fill.critical{background:var(--critical-fill)}
 .meter .val{font-variant-numeric:tabular-nums;min-width:40px;text-align:right}
-.down{color:var(--critical);font-weight:600} .up{color:var(--ok);font-weight:600}
+.down{color:var(--critical);font-weight:600} .up{color:var(--text)}
 table.overview td{vertical-align:top}
-details.raw{margin:6px 14px 12px} details.raw pre{max-height:360px;overflow:auto;font-size:12px;white-space:pre-wrap}
+details.raw{margin:6px 14px 12px} details.raw pre{max-height:360px;overflow:auto;font-size:13px;white-space:pre-wrap}
 details.plist{margin-top:4px;max-width:420px} details.plist summary{cursor:pointer;color:var(--muted);font-family:var(--sans,inherit)}
 td.chainrow{padding:6px 10px} td.chainrow summary{cursor:pointer} td.chainrow table{margin-top:6px}
 </style>

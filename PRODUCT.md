@@ -25,7 +25,7 @@ Um só kit para redes com vários fabricantes (Huawei, Juniper, Cisco, Datacom, 
 
 ## Operating Context
 
-- **Rotina do turno:** Início (avisos e última leitura), Relatórios (problemas da última leitura), Tratar, coleta só do equipamento corrigido.
+- **Rotina do turno:** Rede (avisos e matriz da última leitura; tratar e coletar na mesma tela), Relatórios (problemas da última leitura), Tratar, coleta só do equipamento corrigido.
 - **Superfícies:** painel web com login (Flask, modo B, o recomendado), painel PHP só de consulta (modo A), relatórios HTML autocontidos, PDF, modo TV para a tela de parede e CLI.
 - **Onde roda:** servidor Linux do provedor, em rede interna, atrás do nginx.
 - **Telas:** de 360 px a 4K.

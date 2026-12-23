@@ -801,5 +801,5 @@ def test_report_theme_toggle():
     run = RunResult("bng", "BNG", started_at=datetime(2026, 12, 8, 10, 0))
     html = render_html(m, run, load_settings(None))
     assert 'id="theme-btn"' in html and "localStorage.getItem('noc-theme')" in html
-    assert ":root[data-theme=dark]{color-scheme:dark; --bg:#0f141b" in html
-    assert "@media (prefers-color-scheme: dark){ :root:not([data-theme=light]){ --bg:#0f141b" in html
+    assert ":root[data-theme=dark]{color-scheme:dark; --bg:#17191a" in html
+    assert "@media (prefers-color-scheme: dark){ :root:not([data-theme=light]){ --bg:#17191a" in html

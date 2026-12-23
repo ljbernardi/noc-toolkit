@@ -6,7 +6,7 @@ Day-to-day guide to the NOC Automation Toolkit: what to do on each panel screen 
 
 1. [Panel access](#1-panel-access)
 2. [Shift routine](#2-shift-routine)
-3. [Home: latest reading and totals](#3-home-latest-reading-and-totals)
+3. [Network: latest reading and totals](#3-network-latest-reading-and-totals)
 4. [Reports](#4-reports)
 5. [Actions](#5-actions)
 6. [Running a collection](#6-running-a-collection)
@@ -33,7 +33,7 @@ There are two profiles:
 
 Groups (Settings → Groups) grant specific modules to read-only users, including permission to run collections.
 
-In **My account** (click your name at the top) you change your password, enable 2FA, pick the **language** and the color theme, and see your account's **open sessions**, with **End the other sessions** (use it if you left the panel open on another computer). **Sign out** ends the session on the server immediately. Each panel function has a requests-per-minute limit: the message "too many requests for this function" says how many seconds to wait (adjust it in `web.rate_limit`). The Automatic/Light/Dark button switches the color mode and **TV mode** opens the view for the NOC wall screen.
+In **My account** (click your name at the top) you change your password, enable 2FA, pick the **language** and the color theme, and see your account's **open sessions**, with **End the other sessions** (use it if you left the panel open on another computer). **Sign out** ends the session on the server immediately. Each panel function has a requests-per-minute limit: the message "too many requests for this function" says how many seconds to wait (adjust it in `web.rate_limit`). The **Theme: automatic/light/dark** button switches the color mode and **TV mode** opens the view for the NOC wall screen.
 
 Language: the panel is available in Portuguese (Brazil) and English. Each user picks theirs in **My account → Language**; on the login screen the links at the bottom switch the language, and without a choice the browser language applies. The system default (`general.language` in `config/settings.yaml`) is used by those who have not chosen one. Reports are stored in the system default and, when opened in the panel, appear in your language, with the problem descriptions translated (the downloaded file and the PDF keep the language the report was generated in); in a schedule, the **Report language** field changes the language of that task only. Dates follow the user's language (panel) or the report's.
 
@@ -43,24 +43,40 @@ Lost the 2FA phone: ask an administrator for **Reset 2FA** in Settings → Users
 
 ## 2. Shift routine
 
-1. Open **Home** and look at the warnings at the top (replaced host key, schedule that did not run, authentication failures). They come first.
-2. In the **Latest reading** tab, check the modules with critical or warning and the time of each one's last run. An old run points to a stopped schedule.
-3. Open **Devices → Reports**, filter by what matters (tag, module) and work through the "Problems of the latest reading" list.
-4. For each problem handled, use **Handle ▾** in the report (resolved, ignore or change severity). See section 5.
+1. Open **Network** (the start screen) and look at the warnings at the top (replaced host key, schedule that did not run, authentication failures). They come first.
+2. In the **Latest reading** tab, go through the matrix: red is critical, yellow is warning and black is a device with no reading. The dot in a cell marks a reading older than 24 h, a sign of a stopped schedule.
+3. Click a cell to see its problems alongside. To work by tag or module, open **Reports** and use the "Problems of the latest reading" list.
+4. For each problem handled, use **Handle** in the side panel or **Handle ▾** in the report (resolved, ignore or change severity). See section 5.
 5. If there is a device in **Authentication failures**, test again after fixing the credential (section 10).
-6. Need to confirm a fix right away: run a collection for that device only (section 6).
+6. Need to confirm a fix right away: use **Collect only this device** in the side panel, or the Runs screen (section 6).
 
-## 3. Home: latest reading and totals
+## 3. Network: latest reading and totals
 
-Home has two tabs.
+The start screen has two tabs.
 
-**Latest reading** shows how many reports exist, how many were generated in the last 24 h, the last run of each module and the reports per day for the last 14 days.
+**Latest reading** shows a matrix with one device per row and one protocol per column, built from each device's latest reading. OLT, BNG and CGNAT have their own tables.
+
+| Cell | Meaning |
+|---|---|
+| Red | There is a critical problem |
+| Yellow | There is a warning and nothing critical |
+| Text only | Read, with no problem |
+| Black, "no reading" | SSH or the collection failed |
+| Outline only | All problems were handled; waiting for the next collection |
+| With a dot | Reading older than 24 h |
+| Empty | The module did not read this device |
+
+A fraction is active sessions over the total (11/14 in BGP: 11 of 14 established). A single number is the number of problems. The search field filters by device or site and **Only with problems** hides the normal rows.
+
+Click a cell to open the side panel, with that device's problems in that protocol. There you can **Handle** each problem, **Undo**, **Open report** at the device and **Collect only this device**: the progress shows right there and the matrix updates at the end. Handling and collecting need the same permission as the Actions and Runs screens. The page address keeps the open cell, so the link can be sent to a colleague.
+
+Below the matrix are the last run of each module, the reports per day for the last 14 days and the recent collections.
 
 **Server totals** adds up all problems (critical and warning) of the stored reports, by tag, device and module. Use the **Filters** box to limit by tags, period (last N days) and status. Report reading runs in the background; if the numbers look behind, an administrator can use **Read the pending ones now** in Settings → Performance.
 
 ## 4. Reports
 
-Menu **Devices → Reports**.
+Menu **Reports**.
 
 All filters are in the collapsed **Filters and search** box (click the title to open it). Fields:
 
@@ -76,7 +92,7 @@ Reports older than 90 days (default of `general.archive_after_days`) become a mo
 
 ## 5. Actions
 
-Mark a problem with the **Handle ▾** button in a report opened through the panel. The mark applies to the same problem on the same device and takes effect on the module's next run.
+Mark a problem with the **Handle** button in the side panel of the Network screen or **Handle ▾** in a report opened through the panel. The mark applies to the same problem on the same device and takes effect on the module's next run.
 
 | Mark | Effect on the next run |
 |---|---|
@@ -84,11 +100,11 @@ Mark a problem with the **Handle ▾** button in a report opened through the pan
 | Ignore | Leaves the count and shows at the end of the report under *Suppressed/Ignored Problems* until the mark is removed. |
 | Change severity | Changes the severity on that device only; the report shows ▲ or ▼ and who changed it. |
 
-The **Devices → Actions** menu lists the active marks and the ones not validated; **All (history)** also shows the closed ones. Use **Remove** to undo a mark.
+The **Actions** menu lists the active marks and the ones not validated; **All (history)** also shows the closed ones. Use **Remove** to undo a mark.
 
 ## 6. Running a collection
 
-Menu **Devices → Runs** (full access or a group with run permission).
+Menu **Runs** (full access or a group with run permission).
 
 1. Choose the **Module**: bgp, ospf-mpls, system, environment, gpon, bng or cgnat.
 2. Select the targets: Tags, Devices (names), Role, Platform, Site or Credential. Without a filter, it runs on all devices of the module.
@@ -172,7 +188,7 @@ general:
   schedule_queue_minutes: 30
 ```
 
-**Schedule runs** shows the history with the result (ok, warning, error, skipped) and the reason. A schedule that should have run and did not shows as a warning on Home.
+**Schedule runs** shows the history with the result (ok, warning, error, skipped) and the reason. A schedule that should have run and did not shows as a warning on the Network screen.
 
 ## 12. Administration
 
@@ -185,7 +201,7 @@ Settings menu items visible only to full access.
 | Company identity | Provider name, department, logos (light and dark), favicon and color theme of the panel, the reports and TV mode. |
 | Performance | Simultaneous SSH connections of the runs, panel threads and Totals reading processes. |
 | System (settings.yaml) | Edits the options of `config/settings.yaml` with a preview of the changes and a version history to restore. A blank field uses the default. The system language is `general.language` (pt_BR or en). |
-| Backup | Two tabs. *Backup*: **Create backup now**, local automatic backup (daily or weekly, time and how many to keep; installs in cron) and automatic upload to a remote server over FTP/FTPS, SFTP, SCP or Amazon S3 (with **Test upload**; with FTPS the certificate is checked, and a self-signed one is pinned with **Trust this certificate**), optionally encrypted (AES-256-GCM; keep the encryption password outside the server); **Encrypt local backups** makes the backups in `state/backups` come out as `.tar.gz.enc` with the same password; the list lets you download, upload and delete. *Restore*: restore a backup from the server, from the remote server (**List** and **Download and restore**) or from a file, including `.tar.gz.enc` (typing RESTAURAR and your password). From the remote server, an unencrypted backup is refused when the encryption password is configured (without it, only by ticking **Restore even without encryption**), and `web/config.php` never comes from there; in the other restores it only comes back with **Also restore web/config.php** ticked. A failure or delay of the automatic backup shows as a warning on Home. In the Restore tab, the **restore test** (manual or periodic) downloads the backup, decrypts it and checks everything without restoring; if it fails, it opens a red alarm for all administrators, which stays until someone acknowledges it and then waits for a successful test. The backup contains secrets: keep it safe. |
+| Backup | Two tabs. *Backup*: **Create backup now**, local automatic backup (daily or weekly, time and how many to keep; installs in cron) and automatic upload to a remote server over FTP/FTPS, SFTP, SCP or Amazon S3 (with **Test upload**; with FTPS the certificate is checked, and a self-signed one is pinned with **Trust this certificate**), optionally encrypted (AES-256-GCM; keep the encryption password outside the server); **Encrypt local backups** makes the backups in `state/backups` come out as `.tar.gz.enc` with the same password; the list lets you download, upload and delete. *Restore*: restore a backup from the server, from the remote server (**List** and **Download and restore**) or from a file, including `.tar.gz.enc` (typing RESTAURAR and your password). From the remote server, an unencrypted backup is refused when the encryption password is configured (without it, only by ticking **Restore even without encryption**), and `web/config.php` never comes from there; in the other restores it only comes back with **Also restore web/config.php** ticked. A failure or delay of the automatic backup shows as a warning on the Network screen. In the Restore tab, the **restore test** (manual or periodic) downloads the backup, decrypts it and checks everything without restoring; if it fails, it opens a red alarm for all administrators, which stays until someone acknowledges it and then waits for a successful test. The backup contains secrets: keep it safe. |
 | Application firewall | Block an IP or network, allowlist, country blocking and login failures of the last 24 h. |
 | Audit | *Panel changes* tab: who did what, chained by SHA-256 and with no way to delete. *Run logs* tab: logs of the runs and of the cron output, with filters for tag, device, IP, keywords and level. In both tabs: download the full file or export the filter result (TXT or CSV). Logs are written in Portuguese; with the panel in another language, messages show translated on the screen (hovering a message shows the written text). In the changes tab, each action shows a label in the language (hovering shows the written key). |
 
@@ -232,7 +248,7 @@ sudo systemctl restart noc-toolkit-web
 | "Password of profile X not found" | Save the profile's password in Credentials (or `noc-toolkit keyring-set X`). |
 | Timeout or SSH port blocked | Test ping and SSH from the server. If the device needs a jump host, check that it is set in the device record. |
 | "SSH host key replaced" | Follow section 10. Do not accept it without confirming the replacement. |
-| Schedule did not run (warning on Home) | In Schedules, compare expected and installed; reinstall in cron. See the Schedule output tab in Audit → Run logs. |
+| Schedule did not run (warning on the Network screen) | In Schedules, compare expected and installed; reinstall in cron. See the Schedule output tab in Audit → Run logs. |
 | Schedule marked as *skipped* | There was no slot within the simultaneous runs limit. Raise the limit or the queue time, or spread the times. |
 | Server totals out of date | Settings → Performance → Read the pending ones now. |
 | Automatic backup with ERROR in the last run | See the message in Settings → Backup and `logs/backup.log`. For the remote upload, use **Test upload**; an unknown host key asks for **Trust this key**. |

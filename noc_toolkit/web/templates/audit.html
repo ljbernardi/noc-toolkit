@@ -1,10 +1,7 @@
 {% extends "base.html" %}{% from "_m.html" import pager, fbox, msel with context %}{% block title %}{{ _("Auditoria") }}{% endblock %}
 {% block head %}<style>
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px}
-.tabs a{padding:8px 14px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;text-decoration:none}
-.tabs a.on{border-color:var(--line);background:var(--card);font-weight:600;margin-bottom:-1px}
 .logl{font-family:var(--mono,monospace);font-size:12.5px;white-space:pre-wrap;word-break:break-word}
-.logl mark{background:rgba(255,200,0,.45);color:inherit;border-radius:2px}
+.logl mark{background:rgba(255,200,0,.45);color:inherit}
 tr.lv-ERROR td,tr.lv-CRITICAL td{background:rgba(207,34,46,.07)}tr.lv-WARNING td{background:rgba(212,140,0,.07)}
 </style>{% endblock %}
 {% block body %}

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import chips, status_pill with context %}{% block title %}{{ _("Início") }}{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import chips, status_pill with context %}{% block title %}{{ _("Rede") }}{% endblock %}{% block bodyclass %}{% if view != 'totais' %} wide{% endif %}{% endblock %}
 {% block body %}
 {% from "_m.html" import sched_missed with context %}{{ sched_missed(sched_alerts) }}
 {% if bk_health %}<div class="flash {{ 'error' if bk_health.level == 'error' else 'warning' }}">{{ _("<b>⚠ Backup:</b> {text}. <a href=\"{backup_page}#automatico\">Ver em Configurações → Backup</a>.", text=bk_health.text, backup_page=url_for('backup_page')) }}</div>{% endif %}
@@ -7,36 +7,32 @@
 </div>
 {% if view == 'totais' %}{% include "_totals.html" %}{% else %}
 {% if not rows %}<div class="flash ok">{{ _("Nenhum relatório ainda.") }} {% if is_admin %}{{ _("<a href=\"{runs}\">Rode uma coleta</a> ou", runs=url_for('runs')) }} {% endif %}{{ _("<a href=\"{executive}\">gere o executivo</a>.", executive=url_for('executive')) }}</div>{% endif %}
-<div class="grid kpis">
-  <div class="card kpi"><div class="v">{{ rows|length }}</div><div class="l">{{ _("Relatórios disponíveis<br>{rows} de demonstração", rows=rows|length - real|length) }}</div></div>
-  <div class="card kpi"><div class="v">{{ count24 }}</div><div class="l">{{ _("Gerados nas últimas 24h") }}</div></div>
-  <div class="card kpi"><div class="v">{{ last|length }}</div><div class="l">{{ _("Módulos com relatório") }}</div></div>
-  <div class="card kpi"><div class="v {{ 'crit' if crit else 'okv' }}">{{ crit }}</div><div class="l">{{ _("Módulos em CRÍTICO<br>na última execução") }}</div></div>
-  <div class="card kpi"><div class="v {{ 'warn' if warn else 'okv' }}">{{ warn }}</div><div class="l">{{ _("Módulos em ALERTA<br>na última execução") }}</div></div>
-</div>
 {% if fwsum and (fwsum.fails_24h or fwsum.blocks) %}<div class="flash {{ 'error' if fwsum.blocks or fwsum.fails_24h >= 20 else 'ok' }}" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
   {{ _("<span><b>Firewall da aplicação:</b> {fails_24h} login(s) com falha nas últimas 24 h, de {ips_24h} IP(s)", fails_24h=fwsum.fails_24h, ips_24h=fwsum.ips_24h) }}{% if fwsum.blocks %} {{ _("· <b>{blocks} bloqueado(s) agora</b>", blocks=fwsum.blocks|length) }}{% endif %}.
   {% if fwsum.recent %}{{ _("Mais tentativas:") }} {% for r in fwsum.recent[:3] %}<span class="mono">{{ r.ip }}</span>{% if r.cc and r.cc != 'LAN' %} {{ r.cc }}{% endif %} ({{ r.fails }}){{ ', ' if not loop.last }}{% endfor %}.{% endif %}{{ _("</span>\n  <a href=\"{firewall_page}\">Ver no Firewall da aplicação</a>", firewall_page=url_for('firewall_page')) }}</div>{% endif %}
+{% if nd %}{% from "_matrix.html" import matrix, headline, subline, legend with context %}
+<div class="net"><div class="net-l">
+<div><h1>{{ headline(net) }}</h1><p class="net-sub">{{ subline(net) }}</p></div>
+<form class="net-f" hidden><input type="search" id="net-q" placeholder='{{ _s("Equipamento ou site") }}' aria-label='{{ _s("Filtrar por equipamento ou site") }}'><label><input type="checkbox" id="net-only"> {{ _("Só com problema") }}</label></form>
+<p id="net-none" class="muted" hidden>{{ _("Nenhum equipamento com esse filtro.") }}</p>
+{% for G in net.groups if G.id == 'core' %}<section aria-label="{{ G.title }}">{{ matrix(G, True, nd.name, nc.col) }}</section>{% endfor %}
+{% if net.groups|rejectattr('id', 'equalto', 'core')|list %}<div class="net-g">{% for G in net.groups if G.id != 'core' %}<section><h2>{{ G.title }}</h2>{{ matrix(G, True, nd.name, nc.col) }}</section>{% endfor %}</div>{% endif %}
+{{ legend() }}
+</div>
+<aside class="net-r" id="net-side" data-src="{{ url_for('net_detail') }}" aria-label='{{ _s("Problemas da célula escolhida") }}'>{% include "_net_detail.html" %}</aside></div>
+{% endif %}
 {% if last %}
 <h2>{{ _("Última execução de cada módulo") }}</h2>
-<div class="mods">
-{% for mod, r in last.items() %}
-  <a class="mod {{ r.status }}{{ ' stale' if r.stale }}" href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">
-    <div class="t"><span>{{ REPORT_MODULES.get(mod, r.title) }}</span>{{ status_pill(r.status) }}</div>
-    <div class="when"><b>{{ r.ts|dt('datetime') }}</b> · {{ r.ago }}{% if r.demo %} {{ _("· <span class=\"pill info\">DEMO</span>") }}{% endif %}{% if r.stale %} {{ _("· sem execução nas últimas 24h") }}{% endif %}</div>
-    <div class="sum">{{ (_s('Período {period}', period=r.period) ~ (' · ' ~ r.summary if r.summary else '')) if r.period else r.summary }}{{ chips(r) }}</div>
-  </a>
-{% endfor %}
-{% for c in desc %}
-  <a class="mod {{ c.cls }}" href="{{ url_for('report_file', name=c.r.name) }}#sem-descricao" target="_blank" rel="noopener">
-    <div class="t"><span>{{ c.title }}</span><span class="pill {{ c.cls }}">{{ c.pill }}</span></div>
-    <div class="when">{{ _("<span class=\"big {cls}\">{v}</span> · {mod} de {v2}", cls=c.cls, v=c.n, mod=REPORT_MODULES.get(c.mod, c.mod), v2=c.r.ts|dt('datetime_short')) }}</div>
-    <div class="sum">{{ c.sub }}{{ chips(c.r) }}</div>
-  </a>
-{% endfor %}
-</div>
+<div class="tbl"><table><tr><th>{{ _("Módulo") }}</th><th>{{ _("Status") }}</th><th>{{ _("Gerado em") }}</th><th>{{ _("Resumo") }}</th></tr>
+{% for mod, r in last.items() %}<tr><td class="nw"><a href="{{ url_for('report_file', name=r.name) }}" target="_blank" rel="noopener">{{ REPORT_MODULES.get(mod, r.title) }}</a></td><td>{{ status_pill(r.status) }}</td>
+<td class="nw">{{ r.ts|dt('datetime') }}<div class="small muted">{{ r.ago }}{% if r.demo %} {{ _("· <span class=\"pill info\">DEMO</span>") }}{% endif %}</div>{% if r.stale %}<span class="pill warning">{{ _("sem execução nas últimas 24h") }}</span>{% endif %}</td>
+<td>{{ (_s('Período {period}', period=r.period) ~ (' · ' ~ r.summary if r.summary else '')) if r.period else r.summary }}{{ chips(r) }}</td></tr>{% endfor %}
+{% for c in desc %}<tr><td class="nw"><a href="{{ url_for('report_file', name=c.r.name) }}#sem-descricao" target="_blank" rel="noopener">{{ c.title }}</a></td><td><span class="pill {{ c.cls }}">{{ c.pill }}</span></td>
+<td class="nw">{{ c.r.ts|dt('datetime') }}</td><td>{{ c.sub }}{{ chips(c.r) }}</td></tr>{% endfor %}
+</table></div>
 {% endif %}
 <h2>{{ _("Relatórios por dia (últimos 14 dias)") }}</h2>
+<p class="muted">{{ _("{n} relatórios guardados, {d} de demonstração. {t} gerados nas últimas 24 h.", n=rows|length, d=rows|length - real|length, t=count24) }}</p>
 {% set C = chart %}
 <div class="card chart">
   <svg viewBox="0 0 {{ C.W }} {{ C.H }}" role="img" aria-label='{{ _s("Quantidade de relatórios gerados por dia") }}'>
@@ -47,7 +43,7 @@
   {% for d in C.days %}{% set x = C.L + C.slot * loop.index0 + (C.slot - C.bw) / 2 %}{% set h = (C.H - C.B - C.T) * d.n / C.top %}{% set y0 = C.H - C.B %}
     <g class="bar"><title>{{ _("{weekday} {v}: {v2} relatório(s)", weekday=WEEKDAYS[d.d.weekday()], v=d.d|dt('date_short'), v2=d.n) }}{% if d.n %} {{ _("— {critical} crítico(s), {warning} alerta(s), {ok} OK", critical=d.critical, warning=d.warning, ok=d.ok) }}{% endif %}</title>
       <rect x="{{ C.L + C.slot * loop.index0 }}" y="{{ C.T }}" width="{{ C.slot }}" height="{{ C.H - C.B - C.T }}" fill="transparent"/>
-      {% if d.n %}{% set r = [4, h, C.bw / 2]|min %}<path class="mark" d="M{{ x }},{{ y0 }} V{{ y0 - h + r }} Q{{ x }},{{ y0 - h }} {{ x + r }},{{ y0 - h }} H{{ x + C.bw - r }} Q{{ x + C.bw }},{{ y0 - h }} {{ x + C.bw }},{{ y0 - h + r }} V{{ y0 }} Z"/>{% endif %}
+      {% if d.n %}<rect class="mark" x="{{ x }}" y="{{ y0 - h }}" width="{{ C.bw }}" height="{{ h }}"/>{% endif %}
       <text x="{{ x + C.bw / 2 }}" y="{{ C.H - C.B + 16 }}" class="tick" text-anchor="middle">{{ WEEKDAYS[d.d.weekday()] }} {{ d.d|dt('date_short') }}</text>
     </g>
   {% endfor %}

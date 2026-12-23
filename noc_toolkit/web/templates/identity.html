@@ -13,7 +13,7 @@
   <input type="file" name="logo" accept=".png,.jpg,.jpeg,.svg,.webp,.gif">
   {% if logo %}<label><input type="checkbox" name="remove_logo" value="1"> {{ _("Remover o logotipo") }}</label>{% endif %}
   <label>{{ _("Logotipo para o modo escuro (opcional — versão clara do logotipo, para fundo escuro; mesmo formato e limite)") }}</label>
-  {% if ident.logo_dark %}<p style="background:#0f141b;display:inline-block;padding:8px;border-radius:8px"><img src="{{ ident.logo_dark }}" alt="" style="max-height:60px;max-width:220px"></p>{% endif %}
+  {% if ident.logo_dark %}<p style="background:#0f141b;display:inline-block;padding:8px"><img src="{{ ident.logo_dark }}" alt="" style="max-height:60px;max-width:220px"></p>{% endif %}
   {% if dwarn %}<p class="flash error">{{ dwarn }}</p>{% endif %}
   {% if not ident.logo %}<p class="small muted">{{ _("Precisa do logotipo normal acima.") }}</p>{% endif %}
   <input type="file" name="logo_dark" accept=".png,.jpg,.jpeg,.svg,.webp,.gif">
@@ -27,8 +27,8 @@
   <label>{{ _("Tema de cores (painel e relatórios; cada tema tem a versão clara e a escura — o botão Automático/Claro/Escuro continua valendo)") }}</label>
   {{ theme_cards('color_theme', THEMES, THEME_CSS, org_theme, disabled=not is_admin, preview=url_for('identity_preview')) }}
   <label>{{ _("Tema do modo TV (tela de parede do NOC)") }}</label>
-  {{ theme_cards('tv_color_theme', THEMES, THEME_CSS, tv_theme, disabled=not is_admin, empresa=org_theme, live=False, empresa_label=_s('Igual ao da empresa')) }}
-  <p class="small muted">{{ _("Vale só no 📺 modo TV, para qualquer usuário (o tema pessoal de quem está logado não muda a TV).") }}</p>
+  {{ theme_cards('tv_color_theme', THEMES, THEME_CSS, tv_colors, disabled=not is_admin, empresa=org_theme, live=False, empresa_label=_s('Igual ao da empresa')) }}
+  <p class="small muted">{{ _("Vale só no modo TV, para qualquer usuário (o tema pessoal de quem está logado não muda a TV).") }}</p>
   {% if twarn %}<p class="flash error">{{ twarn }}</p>{% endif %}
   {% if org_theme == 'padrao' and ident.color %}<p class="small muted">{{ _("Hoje vale a cor avulsa <span class=\"mono\">{color}</span> (<span class=\"mono\">general.brand_color</span>). Escolher um tema a substitui.", color=ident.color) }}</p>{% endif %}
   {% if is_admin %}<p><button>{{ _("Gravar") }}</button></p>{% endif %}

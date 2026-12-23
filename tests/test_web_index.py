@@ -98,7 +98,7 @@ def test_theme_toggle(tmp_path):
     make_reports(tmp_path)
     out = php('include "web/index.php";', tmp_path)
     assert 'id="theme-btn"' in out and "localStorage.getItem('noc-theme')" in out
-    assert ":root[data-theme=dark]{color-scheme:dark; --bg:#0f141b" in out
+    assert ":root[data-theme=dark]{color-scheme:dark; --bg:#17191a" in out
     assert ":root:not([data-theme=light])" in out and "<?" not in out
 
 
@@ -305,3 +305,22 @@ def test_generate_buttons_off_by_default(tmp_path, monkeypatch):
     make_reports(d)
     out = php("$_GET=[]; include 'web/index.php';", d)
     assert "Gerar PDF" not in out and "Gerar relatório executivo" not in out
+
+
+def test_release_install_finds_fonts_and_language_in_venv(tmp_path):
+    """Instalação pela release: não há noc_toolkit/ ao lado de web/, o pacote está no .venv."""
+    (tmp_path / "web").mkdir()
+    (tmp_path / "reports").mkdir()
+    shutil.copy2(ROOT / "web" / "index.php", tmp_path / "web" / "index.php")
+    pkg = tmp_path / ".venv" / "lib" / "python3.12" / "site-packages" / "noc_toolkit"
+    for sub in ("fonts", "i18n"):
+        shutil.copytree(ROOT / "noc_toolkit" / sub, pkg / sub)
+    env = dict(os.environ, NOC_REPORTS_DIR=str(tmp_path / "reports"), NOC_LANG="en")
+
+    def run(code):
+        return subprocess.run(["php", "-r", code + f'include "{tmp_path}/web/index.php";'], env=env,
+                              capture_output=True, timeout=30).stdout
+    font = run('$_GET["font"]="ibm-plex-mono-400"; ')
+    assert font == (ROOT / "noc_toolkit/fonts/ibm-plex-mono-400.woff2").read_bytes()
+    assert run('$_GET["font"]="../i18n/en"; ') == b""
+    assert b"Reports" in run("")

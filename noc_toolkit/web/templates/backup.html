@@ -1,8 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}{{ _("Backup") }}{% endblock %}
 {% block head %}<style>
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px}
-.tabs a{padding:8px 14px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;text-decoration:none}
-.tabs a.on{border-color:var(--line);background:var(--card);font-weight:600;margin-bottom:-1px}
 .bkst{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .bkgrid label{display:block}.bkp[hidden]{display:none}
 </style>{% endblock %}

@@ -122,4 +122,4 @@ def test_report_cards_fit_largest_number(tmp_path):
                    cwd=tmp_path, env=env, capture_output=True)
     doc = next(tmp_path.glob("cgnat_health_*.html")).read_text()
     assert "minmax(min(var(--cardw,160px),100%),1fr)" in doc and "setProperty('--cardw'" in doc
-    assert ".card .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}" in doc
+    assert ".card .v{font-size:32px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}" in doc
