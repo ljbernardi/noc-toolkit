@@ -395,10 +395,17 @@ document.addEventListener('change', function (e) {
     }, function () { b.disabled = false; fail(f, _t('sem conexão com o painel')); });
   });
   var q = document.getElementById('net-q'), only = document.getElementById('net-only'), none = document.getElementById('net-none');
+  /* igual a Relatórios: "#tag" só a tag exata; texto livre procura em nome, site e tags */
+  function hit(tr, t) {
+    if (!t || t === '#') { return true; }
+    var tags = (tr.getAttribute('data-tags') || '').split(',');
+    if (t.charAt(0) === '#') { return tags.indexOf(t.slice(1)) >= 0; }
+    return tr.getAttribute('data-q').indexOf(t) >= 0 || tags.some(function (x) { return x.indexOf(t) >= 0; });
+  }
   function filter() {
     var t = q.value.trim().toLowerCase(), n = 0;
     net.querySelectorAll('.mx tbody tr').forEach(function (tr) {
-      tr.hidden = (t && tr.getAttribute('data-q').indexOf(t) < 0) || (only.checked && !tr.hasAttribute('data-bad'));
+      tr.hidden = !hit(tr, t) || (only.checked && !tr.hasAttribute('data-bad'));
       if (!tr.hidden) { n++; }
     });
     net.querySelectorAll('.net-l section').forEach(function (s) { s.hidden = !s.querySelector('tbody tr:not([hidden])'); });
@@ -1573,7 +1580,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         """Matriz da tela Rede, só com os módulos que o usuário pode ver (list_reports já filtra)."""
         devs, _unused = devices_safe()
         return _matrix.build(list_reports(2000) if rows is None else rows, reports_dir(),
-                             {d.name: d.site or "" for d in devs}, marks_store.load())
+                             {d.name: d.site or "" for d in devs}, marks_store.load(),
+                             tags={d.name: d.tags for d in devs})
 
     def net_context(net: dict[str, Any]) -> dict[str, Any]:
         """O que o painel lateral mostra: a célula pedida em ?eq=&col= ou a pior da rede."""

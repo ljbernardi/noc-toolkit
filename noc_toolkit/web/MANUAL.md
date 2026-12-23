@@ -66,7 +66,7 @@ A tela inicial tem duas abas.
 | Com bolinha | Leitura com mais de 24 h |
 | Vazia | O módulo não leu esse equipamento |
 
-Fração é sessão ativa sobre o total (11/14 em BGP: 11 de 14 estabelecidas). Número sozinho é quantidade de problemas. O campo de busca filtra por equipamento ou site e **Só com problema** esconde as linhas normais.
+Fração é sessão ativa sobre o total (11/14 em BGP: 11 de 14 estabelecidas). Número sozinho é quantidade de problemas. O campo de busca filtra por equipamento, site ou tag: `regiao` acha `regiao-sul` e `regiao-norte`, `#regiao-sul` traz só quem tem exatamente essa tag. **Só com problema** esconde as linhas normais.
 
 Clique numa célula para abrir o painel lateral, com os problemas daquele equipamento naquele protocolo. Nele dá para **Tratar** cada problema, **Desfazer**, **Abrir relatório** no ponto do equipamento e **Coletar só este equipamento**: o andamento aparece ali mesmo e a matriz se atualiza no fim. Tratar e coletar dependem da mesma permissão das telas Tratativas e Coletas. O endereço da página guarda a célula aberta, então o link pode ser enviado a um colega.
 

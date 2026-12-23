@@ -66,7 +66,7 @@ The start screen has two tabs.
 | With a dot | Reading older than 24 h |
 | Empty | The module did not read this device |
 
-A fraction is active sessions over the total (11/14 in BGP: 11 of 14 established). A single number is the number of problems. The search field filters by device or site and **Only with problems** hides the normal rows.
+A fraction is active sessions over the total (11/14 in BGP: 11 of 14 established). A single number is the number of problems. The search field filters by device, site or tag: `regiao` finds `regiao-sul` and `regiao-norte`, `#regiao-sul` brings only devices with exactly that tag. **Only with problems** hides the normal rows.
 
 Click a cell to open the side panel, with that device's problems in that protocol. There you can **Handle** each problem, **Undo**, **Open report** at the device and **Collect only this device**: the progress shows right there and the matrix updates at the end. Handling and collecting need the same permission as the Actions and Runs screens. The page address keeps the open cell, so the link can be sent to a colleague.
 

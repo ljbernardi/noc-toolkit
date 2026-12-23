@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.19.0] - 2026-12-23
+
+### Adicionado
+- **Filtro da tela Rede busca por tag:** o campo procura em equipamento, site e tags do inventário, incluindo as que vêm do
+  grupo e dos padrões. `regiao` acha `regiao-sul` e `regiao-norte`; `#regiao-sul` traz só quem tem exatamente essa tag.
+
+---
+
 ## [1.18.1] - 2026-12-23
 
 ### Alterado
