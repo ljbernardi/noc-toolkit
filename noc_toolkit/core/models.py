@@ -68,6 +68,7 @@ class DeviceResult:
     raw_outputs: dict[str, str] = field(default_factory=dict)
     timings: dict[str, float] = field(default_factory=dict)    # segundos por comando
     skipped: dict[str, str] = field(default_factory=dict)      # comando sem resposta que não derrubou a coleta: motivo
+    denied: dict[str, str] = field(default_factory=dict)       # comando negado por falta de permissão: a recusa
     credential: str = ""                                        # perfil de credencial usado
     ssh: dict[str, str] = field(default_factory=dict)           # algoritmos SSH negociados (core/sshinfo.py)
     ssh_legacy: list[str] = field(default_factory=list)         # o que ainda depende de SHA-1 (vazio = atual)

@@ -85,6 +85,22 @@ def split_partition(command: str) -> tuple[str | None, str]:
 
 _AUTHZ_FAILED = re.compile(r"command authori[sz]ation failed|authori[sz]ation (?:failed|denied)", re.I)
 
+# comando negado ao usuário, na saída do próprio comando. Só linha de erro da CLI ("Error: ...", "% ..."): um log ou uma
+# descrição que fale de permissão não conta
+_DENIED = re.compile(r"^\s*(?:error\s*:|%)[^\n]*(?:\bpermission\b|not authori[sz]ed|authori[sz]ation\s+(?:has\s+)?"
+                     r"(?:failed|denied)|insufficient privilege)[^\n]*", re.I | re.M)
+_DENIED_MAX_LINES = 8           # a recusa é curta; saída longa é dado
+
+
+def permission_denied(output: str | None) -> str:
+    """Linha em que o equipamento nega o comando por falta de permissão; vazio = não é esse o caso."""
+    lines = [ln for ln in (output or "").splitlines() if ln.strip()]
+    if len(lines) > _DENIED_MAX_LINES:
+        return ""
+    m = _DENIED.search("\n".join(lines))
+    return m[0].strip()[:200] if m else ""
+
+
 # plataformas com autenticação lenta: tempos de espera de login com piso de 30 s
 SLOW_AUTH_PLATFORMS = frozenset({"a10"})
 
@@ -318,7 +334,8 @@ def auth_failure_text(exc: BaseException) -> str:
     """Mensagem de falha de login dizendo o que foi tentado de fato: método, tipo da chave, resultado e se a
     conexão foi encerrada pelo equipamento."""
     info = _auth_info(exc)
-    tail = _("usuário, chave ou senha incorretos, ou sem permissão")
+    tail = _("sem acesso: login recusado, nenhum comando executado; confira usuário e senha ou chave do perfil e o motivo no "
+             "TACACS/RADIUS (conta bloqueada, demora ou excesso de logins)")
     if not info or not info.get("attempts"):
         return _("Falha de autenticação ({tail})", tail=tail)
     parts: list[str] = []
@@ -383,6 +400,9 @@ def classify_error(exc: BaseException, stage: str = "") -> str:
                      "paramiko 4.x", version=paramiko.__version__) if old else
                    _(" — atualize o SSH do equipamento ou habilite algoritmos SHA-2")))
     import paramiko
+    if isinstance(exc, paramiko.ChannelException) and not stage:
+        return _("Login aceito, mas o equipamento não abriu a sessão ({err}): usuário sem autorização de sessão (nível no "
+                 "TACACS/RADIUS) ou limite de sessões SSH", err=first)
     if isinstance(exc, paramiko.BadHostKeyException):
         return _("HOST KEY TROCADA: a chave SSH do equipamento não é a gravada no known_hosts (troca de equipamento, "
                  "reset/atualização do SSH ou ataque). Conexão recusada — revise em Host keys no painel "
@@ -410,8 +430,8 @@ def classify_error(exc: BaseException, stage: str = "") -> str:
         return _("Login aceito, mas o equipamento não mostrou o prompt esperado ao preparar a sessão (enable / "
                  "paginação) — rode com -v para ver o diálogo")
     if name == "EOFError" or "socket is closed" in low or "connection reset" in low:
-        return _("O equipamento encerrou a conexão SSH{when} — tempo de login esgotado, limite de sessões SSH ou "
-                 "política do equipamento; rode com -v",
+        return _("O equipamento encerrou a conexão SSH{when} — tempo de login esgotado, limite de sessões SSH, "
+                 "usuário sem autorização de sessão (TACACS/RADIUS) ou política do equipamento; rode com -v",
                  when=_(" durante {stage}", stage=stage) if stage else _(" logo após o login"))
     if "tcp connection to device failed" in low:
         return _("Timeout na conexão TCP — equipamento inalcançável ou porta SSH bloqueada")

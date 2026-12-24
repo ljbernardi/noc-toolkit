@@ -60,7 +60,7 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '1.19.5';
+const VERSION = '1.19.6';
 // i18n:begin — os textos (valores) destas constantes passam por t() na exibição; scripts/i18n_check.py lê este bloco
 const MODULES = [
     'bgp'         => 'BGP Health Check',

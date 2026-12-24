@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .connection import permission_denied
 from .models import Device, Finding, Severity
 from .i18n import N_, msg as _
 
@@ -48,6 +49,8 @@ def parse(output: str | None) -> dict[str, Any]:
     if _SAME.search(text):
         return {"status": "saved", "diffs": 0, "detail": ""}
     first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    if permission_denied(text):
+        return {"status": "unknown", "diffs": 0, "detail": _("sem permissão para o comando: {first}", first=first[:120])}
     if _ERROR.search(text):
         return {"status": "unknown", "diffs": 0, "detail": _("comando não aceito: {first}", first=first[:120])}
     return {"status": "unknown", "diffs": 0, "detail": _("saída não reconhecida: {first}", first=first[:120]) if first else

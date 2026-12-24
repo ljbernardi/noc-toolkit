@@ -91,7 +91,8 @@ class AuthFailures:
 def _login_passed(error: str) -> bool:
     """Erro depois do login (comando, enable, prompt) = a autenticação passou."""
     low = (error or "").lower()
-    marks = (N_("login aceito"), N_("sessão aberta"), N_("erro ao interpretar"))
+    marks = (N_("login aceito"), N_("sessão aberta"), N_("erro ao interpretar"),
+             N_("o equipamento recusou o comando"))
     return any(low.startswith(m) or low.startswith(i18n.gettext(m).lower()) for m in marks)
 
 

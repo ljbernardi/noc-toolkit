@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Any, Callable
 
 from . import mgmtplane, overrides, savedconfig
-from .connection import classify_error, is_read_timeout
+from .connection import classify_error, is_read_timeout, permission_denied, split_partition
 from .credentials import Credential
 from .models import Device, DeviceResult, Finding, RunResult, Severity
 from .i18n import msg as _
@@ -32,6 +32,8 @@ def _progress(done: int, total: int, dr: DeviceResult, quiet: bool) -> None:
         cmd, secs = max(dr.timings.items(), key=lambda kv: kv[1])
         if secs >= SLOW_CMD_S:
             extra = _(" — mais lento: '{cmd}' {secs:.1f}s", cmd=cmd, secs=secs)
+    if not dr.error and dr.denied:
+        extra += _(" — sem permissão em {n} comando(s)", n=len(dr.denied))
     with _print_lock:
         print(f"  [{done:>3}/{total}] {mark} {dr.device.name:<24} {dr.elapsed:5.1f}s{extra}", file=sys.stderr)
 
@@ -69,6 +71,26 @@ def _hostkey_alert(exc: BaseException, device: Device, settings: dict[str, Any])
                                  device, exc.key, exc.expected_key)
     except OSError as err:
         log.warning("%s: não consegui registrar o alerta de host key: %s", device.name, err)
+
+
+def _denied_commands(outputs: dict[str, str]) -> dict[str, str]:
+    """{comando: recusa} dos comandos negados por falta de permissão. Os de partição (A10) ficam com o módulo cgnat,
+    que já avisa uma vez por partição."""
+    found = {cmd: permission_denied(out) for cmd, out in outputs.items() if split_partition(cmd)[0] is None}
+    return {cmd: line for cmd, line in found.items() if line}
+
+
+def _denied_findings(dr: DeviceResult) -> None:
+    """Um ALERTA por comando negado, no lugar do INFO genérico do módulo ("não suportado", "não retornou dados")."""
+    for cmd, line in dr.denied.items():
+        dr.findings = [f for f in dr.findings if not (f.severity == Severity.INFO and
+                                                      (f.subject == cmd or f.message.startswith(f"'{cmd}'")))]
+        if any(f.subject == cmd for f in dr.findings):       # o módulo já avisou
+            continue
+        dr.findings.append(Finding(Severity.WARNING, dr.device.name, cmd,
+                                   _("Sem permissão: o login foi aceito, mas o equipamento negou este comando ({err}). "
+                                     "Libere-o para o usuário do toolkit (TACACS/RADIUS ou nível de privilégio)",
+                                     err=line)))
 
 
 def run_device(module, device: Device, credential: Credential, settings: dict[str, Any],
@@ -139,10 +161,18 @@ def run_device(module, device: Device, credential: Credential, settings: dict[st
         log.warning("%s (%s): %s", device.name, device.host, dr.error)
         log.debug("detalhe", exc_info=True)
     else:
+        dr.denied = _denied_commands(dr.raw_outputs)
+    if not dr.error and dr.denied and len(dr.denied) == len(dr.raw_outputs):
+        dr.error = _("Login aceito, mas sem permissão: o equipamento negou todos os comandos ({n}) — {err}. Libere-os para "
+                     "o usuário do toolkit (TACACS/RADIUS ou nível de privilégio)", n=len(dr.denied),
+                     err=next(iter(dr.denied.values())))
+        log.warning("%s (%s): %s", device.name, device.host, dr.error)
+    if not dr.error:
         try:
             dr.data = module.parse(device, dr.raw_outputs)
             dr.findings = module.evaluate(device, dr.data, settings)
             dr.findings += [Finding(Severity.WARNING, device.name, c, why) for c, why in dr.skipped.items()]
+            _denied_findings(dr)
             f = savedconfig.finding(device, dr.saved_config) if dr.saved_config else None
             if f:
                 dr.findings.append(f)
