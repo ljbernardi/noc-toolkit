@@ -117,7 +117,7 @@ Reaproveita a coleta do `ospf-mpls` e converte cada objeto em entrada de `expect
 
 ## Plataformas sem driver Netmiko
 
-`core/drivers.py` traz drivers próprios para plataformas que o Netmiko não cobre (hoje: Datacom DmOS). `SSHSession` instancia o driver diretamente; todo o resto (allowlist read-only, host key, credenciais) continua igual.
+`core/drivers.py` traz drivers próprios para plataformas que o Netmiko não cobre ou em que o driver dele não basta (hoje: Datacom DmOS, FiberHome, A10 e Juniper). O de Juniper reconhece na hora o comando recusado pelo Junos. `SSHSession` instancia o driver diretamente; todo o resto (allowlist read-only, host key, credenciais) continua igual.
 
 ## Parsers tolerantes a formato
 

@@ -114,6 +114,10 @@ The commands sent to the devices are read-only (`display`/`show`). The **History
 
 A device with a login error goes to **Authentication failures**. A timeout shows in the report and in the logs (Audit → Run logs).
 
+The result separates the two cases: **Authentication failed ... (no access)** means the login was refused and no command was run. **No permission** means the login passed and the device denied the command: if it denied only some, each one becomes a WARNING and the rest of the collection goes on; if it denied all, the device shows as critical, with "Login accepted, but no permission".
+
+In the system module, if the device does not finish sending the logs, they become a WARNING and CPU, memory, disk and alarms are checked as usual.
+
 ## 7. Executive report
 
 Menu **Devices → Executive report**. It gathers outages, recoveries, CPU peaks, description standardization and other indicators for the period from the collection history.
@@ -188,6 +192,13 @@ general:
   schedule_queue_minutes: 30
 ```
 
+**Simultaneous logins per profile:** if TACACS/RADIUS refuses the right password when many logins arrive together, limit them in **Settings → System → SSH** (0 = no limit, the default) or in `config/settings.yaml`. The count adds up all schedules, collections and login tests. Only the login waits; the rest of the collection does not get slower.
+
+```yaml
+ssh:
+  max_logins_per_credential: 5
+```
+
 **Schedule runs** shows the history with the result (ok, warning, error, skipped) and the reason. A schedule that should have run and did not shows as a warning on the Network screen.
 
 ## 12. Administration
@@ -244,6 +255,8 @@ sudo systemctl restart noc-toolkit-web
 | Symptom | What to do |
 |---|---|
 | Device in Authentication failures | Test the profile in Credentials → Test login. Check user, password and whether the right profile is on the device. Then click Test in the failures list. |
+| Login refused on only some devices, and they log in when tested one at a time | TACACS/RADIUS may be refusing because of too many simultaneous logins. See the reason in its log and limit the logins per profile (section 11). |
+| "No permission" or "Login accepted, but no permission" | The password is right. Allow the command shown for the toolkit user in TACACS/RADIUS or in the device's privilege level (README, section 12). |
 | "key ... refused and connection closed by the device; password not tried" | The device does not accept the profile's key and disconnects before the password. Use a profile without a key on it, or register the key on the device. |
 | "Password of profile X not found" | Save the profile's password in Credentials (or `noc-toolkit keyring-set X`). |
 | Timeout or SSH port blocked | Test ping and SSH from the server. If the device needs a jump host, check that it is set in the device record. |

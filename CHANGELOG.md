@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.20.1] - 2026-12-24
+
+### Documentação
+- Manual de operação (português e inglês): diferença entre login recusado e falta de permissão, limite de logins
+  simultâneos por perfil e logs que não terminam de chegar no `system`, com os sintomas em *Problemas comuns*.
+- README: tela Rede e comportamento dos logs no `system`. `docs/COMANDOS`: comando negado por falta de permissão.
+
+---
+
 ## [1.20.0] - 2026-12-24
 
 ### Adicionado

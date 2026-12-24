@@ -114,6 +114,10 @@ Os comandos enviados aos equipamentos são somente de leitura (`display`/`show`)
 
 Equipamento com erro de login entra em **Falhas de autenticação**. Timeout aparece no relatório e nos logs (Auditoria → Logs de execução).
 
+O retorno separa os dois casos: **Falha de autenticação ... (sem acesso)** quer dizer que o login foi recusado e nenhum comando rodou. **Sem permissão** quer dizer que o login passou e o equipamento negou o comando: se negou só alguns, cada um vira ALERTA e o resto da coleta segue; se negou todos, o equipamento sai como crítico, com "Login aceito, mas sem permissão".
+
+No módulo system, se o equipamento não terminar de enviar os logs, eles viram ALERTA e CPU, memória, disco e alarmes são verificados normalmente.
+
 ## 7. Relatório executivo
 
 Menu **Equipamentos → Relatório executivo**. Junta quedas, retornos, picos de CPU, padronização de descrições e outros indicadores do período a partir do histórico das coletas.
@@ -188,6 +192,13 @@ general:
   schedule_queue_minutes: 30
 ```
 
+**Logins simultâneos por perfil:** se o TACACS/RADIUS recusa a senha certa quando chegam muitos logins juntos, limite-os em **Configurações → Sistema → SSH** (0 = sem limite, o padrão) ou no `config/settings.yaml`. A conta soma todas as agendas, coletas e testes de login. Só o login espera; o resto da coleta não fica mais lento.
+
+```yaml
+ssh:
+  max_logins_per_credential: 5
+```
+
 **Execuções das agendas** mostra o histórico com resultado (ok, alerta, erro, pulada) e o motivo. Agenda que deveria ter rodado e não rodou aparece como aviso na tela Rede.
 
 ## 12. Administração
@@ -244,6 +255,8 @@ sudo systemctl restart noc-toolkit-web
 | Sintoma | O que fazer |
 |---|---|
 | Equipamento em Falhas de autenticação | Teste o perfil em Credenciais → Testar login. Confira usuário, senha e se o perfil certo está no equipamento. Depois clique em Testar na lista de falhas. |
+| Login recusado só em parte dos equipamentos, e eles entram quando testados um por vez | O TACACS/RADIUS pode estar recusando por excesso de logins simultâneos. Veja o motivo no log dele e limite os logins por perfil (seção 11). |
+| "Sem permissão" ou "Login aceito, mas sem permissão" | A senha está certa. Libere o comando citado para o usuário do toolkit no TACACS/RADIUS ou no nível de privilégio do equipamento (README, seção 12). |
 | "chave ... recusada e conexão encerrada pelo equipamento; senha não tentada" | O equipamento não aceita a chave do perfil e desconecta antes da senha. Use nele um perfil sem chave, ou cadastre a chave no equipamento. |
 | "Senha do perfil X não encontrada" | Grave a senha do perfil em Credenciais (ou `noc-toolkit keyring-set X`). |
 | Timeout ou porta SSH bloqueada | Teste ping e SSH a partir do servidor. Se o equipamento exige jump host, confira se ele está definido no cadastro. |

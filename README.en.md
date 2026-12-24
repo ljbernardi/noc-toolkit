@@ -231,6 +231,8 @@ device registration (one by one, in bulk or importing TXT/CSV), tags, credential
 `.env`, never displayed), jump hosts, provider/department/logo, `settings.yaml` options, on-demand runs with a live
 log, schedules installed in crontab, user and group management, backup and an audit log of every change. It runs as
 the toolkit owner (systemd) on `127.0.0.1:8088`, behind nginx. The interface is in Portuguese (Brazil) and English.
+The home screen, **Network**, shows a device-by-protocol matrix with the last reading of each device, with a filter by
+device, site or tag.
 
 **One-command installation** — panel dependencies, systemd service, nginx site, append-only audit log and
 first administrator:
@@ -682,6 +684,7 @@ noc-toolkit system --demo --open                 # example
 | Management plane (Huawei, Cisco IOS/XE, Juniper) | Telnet, HTTP or HTTPS enabled = **critical**; SSH/VTY or SNMP without a source ACL = warning. Read-only commands; the SNMP configuration does not go into the report. Severity adjustable per device (`severity_overrides`). Details in `docs/COMANDOS.en.md` |
 
 - **Junos:** syslog carries no severity, so it is inferred from keywords (marked with `*` in the report). On disk, only `/`, `/var`, `/config` and `/tmp` are evaluated (read-only packages always show 100%).
+- **Logs that never finish arriving:** if the device does not answer the logs command within `ssh.read_timeout`, or rejects it (Juniper without permission), the logs become a WARNING and CPU, memory, disk and alarms are checked as usual.
 - **Datacom:** commands and formats not yet validated on a real device (generic parser); disk is not checked. **Validate with `--include-raw` on first use.**
 - The command block now accepts `dir` and filter pipes (`| include`, `| match`, `| last N`...). Pipes that write or redirect the output (`save`, `redirect`, `tee`, `append`) remain blocked.
 
