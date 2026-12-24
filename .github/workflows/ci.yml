@@ -120,6 +120,17 @@ jobs:
           pip install -q bandit pip-audit
           bash scripts/security_check.sh
 
+  # Aviso no PR quando o toolkit muda e o README e o manual não. Não reprova: nem toda mudança precisa de documentação.
+  docs-aviso:
+    name: README e manual (aviso)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2          # o commit de merge do PR e o main, que é o primeiro pai dele
+      - run: python3 scripts/check_docs_touched.py --base HEAD^1
+
   # Verificação única exigida pela proteção do main (o nome não muda quando a matriz de versões mudar)
   ci-ok:
     name: CI ok

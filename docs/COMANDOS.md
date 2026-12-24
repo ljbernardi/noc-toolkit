@@ -2981,6 +2981,10 @@ python scripts/check_docs.py --doc outro.md     # verifica outro arquivo
 
 Saída `0` = documentação completa; `1` = lista os itens faltando. A mesma verificação roda no `pytest` (`tests/test_docs.py`). Assim, um módulo ou opção novo sem documentação faz os testes falharem.
 
+**README e manual:** em cada PR, o job `README e manual (aviso)` do CI roda `scripts/check_docs_touched.py` e avisa quando
+o toolkit mudou e nem o README nem o manual mudaram, ou quando só um dos idiomas foi alterado. É só aviso, não reprova o
+PR. Localmente: `python scripts/check_docs_touched.py` (compara com `origin/main`).
+
 ### Publicar uma versão (tag e release automáticas)
 
 1. Atualize a versão nos três arquivos: `pyproject.toml`, `noc_toolkit/__init__.py` e `web/index.php` (`const VERSION`).
