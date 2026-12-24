@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .connection import permission_denied
 from .models import Device, Finding, Severity
 from . import i18n
 from .i18n import N_, mjoin, msg as _
@@ -195,6 +196,9 @@ def parse(device: Device, outputs: dict[str, str]) -> dict[str, Any]:
     """Resultado interpretado (sem a saída bruta). status: ok | unknown."""
     bad = [c for c, o in outputs.items() if _err(o)]
     if bad and len(bad) == len(outputs):
+        denied = next(filter(None, map(permission_denied, outputs.values())), "")
+        if denied:
+            return {"status": "unknown", "detail": _("sem permissão para os comandos ({err})", err=denied)}
         return {"status": "unknown", "detail": _("comandos não suportados nesta versão")}
     try:
         res = {"huawei": _huawei, "juniper": _juniper}.get(device.platform, _cisco)(outputs)

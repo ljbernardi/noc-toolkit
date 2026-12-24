@@ -107,7 +107,8 @@ def test_password_only_device(keyfile):
 
 def test_no_info_generic():
     msg = classify_error(paramiko.AuthenticationException("Authentication failed."))
-    assert msg == "Falha de autenticação (usuário, chave ou senha incorretos, ou sem permissão)"
+    assert msg.startswith("Falha de autenticação (sem acesso: login recusado, nenhum comando executado")
+    assert "permissão" not in msg
     assert "keyboard-interactive" not in msg
 
 

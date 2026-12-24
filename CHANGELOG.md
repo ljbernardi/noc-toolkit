@@ -18,6 +18,20 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.19.6] - 2026-12-24
+
+### Corrigido
+- **Login recusado e falta de permissão agora são mensagens separadas.** A falha de login terminava em "ou sem permissão"
+  mesmo sem nenhum comando ter sido executado. Agora ela diz "sem acesso: login recusado, nenhum comando
+  executado". Falta de permissão só aparece quando o login passou e o equipamento negou o comando:
+  - alguns comandos negados: ALERTA "Sem permissão" para cada um, com a resposta do equipamento, e a contagem na linha de
+    progresso. Antes saía como INFO "comando não suportado" ou "não retornou dados";
+  - todos negados: CRIT "Login aceito, mas sem permissão". Antes o relatório saía sem dados e sem o motivo.
+- Sessão que o equipamento não abre depois do login: a mensagem cita a autorização de sessão no TACACS/RADIUS.
+- Comando recusado por falta de permissão no Juniper tira o equipamento da lista de falhas de autenticação (o login passou).
+
+---
+
 ## [1.19.5] - 2026-12-24
 
 ### Corrigido

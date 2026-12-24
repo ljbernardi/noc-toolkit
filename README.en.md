@@ -862,7 +862,8 @@ The messages below are shown in the reports in the language of `general.language
 |---|---|
 | `Host key desconhecida` (unknown host key) | Device not in known_hosts (section 3) |
 | `Timeout` | ACL/firewall, route or SSH disabled; test with `ssh -v` |
-| `Falha de autenticação` (authentication failure) | Wrong credential, incorrect `credential` profile in the inventory, or empty user at the prompt. Check with `noc-toolkit check-config` |
+| `Falha de autenticação` (authentication failure) ... `sem acesso` (no access) | The login was refused and no command was run: wrong credential, incorrect `credential` profile in the inventory, empty user at the prompt, or a TACACS/RADIUS refusal. Check with `noc-toolkit check-config` and look up the reason on the TACACS/RADIUS server |
+| `Login aceito, mas sem permissão` (login accepted, but no permission) or WARNING `Sem permissão` | The login passed and the device denied the command: allow it for the toolkit user (TACACS/RADIUS authorization or privilege level). `noc-toolkit <module> -d NAME --dry-run` lists the commands |
 | "`username_env`/`password_env` deve conter o NOME de uma variável" (must contain the NAME of a variable) | The user or the password was put in these fields: use `username:` for the user and leave the password in `.env` (`NOC_SSH_PASSWORD=...`) or in the keyring |
 | `Algoritmos SSH incompatíveis` (incompatible SSH algorithms) / with `-v`: "Incompatible ssh peer (no acceptable kex algorithm)" | The device only accepts SHA-1 algorithms and the environment has **paramiko 5**, which removed them. Run `pip install -c requirements.lock -e .` (the toolkit requires `paramiko<5`); `noc-toolkit check-config` shows the version. If it persists, upgrade the device's SSH |
 | Old device does not negotiate SSH | Adjust `ssh.disabled_algorithms` or upgrade the device's SSH |
