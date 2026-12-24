@@ -18,6 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.20.0] - 2026-12-24
+
+### Adicionado
+- **Limite de logins simultâneos por perfil de credencial:** `ssh.max_logins_per_credential` (padrão `0` = sem limite, o
+  comportamento de antes). Para TACACS/RADIUS que recusa senha certa quando chegam logins demais juntos. A conta soma
+  todas as coletas, agendas e testes de login do painel. Só o login espera; os comandos seguem com todos os workers.
+  Editável em Configurações → Sistema → SSH.
+
+---
+
 ## [1.19.6] - 2026-12-24
 
 ### Corrigido

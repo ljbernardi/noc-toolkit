@@ -3450,6 +3450,7 @@
  "ao importar hosts / restaurar backup: grava as host keys novas e ALERTA as trocadas (nunca troca sozinho) — noc-toolkit hostkeys; painel > Host keys": "when importing hosts / restoring a backup: writes the new host keys and ALERTS on changed ones (never replaces by itself) — noc-toolkit hostkeys; panel > Host keys",
  "aumente se tabelas VPNv4 forem muito grandes": "increase if VPNv4 tables are very large",
  "SHA-1 (kex group1/14-sha1, ssh-rsa, hmac-sha1) para equipamentos antigos; false = desligado, exceto equipamentos/grupos com legacy_ssh: true no inventário": "SHA-1 (kex group1/14-sha1, ssh-rsa, hmac-sha1) for old devices; false = off, except devices/groups with legacy_ssh: true in the inventory",
+ "logins em andamento ao mesmo tempo por perfil de credencial, somando todas as coletas, agendas e testes do painel (0 = sem limite). Use quando o TACACS/RADIUS recusa logins por excesso; só o login espera, o resto da coleta segue com todos os workers": "logins in progress at the same time per credential profile, adding up all collections, schedules and panel tests (0 = no limit). Use it when TACACS/RADIUS refuses logins because there are too many; only the login waits, the rest of the collection runs with all workers",
  "true: senha recusada pelo método 'password' → tenta keyboard-interactive (A10 já usa keyboard-interactive primeiro, como o ssh do terminal)": "true: password refused by the 'password' method → tries keyboard-interactive (A10 already uses keyboard-interactive first, like the terminal's ssh)",
  "troca automática da chave dos cookies de sessão; a anterior vale por": "automatic rotation of the session cookie key; the previous one stays valid for",
  "N/s, N/min, N/h (ou N/30s); vale para quem não está em endpoints": "N/s, N/min, N/h (or N/30s); applies to those not in endpoints",
@@ -3723,6 +3724,9 @@
   "pedido 'none' recusado; seguindo": "'none' request refused; continuing",
   "registro das agendas (state/schedule_runs.jsonl): %s": "schedule run record (state/schedule_runs.jsonl): %s",
   "rotação da chave de sessão falhou: %s": "session key rotation failed: %s",
+  "perfil '%s': nenhuma vaga de login em %.0f s; seguindo sem o limite": "profile '%s': no login slot in %.0f s; going on without the limit",
+  "limite de logins do perfil '%s' não aplicado: %s": "login limit of profile '%s' not applied: %s",
+  "perfil '%s': esperou %.1f s por uma vaga de login": "profile '%s': waited %.1f s for a login slot",
   "senha recusada pelo método 'password'; tentando keyboard-interactive": "password refused by the 'password' method; trying keyboard-interactive",
   "severity_overrides: nível inválido %r para %r (use %s)": "severity_overrides: invalid level %r for %r (use %s)"
  },

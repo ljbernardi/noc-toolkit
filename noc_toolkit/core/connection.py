@@ -179,6 +179,13 @@ class SSHSession:
     def __enter__(self) -> "SSHSession":
         log.debug("Conectando em %s (%s:%s)", self.device.name, self.device.host, self.device.port)
         _load_ssh_libs()
+        from . import loginslots
+        # a vaga vem antes do jump host: o canal aberto por ele não pode ficar parado esperando
+        with loginslots.slot(dict(self.settings, ssh=self.cfg), self.credential.profile):
+            self._connect()
+        return self
+
+    def _connect(self) -> None:
         params = self._params()
         if self.device.jump_host:
             from . import jumphost
@@ -206,7 +213,6 @@ class SSHSession:
             first = str(mode).lower() == "first" or self.device.platform in KBD_FIRST_PLATFORMS
             cls = with_kbd_interactive(cls, first)
         self.conn = cls(**params)
-        return self
 
     def __exit__(self, *exc: Any) -> None:
         if self.conn is not None:

@@ -45,6 +45,9 @@ ssh:
   keyboard_interactive: true           # true: senha recusada pelo método 'password' → tenta keyboard-interactive
                                        #   (A10 já usa keyboard-interactive primeiro, como o ssh do terminal)
                                        # first: keyboard-interactive primeiro em todos | false: só password
+  max_logins_per_credential: 0         # logins em andamento ao mesmo tempo por perfil de credencial, somando todas as coletas,
+                                       # agendas e testes do painel (0 = sem limite). Use quando o TACACS/RADIUS recusa logins
+                                       # por excesso; só o login espera, o resto da coleta segue com todos os workers
   # Para equipamentos antigos que só negociam algoritmos legados, ex.:
   # disabled_algorithms: {pubkeys: [rsa-sha2-256, rsa-sha2-512]}
 
