@@ -2893,6 +2893,13 @@ slot, the output shows who is running and the job waits; past the limit, it is *
 run, without reinstalling the cron. Audit `agendas-limite`. Not to be confused with `general.workers` (devices at the
 same time within each collection).
 
+**Simultaneous logins per profile:** `ssh.max_logins_per_credential` (default `0` = no limit) sets how many logins of the
+same credential profile can be in progress at the same time, adding up all schedules, manual collections and the panel's
+login tests. Use it when TACACS/RADIUS refuses the right password because of too many logins. Only the login waits for a
+slot: after it, the collection runs with all `workers`. The waiting time counts in the device's time on the progress line.
+The login on the jump host itself does not count. The slots are locks in `state/locks/login-<profile>-*.lock`; if they
+cannot be used (e.g. permission), the login goes on without a limit and the log warns.
+
 In `executaTudo.sh`, each region block can become `noc-toolkit schedule run <job>` (or `--all`). Times
 follow the server's time zone; run `crontab` from inside the toolkit folder and with the user that has access to `.env`.
 

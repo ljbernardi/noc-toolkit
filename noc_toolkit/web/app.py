@@ -3016,7 +3016,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             res["steps"].append(("erro", _("Login não testado: jump host {jump_host}: {jissue}.", jump_host=dev.jump_host, jissue=jissue)))
         else:
             env = _dotenv()
-            run_s = dict(s, _env=env)
+            run_s = dict(s, _env=env, general={**(s.get("general") or {}), "state_dir": str(state_dir)})
             t0 = _time.monotonic()
             try:
                 cred = resolve_credential(profile, run_s, interactive=False, env=env)

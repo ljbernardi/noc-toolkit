@@ -69,6 +69,7 @@ DEFAULTS: dict[str, Any] = {
         "banner_timeout": 20,
         "read_timeout": 90,
         "keyboard_interactive": True,
+        "max_logins_per_credential": 0,  # logins em andamento por perfil, somando todas as coletas; 0 = sem limite
         "legacy_algorithms": True,      # SHA-1 (kex group1/14-sha1, ssh-rsa, hmac-sha1) para equipamentos antigos;
                                         # false = desligados, exceto em equipamentos/grupos com legacy_ssh: true   # senha recusada por 'password' → tenta keyboard-interactive (A10...)
     },

@@ -2894,6 +2894,13 @@ travas `flock` em `state/locks/agenda-vaga-N.lock`: se o processo morrer, a vaga
 execução, sem reinstalar o cron. Auditoria `agendas-limite`. Não confundir com `general.workers` (equipamentos ao
 mesmo tempo dentro de cada coleta).
 
+**Logins simultâneos por perfil:** `ssh.max_logins_per_credential` (padrão `0` = sem limite) define quantos logins do
+mesmo perfil de credencial podem estar em andamento ao mesmo tempo, somando todas as agendas, coletas manuais e testes de
+login do painel. Use quando o TACACS/RADIUS recusa a senha certa por excesso de logins. Só o login espera a vaga: depois
+dele, a coleta segue com todos os `workers`. O tempo de espera entra no tempo do equipamento na linha de progresso. O
+login no próprio jump host não conta. As vagas são travas em `state/locks/login-<perfil>-*.lock`; se não puderem ser
+usadas (ex.: permissão), o login segue sem limite e o log avisa.
+
 No `executaTudo.sh`, cada bloco de região pode virar `noc-toolkit schedule run <tarefa>` (ou `--all`). Os horários
 seguem o fuso do servidor; rode o `crontab` de dentro da pasta do toolkit e com o usuário que tem acesso ao `.env`.
 
