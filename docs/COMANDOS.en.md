@@ -2980,6 +2980,10 @@ python scripts/check_docs.py --doc other.md     # checks another file
 
 Exit `0` = complete documentation; `1` = lists the missing items. The same check runs in `pytest` (`tests/test_docs.py`). So a new module or option without documentation makes the tests fail.
 
+**README and manual:** on each PR, the CI job `README e manual (aviso)` runs `scripts/check_docs_touched.py` and warns when
+the toolkit changed and neither the README nor the manual did, or when only one of the languages was changed. It is only
+a warning, it does not fail the PR. Locally: `python scripts/check_docs_touched.py` (compares with `origin/main`).
+
 ### Publishing a version (automatic tag and release)
 
 1. Update the version in the three files: `pyproject.toml`, `noc_toolkit/__init__.py` and `web/index.php` (`const VERSION`).
