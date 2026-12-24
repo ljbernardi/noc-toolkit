@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 from pathlib import Path
 from typing import Any, Protocol
@@ -88,6 +89,20 @@ _AUTHZ_FAILED = re.compile(r"command authori[sz]ation failed|authori[sz]ation (?
 SLOW_AUTH_PLATFORMS = frozenset({"a10"})
 
 
+_libs_lock = threading.Lock()
+
+
+def _load_ssh_libs() -> None:
+    """Carrega Netmiko, paramiko e os drivers, uma thread por vez. A carga é tardia (a CLI inicia mais rápido) e os
+    módulos do Netmiko se importam em círculo: workers entrando por módulos diferentes ao mesmo tempo dão _DeadlockError."""
+    with _libs_lock:
+        import netmiko.ssh_dispatcher  # noqa: F401
+
+        from . import drivers, sshauth  # noqa: F401
+        from .sshinfo import install_kex_hook
+        install_kex_hook()                 # para o relatório saber qual kex foi negociado
+
+
 class Session(Protocol):
     def __enter__(self) -> "Session": ...
     def __exit__(self, *exc: Any) -> None: ...
@@ -147,8 +162,7 @@ class SSHSession:
 
     def __enter__(self) -> "SSHSession":
         log.debug("Conectando em %s (%s:%s)", self.device.name, self.device.host, self.device.port)
-        from .sshinfo import install_kex_hook
-        install_kex_hook()                 # para o relatório saber qual kex foi negociado
+        _load_ssh_libs()
         params = self._params()
         if self.device.jump_host:
             from . import jumphost
@@ -164,7 +178,7 @@ class SSHSession:
             cls = {"datacom": DatacomDmosSSH, "fiberhome": FiberhomeOltSSH, "a10": A10AcosSSH,
                    "juniper": JunosSSH}[self.device.platform]
         else:
-            from netmiko.ssh_dispatcher import CLASS_MAPPER  # import tardio: CLI inicia mais rápido
+            from netmiko.ssh_dispatcher import CLASS_MAPPER
 
             cls = CLASS_MAPPER[params["device_type"]]
         mode = self.cfg.get("keyboard_interactive", True)

@@ -305,6 +305,7 @@ def verify(devices: Iterable[Device], ssh_cfg: dict[str, Any], state_dir: Path, 
            settings: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Confere todos; grava as chaves novas (add) e registra/limpa os alertas. Devolve um resultado por equipamento.
     settings: necessário para buscar pelos jump hosts dos equipamentos que têm jump_host."""
+    import paramiko  # noqa: F401 — antes das threads: a primeira carga em paralelo pode dar _DeadlockError
     devs = list(devices)
     known = load_known(ssh_cfg)
     try:

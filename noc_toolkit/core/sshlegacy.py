@@ -142,6 +142,8 @@ def scan(devices: list[Any], settings: dict[str, Any], workers: int = 10, timeou
          progress: Any = None, state_dir: Path | None = None) -> dict[str, Any]:
     """Verifica vários equipamentos em paralelo e grava em state/ssh_algos.json. progress(feitos, total)."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    import paramiko  # noqa: F401 — antes das threads: a primeira carga em paralelo pode dar _DeadlockError
     results: dict[str, dict[str, Any]] = {}
     total = len(devices)
     with ThreadPoolExecutor(max_workers=max(1, min(int(workers or 10), 50))) as ex:

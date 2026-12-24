@@ -18,6 +18,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.19.5] - 2026-12-24
+
+### Corrigido
+- **Coleta com plataformas misturadas: os primeiros equipamentos falhavam com `_DeadlockError`.** Cada worker carregava o
+  Netmiko por conta própria e, com Juniper e Huawei no mesmo grupo, as cargas se cruzavam. O equipamento saía como CRIT
+  sem ter sido consultado. Ficou frequente na 1.19.3, com o driver próprio do Juniper. Agora só uma thread carrega as
+  bibliotecas, e as outras esperam. Vale para todos os módulos e para os testes de login do painel.
+- `hostkeys` e `ssh-sha1`: o paramiko é carregado antes de abrir as conexões em paralelo, pelo mesmo motivo.
+
+---
+
 ## [1.19.4] - 2026-12-24
 
 ### Corrigido
