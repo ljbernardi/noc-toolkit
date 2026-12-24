@@ -52,7 +52,7 @@ def _open(path: Path, group: str | None) -> int:
         with contextlib.suppress(KeyError, OSError):
             os.fchown(fd, -1, grp.getgrnam(group).gr_gid)
     with contextlib.suppress(OSError):
-        os.fchmod(fd, 0o660)
+        os.fchmod(fd, 0o660)       # 660 de propósito: painel e coletas com usuários diferentes  # nosec B103
     return fd
 
 
