@@ -230,7 +230,8 @@ O painel com login e dois perfis — **leitura** e **acesso total** — faz pelo
 cadastro de equipamentos (um a um, em lote ou importando TXT/CSV), tags, perfis de credencial e senhas (gravadas só no
 `.env`, nunca exibidas), jump hosts, provedor/setor/logotipo, opções do `settings.yaml`, coletas sob demanda com log
 ao vivo, agendas instaladas no crontab, gestão de usuários e grupos, backup e auditoria de cada alteração. Roda como
-o dono do toolkit (systemd) em `127.0.0.1:8088`, atrás do nginx.
+o dono do toolkit (systemd) em `127.0.0.1:8088`, atrás do nginx. A tela inicial, **Rede**, mostra uma matriz de equipamento
+por protocolo com a última leitura de cada um, com filtro por equipamento, site ou tag.
 
 **Instalação num comando** — dependências do painel, serviço systemd, site do nginx, log de auditoria só-acréscimo e
 primeiro administrador:
@@ -680,6 +681,7 @@ noc-toolkit system --demo --open                 # exemplo
 | Plano de gerência (Huawei, Cisco IOS/XE, Juniper) | Telnet, HTTP ou HTTPS habilitados = **crítico**; SSH/VTY ou SNMP sem ACL de origem = alerta. Comandos só de leitura; a configuração de SNMP não entra no relatório. Criticidade ajustável por equipamento (`severity_overrides`). Detalhes em `docs/COMANDOS.md` |
 
 - **Junos:** o syslog não traz severidade, então ela é deduzida por palavras-chave (marcada com `*` no relatório). No disco, só `/`, `/var`, `/config` e `/tmp` são avaliados (pacotes read-only sempre aparecem com 100%).
+- **Logs que não terminam de chegar:** se o equipamento não responde ao comando de logs dentro do `ssh.read_timeout`, ou o recusa (Juniper sem permissão), os logs viram ALERTA e CPU, memória, disco e alarmes são verificados normalmente.
 - **Datacom:** comandos e formatos ainda não validados em equipamento real (parser genérico); disco não é verificado. **Valide com `--include-raw` no primeiro uso.**
 - O bloqueio de comandos passou a aceitar `dir` e pipes de filtro (`| include`, `| match`, `| last N`...). Pipes que gravam ou desviam a saída (`save`, `redirect`, `tee`, `append`) continuam bloqueados.
 
