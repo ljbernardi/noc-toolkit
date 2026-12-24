@@ -164,7 +164,7 @@ Quando um jump host só é alcançável a partir de outro, escolha o anterior em
 
 **Buscar as que faltam** grava as chaves dos equipamentos que ainda não têm, e **Verificar todos** confere todas.
 
-**Falhas de autenticação** (Equipamentos → Falhas de autenticação) lista os equipamentos em que o login falhou na última coleta, sem repetição, com o perfil usado, a mensagem e quantas vezes falhou. Corrija a senha ou o perfil e clique em **Testar** ao lado do equipamento (ou testar todos). Quando o login passa, o equipamento sai da lista; ele também sai sozinho na próxima coleta que logar com sucesso.
+**Falhas de autenticação** (Equipamentos → Falhas de autenticação) lista os equipamentos em que o login falhou na última coleta, sem repetição, com o perfil usado, a mensagem e quantas vezes falhou. Corrija a senha ou o perfil e clique em **Testar** ao lado do equipamento. **Testar todos** roda em segundo plano, um de cada vez, e a tela mostra o andamento. Quando o login passa, o equipamento sai da lista; ele também sai sozinho na próxima coleta que logar com sucesso.
 
 **SSH com SHA-1** (Equipamentos → SSH com SHA-1, só administradores) lista os equipamentos que, na última coleta, ainda negociaram o SSH com algoritmos SHA-1 (ou recusaram a conexão sem eles), com o que foi negociado e se já têm a exceção `legacy_ssh: true`. Para desligar o SHA-1 sem perder acesso:
 

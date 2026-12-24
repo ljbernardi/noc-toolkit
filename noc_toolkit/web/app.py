@@ -3053,6 +3053,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def _authfails() -> AuthFailures:
         return AuthFailures(state_dir, (settings().get("general") or {}).get("state_group"))
 
+    # "Testar todos" roda fora da requisição: um login de cada vez passa fácil do limite do nginx (120 s).
+    # Um por vez de propósito: cada teste fecha as sessões com os jump hosts ao terminar.
+    _af_lock = threading.Lock()
+    _af_scan: dict[str, Any] = {"running": False, "done": 0, "total": 0, "last": None}
+
     _sha1_lock = threading.Lock()
     _sha1_scan: dict[str, Any] = {"running": False, "done": 0, "total": 0, "last": None}
 
@@ -3191,9 +3196,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                     row[k] = ""
             rows.append(row)
         page, P = paginate(rows, _("equipamento(s)"))
-        return render_template("auth_failures.html", rows=page, P=P, total=len(rows), last=g.pop("_af_last", None))
+        return render_template("auth_failures.html", rows=page, P=P, total=len(rows), scan=dict(_af_scan))
 
-    def _af_test(name: str, st: AuthFailures, s: dict[str, Any]) -> dict[str, Any] | None:
+    def _af_test(name: str, st: AuthFailures, s: dict[str, Any], who: str, ip: str) -> dict[str, Any] | None:
+        """Testa um equipamento da lista. Não usa a requisição (g, request): também roda em segundo plano."""
+        from ..core import audit as _audit
         devs, _unused = devices_safe()
         dev = next((d for d in devs if d.name == name), None)
         if dev is None:
@@ -3206,10 +3213,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         else:
             with st.edit() as cur:
                 if name in cur:
-                    cur[name]["test"] = {"when": now, "by": g.user["name"], "message": res["steps"][-1][1][:300]}
-        audit("falha-autenticacao-teste", name, perfil=dev.credential or "default",
-              resultado="ok" if res["ok"] else "falha",
-              motivo="" if res["ok"] else res["steps"][-1][1][:200])
+                    cur[name]["test"] = {"when": now, "by": who, "message": res["steps"][-1][1][:300]}
+        _audit.write(log_dir, who, ip, "falha-autenticacao-teste", name, perfil=dev.credential or "default",
+                     resultado="ok" if res["ok"] else "falha",
+                     motivo="" if res["ok"] else res["steps"][-1][1][:200])
         return res
 
     @app.post("/equipamentos/falhas-autenticacao/testar")
@@ -3224,29 +3231,56 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 with st.edit() as cur:
                     for n in gone:
                         cur.pop(n, None)
-        names = list(st.load()) if request.form.get("all") == "1" else [request.form.get("name", "")]
-        names = [n for n in names if n in st.load()][:50]
+        every = request.form.get("all") == "1"
+        listed = st.load()
+        names = [n for n in (list(listed) if every else [request.form.get("name", "")]) if n in listed]
         if not names:
             flash(_("Equipamento não está na lista."), "error")
             return redirect(url_for("auth_failures_page"))
-        ok, fail = [], []
-        for n in names:
-            res = _af_test(n, st, s)
-            if res is None:
-                continue
-            (ok if res["ok"] else fail).append((n, res))
-        if len(names) == 1 and (ok or fail):
-            n, res = (ok or fail)[0]
-            if ok:
+        if not _af_lock.acquire(blocking=False):
+            flash(_("Já há um teste de autenticação rodando. Aguarde terminar."), "error")
+            return redirect(url_for("auth_failures_page"))
+        who, ip, lang = g.user["name"], request.remote_addr or "", i18n.get()
+        if not every:
+            n = names[0]
+            try:
+                res = _af_test(n, st, s, who, ip)
+            finally:
+                _af_lock.release()
+            if res and res["ok"]:
                 flash(_("{n}: login aceito com o perfil {profile} ({method}) — saiu da lista.", n=n, profile=res['profile'], method=res.get('method', '')),
                       "ok")
-            else:
+            elif res:
                 flash(_("{n}: continua falhando — {steps}", n=n, steps=res['steps'][-1][1]), "error")
-        else:
-            if ok:
-                flash(_("Login aceito em {n} equipamento(s), que saíram da lista: {ok}.", n=len(ok), ok=', '.join(n for n, _unused in ok)), "ok")
-            if fail:
-                flash(_("{n} equipamento(s) continuam falhando: {fail}.", n=len(fail), fail=', '.join(n for n, _unused in fail)), "error")
+            return redirect(url_for("auth_failures_page"))
+
+        def job() -> None:
+            ok: list[str] = []
+            fail: list[str] = []
+            last: dict[str, Any] = {"by": who, "ok": ok, "fail": fail}
+            try:
+                i18n.set_lang(lang)             # thread nova: sem isto as mensagens sairiam no idioma do sistema
+                for i, n in enumerate(names):
+                    if n in st.load():          # uma coleta pode ter tirado da lista enquanto os outros eram testados
+                        res = _af_test(n, st, s, who, ip)
+                        if res is not None:
+                            (ok if res["ok"] else fail).append(n)
+                    _af_scan["done"] = i + 1
+            except Exception as exc:  # noqa: BLE001 — aparece na página
+                last["falha"] = str(exc)[:300]
+            finally:
+                last["when"] = datetime.now().isoformat(timespec="seconds")
+                _af_scan.update(running=False, last=last)
+                _af_lock.release()
+        _af_scan.update(running=True, done=0, total=len(names))
+        th = threading.Thread(target=job, name="noc-falhas-auth", daemon=True)
+        try:
+            th.start()
+        except RuntimeError:                    # sem thread disponível: não deixa a tela presa em "em andamento"
+            _af_scan["running"] = False
+            _af_lock.release()
+            raise
+        th.join(timeout=8.0)                    # lista curta: o resultado já sai na volta; senão, segue em 2º plano
         return redirect(url_for("auth_failures_page"))
 
     @app.post("/credenciais/<name>/testar")

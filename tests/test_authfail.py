@@ -73,6 +73,61 @@ def test_panel_list_and_test_button(inst, monkeypatch):
         dev.close()
 
 
+def test_test_all_runs_in_background(inst, monkeypatch):
+    """Testar todos: a resposta volta antes de os logins terminarem (o nginx corta em 120 s) e passa de 50."""
+    import threading
+    import time
+
+    from noc_toolkit.core import connection
+    root, app = inst
+    names = [f"SW-{i:02d}" for i in range(55)]
+    (root / "inventory/devices.yaml").write_text("devices:\n" + "".join(
+        f"  - {{name: {n}, host: 192.0.2.{i + 1}, platform: huawei}}\n" for i, n in enumerate(names)))
+    st = AuthFailures(root / "state")
+    st.record([(Device(n, "192.0.2.1", "huawei"), "default", AUTH) for n in names])
+    with (root / ".env").open("a") as fh:
+        fh.write("\nNOC_SSH_USER=noc\nNOC_SSH_PASSWORD=segredo\n")
+    go, tested = threading.Event(), []
+
+    class SlowLogin:
+        def __init__(self, dev, *a, **k):
+            self.dev = dev
+
+        def __enter__(self):
+            go.wait(60)
+            tested.append(self.dev.name)
+            raise RuntimeError("login recusado")
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(connection, "SSHSession", SlowLogin)
+    real_join = threading.Thread.join
+    monkeypatch.setattr(threading.Thread, "join", lambda self, timeout=None: real_join(
+        self, 0.1 if self.name == "noc-falhas-auth" else timeout))
+    url = "/equipamentos/falhas-autenticacao"
+    c = login(app)
+    try:
+        assert post(c, url + "/testar", all="1").status_code == 302
+        assert not tested                       # respondeu com o primeiro login ainda pendente
+        html = c.get(url).get_data(as_text=True)
+        assert "0 de 55 equipamento(s)" in html and 'http-equiv="refresh"' in html and "Testar todos" not in html
+        for data in ({"all": "1"}, {"name": "SW-00"}):      # um teste por vez
+            r = post(c, url + "/testar", **data)
+            assert "Já há um teste de autenticação rodando" in c.get(r.headers["Location"]).get_data(as_text=True)
+    finally:
+        go.set()
+    for _i in range(300):
+        html = c.get(url).get_data(as_text=True)
+        if 'http-equiv="refresh"' not in html:
+            break
+        time.sleep(0.1)
+    assert sorted(tested) == names              # todos, uma vez cada, sem o limite de 50
+    assert "<b>55</b> continuam falhando" in html and "Testar todos (55)" in html
+    assert all(e["test"]["by"] == "admin" for e in st.load().values())
+    assert (root / "logs/web-audit.log").read_text().count("falha-autenticacao-teste") == 55
+
+
 def test_collection_records_and_clears(inst, monkeypatch):
     """Coleta de verdade (sessão SSH no equipamento de teste): falha grava, login certo limpa."""
     import functools

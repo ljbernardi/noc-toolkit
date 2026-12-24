@@ -164,7 +164,7 @@ When a jump host is only reachable from another one, pick the previous one in **
 
 **Fetch the missing ones** saves the keys of the devices that do not have one yet, and **Check all** checks all of them.
 
-**Authentication failures** (Devices → Authentication failures) lists the devices where the login failed in the last run, without repetition, with the profile used, the message and how many times it failed. Fix the password or the profile and click **Test** next to the device (or test all). When the login passes, the device leaves the list; it also leaves by itself on the next run that logs in successfully.
+**Authentication failures** (Devices → Authentication failures) lists the devices where the login failed in the last run, without repetition, with the profile used, the message and how many times it failed. Fix the password or the profile and click **Test** next to the device. **Test all** runs in the background, one at a time, and the screen shows the progress. When the login passes, the device leaves the list; it also leaves by itself on the next run that logs in successfully.
 
 **SSH with SHA-1** (Devices → SSH with SHA-1, administrators only) lists the devices that, in the last run, still negotiated SSH with SHA-1 algorithms (or refused the connection without them), with what was negotiated and whether they already have the `legacy_ssh: true` exception. To turn off SHA-1 without losing access:
 
