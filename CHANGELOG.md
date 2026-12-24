@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.19.4] - 2026-12-24
+
+### Corrigido
+- **Falhas de autenticação: "Testar todos" dava timeout na página.** Os logins rodavam um a um dentro da requisição e
+  passavam dos 120 s do nginx. Agora rodam em segundo plano: a tela mostra o andamento, atualiza sozinha e, no fim, diz
+  quantos passaram e quantos continuam falhando. O limite de 50 por vez saiu. Só um teste roda por vez.
+
+---
+
 ## [1.19.3] - 2026-12-23
 
 ### Corrigido

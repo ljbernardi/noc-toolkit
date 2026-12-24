@@ -1,10 +1,15 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field, pager, readonly_note with context %}{% block title %}{{ _("Falhas de autenticação") }}{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field, pager, readonly_note with context %}{% block title %}{{ _("Falhas de autenticação") }}{% endblock %}{% block head %}{% if is_admin and scan.running %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block body %}
 <h1>{{ _("Falhas de autenticação") }}</h1>
 <p class="muted">{{ _("Equipamentos em que o <b>login SSH foi recusado</b> (usuário, senha ou chave) na última coleta — um por equipamento, sem repetidos. A lista se atualiza sozinha: a coleta que falha no login grava ou atualiza o equipamento (com quantas vezes falhou), e a primeira coleta ou teste em que o login <b>passa</b> tira o equipamento da lista. Falhas de rede (sem resposta, timeout de conexão) e host key não entram aqui.") }}</p>
 {{ readonly_note() }}
+{% if is_admin and scan.running %}<p role="status">{{ _("<span class=\"pill\">em andamento</span> {done} de {total} equipamento(s)…", done=scan.done, total=scan.total) }} <span class="small muted">{{ _("A página atualiza sozinha; pode sair dela, o teste continua.") }}</span></p>
+{% elif is_admin and scan.last %}{% set L = scan.last %}<div class="card">
+<p class="small" style="margin:0">{{ _("Último teste de todos ({when}, {by}): login aceito em <b>{ok}</b>, <b>{fail}</b> continuam falhando.", when=L.when|replace('T', ' '), by=L.by, ok=L.ok|length, fail=L.fail|length) }}{% if L.falha %} {{ _("<span class=\"pill critical\">interrompido</span> {falha}", falha=L.falha) }}{% endif %}</p>
+{% if L.ok %}<details><summary class="small">{{ _("Saíram da lista ({n})", n=L.ok|length) }}</summary><p class="small">{{ L.ok|join(', ') }}</p></details>{% endif %}
+</div>{% endif %}
 {% if rows %}
-{% if is_admin %}<form method="post" action="{{ url_for('auth_failures_test') }}" data-confirm='{{ _s("Testar o login em {total} equipamento(s)? Cada um abre uma sessão SSH (só login).", total=total) }}'>{{ csrf_field() }}<input type="hidden" name="all" value="1"><button class="sec">{{ _("Testar todos ({total})", total=total) }}</button> {{ _("<span class=\"small muted\">até 50 por vez, um de cada vez</span>") }}</form>{% endif %}
+{% if is_admin and not scan.running %}<form method="post" action="{{ url_for('auth_failures_test') }}" data-confirm='{{ _s("Testar o login em {total} equipamento(s)? Cada um abre uma sessão SSH (só login).", total=total) }}'>{{ csrf_field() }}<input type="hidden" name="all" value="1"><button class="sec">{{ _("Testar todos ({total})", total=total) }}</button> {{ _("<span class=\"small muted\">um de cada vez, em segundo plano</span>") }}</form>{% endif %}
 <div class="tbl" style="margin-top:10px"><table>
 <tr><th>{{ _("Equipamento") }}</th>{% if is_admin %}<th>{{ _("Perfil / acesso") }}</th>{% endif %}<th>{{ _("Falhou") }}</th><th>{{ _("Motivo") }}</th>{% if is_admin %}<th></th>{% endif %}</tr>
 {% for r in rows %}<tr>
@@ -12,7 +17,7 @@
 {% if is_admin %}<td><a href="{{ url_for('credentials') }}#perfil-{{ r.credential_now }}">{{ r.credential_now }}</a>{% if r.credential_now != r.credential %} {{ _("<span class=\"small muted\" title=\"perfil usado na coleta que falhou\">(falhou com {credential})</span>", credential=r.credential) }}{% endif %}{% if r.jump_now %}{{ _("<br><span class=\"tag\">via {jump_now}</span>", jump_now=r.jump_now) }}{% endif %}</td>{% endif %}
 <td class="nw small"><b>{{ r.count }}×</b>{% if r.module %} · {{ r.module }}{% endif %}{{ _("<br>última: {last}<br><span class=\"muted\">desde {first}</span>", last=r.last|replace('T', ' '), first=r.first|replace('T', ' ')) }}</td>
 <td class="small" style="max-width:420px">{{ r.message|retr }}{% if r.test %}<div class="muted" style="margin-top:4px">{{ _("Teste {when} ({by}): {message}", when=r.test.when|replace('T', ' '), by=r.test.by, message=r.test.message|retr) }}</div>{% endif %}</td>
-{% if is_admin %}<td class="nw"><form class="inline" method="post" action="{{ url_for('auth_failures_test') }}">{{ csrf_field() }}<input type="hidden" name="name" value="{{ r.name }}"><button title='{{ _s("Abre uma sessão SSH com o perfil do equipamento (só login); se passar, sai da lista") }}'>{{ _("Testar autenticação") }}</button></form>
+{% if is_admin %}<td class="nw"><form class="inline" method="post" action="{{ url_for('auth_failures_test') }}">{{ csrf_field() }}<input type="hidden" name="name" value="{{ r.name }}"><button{% if scan.running %} disabled{% endif %} title='{{ _s("Abre uma sessão SSH com o perfil do equipamento (só login); se passar, sai da lista") }}'>{{ _("Testar autenticação") }}</button></form>
 {{ _("<a class=\"btn sec\" href=\"{name}\">Editar</a>", name=url_for('host_form', name=r.name)) }}</td>{% endif %}
 </tr>{% endfor %}
 </table></div>
