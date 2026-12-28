@@ -119,7 +119,7 @@ Reaproveita a coleta do `ospf-mpls` e converte cada objeto em entrada de `expect
 
 ## Plataformas sem driver Netmiko
 
-`core/drivers.py` traz drivers próprios para plataformas que o Netmiko não cobre ou em que o driver dele não basta (hoje: Datacom DmOS, FiberHome, A10 e Juniper). O de Juniper reconhece na hora o comando recusado pelo Junos. `SSHSession` instancia o driver diretamente; todo o resto (allowlist read-only, host key, credenciais) continua igual.
+`core/drivers.py` traz drivers próprios para plataformas que o Netmiko não cobre ou em que o driver dele não basta (hoje: Datacom DmOS, FiberHome, A10, Juniper e F5). O do F5 responde a paginação na leitura, em vez de desligá-la com `modify cli preference`. O de Juniper reconhece na hora o comando recusado pelo Junos. `SSHSession` instancia o driver diretamente; todo o resto (allowlist read-only, host key, credenciais) continua igual.
 
 ## Parsers tolerantes a formato
 
@@ -146,7 +146,7 @@ Equipamentos com falha de coleta mantêm o histórico anterior. O arquivo é gra
 
 ## Arquivos compartilhados
 
-Painel, coletas, agendas e CLI são processos separados que alteram os mesmos arquivos. Quem lê, altera e grava usa `with filelock.locked(caminho):` em volta das três etapas. Usam essa trava: usuários do painel, inventário, `settings.yaml`, `schedule.yaml`, `history.json`, `bng_cache.json`, `known_hosts`, log das agendas, auditoria (a linha leva o hash da anterior) e crontab. Sessões, bloqueios de login, firewall, tratativas e `.env` têm trava equivalente no próprio módulo. Os arquivos `.*.lock` ficam vazios, não vão no backup e podem ficar onde estão.
+Painel, coletas, agendas e CLI são processos separados que alteram os mesmos arquivos. Quem lê, altera e grava usa `with filelock.locked(caminho):` em volta das três etapas. Usam essa trava: usuários do painel, inventário, `settings.yaml`, `schedule.yaml`, `history.json`, `bng_cache.json`, `known_hosts`, log das agendas, auditoria (a linha leva o hash da anterior) e crontab. Sessões, bloqueios de login, firewall, tratativas e `.env` têm trava equivalente no próprio módulo. A gravação de inventário, settings e agendas passa por `core/atomicwrite.py`, que troca o arquivo de uma vez e mantém dono, permissão e ACL. Os arquivos `.*.lock` ficam vazios, não vão no backup e podem ficar onde estão.
 
 Coletas do painel (`web/jobs.py`): cada uma ocupa uma de `MAX_RUNNING` vagas (`state/web_jobs/.vaga-N.lock`) desde antes de começar. Se o início falhar no meio, o processo é encerrado, os arquivos da tarefa são apagados e a vaga é liberada.
 

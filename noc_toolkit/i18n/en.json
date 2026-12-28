@@ -3668,6 +3668,7 @@
  "download de {v} falhou: {exc}: {exc2}": "download of {v} failed: {exc}: {exc2}",
  "S3 respondeu {code}: {reason}": "S3 answered {code}: {reason}",
  "conexão encerrada": "connection closed",
+ "F5: a saída de '{cmd}' não terminou em {n} páginas": "F5: the output of '{cmd}' did not end within {n} pages",
  "Comando de sessão bloqueado (fora da lista de {platform}): {command!r}": "Session command blocked (not in the {platform} list): {command!r}",
  "Comando bloqueado (apenas show/display/dir, compare configuration e pipes de filtro são permitidos): {command!r}": "Command blocked (only show/display/dir, compare configuration and filter pipes are allowed): {command!r}",
  "Partições só existem em A10: {v!r}": "Partitions only exist on A10: {v!r}",
@@ -3685,6 +3686,7 @@
  "_log": {
   "%s: %r pediu confirmação; respondendo %s": "%s: %r asked for confirmation; answering %s",
   "%s: '%s' sem resposta; a coleta segue sem ele": "%s: '%s' got no response; the collection continues without it",
+  "%s: sem troca atômica (%s); gravando no próprio arquivo": "%s: no atomic swap (%s); writing to the file itself",
   "tarefa %s: resultado não gravado: %s": "job %s: result not saved: %s",
   "%s: abrindo outra sessão": "%s: opening another session",
   "%s: não consegui abrir outra sessão: %s": "%s: could not open another session: %s",

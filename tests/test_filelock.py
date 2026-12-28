@@ -59,7 +59,7 @@ def test_audit_chain_survives_concurrent_processes(tmp_path):
 def _yaml(i, path):
     from noc_toolkit.core.yamledit import edit_inventory
     for k in range(EACH):
-        edit_inventory(path, lambda d: d["devices"].append({"name": f"d{i}-{k}"}), backup=False, in_place=bool(k % 2))
+        edit_inventory(path, lambda d: d["devices"].append({"name": f"d{i}-{k}"}), backup=False)
 
 
 def test_yaml_edits_from_every_process(tmp_path):

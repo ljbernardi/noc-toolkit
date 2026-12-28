@@ -31,6 +31,7 @@ from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
+from .atomicwrite import rewrite
 from .filelock import locked
 from .i18n import gettext as _
 
@@ -305,9 +306,7 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
             mode = 0o600 if secret else 0o640
             with locked(dest, mode=mode) if n in SHARED else nullcontext():
                 if dest.exists():
-                    with dest.open("r+b") as fh:          # mesmo arquivo: mantém dono, grupo e ACL
-                        fh.write(f.read_bytes())
-                        fh.truncate()
+                    rewrite(dest, f.read_bytes())         # mantém dono, grupo e ACL
                 else:
                     shutil.copyfile(f, dest)
                     os.chmod(dest, mode)

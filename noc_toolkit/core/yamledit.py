@@ -9,15 +9,14 @@ Regra de merge das listas "esperadas" (expected_*):
 from __future__ import annotations
 
 import io
-import os
 import shutil
-import tempfile
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
+from .atomicwrite import rewrite
 from .filelock import locked
 from .utils import normalize_ip
 
@@ -119,21 +118,21 @@ def merge_list(device_node, section: str, list_key: str, entries: list[dict], ke
 
 
 def edit_inventory(path: Path, mutate: Callable[[Any], Any], backup: bool = True,
-                   dry_run: bool = False, in_place: bool = False,
+                   dry_run: bool = False,
                    pre_text: Callable[[str], str] | None = None) -> tuple[Any, Path | None, str]:
     """Carrega, aplica `mutate(data)`, grava (atômico + backup). Retorna (resultado do mutate, backup, texto).
 
-    in_place=True regrava o próprio arquivo (mesmo inode): mantém dono, grupo e ACL — usado no settings.yaml,
-    que o painel web lê pela ACL do www-data.
+    A gravação mantém dono, grupo, permissão e ACL (core/atomicwrite.py): o painel web lê o settings.yaml pela ACL do
+    www-data.
 
     A trava entre processos (core/filelock.py) cobre ler, alterar e gravar: painel, CLI e discovers não perdem a
     alteração um do outro. Com dry_run nada é gravado nem travado.
     """
     with nullcontext() if dry_run else locked(path):
-        return _edit(path, mutate, backup, dry_run, in_place, pre_text)
+        return _edit(path, mutate, backup, dry_run, pre_text)
 
 
-def _edit(path: Path, mutate: Callable[[Any], Any], backup: bool, dry_run: bool, in_place: bool,
+def _edit(path: Path, mutate: Callable[[Any], Any], backup: bool, dry_run: bool,
           pre_text: Callable[[str], str] | None) -> tuple[Any, Path | None, str]:
     y = yaml_rt()
     with path.open(encoding="utf-8") as fh:
@@ -152,17 +151,7 @@ def _edit(path: Path, mutate: Callable[[Any], Any], backup: bool, dry_run: bool,
     if backup:
         backup_path = path.with_name(f"{path.name}.bak-{datetime.now():%Y%m%d_%H%M%S}")
         shutil.copy2(path, backup_path)
-    if in_place:
-        with path.open("r+", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.truncate()
-        return result, backup_path, text
-    mode = path.stat().st_mode & 0o777
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".devices-", suffix=".yaml")
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    os.chmod(tmp, mode)
-    os.replace(tmp, path)
+    rewrite(path, text)
     return result, backup_path, text
 
 

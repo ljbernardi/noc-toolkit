@@ -31,6 +31,7 @@ from ..core import fonts as _fonts, i18n, retranslate
 from ..core.i18n import N_, gettext as _
 from ..core.settings import (DEFAULTS, COLOR_THEMES, color_theme, theme_css, with_user_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
                              identity_mutator, load_settings, logo_check, logo_path)
+from ..core.atomicwrite import rewrite
 from ..core.filelock import locked
 from ..core.yamledit import edit_inventory
 from ..core.utils import csv_row, yaml_load
@@ -727,7 +728,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     def yaml_edit(path: Path, mutate: Callable[[Any], Any], validate: Callable[[Path], Any] | None,
                   pre_text: Callable[[str], str] | None = None) -> Any:
-        """Prévia → valida uma cópia → grava no próprio arquivo (com backup). Erro de validação não grava nada.
+        """Prévia → valida uma cópia → grava (com backup, mantendo dono e ACL). Erro de validação não grava nada.
 
         Tudo sob a mesma trava entre processos: o que foi validado é o que é gravado."""
         with locked(path):
@@ -745,7 +746,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 validate(Path(tmp))
             finally:
                 os.unlink(tmp)
-        _unused, bak, _unused = edit_inventory(path, mutate, backup=True, in_place=True, pre_text=pre_text)
+        _unused, bak, _unused = edit_inventory(path, mutate, backup=True, pre_text=pre_text)
         g._last_backup = bak
         return result
 
@@ -3760,9 +3761,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 time.sleep(1.05)
                 bak = settings_path.with_name(f"{settings_path.name}.bak-{datetime.now():%Y%m%d_%H%M%S}")
             shutil.copy2(settings_path, bak)          # o atual também vira versão: a restauração tem volta
-            with settings_path.open("r+", encoding="utf-8") as fh:     # mesmo arquivo (dono, grupo, ACL)
-                fh.write(text)
-                fh.truncate()
+            rewrite(settings_path, text)              # mantém dono, grupo e ACL
         _backup_meta(bak, f"antes de restaurar {name}")
         audit("configuracoes-restaurar", name, copia_do_atual=bak.name)
         flash(_("settings.yaml restaurado da versão de {v}/{v2} {v3}:{v4}. A configuração anterior ficou em {bak}. Algumas opções só valem depois de reiniciar o serviço.", v=name[-15:-7][6:8], v2=name[-15:-7][4:6], v3=name[-6:-4], v4=name[-4:-2], bak=bak.name), "ok")

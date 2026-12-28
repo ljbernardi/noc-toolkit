@@ -22,6 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
+from .atomicwrite import rewrite
 from .filelock import locked
 from .models import Device
 from .sshinfo import host_lookup_key, known_hosts_files
@@ -138,7 +139,7 @@ def _host_matches(field: str, name: str) -> bool:
 
 
 def remove_host(path: Path, name: str) -> int:
-    """Tira as linhas do host (texto ou com hash) do arquivo, no próprio arquivo, com cópia antes."""
+    """Tira as linhas do host (texto ou com hash) do arquivo, com cópia antes."""
     if not path.is_file():
         return 0
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
@@ -156,9 +157,7 @@ def remove_host(path: Path, name: str) -> int:
         fd = os.open(bak, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.writelines(lines)
-        with path.open("r+", encoding="utf-8") as fh:            # no próprio arquivo: mantém dono e permissão
-            fh.write("".join(keep))
-            fh.truncate()
+        rewrite(path, "".join(keep))                             # mantém dono e permissão
     return n
 
 

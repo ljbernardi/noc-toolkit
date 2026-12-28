@@ -55,8 +55,7 @@ SESSION_COMMANDS: dict[str, frozenset[str]] = {
     "fiberhome": frozenset({"enable", "terminal length 0"}),
     "a10": frozenset({"enable", "terminal length 0"}),       # e active-partition <nome>
     "hillstone": frozenset({"terminal length 0"}),
-    # o "modify cli preference" é a preferência de paginação do próprio usuário no tmsh
-    "f5": frozenset({"tmsh", 'run /util bash -c "stty cols 255"', "modify cli preference pager disabled display-threshold 0"}),
+    "f5": frozenset({"tmsh -q"}),          # a paginação é respondida na leitura: nenhuma preferência é alterada
 }
 _ACTIVE_PARTITION = re.compile(r"^active-partition [A-Za-z0-9][A-Za-z0-9_.\-]{0,62}$")
 
@@ -242,11 +241,11 @@ class SSHSession:
             params["sock"] = jumphost.open_channel(self.device.jump_host, settings, self.device.host,
                                                    self.device.port, timeout=float(params["conn_timeout"]))
             log.debug("%s: via jump host %s (host key: %s)", self.device.name, self.device.jump_host, self.jump_key)
-        if self.device.platform in ("datacom", "fiberhome", "a10", "juniper"):  # drivers próprios (core/drivers.py)
-            from .drivers import A10AcosSSH, DatacomDmosSSH, FiberhomeOltSSH, JunosSSH
+        if self.device.platform in ("datacom", "fiberhome", "a10", "juniper", "f5"):  # drivers próprios (core/drivers.py)
+            from .drivers import A10AcosSSH, DatacomDmosSSH, F5TmosSSH, FiberhomeOltSSH, JunosSSH
 
             cls = {"datacom": DatacomDmosSSH, "fiberhome": FiberhomeOltSSH, "a10": A10AcosSSH,
-                   "juniper": JunosSSH}[self.device.platform]
+                   "juniper": JunosSSH, "f5": F5TmosSSH}[self.device.platform]
         else:
             from netmiko.ssh_dispatcher import CLASS_MAPPER
 

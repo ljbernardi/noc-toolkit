@@ -1301,7 +1301,7 @@ def cmd_identity(args) -> int:
     if args.dry_run:
         print(_("(--dry-run: nada gravado)"))
         return EXIT_OK
-    _unused, backup, _unused = edit_inventory(settings_path, mutate, backup=not args.no_backup, in_place=True)
+    _unused, backup, _unused = edit_inventory(settings_path, mutate, backup=not args.no_backup)
     load_settings(settings_path)          # valida o resultado
     print(_("Gravado:   {settings_path}", settings_path=settings_path))
     if backup:

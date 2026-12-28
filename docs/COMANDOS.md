@@ -1572,7 +1572,7 @@ noc-toolkit cgnat [filtros] [-C CHECK ...] [-w N] [-o DIR] [--json] [--include-r
 | Hillstone SG / X-Series (StoneOS) | `hillstone` (alias `stoneos`) | `hillstone_stoneos` |
 | F5 BIG-IP com CGNAT | `f5` (aliases `bigip`, `big-ip`) | `f5_tmsh` |
 
-O SRX também passa a receber os módulos que já atendem Juniper (`bgp`, `ospf-mpls`, `system`, `environment`). A10, Hillstone e F5 só recebem o `cgnat`. No F5, o usuário precisa cair no `tmsh` (ou ter o shell `tmsh` como padrão).
+O SRX também passa a receber os módulos que já atendem Juniper (`bgp`, `ospf-mpls`, `system`, `environment`). A10, Hillstone e F5 só recebem o `cgnat`. No F5, o usuário pode cair direto no `tmsh` ou no bash (o toolkit entra com `tmsh -q`). A paginação é respondida durante a leitura: nenhuma preferência (`modify cli preference`) é alterada na conta.
 
 **A10:** depois do login, o driver próprio (`A10AcosSSH`) entra no modo privilegiado com `enable` e responde a senha **em branco** (padrão do ACOS), necessário para os comandos `show`. Se o equipamento exigir senha de enable, informe-a no perfil de credencial com `enable_password_env: NOC_A10_ENABLE_PASSWORD` (variável no `.env`) ou `enable_password: login` (a mesma do login); sem isso — ou com a variável ausente/vazia — o enable é enviado **em branco**. Com autorização de comandos por TACACS, o A10 pode recusar o primeiro pedido ("% Command authorization failed"): o driver espera até 40 s e tenta o `enable` até 3 vezes; um `show` recusado dessa forma é repetido uma vez. Se o TACACS recusar sempre, o relatório avisa "comando não autorizado (TACACS)": libere `enable` e os `show` para o usuário do toolkit. O A10 aceita a senha só por *keyboard-interactive* e **descarta o primeiro pedido de autenticação de cada conexão** (leva ~15 s e recusa, qualquer método). Por isso, nos A10, o toolkit faz como o `ssh` do terminal: manda primeiro o pedido `none` (só pergunta os métodos aceitos), depois keyboard-interactive, e espera até 30 s pela autenticação. Nas outras plataformas, keyboard-interactive só entra se a senha for recusada. `ssh.keyboard_interactive: first` aplica a ordem do A10 a todos; `false` desliga.
 
@@ -2096,7 +2096,7 @@ Roteiro para desligar o SHA-1: `noc-toolkit ssh-sha1`; no painel, marcar os list
 
 Mostra ou grava `general.organization` (provedor), `general.department` (setor), `general.logo` e
 `general.favicon` no `config/settings.yaml`. O texto "Provedor · Setor" e o logotipo vão no topo de todos os relatórios, nos PDFs gerados a
-partir deles e no painel web. Grava **no próprio arquivo** (mantém comentários, dono, grupo e a ACL que o painel usa
+partir deles e no painel web. Grava de forma atômica (mantém comentários, dono, grupo e a ACL que o painel usa
 para ler) e cria `settings.yaml.bak-<data>`. Alterar o setor remove o `report_header` antigo.
 
 ```bash
@@ -2343,6 +2343,9 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
   - Usuários do painel, inventário, settings, agendas, histórico, `known_hosts`, auditoria e crontab também são alterados
     sob lock entre processos: painel, coletas, cron e CLI ao mesmo tempo não apagam a alteração um do outro. Os arquivos
     `.<nome>.lock` ao lado deles são vazios e não vão no backup.
+  - Inventário, settings e agendas são trocados de uma vez, com o mesmo dono, permissão e ACL: quem lê durante a gravação vê
+    o arquivo antigo ou o novo, inteiro. Se não der para manter os acessos (ex.: arquivo de outro dono), a gravação é
+    feita no próprio arquivo.
   - Locks das agendas, do backup automático e do teste de restauração em `state/locks/` (antes em `/tmp`, onde
     outro usuário do servidor podia segurar o lock); o painel PHP usa uma pasta temporária própria (0700).
   - **Algoritmos SSH com SHA-1** (kex `diffie-hellman-group1/14-sha1`, `group-exchange-sha1`, host key/assinatura

@@ -90,8 +90,8 @@ def test_netmiko_sends_nothing_outside_the_session_list(platform, series, monkey
     nova do Netmiko."""
     from netmiko.ssh_dispatcher import CLASS_MAPPER
 
-    from noc_toolkit.core.drivers import A10AcosSSH, JunosSSH
-    base = {"a10": A10AcosSSH, "juniper": JunosSSH}.get(platform) or \
+    from noc_toolkit.core.drivers import A10AcosSSH, F5TmosSSH, JunosSSH
+    base = {"a10": A10AcosSSH, "juniper": JunosSSH, "f5": F5TmosSSH}.get(platform) or \
         CLASS_MAPPER[SERIES_DEVICE_TYPE.get((platform, series), PLATFORMS[platform])]
     sent: list[str] = []
 
@@ -102,6 +102,7 @@ def test_netmiko_sends_nothing_outside_the_session_list(platform, series, monkey
             self.global_cmd_verify, self.fast_cli, self._read_buffer = None, False, ""
             self.ansi_escape_codes = False
             self.modes = 0
+            self._config_mode = False
 
         def write_channel(self, out): sent.append(out)
         def read_until_pattern(self, *a, **k): return "root@X#"

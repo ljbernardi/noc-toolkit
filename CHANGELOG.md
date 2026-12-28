@@ -19,6 +19,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - **Alterações simultâneas em arquivos compartilhados não se perdem mais.** Trava entre processos cobrindo ler, alterar e
   gravar em: usuários do painel, inventário, `settings.yaml`, agendas, histórico das coletas, cache do `bng`,
   `known_hosts`, log das agendas e crontab. Na auditoria, dois registros simultâneos podiam quebrar a corrente de hashes.
+- **Leitura durante a gravação:** inventário, `settings.yaml` e agendas eram regravados no próprio arquivo, e uma coleta no
+  mesmo instante podia ler uma parte. Agora o arquivo é trocado de uma vez, com o mesmo dono, permissão e ACL.
+- **F5: nenhuma preferência alterada no equipamento.** Driver próprio no lugar do `modify cli preference` do Netmiko, que
+  mudava a paginação na conta do usuário. A paginação é respondida na leitura, e a conta não precisa mais de acesso ao
+  bash. **Precisa ser validado em equipamento real.**
 
 ### Segurança
 - **Allowlist como fonte única dos comandos:** o `compare configuration` passa a ser uma exceção declarada, aceita só em
