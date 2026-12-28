@@ -27,9 +27,11 @@ import re
 import shutil
 import tarfile
 import tempfile
+from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
+from .filelock import locked
 from .i18n import gettext as _
 
 MANIFEST = "MANIFEST.json"
@@ -47,6 +49,10 @@ STATE_SKIP = {"backups", "web_jobs", "web_import", SESSION_KEY, SESSION_KEY_PREV
               ".web_throttle.json.lock"}
 SECRET_PREFIXES = (".env", "state/")             # restaurados com permissão 600
 RESTORABLE = ("config/", "inventory/", "state/", "reports/", "web/config.php", ".env")
+# arquivos que outros processos leem, alteram e gravam: a restauração usa a mesma trava deles (core/filelock.py)
+SHARED = ("config/settings.yaml", "config/schedule.yaml", "inventory/devices.yaml", ".env", "state/web_users.json",
+          "state/history.json", "state/bng_cache.json", "state/settings_backups.json", "state/hostkeys.json",
+          "state/schedule_runs.jsonl", "state/web_sessions.json", "state/ssh_algos.json")
 PHP_CONFIG = "web/config.php"      # código PHP (o painel PHP faz require): só restaurado com pedido explícito
 
 
@@ -80,6 +86,8 @@ def collect(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None
         for p in sorted(base.rglob("*")):
             rel = p.relative_to(base)
             if rel.parts and rel.parts[0] in skip:
+                continue
+            if p.name.startswith(".") and p.name.endswith(".lock"):      # travas (core/filelock.py): sempre vazias
                 continue
             if p.is_file() and not p.is_symlink():
                 out.append((p, f"{arc}/{rel.as_posix()}"))
@@ -280,7 +288,8 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
                 if known_hosts is None:
                     skipped.append(n)
                 else:
-                    kh_added = merge_known_hosts(f.read_bytes(), known_hosts)
+                    with locked(known_hosts):
+                        kh_added = merge_known_hosts(f.read_bytes(), known_hosts)
                 continue
             if n.startswith("state/"):
                 dest = state_dir / n[len("state/"):]
@@ -294,13 +303,14 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
             dest.parent.mkdir(parents=True, exist_ok=True)
             secret = n.startswith(SECRET_PREFIXES)
             mode = 0o600 if secret else 0o640
-            if dest.exists():
-                with dest.open("r+b") as fh:          # mesmo arquivo: mantém dono, grupo e ACL
-                    fh.write(f.read_bytes())
-                    fh.truncate()
-            else:
-                shutil.copyfile(f, dest)
-                os.chmod(dest, mode)
+            with locked(dest, mode=mode) if n in SHARED else nullcontext():
+                if dest.exists():
+                    with dest.open("r+b") as fh:          # mesmo arquivo: mantém dono, grupo e ACL
+                        fh.write(f.read_bytes())
+                        fh.truncate()
+                else:
+                    shutil.copyfile(f, dest)
+                    os.chmod(dest, mode)
             restored.append(n)
             if progress:
                 progress(n)

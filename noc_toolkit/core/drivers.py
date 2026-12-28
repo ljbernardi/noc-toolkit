@@ -8,6 +8,7 @@ import time
 from netmiko.a10.a10_ssh import A10SSH
 from netmiko.cisco_base_connection import CiscoSSHConnection
 from netmiko.juniper.juniper import JuniperSSH
+from .connection import assert_session_command
 from .i18n import gettext as _
 
 log = logging.getLogger(__name__)
@@ -51,11 +52,11 @@ class FiberhomeOltSSH(CiscoSSHConnection):
             if not self.secret:
                 self.secret = self.password or ""
             try:
-                self.enable(cmd="enable", pattern=r"[Pp]assword|#")
+                self.enable(cmd=assert_session_command("enable", "fiberhome"), pattern=r"[Pp]assword|#")
             except Exception:  # noqa: BLE001 - segue em modo usuário (show costuma funcionar)
                 pass
         try:
-            self.send_command_timing("terminal length 0", read_timeout=10)
+            self.send_command_timing(assert_session_command("terminal length 0", "fiberhome"), read_timeout=10)
         except Exception:  # noqa: BLE001
             pass
         self.set_base_prompt(alt_prompt_terminator=">")
@@ -115,7 +116,7 @@ class A10AcosSSH(A10SSH):
             return
         last, asked_pw = "", False
         for attempt in range(1, self.enable_attempts + 1):
-            self.write_channel(self.normalize_cmd("enable"))
+            self.write_channel(self.normalize_cmd(assert_session_command("enable", "a10")))
             out = self.read_until_pattern(pattern=self._prompt_or(r"[Pp]assword:?\s*$"),
                                           read_timeout=self.enable_timeout, re_flags=re.M)
             if re.search(r"[Pp]assword:?\s*$", out, re.M):
@@ -140,7 +141,7 @@ class A10AcosSSH(A10SSH):
 
     def a10_paging(self) -> None:
         for _unused in range(2):
-            self.write_channel(self.normalize_cmd("terminal length 0"))
+            self.write_channel(self.normalize_cmd(assert_session_command("terminal length 0", "a10")))
             out = self.read_until_pattern(pattern=self._prompt_or(r"$^"), read_timeout=self.enable_timeout,
                                           re_flags=re.M)
             if not AUTHZ_FAILED.search(out):

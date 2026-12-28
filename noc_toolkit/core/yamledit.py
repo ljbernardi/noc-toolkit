@@ -12,11 +12,13 @@ import io
 import os
 import shutil
 import tempfile
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
+from .filelock import locked
 from .utils import normalize_ip
 
 
@@ -123,7 +125,16 @@ def edit_inventory(path: Path, mutate: Callable[[Any], Any], backup: bool = True
 
     in_place=True regrava o próprio arquivo (mesmo inode): mantém dono, grupo e ACL — usado no settings.yaml,
     que o painel web lê pela ACL do www-data.
+
+    A trava entre processos (core/filelock.py) cobre ler, alterar e gravar: painel, CLI e discovers não perdem a
+    alteração um do outro. Com dry_run nada é gravado nem travado.
     """
+    with nullcontext() if dry_run else locked(path):
+        return _edit(path, mutate, backup, dry_run, in_place, pre_text)
+
+
+def _edit(path: Path, mutate: Callable[[Any], Any], backup: bool, dry_run: bool, in_place: bool,
+          pre_text: Callable[[str], str] | None) -> tuple[Any, Path | None, str]:
     y = yaml_rt()
     with path.open(encoding="utf-8") as fh:
         src = fh.read()

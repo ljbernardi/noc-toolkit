@@ -10,7 +10,8 @@ despercebida. O toolkit guarda, por equipamento, o estado e o uptime de cada obj
   - estava ativo e sumiu da saída -> desapareceu (ALERTA)
   - estava inativo e agora está ativo -> recuperado (INFO)
 
-Arquivo: <general.state_dir>/history.json (permissão 600). Equipamentos com falha de
+Arquivo: <general.state_dir>/history.json (permissão 600). Quem compara e grava segura a trava entre processos do
+arquivo (core/filelock.py) do carregamento ao save(): duas coletas ao mesmo tempo não perdem o histórico uma da outra. Equipamentos com falha de
 coleta mantêm o histórico anterior.
 
 Com general.state_group (ex.: www-data), o events.jsonl é gravado com permissão 640 e esse grupo, para o

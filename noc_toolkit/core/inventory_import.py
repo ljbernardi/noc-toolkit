@@ -647,7 +647,10 @@ def ensure_inventory(path: Path) -> bool:
     """Cria um inventário vazio (permissão 640) se não existir. Retorna True se criou."""
     if path.exists():
         return False
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(NEW_INVENTORY, encoding="utf-8")
-    path.chmod(0o640)
+    from .filelock import locked
+    with locked(path, mode=0o640):
+        if path.exists():                    # outro processo criou enquanto esta esperava a trava
+            return False
+        path.write_text(NEW_INVENTORY, encoding="utf-8")
+        path.chmod(0o640)
     return True

@@ -184,6 +184,15 @@ def merge_device(device_node, discovered: list[DiscoveredPeer], today: str) -> M
 def update_inventory(path: Path, results: dict[str, list[DiscoveredPeer]], backup: bool = True,
                      dry_run: bool = False) -> tuple[list[MergeReport], Path | None, str]:
     """Aplica a descoberta no arquivo. Retorna (relatórios, caminho do backup, YAML resultante)."""
+    from contextlib import nullcontext
+
+    from ...core.filelock import locked
+    with nullcontext() if dry_run else locked(path):
+        return _update_inventory(path, results, backup, dry_run)
+
+
+def _update_inventory(path: Path, results: dict[str, list[DiscoveredPeer]], backup: bool,
+                      dry_run: bool) -> tuple[list[MergeReport], Path | None, str]:
     import io
 
     y = _yaml()

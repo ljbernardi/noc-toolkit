@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import base64
-import fcntl
 import hashlib
 import hmac
 import json
@@ -23,6 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
+from .filelock import locked
 from .models import Device
 from .sshinfo import host_lookup_key, known_hosts_files
 from .i18n import gettext as _
@@ -101,19 +101,6 @@ def load_known(ssh_cfg: dict[str, Any]):
     return keys
 
 
-@contextmanager
-def _locked(path: Path) -> Iterator[None]:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lock = path.with_name("." + path.name + ".lock")
-    fd = os.open(lock, os.O_WRONLY | os.O_CREAT, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        fcntl.flock(fd, fcntl.LOCK_UN)
-        os.close(fd)
-
-
 def _ensure(path: Path) -> None:
     if not path.parent.exists():
         path.parent.mkdir(parents=True)
@@ -124,7 +111,7 @@ def _ensure(path: Path) -> None:
 
 def append_key(ssh_cfg: dict[str, Any], name: str, key_type: str, b64: str, note: str = "") -> Path:
     path = target_file(ssh_cfg)
-    with _locked(path):
+    with locked(path):
         _ensure(path)
         text = path.read_text(encoding="utf-8", errors="replace") if path.stat().st_size else ""
         with path.open("a", encoding="utf-8") as fh:
@@ -200,7 +187,7 @@ def _save_state(state_dir: Path, data: dict[str, Any]) -> None:
 
 @contextmanager
 def _state(state_dir: Path) -> Iterator[dict[str, Any]]:
-    with _locked(_state_path(state_dir)):
+    with locked(_state_path(state_dir)):
         data = load_state(state_dir)
         yield data
         _save_state(state_dir, data)
@@ -357,7 +344,7 @@ def replace(device: Device, ssh_cfg: dict[str, Any], state_dir: Path, expected_b
     removed = 0
     for f in known_hosts_files(ssh_cfg):
         if f.is_file() and os.access(f, os.W_OK):
-            with _locked(f):
+            with locked(f):
                 removed += remove_host(f, name)
     via = getattr(device, "jump_host", "") if settings is not None else ""
     path = append_key(ssh_cfg, name, got["type"], got["b64"],

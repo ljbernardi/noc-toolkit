@@ -49,7 +49,8 @@ noc-toolkit [global options] <command> [command options] [filters]
 "Read-only" is enforced in the code: before sending, each command must be `show`/`display`/`dir` or
 `compare configuration`, with at most two filter pipes (`include`, `exclude`, `section`, `no-more`, `display
 xml/json/set`...). A command with `;` or any control character (`\r`, line break, tab, Ctrl-C) is blocked
-and never reaches the device.
+and never reaches the device. `compare configuration` is the only exception and is valid only on Huawei VRP. The commands
+that prepare the session (turning paging off, `enable`, A10 partition) also come from a closed list per platform.
 
 | Command | What it does | Connects to devices? | Changes files? |
 |---|---|---|---|
@@ -2339,6 +2340,9 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
   - **PDF as root is refused** (Chromium only opens as root without the sandbox): run the panel/CLI with the installation
     user, or `general.pdf_allow_root: true` at your own risk.
   - `.env` written with a lock and atomically (new file + rename, same owner and 600).
+  - Panel users, inventory, settings, schedules, history, `known_hosts`, audit log and crontab are also changed under a
+    lock between processes: panel, collections, cron and CLI running together do not erase each other's changes. The
+    `.<name>.lock` files next to them are empty and are not included in the backup.
   - Locks of the schedules, the automatic backup and the restore test in `state/locks/` (before in `/tmp`, where
     another server user could hold the lock); the PHP panel uses its own temporary folder (0700).
   - **SSH algorithms with SHA-1** (kex `diffie-hellman-group1/14-sha1`, `group-exchange-sha1`, host key/signature
