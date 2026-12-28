@@ -221,7 +221,7 @@ p.small a,.mono{overflow-wrap:anywhere}
 </section>
 {% endif %}
 </main>
-<footer>{% if header %}{{ header }} · {% endif %}{{ _("NOC Automation Toolkit v{version} · relatório somente leitura gerado automaticamente · <a href=\"https://bernardi.inf.br\" rel=\"noopener\" target=\"_blank\" style=\"color:inherit\">bernardi.inf.br</a>", version=version) }}</footer>
+<footer>{% if header %}{{ header }} · {% endif %}{{ _("NOC Automation Toolkit v{version} · relatório somente leitura gerado automaticamente · <a href=\"https://bernardi.inf.br\" rel=\"noopener\" target=\"_blank\" style=\"color:inherit\">bernardi.inf.br</a>", version=version) }} · <a href="{{ author_url }}" rel="noopener" target="_blank" style="color:inherit">{{ author }}</a></footer>
 {% block scripts %}{% endblock %}
 <script>
 /* cards: a coluna fica no mínimo da largura do maior número (+ padding); cards que não cabem vão para a linha de baixo */
