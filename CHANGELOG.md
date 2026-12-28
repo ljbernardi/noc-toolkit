@@ -16,6 +16,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
 - [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
 
+### Alterado
+- **Autor no rodapé dos relatórios e do painel PHP:** Lucas José Bernardi, com link, ao lado de bernardi.inf.br. Vale para
+  os relatórios novos; os já gravados não mudam.
+
 ---
 
 ## [1.21.0] - 2026-12-28

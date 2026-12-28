@@ -1226,7 +1226,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
 </dialog>
 <?php endif; ?>
 </main>
-<footer><?= h($config['title']) ?> · NOC Automation Toolkit v<?= VERSION ?> · <?= h(t('painel de leitura (não altera os relatórios)')) ?> · <?= h($dir ?? '') ?> · <a href="https://bernardi.inf.br" rel="noopener" target="_blank" style="color:inherit">bernardi.inf.br</a></footer>
+<footer><?= h($config['title']) ?> · NOC Automation Toolkit v<?= VERSION ?> · <?= h(t('painel de leitura (não altera os relatórios)')) ?> · <?= h($dir ?? '') ?> · <a href="https://bernardi.inf.br" rel="noopener" target="_blank" style="color:inherit">bernardi.inf.br</a> · <a href="https://carreira.bernardi.inf.br/" rel="noopener" target="_blank" style="color:inherit">Lucas José Bernardi</a></footer>
 <script>
 (function(){
   const q = document.getElementById('q'), mod = document.getElementById('mod'), st = document.getElementById('st');
