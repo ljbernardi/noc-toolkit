@@ -16,6 +16,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
 - [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
 
+### Adicionado
+- **Tela Sobre no painel** (`/sobre`, link no rodapé): versão, autor (Lucas José Bernardi) e código-fonte. O autor também
+  entra nos metadados do pacote e no README.
+
 ---
 
 ## [1.20.2] - 2026-12-28

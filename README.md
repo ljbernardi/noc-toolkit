@@ -27,7 +27,7 @@ Detalhes de arquitetura e segurança: [docs/ARQUITETURA.md](docs/ARQUITETURA.md)
 Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/COMANDOS.md) (inglês: [docs/COMANDOS.en.md](docs/COMANDOS.en.md)).
 Dúvidas recorrentes da operação: [15. Perguntas frequentes](#15-perguntas-frequentes).
 
-Projeto de [bernardi.inf.br](https://bernardi.inf.br). O nome do provedor e do setor que usam o toolkit é
+Autor: [Lucas José Bernardi](https://carreira.bernardi.inf.br/). Projeto de [bernardi.inf.br](https://bernardi.inf.br). O nome do provedor e do setor que usam o toolkit é
 configurado em `general.organization` e `general.department` (ver seção 3).
 
 ## Sumário

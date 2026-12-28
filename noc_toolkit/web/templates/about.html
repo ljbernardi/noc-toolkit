@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}{{ _("Sobre") }}{% endblock %}
+{% block head %}<style>
+.about{display:grid;grid-template-columns:max-content 1fr;gap:10px 20px;margin:0}.about dt{color:var(--muted)}.about dd{margin:0;overflow-wrap:anywhere}
+</style>{% endblock %}
+{% block body %}
+<h1>{{ _("Sobre") }}</h1>
+<div class="card" style="max-width:640px">
+<dl class="about">
+  <dt>{{ _("Projeto") }}</dt><dd>{{ _("NOC Automation Toolkit") }}</dd>
+  <dt>{{ _("Versão") }}</dt><dd>{{ version }}</dd>
+  <dt>{{ _("Autor") }}</dt><dd><a href="{{ author_url }}" rel="noopener" target="_blank">{{ author }}</a></dd>
+  <dt>{{ _("Código-fonte") }}</dt><dd><a href="{{ repo_url }}" rel="noopener" target="_blank">{{ repo_url|replace("https://", "") }}</a></dd>
+</dl>
+</div>
+{% endblock %}

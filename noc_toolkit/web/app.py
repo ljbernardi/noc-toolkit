@@ -1258,6 +1258,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             body, heads = Markup(_("<div class=\"flash error\">Manual não encontrado: {exc}</div>", exc=escape(str(exc)))), []  # texto escapado  # nosec B704
         return render_template("manual.html", body=body, heads=[h for h in heads if h[0] == 2])
 
+    @app.get("/sobre")
+    def about_page():
+        """Versão, autor e repositório do toolkit, para qualquer usuário logado."""
+        from .. import AUTHOR_URL, REPO_URL, __author__
+        return render_template("about.html", author=__author__, author_url=AUTHOR_URL, repo_url=REPO_URL)
+
     @app.get("/manual.pdf")
     def manual_pdf():
         """Manual em PDF (Chromium do servidor), com a identificação da empresa no topo."""
