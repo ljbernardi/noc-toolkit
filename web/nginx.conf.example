@@ -4,8 +4,9 @@
 # Painel de relatórios do NOC Automation Toolkit: só o index.php é publicado; os relatórios
 # são entregues por ele (/?view=arquivo.html), então a pasta reports/ não fica exposta.
 #
-# Socket do PHP-FPM (confira com: ls /run/php/):
-#   Debian 13 (trixie): php8.4-fpm.sock · Debian 12 (bookworm): php8.2-fpm.sock · Ubuntu 24.04: php8.3-fpm.sock
+# Socket do PHP-FPM (confira com: ls -l /run/php/):
+#   Debian/Ubuntu: php-fpm.sock, link que o pacote do PHP-FPM mantém para a versão em uso (a mais nova, se houver mais
+#   de uma). Continua valendo ao trocar de versão (8.5, 8.6...). Para fixar uma: php8.5-fpm.sock.
 #   Fedora/RHEL: /run/php-fpm/www.sock — e troque "include snippets/fastcgi-php.conf;" por "include fastcgi_params;"
 server {
     listen 80;
@@ -34,7 +35,7 @@ server {
     location = / {
         include snippets/fastcgi-php.conf;
         fastcgi_param SCRIPT_FILENAME $document_root/index.php;
-        fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+        fastcgi_pass unix:/run/php/php-fpm.sock;
     }
 
     # Bloqueia acesso direto a qualquer arquivo PHP (index.php, config.php, exemplos)

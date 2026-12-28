@@ -17,7 +17,8 @@
 #      usuário do PHP-FPM e, rodando como root, uma geração real como ele (executive-report --days 1, num
 #      temporário apagado em seguida; só lê o histórico, não acessa a rede).
 # Saída: uma linha por item (OK / AVISO / ERRO). Código 0 sem erros, 1 com erro.
-# Caminhos alternativos (testes): PHP_ETC (padrão /etc/php), NGINX_SITES (padrão /etc/nginx/sites-enabled).
+# Caminhos alternativos (testes): PHP_ETC (padrão /etc/php), PHP_RUN (padrão /run/php),
+# NGINX_SITES (padrão /etc/nginx/sites-enabled).
 set -uo pipefail
 
 DIR=""
@@ -33,6 +34,7 @@ done
 [ -n "$DIR" ] || DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 PHP_ETC=${PHP_ETC:-/etc/php}
 NGINX_SITES=${NGINX_SITES:-/etc/nginx/sites-enabled}
+PHP_RUN=${PHP_RUN:-/run/php}
 
 errors=0
 fpm_vers=""
@@ -194,20 +196,26 @@ fi
   || warn "sem web/config.php — usando os padrões (cp web/config.example.php web/config.php)"
 site=$(grep -lsF "$DIR/web" "$NGINX_SITES"/* 2>/dev/null | head -1)
 last_ver=$(printf '%s\n' $fpm_vers | sort -V | tail -1)
+# php-fpm.sock (Debian/Ubuntu) aponta para a versão em uso e sobrevive à troca de versão; sem ele, o da instalada
+good_sock=php-fpm.sock
+[ -S "$PHP_RUN/$good_sock" ] || [ -z "$last_ver" ] || good_sock="php$last_ver-fpm.sock"
 if [ -z "$site" ]; then
   warn "nenhum site do nginx em $NGINX_SITES aponta para $DIR/web — para criar a partir do modelo:"
-  printf '         %s\n' "sudo sed -e 's#/opt/noc-toolkit/web#$DIR/web#'${last_ver:+ -e \"s#php[0-9.]*-fpm.sock#php$last_ver-fpm.sock#\"} $DIR/web/nginx.conf.example | sudo tee /etc/nginx/sites-available/noc-toolkit >/dev/null" \
+  printf '         %s\n' "sudo sed -e 's#/opt/noc-toolkit/web#$DIR/web#' -e 's#unix:/run/php/php[0-9.]*-fpm.sock#unix:$PHP_RUN/$good_sock#' $DIR/web/nginx.conf.example | sudo tee /etc/nginx/sites-available/noc-toolkit >/dev/null" \
     "sudo ln -s /etc/nginx/sites-available/noc-toolkit /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx" \
     "(ajuste o server_name no arquivo)"
 else
   sock=$(grep -oE 'fastcgi_pass\s+unix:[^;]+' "$site" | head -1 | sed 's/.*unix://')
   sver=$(printf '%s' "$sock" | grep -oE 'php[0-9]+\.[0-9]+' | head -1 | sed 's/php//')
   if [ -n "$sver" ] && [ -n "$fpm_vers" ] && ! printf '%s\n' $fpm_vers | grep -qx "$sver"; then
-    err "nginx ($site) usa o PHP $sver ($sock), mas o PHP-FPM instalado é$fpm_vers — troque para: fastcgi_pass unix:/run/php/php$last_ver-fpm.sock;"
+    err "nginx ($site) usa o PHP $sver ($sock), mas o PHP-FPM instalado é$fpm_vers — troque para: fastcgi_pass unix:$PHP_RUN/$good_sock;"
   elif [ -n "$sock" ] && [ ! -S "$sock" ]; then
-    err "nginx ($site) usa $sock, que não existe — ajuste fastcgi_pass (ls /run/php/)"
+    fix="ajuste fastcgi_pass (ls $PHP_RUN/)"      # ex.: versão antiga removida, com /etc/php/<versão> ainda no disco
+    [ -S "$PHP_RUN/$good_sock" ] && fix="troque para: fastcgi_pass unix:$PHP_RUN/$good_sock;"
+    err "nginx ($site) usa $sock, que não existe — $fix"
   else
-    ok "nginx: $site${sock:+ → $sock}"
+    real=$(readlink -f "$sock" 2>/dev/null || true)
+    ok "nginx: $site${sock:+ → $sock}$([ -n "$real" ] && [ "$real" != "$sock" ] && printf ' (%s)' "$(basename "$real")")"
   fi
 fi
 

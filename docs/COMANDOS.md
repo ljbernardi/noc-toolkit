@@ -3061,7 +3061,7 @@ variáveis `NOC_TOOLKIT_SETTINGS` e `NOC_TOOLKIT_INVENTORY`), por isso rode de `
 
 O `main` só aceita alterações por **pull request com o CI verde** (verificação "CI ok", que só passa se os testes
 passarem em todas as versões do Python **e** o painel e os scripts passarem no PHP/bash do Debian 12 e 13 — job
-`panel-debian`, em contêiner, com o `php-cli` do Debian sem extensões extras, como nos servidores). Push direto no `main` é recusado, inclusive para administradores.
+`panel-debian`, em contêiner, com o `php-cli` do Debian sem extensões extras, como nos servidores — e do PHP 8.5 e 8.6, job `panel-php`). Push direto no `main` é recusado, inclusive para administradores.
 
 ```bash
 git switch -c minha-alteracao

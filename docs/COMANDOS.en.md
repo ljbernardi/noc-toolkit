@@ -3060,7 +3060,7 @@ The tool looks for `config/settings.yaml` and `inventory/devices.yaml` starting 
 
 `main` only accepts changes through a **pull request with green CI** (the "CI ok" check, which only passes if the tests
 pass on all Python versions **and** the panel and scripts pass on the PHP/bash of Debian 12 and 13 — the
-`panel-debian` job, in a container, with Debian's `php-cli` without extra extensions, as on the servers). A direct push to `main` is refused, even for administrators.
+`panel-debian` job, in a container, with Debian's `php-cli` without extra extensions, as on the servers — and on PHP 8.5 and 8.6, the `panel-php` job). A direct push to `main` is refused, even for administrators.
 
 ```bash
 git switch -c my-change

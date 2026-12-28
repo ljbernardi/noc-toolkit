@@ -28,7 +28,7 @@ def run(tmp: Path, ini: str, pool: str = "", sock: str | None = None, user: str 
         (sites / "noc").write_text(f"server {{ root {inst}/web; location ~ \\.php$ {{ fastcgi_pass unix:{s}; }} }}\n")
     if config is not None:
         (inst / "web" / "config.php").write_text(config)
-    env = dict(os.environ, PHP_ETC=str(tmp / "php"), NGINX_SITES=str(sites))
+    env = dict(os.environ, PHP_ETC=str(tmp / "php"), NGINX_SITES=str(sites), PHP_RUN=str(tmp / "run"))
     return subprocess.run(["bash", str(SCRIPT), "--dir", str(inst), "--user", user], env=env, capture_output=True, text=True,
                           timeout=120)
 
@@ -153,18 +153,39 @@ def test_reports_missing_hint(tmp_path):
     r = run(tmp_path, "disable_functions =\n", user="nobody-x")
     shutil.rmtree(inst / "reports")
     r = subprocess.run(["bash", str(SCRIPT), "--dir", str(inst), "--user", "nobody-x"], capture_output=True, text=True,
-                       env=dict(os.environ, PHP_ETC=str(tmp_path / "php"), NGINX_SITES=str(tmp_path / "sites")))
+                       env=dict(os.environ, PHP_ETC=str(tmp_path / "php"), NGINX_SITES=str(tmp_path / "sites"),
+                                PHP_RUN=str(tmp_path / "run")))
     assert f"mkdir -p {inst}/reports" in r.stdout and "general.output_dir" in r.stdout
 
 
 def test_nginx_php_version_mismatch_and_missing_site(tmp_path):
     r = run(tmp_path, "disable_functions =\n", sock="/run/php/php8.5-fpm.sock", user="nobody-x")
     assert "usa o PHP 8.5 (/run/php/php8.5-fpm.sock), mas o PHP-FPM instalado é 8.4" in r.stdout
-    assert "fastcgi_pass unix:/run/php/php8.4-fpm.sock;" in r.stdout and r.returncode == 1
+    assert f"fastcgi_pass unix:{tmp_path}/run/php8.4-fpm.sock;" in r.stdout and r.returncode == 1
     r2 = run(tmp_path / "b", "disable_functions =\n", site=False, user="nobody-x")
     inst = tmp_path / "b" / "inst"
     assert f"s#/opt/noc-toolkit/web#{inst}/web#" in r2.stdout and "php8.4-fpm.sock" in r2.stdout
     assert "sudo nginx -t" in r2.stdout
+
+
+def test_versionless_socket_follows_php_upgrade(tmp_path):
+    """php-fpm.sock (link do Debian/Ubuntu para a versão em uso): é o indicado e mostra para qual versão aponta."""
+    import socket
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    with socket.socket(socket.AF_UNIX) as srv:
+        srv.bind(str(run_dir / "php8.6-fpm.sock"))
+        (run_dir / "php-fpm.sock").symlink_to(run_dir / "php8.6-fpm.sock")
+        ok = run(tmp_path, "disable_functions =\n", sock=str(run_dir / "php-fpm.sock"), user="nobody-x")
+        assert f"→ {run_dir}/php-fpm.sock (php8.6-fpm.sock)" in ok.stdout, ok.stdout
+        # site preso ao 8.4, já removido, com /etc/php/8.4 ainda no disco
+        env = dict(os.environ, PHP_ETC=str(tmp_path / "php"), NGINX_SITES=str(tmp_path / "sites"), PHP_RUN=str(run_dir))
+        site = tmp_path / "sites" / "noc"
+        site.write_text(site.read_text().replace("run/php-fpm.sock", "run/php8.4-fpm.sock"))
+        old = subprocess.run(["bash", str(SCRIPT), "--dir", str(tmp_path / "inst"), "--user", "nobody-x"], env=env,
+                             capture_output=True, text=True, timeout=120)
+        assert old.returncode == 1 and "php8.4-fpm.sock, que não existe" in old.stdout
+        assert f"troque para: fastcgi_pass unix:{run_dir}/php-fpm.sock;" in old.stdout
 
 
 def test_pdf_prefers_deb_over_snap(tmp_path, monkeypatch):

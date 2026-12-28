@@ -84,7 +84,8 @@ def _diagnose(tmp_path: Path):
     (tmp_path / "php" / "8.5" / "fpm").mkdir(parents=True)
     (tmp_path / "php" / "8.5" / "fpm" / "php.ini").write_text("")
     (tmp_path / "sites").mkdir()
-    env = dict(os.environ, PHP_ETC=str(tmp_path / "php"), NGINX_SITES=str(tmp_path / "sites"))
+    env = dict(os.environ, PHP_ETC=str(tmp_path / "php"), NGINX_SITES=str(tmp_path / "sites"),
+               PHP_RUN=str(tmp_path / "run"))
     r = subprocess.run(["bash", str(ROOT / "scripts" / "check_panel.sh"), "--dir", str(inst)], env=env,
                        capture_output=True, text=True, timeout=120)
     assert f"diagnóstico de {ev}:" in r.stdout and "#effective:---" in r.stdout

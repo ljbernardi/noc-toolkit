@@ -56,6 +56,7 @@ PHP_ETC=${PHP_ETC:-/etc/php}
 NGINX_AVAIL=${NGINX_AVAIL:-/etc/nginx/sites-available}
 NGINX_SITES=${NGINX_SITES:-/etc/nginx/sites-enabled}
 SITE_NAME=${SITE_NAME:-noc-toolkit}
+PHP_RUN=${PHP_RUN:-/run/php}
 
 if [ "$DRY" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then
   echo "Rode como root: sudo $0 $*   (ou --dry-run para só ver o que seria feito)" >&2
@@ -253,8 +254,11 @@ else
   else
     [ -n "$SERVER_NAME" ] || SERVER_NAME=$(hostname -f 2>/dev/null || hostname)
     sedx=(-e "s#root /opt/noc-toolkit/web;#root $DIR/web;#" -e "s#server_name noc-relatorios.local;#server_name $SERVER_NAME;#")
-    [ -n "$ver" ] && sedx+=(-e "s#unix:/run/php/php[0-9.]*-fpm.sock#unix:/run/php/php$ver-fpm.sock#")
-    printf '  + sed (root %s/web, server_name %s, php%s-fpm.sock) web/nginx.conf.example > %s\n' "$DIR" "$SERVER_NAME" "${ver:-?}" "$target"
+    # php-fpm.sock (Debian/Ubuntu) aponta para a versão em uso e sobrevive à troca de versão; sem ele, o da instalada
+    sock=php-fpm.sock
+    [ -S "$PHP_RUN/$sock" ] || [ -z "$ver" ] || sock="php$ver-fpm.sock"
+    sedx+=(-e "s#unix:/run/php/php[0-9.]*-fpm.sock#unix:$PHP_RUN/$sock#")
+    printf '  + sed (root %s/web, server_name %s, %s) web/nginx.conf.example > %s\n' "$DIR" "$SERVER_NAME" "$sock" "$target"
     [ "$DRY" -eq 1 ] || sed "${sedx[@]}" "$DIR/web/nginx.conf.example" > "$target"
     [ -e "$NGINX_SITES/$SITE_NAME" ] || run ln -s "$target" "$NGINX_SITES/$SITE_NAME"
     if [ -e "$NGINX_SITES/default" ]; then

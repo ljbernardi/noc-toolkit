@@ -21,7 +21,7 @@ PW = "senha-de-cifra-longa-123"
 def test_ci_runs_security_job():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert re.search(r"^  security:", ci, re.M) and "bash scripts/security_check.sh" in ci
-    assert "needs: [test, panel-debian, layout, security]" in ci and 'needs.security.result }}" = success' in ci
+    assert "needs: [test, panel-debian, panel-php, layout, security]" in ci and 'needs.security.result }}" = success' in ci
     sh = (ROOT / "scripts" / "security_check.sh").read_text()
     assert "bandit -q -r noc_toolkit -ll -ii" in sh and "pip-audit -r requirements.lock" in sh
     # toda exceção do pip-audit tem justificativa logo acima
