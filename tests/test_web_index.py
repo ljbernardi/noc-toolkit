@@ -333,3 +333,47 @@ def test_status_is_read_past_embedded_logo_and_fonts(tmp_path):
         f"<style>/*{'x' * 200_000}*/</style><h1>BGP</h1>"
         '<div class="banner critical">Status geral: X — resumo longe</div><h2>y</h2>', encoding="utf-8")
     assert "resumo longe" in php('include "web/index.php";', rep)
+
+
+def test_no_php_deprecations(tmp_path):
+    """Nenhuma descontinuação do PHP instalado nos caminhos do painel: as de hoje viram erro numa versão futura."""
+    rep = tmp_path / "r"
+    rep.mkdir()
+    make_reports(rep)
+    exe = _fake_chrome(tmp_path)
+    tk = tmp_path / "fake-toolkit"
+    tk.write_text('#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && o=$2; shift; done\n'
+                  'echo "<h1>Executivo</h1>" > "$o/executivo_quedas_20261201-20261207_20261207_080000.html"\n')
+    tk.chmod(0o755)
+    rel = "bgp_health_20261206_083000"
+    post = '$_SERVER["REQUEST_METHOD"]="POST"; $_SERVER["HTTP_HOST"]="p"; $_SERVER["HTTP_ORIGIN"]="http://p"; '
+    cases = {
+        "lista": ("", "bgp_health"),
+        "tv": ('$_GET["tv"]="1";', "Últimos relatórios"),
+        "en": ('putenv("NOC_LANG=en");', "bgp_health"),
+        "view": (f'$_GET["view"]="{rel}.html";', "BGP Health Check"),
+        "json": (f'$_GET["json"]="{rel}.json";', "{}"),
+        "nul": (f'$_GET["view"]="{rel}\\0.html";', "não encontrado"),
+        "font": ('$_GET["font"]="open-runde-400";', ""),
+        "pdf": (post + f'$_SERVER["HTTP_X_NOC_PDF"]="1"; $_GET["pdfgen"]="{rel}.html"; $_POST["name"]="x";', "%PDF"),
+        "exec": (post + '$_SERVER["HTTP_X_NOC_EXEC"]="1"; $_GET["execgen"]="1";', "Executivo"),
+    }
+    env = dict(os.environ, NOC_REPORTS_DIR=str(rep), NOC_PDF_GENERATE="1", NOC_EXEC_GENERATE="1", NOC_LANG="",
+               NOC_PDF_BROWSER=str(exe), NOC_TOOLKIT_DIR=str(tmp_path), NOC_TOOLKIT_BIN=str(tk))
+    for name, (code, want) in cases.items():
+        r = subprocess.run(["php", "-n", "-d", "error_reporting=-1", "-d", "display_errors=stderr", "-r",
+                            code + 'include "web/index.php";'], cwd=ROOT, env=env, capture_output=True, timeout=30)
+        err = r.stderr.decode()
+        assert r.returncode == 0 and not err.strip(), f"{name}: {err}"
+        assert want in r.stdout.decode(errors="replace"), name
+
+
+def test_deprecation_does_not_abort_generation(tmp_path):
+    """Descontinuação de um PHP mais novo só vai para o log; os outros avisos continuam interrompendo a geração."""
+    code = ('ob_start(); include "web/index.php"; ob_end_clean(); set_error_handler("gen_error_handler"); '
+            'trigger_error("antiga", E_USER_DEPRECATED); echo "seguiu;"; '
+            'try { trigger_error("grave", E_USER_WARNING); } catch (ErrorException $e) { echo $e->getMessage(); }')
+    r = subprocess.run(["php", "-n", "-d", "error_reporting=-1", "-r", code], cwd=ROOT, capture_output=True, text=True,
+                       env=dict(os.environ, NOC_REPORTS_DIR=str(tmp_path)), timeout=30)
+    assert r.stdout == "seguiu;grave", r.stdout + r.stderr
+    assert "noc-toolkit: antiga" in r.stderr

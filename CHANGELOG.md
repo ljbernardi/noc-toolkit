@@ -11,6 +11,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Planejado — aplicar ao fim da validação do IPv6 no `bng`
+- [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
+- [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
+- [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
+
+---
+
+## [1.20.2] - 2026-12-28
+
 ### Corrigido
 - **Limite de coletas simultâneas do painel:** dois pedidos ao mesmo tempo podiam passar das 2 coletas. Checar e reservar
   a vaga agora é uma operação só, que vale também entre processos.
@@ -25,14 +34,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
   mudava a paginação na conta do usuário. A paginação é respondida na leitura, e a conta não precisa mais de acesso ao
   bash. **Precisa ser validado em equipamento real.**
 
+### Compatibilidade
+- **Painel PHP (modo A) no PHP 8.5 e superiores:** testado no 8.5 e no 8.6, que entram na CI. O exemplo do nginx e o
+  `install_panel.sh` usam `/run/php/php-fpm.sock`, que acompanha a versão instalada, em vez do socket de uma versão. O
+  `check_panel.sh` mostra para qual versão ele aponta. Site já existente não é alterado: troque o `fastcgi_pass` (README).
+- *Gerar PDF* e *Gerar relatório executivo* não param mais por função descontinuada numa versão nova do PHP: o aviso vai
+  só para o log do PHP-FPM.
+
 ### Segurança
 - **Allowlist como fonte única dos comandos:** o `compare configuration` passa a ser uma exceção declarada, aceita só em
   Huawei VRP. Os comandos que preparam a sessão têm lista fechada por plataforma, e um teste confere os que o Netmiko envia.
-
-### Planejado — aplicar ao fim da validação do IPv6 no `bng`
-- [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
-- [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
-- [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
 
 ---
 
