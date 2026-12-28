@@ -39,7 +39,7 @@ Language: the panel is available in Portuguese (Brazil) and English. Each user p
 
 Help in the panel: the **?** button next to each screen's title opens the section of this manual about it. In the **Manual** menu, the search field shows only the sections with all the typed words (Enter goes to the first match, Esc clears) and **Export PDF** downloads the whole manual for printing or training.
 
-The **About** link, in the footer of every screen, shows the installed version, the project's author and the source code address.
+The **About** link, in the footer of every screen, shows the installed version, the project's author, the license and the source code address.
 
 Lost the 2FA phone: ask an administrator for **Reset 2FA** in Settings → Users. You enroll the app again on the next login.
 

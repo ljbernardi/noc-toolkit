@@ -1260,9 +1260,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     @app.get("/sobre")
     def about_page():
-        """Versão, autor e repositório do toolkit, para qualquer usuário logado."""
-        from .. import AUTHOR_URL, REPO_URL, __author__
-        return render_template("about.html", author=__author__, author_url=AUTHOR_URL, repo_url=REPO_URL)
+        """Versão, autor, licença e repositório do toolkit, para qualquer usuário logado."""
+        from .. import AUTHOR_URL, LICENSE_NAME, LICENSE_URL, REPO_URL, __author__
+        return render_template("about.html", author=__author__, author_url=AUTHOR_URL, repo_url=REPO_URL,
+                               license_name=LICENSE_NAME, license_url=LICENSE_URL)
 
     @app.get("/manual.pdf")
     def manual_pdf():

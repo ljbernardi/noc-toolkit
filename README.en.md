@@ -27,7 +27,8 @@ Architecture and security details: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 Full reference of commands, options and examples: [docs/COMANDOS.en.md](docs/COMANDOS.en.md) (Portuguese: [docs/COMANDOS.md](docs/COMANDOS.md)).
 Recurring operational questions: [15. FAQ](#15-faq).
 
-Author: [Lucas José Bernardi](https://carreira.bernardi.inf.br/). A [bernardi.inf.br](https://bernardi.inf.br) project. The name of the provider and the department that use the toolkit is
+Author: [Lucas José Bernardi](https://carreira.bernardi.inf.br/). License: [Apache-2.0](LICENSE) (authorship notices in [NOTICE](NOTICE)).
+A [bernardi.inf.br](https://bernardi.inf.br) project. The name of the provider and the department that use the toolkit is
 set in `general.organization` and `general.department` (see section 3).
 
 ## Contents

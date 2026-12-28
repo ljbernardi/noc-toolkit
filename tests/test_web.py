@@ -1931,6 +1931,7 @@ def test_about_page(inst):
     html = c.get("/sobre").get_data(as_text=True)
     assert '<a href="https://carreira.bernardi.inf.br/" rel="noopener" target="_blank">Lucas José Bernardi</a>' in html
     assert 'href="https://github.com/ljbernardi/noc-toolkit"' in html
+    assert 'href="https://github.com/ljbernardi/noc-toolkit/blob/main/LICENSE"' in html and ">Apache-2.0</a>" in html
 
 
 def test_manual_render_escapes():
