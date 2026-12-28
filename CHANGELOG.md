@@ -11,6 +11,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Planejado — aplicar ao fim da validação do IPv6 no `bng`
+- [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
+- [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
+- [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
+
+---
+
+## [1.20.2] - 2026-12-28
+
 ### Corrigido
 - **Limite de coletas simultâneas do painel:** dois pedidos ao mesmo tempo podiam passar das 2 coletas. Checar e reservar
   a vaga agora é uma operação só, que vale também entre processos.
@@ -35,11 +44,6 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 ### Segurança
 - **Allowlist como fonte única dos comandos:** o `compare configuration` passa a ser uma exceção declarada, aceita só em
   Huawei VRP. Os comandos que preparam a sessão têm lista fechada por plataforma, e um teste confere os que o Netmiko envia.
-
-### Planejado — aplicar ao fim da validação do IPv6 no `bng`
-- [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
-- [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
-- [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
 
 ---
 
