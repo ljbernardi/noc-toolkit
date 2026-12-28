@@ -18,6 +18,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.21.0] - 2026-12-28
+
+### Adicionado
+- **Tela Sobre no painel** (`/sobre`, link no rodapé): versão, autor (Lucas José Bernardi), licença e código-fonte. O autor também
+  entra nos metadados do pacote e no README.
+- **Licença Apache-2.0:** arquivos `LICENSE` e `NOTICE`, incluídos no `.whl` e no `arquivos.tar.gz` da release. As fontes
+  do pacote continuam na SIL Open Font License.
+
+---
+
 ## [1.20.2] - 2026-12-28
 
 ### Corrigido

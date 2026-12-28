@@ -39,6 +39,8 @@ Idioma: o painel está em português (Brasil) e inglês. Cada usuário escolhe o
 
 Ajuda no painel: o botão **?** ao lado do título de cada tela abre a seção deste manual sobre ela. No menu **Manual**, o campo de busca mostra só as seções com todas as palavras digitadas (Enter vai para a primeira ocorrência, Esc limpa) e **Exportar PDF** baixa o manual inteiro para impressão ou treinamento.
 
+O link **Sobre**, no rodapé de cada tela, mostra a versão instalada, o autor do projeto, a licença e o endereço do código-fonte.
+
 Perdeu o celular do 2FA: peça a um administrador **Redefinir 2FA** em Configurações → Usuários. Você cadastra o aplicativo de novo no próximo login.
 
 ## 2. Rotina do turno

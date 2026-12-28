@@ -312,7 +312,7 @@ sudo systemctl restart noc-toolkit-web</pre>{{ _("<span class=\"small muted\">S�
 {% if help_anchor %}<a class="helpq" href="{{ url_for('manual_page') }}#{{ help_anchor }}" title="{{ _s("Ajuda desta tela no manual") }}" aria-label="{{ _s("Ajuda desta tela no manual") }}">?</a>{% endif %}
 {% block body %}{% endblock %}
 </main>
-<footer>{{ _("{header} · NOC Automation Toolkit v{version} · <a href=\"https://bernardi.inf.br\" rel=\"noopener\" target=\"_blank\">bernardi.inf.br</a>", header=ident.header, version=version) }}</footer>
+<footer>{{ _("{header} · NOC Automation Toolkit v{version} · <a href=\"https://bernardi.inf.br\" rel=\"noopener\" target=\"_blank\">bernardi.inf.br</a>", header=ident.header, version=version) }}{% if me %} · <a href="{{ url_for('about_page') }}"{% if request.endpoint == 'about_page' %} aria-current="page"{% endif %}>{{ _("Sobre") }}</a>{% endif %}</footer>
 <script src="{{ url_for('app_js', l=html_lang().replace('-', '_')) }}"></script>
 </body>
 </html>

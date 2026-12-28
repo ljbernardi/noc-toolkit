@@ -1921,6 +1921,19 @@ def test_manual_page(inst):
     assert "<script" not in html.split("<article", 1)[1].split("</article>", 1)[0]
 
 
+def test_about_page(inst):
+    _, app = inst
+    anon = app.test_client()
+    assert anon.get("/sobre").status_code == 302                        # exige login
+    assert 'href="/sobre"' not in anon.get("/login").get_data(as_text=True)
+    c = login(app, "leitor", READ_PW)
+    assert '<a href="/sobre">Sobre</a>' in c.get("/manual").get_data(as_text=True)
+    html = c.get("/sobre").get_data(as_text=True)
+    assert '<a href="https://carreira.bernardi.inf.br/" rel="noopener" target="_blank">Lucas José Bernardi</a>' in html
+    assert 'href="https://github.com/ljbernardi/noc-toolkit"' in html
+    assert 'href="https://github.com/ljbernardi/noc-toolkit/blob/main/LICENSE"' in html and ">Apache-2.0</a>" in html
+
+
 def test_manual_render_escapes():
     from noc_toolkit.web import manual
     body, heads = manual.render("## 2. Início: X\n\nTexto **b** `<x>` [l](javascript:alert(1)) <script>\n")

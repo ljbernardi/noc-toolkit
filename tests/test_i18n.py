@@ -103,7 +103,7 @@ def test_pages_render_in_english(inst):
     pt_words = re.compile(r"\b(Gravar|Apagar|Equipamentos|Configurações|Usuários|Relatórios|Coletas|Senha)\b")
     for url in ("/", "/coletas", "/equipamentos", "/relatorios", "/credenciais", "/jump-hosts", "/usuarios",
                 "/grupos", "/backup", "/firewall", "/agendas", "/auditoria", "/conta", "/equipamentos/ssh-sha1",
-                "/host-keys", "/desempenho", "/identificacao", "/manual"):
+                "/host-keys", "/desempenho", "/identificacao", "/manual", "/sobre"):
         r = c.get(url)
         assert r.status_code == 200, url
         text = re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", r.get_data(as_text=True), flags=re.S)
