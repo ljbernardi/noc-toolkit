@@ -1,4 +1,5 @@
 """Peers BGP sem descrição (INFO) e interfaces ativas sem descrição (ALERTA): coleta, avaliação, relatório e painel."""
+import os
 from datetime import datetime
 
 import pytest
@@ -145,7 +146,7 @@ def test_panel_cards(tmp_path):
     main(["environment", "--demo", "-q", "-o", str(tmp_path)])
     root = Path(__file__).resolve().parents[1]
     out = subprocess.run(["php", "-r", 'include "web/index.php";'], cwd=root, capture_output=True, text=True,
-                         env={"NOC_REPORTS_DIR": str(tmp_path), "PATH": "/usr/bin:/bin"}).stdout
+                         env={"NOC_REPORTS_DIR": str(tmp_path), "PATH": os.environ["PATH"]}).stdout
     assert 'data-card="bgp_nodesc"' in out and "Peers BGP sem descrição" in out and "IPv4 4 · IPv6 3" in out
     assert 'data-card="if_nodesc"' in out and "Interfaces ativas sem descrição" in out
     assert '#sem-descricao"' in out and '<span class="pill info">INFO</span>' in out

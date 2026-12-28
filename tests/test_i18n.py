@@ -1,5 +1,6 @@
 """Idiomas: catálogo completo, escolha por usuário/navegador/padrão, telas traduzidas e manual por idioma."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -210,7 +211,7 @@ def test_php_panel_follows_language(tmp_path):
     main(["bgp", "--demo", "-q", "-o", str(tmp_path)])
 
     def page(lang):
-        env = {"NOC_REPORTS_DIR": str(tmp_path), "PATH": "/usr/bin:/bin", "NOC_LANG": lang}
+        env = {"NOC_REPORTS_DIR": str(tmp_path), "PATH": os.environ["PATH"], "NOC_LANG": lang}
         return subprocess.run(["php", "-r", 'include "web/index.php";'], cwd=ROOT, capture_output=True,
                               text=True, env=env).stdout
 
