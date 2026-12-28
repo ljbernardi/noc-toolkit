@@ -704,15 +704,16 @@ class BngHealthModule(BaseModule):
             return
         import json
         import os
-        cache = self._load_cache(settings)
-        cache.setdefault("pool_groups", {}).update(fresh)
+        from ...core.filelock import locked
         path = self._cache_path(settings)
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
-            os.chmod(tmp, 0o600)
-            os.replace(tmp, path)
+            with locked(path):                       # outra coleta do bng pode estar gravando o mesmo cache
+                cache = self._load_cache(settings)
+                cache.setdefault("pool_groups", {}).update(fresh)
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+                os.chmod(tmp, 0o600)
+                os.replace(tmp, path)
         except OSError:
             pass
 

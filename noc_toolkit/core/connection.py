@@ -21,17 +21,43 @@ _YN_PROMPT = re.compile(r"\[\s*Y\s*/\s*N\s*\]\s*:?\s*$", re.I)
 _NEXT_PAGE = re.compile(r"display\s+(?:the\s+)?next", re.I)
 MAX_PAGES = 200
 
+# ---- Política de comandos: a fonte única do que o toolkit pode enviar a um equipamento ----
+# Comando de coleta (do módulo, do settings ou auxiliar) passa por assert_read_only; comando que só prepara a sessão
+# (paginação, enable, partição) passa por assert_session_command. Comando novo entra aqui, nunca por fora.
+#
 # Somente comandos de leitura: show/display (ou "dir" para listar o flash), com até dois
 # pipes de filtro/formatação inofensivos. Pipes que gravam ou desviam a saída (save,
 # redirect, tee, append, ...) não estão na lista e são bloqueados.
 _PIPE = (r"\|\s*(?:display\s+(?:xml|json|set)|no-more|nomore|last\s+\d{1,5}|section\s+[\w .:%\-]+"
          r"|(?:include|match|exclude|except)\s+[\w .:%\-]+)")
-_READ_ONLY = re.compile(
-    # compare configuration (Huawei VRP): só compara a running com o arquivo de inicialização — leitura
-    r"^(?:(?:show|display)\s+[\w\s.:/\-]+|dir(?:\s+[\w.:/\-]+)?|compare\s+configuration)(?:\s*" + _PIPE
-    + r"){0,2}\s*$",
-    re.IGNORECASE,
-)
+# Exceções a show/display/dir, uma a uma e só na plataforma indicada.
+SAVED_CONFIG_CMD = "compare configuration"     # Huawei VRP: só compara a running com o arquivo de inicialização
+READ_ONLY_EXCEPTIONS: dict[str, frozenset[str]] = {SAVED_CONFIG_CMD: frozenset({"huawei"})}
+_TAIL = r"(?:\s*" + _PIPE + r"){0,2}\s*$"
+_READ_ONLY = re.compile(r"^(?:(?:show|display)\s+[\w\s.:/\-]+|dir(?:\s+[\w.:/\-]+)?)" + _TAIL, re.IGNORECASE)
+_EXCEPTIONS = {cmd: re.compile("^" + r"\s+".join(map(re.escape, cmd.split())) + _TAIL, re.IGNORECASE)
+               for cmd in READ_ONLY_EXCEPTIONS}
+
+# Preparação da sessão, por plataforma: os drivers próprios (core/drivers.py) conferem aqui antes de enviar; os do
+# Netmiko enviam por conta própria, e tests/test_command_policy.py confere que não mandam nada fora desta lista.
+SESSION_COMMANDS: dict[str, frozenset[str]] = {
+    "huawei": frozenset({"screen-length 0 temporary"}),
+    "huawei_olt": frozenset({"yes", "undo smart", "enable", "infoswitch cli OFF", "disable", "scroll"}),
+    "juniper": frozenset({"cli", "set cli screen-width 511", "set cli complete-on-space off", "set cli screen-length 0"}),
+    "cisco_ios": frozenset({"terminal width 511", "terminal length 0"}),
+    "cisco_xe": frozenset({"terminal width 511", "terminal length 0"}),
+    "cisco_xr": frozenset({"terminal width 511", "terminal length 0"}),
+    "cisco_nxos": frozenset({"terminal width 511", "terminal length 0"}),
+    "datacom": frozenset(),
+    "extreme_exos": frozenset({"disable clipaging", "disable cli prompting"}),
+    "zte": frozenset({"terminal length 0"}),
+    "nokia": frozenset({"environment mode batch", "exit"}),
+    "fiberhome": frozenset({"enable", "terminal length 0"}),
+    "a10": frozenset({"enable", "terminal length 0"}),       # e active-partition <nome>
+    "hillstone": frozenset({"terminal length 0"}),
+    "f5": frozenset({"tmsh -q"}),          # a paginação é respondida na leitura: nenhuma preferência é alterada
+}
+_ACTIVE_PARTITION = re.compile(r"^active-partition [A-Za-z0-9][A-Za-z0-9_.\-]{0,62}$")
 
 
 # algoritmos SSH com SHA-1 (troca de chaves, assinatura RSA da host key/da chave do cliente e MAC). O paramiko 4 só
@@ -63,8 +89,28 @@ class UnsafeCommandError(Exception):
 _CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 
-def assert_read_only(command: str) -> None:
-    if _CTRL.search(command) or ";" in command or not _READ_ONLY.match(command.strip(" ")):
+def is_read_only(command: str, platform: str = "") -> bool:
+    """O comando está na allowlist? Com ``platform``, uma exceção só vale na plataforma dela."""
+    if _CTRL.search(command) or ";" in command:
+        return False
+    cmd = command.strip(" ")
+    if _READ_ONLY.match(cmd):
+        return True
+    return any(rx.match(cmd) and (not platform or platform in READ_ONLY_EXCEPTIONS[name])
+               for name, rx in _EXCEPTIONS.items())
+
+
+def assert_session_command(command: str, platform: str) -> str:
+    """Devolve o comando de preparação da sessão se ele estiver na lista da plataforma; senão, bloqueia."""
+    if command in SESSION_COMMANDS.get(platform, ()) or (platform == "a10" and _ACTIVE_PARTITION.match(command)
+                                                         and not _CTRL.search(command)):
+        return command
+    raise UnsafeCommandError(_("Comando de sessão bloqueado (fora da lista de {platform}): {command!r}",
+                               platform=platform, command=command))
+
+
+def assert_read_only(command: str, platform: str = "") -> None:
+    if not is_read_only(command, platform):
         raise UnsafeCommandError(_("Comando bloqueado (apenas show/display/dir, compare configuration e pipes de filtro são permitidos): {command!r}", command=command))
 
 
@@ -195,11 +241,11 @@ class SSHSession:
             params["sock"] = jumphost.open_channel(self.device.jump_host, settings, self.device.host,
                                                    self.device.port, timeout=float(params["conn_timeout"]))
             log.debug("%s: via jump host %s (host key: %s)", self.device.name, self.device.jump_host, self.jump_key)
-        if self.device.platform in ("datacom", "fiberhome", "a10", "juniper"):  # drivers próprios (core/drivers.py)
-            from .drivers import A10AcosSSH, DatacomDmosSSH, FiberhomeOltSSH, JunosSSH
+        if self.device.platform in ("datacom", "fiberhome", "a10", "juniper", "f5"):  # drivers próprios (core/drivers.py)
+            from .drivers import A10AcosSSH, DatacomDmosSSH, F5TmosSSH, FiberhomeOltSSH, JunosSSH
 
             cls = {"datacom": DatacomDmosSSH, "fiberhome": FiberhomeOltSSH, "a10": A10AcosSSH,
-                   "juniper": JunosSSH}[self.device.platform]
+                   "juniper": JunosSSH, "f5": F5TmosSSH}[self.device.platform]
         else:
             from netmiko.ssh_dispatcher import CLASS_MAPPER
 
@@ -237,7 +283,8 @@ class SSHSession:
         if name == self._partition:
             return
         log.debug("%s: active-partition %s", self.device.name, name)
-        out = self.conn.send_command(f"active-partition {name}", read_timeout=self.cfg.get("read_timeout", 90))
+        out = self.conn.send_command(assert_session_command(f"active-partition {name}", self.device.platform),
+                                     read_timeout=self.cfg.get("read_timeout", 90))
         if _PARTITION_ERR.search(out) or _AUTHZ_FAILED.search(out):
             raise PartitionError(_("não foi possível entrar na partição {v}: {out}", v=name, out=out.strip()[:200]))
         self._partition = name
@@ -249,7 +296,7 @@ class SSHSession:
 
     def run(self, command: str) -> str:
         part, command = split_partition(command)
-        assert_read_only(command)
+        assert_read_only(command, self.device.platform)
         if part is not None or self._partition != "shared":
             try:
                 self._enter_partition(part or "shared")   # comando sem partição depois de uma: volta ao shared

@@ -7,9 +7,7 @@ Regra de status:
 from __future__ import annotations
 
 import ipaddress
-import os
 import shutil
-import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -184,6 +182,15 @@ def merge_device(device_node, discovered: list[DiscoveredPeer], today: str) -> M
 def update_inventory(path: Path, results: dict[str, list[DiscoveredPeer]], backup: bool = True,
                      dry_run: bool = False) -> tuple[list[MergeReport], Path | None, str]:
     """Aplica a descoberta no arquivo. Retorna (relatórios, caminho do backup, YAML resultante)."""
+    from contextlib import nullcontext
+
+    from ...core.filelock import locked
+    with nullcontext() if dry_run else locked(path):
+        return _update_inventory(path, results, backup, dry_run)
+
+
+def _update_inventory(path: Path, results: dict[str, list[DiscoveredPeer]], backup: bool,
+                      dry_run: bool) -> tuple[list[MergeReport], Path | None, str]:
     import io
 
     y = _yaml()
@@ -207,12 +214,8 @@ def update_inventory(path: Path, results: dict[str, list[DiscoveredPeer]], backu
     if backup:
         backup_path = path.with_name(f"{path.name}.bak-{datetime.now():%Y%m%d_%H%M%S}")
         shutil.copy2(path, backup_path)
-    mode = path.stat().st_mode & 0o777
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".devices-", suffix=".yaml")
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:  # escrita atômica: nunca deixa o arquivo pela metade
-        fh.write(text)
-    os.chmod(tmp, mode)
-    os.replace(tmp, path)
+    from ...core.atomicwrite import rewrite
+    rewrite(path, text)                   # escrita atômica: nunca deixa o arquivo pela metade
     return reports, backup_path, text
 
 

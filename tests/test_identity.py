@@ -89,13 +89,13 @@ def _cli(*args, cwd: Path):
                           env={**__import__("os").environ, "PYTHONPATH": str(ROOT)}, timeout=60)
 
 
-def test_identity_command_writes_in_place(tmp_path):
+def test_identity_command_keeps_owner_and_mode(tmp_path):
     import os
     (tmp_path / "config").mkdir()
     cfg = tmp_path / "config" / "settings.yaml"
     cfg.write_text(SETTINGS_TXT)
     os.chmod(cfg, 0o640)
-    ino = cfg.stat().st_ino
+    owner = (cfg.stat().st_uid, cfg.stat().st_gid)
     r = _cli("identity", "-o", "Provedor Y", "-d", "NOC Oeste", "--dry-run", cwd=tmp_path)
     assert "general.organization  (vazio)  →  Provedor Y" in r.stdout and "report_header" in r.stdout
     assert cfg.read_text() == SETTINGS_TXT
@@ -104,7 +104,7 @@ def test_identity_command_writes_in_place(tmp_path):
     txt = cfg.read_text()
     assert "organization: Provedor Y" in txt and "department: NOC Oeste" in txt and "report_header" not in txt
     assert "# comentário do topo" in txt and "keep_days: 90                 # mantém" in txt and "conn_timeout: 15" in txt
-    assert cfg.stat().st_ino == ino and oct(cfg.stat().st_mode)[-3:] == "640"       # mesmo arquivo: dono/ACL ficam
+    assert (cfg.stat().st_uid, cfg.stat().st_gid) == owner and oct(cfg.stat().st_mode)[-3:] == "640"       # ACL: test_atomicwrite.py
     assert list((tmp_path / "config").glob("settings.yaml.bak-*"))
     assert "Cabeçalho: Provedor Y · NOC Oeste" in r.stdout
     r = _cli("identity", cwd=tmp_path)

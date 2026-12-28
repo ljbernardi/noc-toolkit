@@ -18,14 +18,14 @@ import hashlib
 import hmac
 import json
 import os
-import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from . import filelock
+
 FILE = "web-audit.log"
 KEY_FILE = ".web-audit.key"
-_lock = threading.Lock()
 GENESIS = "0" * 64
 _cfg = {"syslog": False}
 
@@ -90,7 +90,8 @@ def _last_line(path: Path) -> str | None:
 def write(log_dir: Path, user: str | None, ip: str | None, action: str, target: str = "", **extra: Any) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
     p = log_dir / FILE
-    with _lock:
+    # a linha leva o hash da anterior: ler a última e gravar a nova é uma operação só, também entre processos
+    with filelock.locked(p):
         last = _last_line(p)
         rec = {"ts": datetime.now().isoformat(timespec="seconds"), "user": user, "ip": ip, "action": action,
                "target": target, **{k: v for k, v in extra.items() if k != "mac"},

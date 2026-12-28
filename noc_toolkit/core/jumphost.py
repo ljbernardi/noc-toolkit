@@ -190,7 +190,8 @@ def save_known_host(ssh_cfg: dict[str, Any], host: str, port: int, key: Any, not
     target = _known_hosts_files(ssh_cfg)[-1]
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     line = f"{hostspec(host, port)} {key.get_name()} {key.get_base64()}"
-    with target.open("a", encoding="utf-8") as fh:
+    from .filelock import locked
+    with locked(target), target.open("a", encoding="utf-8") as fh:
         if note:
             fh.write(f"# {note}\n")
         fh.write(line + "\n")

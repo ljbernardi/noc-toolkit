@@ -7,7 +7,10 @@ import time
 
 from netmiko.a10.a10_ssh import A10SSH
 from netmiko.cisco_base_connection import CiscoSSHConnection
+from netmiko.exceptions import ReadTimeout
+from netmiko.f5.f5_tmsh_ssh import F5TmshSSH
 from netmiko.juniper.juniper import JuniperSSH
+from .connection import assert_session_command
 from .i18n import gettext as _
 
 log = logging.getLogger(__name__)
@@ -51,11 +54,11 @@ class FiberhomeOltSSH(CiscoSSHConnection):
             if not self.secret:
                 self.secret = self.password or ""
             try:
-                self.enable(cmd="enable", pattern=r"[Pp]assword|#")
+                self.enable(cmd=assert_session_command("enable", "fiberhome"), pattern=r"[Pp]assword|#")
             except Exception:  # noqa: BLE001 - segue em modo usuário (show costuma funcionar)
                 pass
         try:
-            self.send_command_timing("terminal length 0", read_timeout=10)
+            self.send_command_timing(assert_session_command("terminal length 0", "fiberhome"), read_timeout=10)
         except Exception:  # noqa: BLE001
             pass
         self.set_base_prompt(alt_prompt_terminator=">")
@@ -115,7 +118,7 @@ class A10AcosSSH(A10SSH):
             return
         last, asked_pw = "", False
         for attempt in range(1, self.enable_attempts + 1):
-            self.write_channel(self.normalize_cmd("enable"))
+            self.write_channel(self.normalize_cmd(assert_session_command("enable", "a10")))
             out = self.read_until_pattern(pattern=self._prompt_or(r"[Pp]assword:?\s*$"),
                                           read_timeout=self.enable_timeout, re_flags=re.M)
             if re.search(r"[Pp]assword:?\s*$", out, re.M):
@@ -140,10 +143,67 @@ class A10AcosSSH(A10SSH):
 
     def a10_paging(self) -> None:
         for _unused in range(2):
-            self.write_channel(self.normalize_cmd("terminal length 0"))
+            self.write_channel(self.normalize_cmd(assert_session_command("terminal length 0", "a10")))
             out = self.read_until_pattern(pattern=self._prompt_or(r"$^"), read_timeout=self.enable_timeout,
                                           re_flags=re.M)
             if not AUTHZ_FAILED.search(out):
                 return
             time.sleep(1.0)
         log.warning("A10: 'terminal length 0' não autorizado — saídas longas podem vir paginadas")
+
+
+class F5TmosSSH(F5TmshSSH):
+    """F5 BIG-IP (tmsh), sem alterar nada no equipamento.
+
+    O driver do Netmiko desliga a paginação com `modify cli preference`, que grava uma preferência na conta do usuário,
+    e ajusta a largura pelo bash. Aqui nenhum dos dois é enviado: a largura já vem do terminal pedido no SSH, e a
+    paginação é respondida na leitura (espaço no `less`, "y" em "Display all N items? (y/n)"). Só entra no tmsh se a
+    conta cair no bash, com `-q`, que evita a pergunta.
+    """
+
+    _PAGER = r"-*\(less[^)\n]*\)-*|\(END\)"
+    _ASK = r"Display all \d+ items\?\s*\(y(?:/| or )n\)"
+    MAX_PAGES = 2000
+
+    def session_preparation(self) -> None:
+        self.ansi_escape_codes = True             # o less redesenha a linha do prompt dele
+        self._config_mode = False
+        self._test_channel_read(pattern=r"#\s*$")
+        self.set_base_prompt()
+        if "(tmos" not in self.base_prompt:
+            self.write_channel(self.normalize_cmd(assert_session_command("tmsh -q", "f5")))
+            self.read_until_pattern(pattern=r"\(tmos[^\n]*#\s*$", read_timeout=30)
+            self.set_base_prompt()
+
+    def send_command(self, command_string: str, read_timeout: float = 90.0, **kwargs):  # type: ignore[override]
+        prompt = re.escape(self.base_prompt) + r"#\s*$"
+        stop = rf"(?:{prompt}|(?:{self._PAGER}|{self._ASK})\s*$)"
+        out = super().send_command(command_string, expect_string=stop, read_timeout=read_timeout, strip_prompt=False,
+                                   **kwargs)
+        for _unused in range(self.MAX_PAGES):
+            tail = out[-200:]
+            if re.search(rf"(?:{self._ASK})\s*$", tail):
+                out = re.sub(rf"(?:{self._ASK})\s*$", "", out)
+                more = self._answer_yes(stop, read_timeout)
+            elif m := re.search(rf"(?:{self._PAGER})\s*$", tail):
+                out = out[:len(out) - len(tail) + m.start()]
+                self.write_channel("q" if "END" in m[0] or "100%" in m[0] else " ")
+                more = self.read_until_pattern(pattern=stop, read_timeout=read_timeout)
+                more = more.removeprefix("\n")     # o "\r" que apaga a linha do less chega como quebra de linha
+            else:
+                return re.sub(prompt, "", out).rstrip("\n")
+            out += more
+        self.write_channel("q")
+        raise ReadTimeout(_("F5: a saída de '{cmd}' não terminou em {n} páginas", cmd=command_string, n=self.MAX_PAGES))
+
+    def _answer_yes(self, stop: str, read_timeout: float) -> str:
+        """Conforme a versão, a pergunta aceita a tecla sozinha ou espera o Enter."""
+        self.write_channel("y")
+        try:
+            first = self.read_until_pattern(pattern=rf"(?:\n|{stop})", read_timeout=5)
+        except ReadTimeout:
+            self.write_channel(self.RETURN)
+            first = self.read_until_pattern(pattern=rf"(?:\n|{stop})", read_timeout=read_timeout)
+        if not re.search(stop, first):
+            first += self.read_until_pattern(pattern=stop, read_timeout=read_timeout)
+        return re.sub(r"^y?\s*\n", "", first)

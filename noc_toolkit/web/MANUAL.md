@@ -262,6 +262,8 @@ sudo systemctl restart noc-toolkit-web
 | Timeout ou porta SSH bloqueada | Teste ping e SSH a partir do servidor. Se o equipamento exige jump host, confira se ele está definido no cadastro. |
 | "Host key SSH trocada" | Siga a seção 10. Não aceite sem confirmar a troca. |
 | Agenda não rodou (aviso na tela Rede) | Em Agendamentos, compare esperado e instalado; reinstale no cron. Veja a aba Saída das agendas em Auditoria → Logs de execução. |
+| "Já há 2 coletas rodando" ao iniciar uma coleta | O painel roda até duas coletas por vez. Espere uma terminar e tente de novo. |
+| "Não foi possível iniciar a coleta" | O servidor não conseguiu abrir o processo ou gravar em `state/web_jobs/`. O motivo vem entre parênteses (disco cheio, permissão). Nada ficou rodando: corrija e tente de novo. |
 | Agenda marcada como *pulada* | Faltou vaga no limite de execuções simultâneas. Aumente o limite ou o tempo de fila, ou espalhe os horários. |
 | Totais do servidor desatualizados | Configurações → Desempenho → Ler os pendentes agora. |
 | Backup automático com ERRO na última execução | Veja a mensagem em Configurações → Backup e o `logs/backup.log`. No envio externo, use **Testar envio**; host key desconhecida pede **Confiar nesta chave**. |

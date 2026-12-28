@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from werkzeug.security import check_password_hash, generate_password_hash
+from ..core.filelock import FileLock
 from ..core.i18n import N_, gettext as _
 
 ROLES = {"admin": N_("Acesso total"), "leitura": N_("Leitura")}
@@ -125,7 +126,7 @@ class UserStore(GroupMixin):
 
     def __init__(self, path: Path):
         self.path = path
-        self._lock = threading.Lock()
+        self._lock = FileLock(path)      # entre processos: painel e noc-toolkit web-user alteram o mesmo arquivo
 
     # ------------------------------------------------------------------ arquivo
     def _load(self) -> dict[str, Any]:
@@ -159,15 +160,11 @@ class UserStore(GroupMixin):
         return sum(1 for u in self._load()["users"].values() if u.get("role") == "admin")
 
     def verify(self, name: str, password: str) -> dict[str, Any] | None:
-        with self._lock:
-            data = self._load()
-            u = data["users"].get(name)
-            if u is None:
-                check_password_hash(_DUMMY, password)
-                return None
-            if not check_password_hash(u["hash"], password):
-                return None
-            return _public(name, u)
+        u = self._load()["users"].get(name)        # só leitura (a troca do arquivo é atômica): não precisa da trava
+        if u is None:
+            check_password_hash(_DUMMY, password)
+            return None
+        return _public(name, u) if check_password_hash(u["hash"], password) else None
 
     def set_pref(self, name: str, key: str, value: str) -> None:
         """Preferência do usuário no painel (theme = auto|light|dark; color_theme = tema de cores ou "" = o da

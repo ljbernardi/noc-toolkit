@@ -8,7 +8,6 @@ morto, servidor reiniciado). Origem: "cron" (agendamento instalado), "painel:<us
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import grp
 import json
 import os
@@ -17,6 +16,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from . import filelock
 from .i18n import gettext as _
 
 MAX_LINES = 5000
@@ -39,10 +39,15 @@ def origin() -> str:
 
 def _append(path: Path, rec: dict[str, Any], group: str | None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    # trava num arquivo à parte: o aparo troca o log, e quem esperasse uma trava no próprio log gravaria no antigo
+    with filelock.locked(path, mode=0o660, group=group):
+        _append_locked(path, rec, group)
+
+
+def _append_locked(path: Path, rec: dict[str, Any], group: str | None) -> None:
     new = not path.exists()
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o660)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
         os.write(fd, (json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8"))
         if new:
             os.chmod(path, 0o660)  # 660 de propósito: painel e coletas com usuários diferentes (general.state_group)  # nosec B103

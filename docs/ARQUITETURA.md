@@ -4,7 +4,7 @@
 
 | Definição | Decisão |
 |---|---|
-| Acesso | SSH (Netmiko/Paramiko), **somente leitura**: só são executados comandos `show`/`display` (e `dir`), com pipes de filtro |
+| Acesso | SSH (Netmiko/Paramiko), **somente leitura**: só são executados comandos `show`/`display` (e `dir`), com pipes de filtro, mais o `compare configuration` nos Huawei VRP |
 | Fabricantes | Huawei VRP (NE e linha S) e SmartAX (OLT), Juniper Junos (MX, QFX, EX), Cisco IOS / IOS-XE / IOS-XR / NX-OS, Datacom DmOS, Extreme EXOS; OLTs ZTE ZXA10, Nokia ISAM e FiberHome AN5516/AN6000 |
 | Saída | HTML autocontido (um arquivo, sem dependências externas), JSON opcional |
 | Execução | Manual, via CLI (`noc-toolkit <módulo>`), com códigos de saída prontos para agendamento futuro |
@@ -100,7 +100,9 @@
 |---|---|
 | Senha em arquivo versionado | Settings e inventário **recusam** as chaves `password/secret/passphrase`; `.gitignore` exclui `.env`, settings e inventário reais |
 | Vazamento em log | `SecretRedactor` mascara toda senha carregada; `session_log` do Netmiko desativado |
-| Execução acidental de configuração | Allowlist por regex: apenas `show`/`display` e `dir`, sem `;` nem quebras de linha, com no máximo dois pipes de uma lista fechada (`include`, `match`, `exclude`, `except`, `last N`, `no-more`/`nomore`, `display xml/json/set`). `save`, `redirect`, `tee`, `append` e qualquer outro pipe são bloqueados |
+| Execução acidental de configuração | Allowlist por regex, fonte única em `core/connection.py`: apenas `show`/`display` e `dir`, mais as exceções de `READ_ONLY_EXCEPTIONS` (hoje só `compare configuration`, só em Huawei VRP), sem `;` nem quebras de linha, com no máximo dois pipes de uma lista fechada (`include`, `match`, `exclude`, `except`, `last N`, `no-more`/`nomore`, `display xml/json/set`). `save`, `redirect`, `tee`, `append` e qualquer outro pipe são bloqueados |
+| Comando auxiliar fora da allowlist | Preparação da sessão (paginação, `enable`, partição do A10) só com o que está em `SESSION_COMMANDS`, por plataforma: os drivers próprios conferem antes de enviar, e `tests/test_command_policy.py` confere o que os do Netmiko mandam |
+| Alteração perdida em arquivo compartilhado | `core/filelock.py`: trava `flock` entre processos (`.<arquivo>.lock`) cobrindo ler, alterar e gravar |
 | MITM no SSH | `strict_host_key_checking: true` (RejectPolicy + known_hosts) por padrão |
 | XML malicioso (Junos) | Parsing via `defusedxml` |
 | HTML injetado via description/hostname | Jinja2 com autoescape + Content-Security-Policy no relatório |
@@ -117,7 +119,7 @@ Reaproveita a coleta do `ospf-mpls` e converte cada objeto em entrada de `expect
 
 ## Plataformas sem driver Netmiko
 
-`core/drivers.py` traz drivers próprios para plataformas que o Netmiko não cobre ou em que o driver dele não basta (hoje: Datacom DmOS, FiberHome, A10 e Juniper). O de Juniper reconhece na hora o comando recusado pelo Junos. `SSHSession` instancia o driver diretamente; todo o resto (allowlist read-only, host key, credenciais) continua igual.
+`core/drivers.py` traz drivers próprios para plataformas que o Netmiko não cobre ou em que o driver dele não basta (hoje: Datacom DmOS, FiberHome, A10, Juniper e F5). O do F5 responde a paginação na leitura, em vez de desligá-la com `modify cli preference`. O de Juniper reconhece na hora o comando recusado pelo Junos. `SSHSession` instancia o driver diretamente; todo o resto (allowlist read-only, host key, credenciais) continua igual.
 
 ## Parsers tolerantes a formato
 
@@ -140,7 +142,13 @@ Cada feature (`ospf`, `ospfv3`, `isis`, `ldp`, `rsvp`, `sr`, `srte`, `vpls`, `vp
 - **desapareceu:** objeto ativo que sumiu;
 - **recuperado:** objeto inativo que voltou.
 
-Equipamentos com falha de coleta mantêm o histórico anterior. O arquivo é gravado com permissão 600 e de forma atômica.
+Equipamentos com falha de coleta mantêm o histórico anterior. O arquivo é gravado com permissão 600 e de forma atômica, sob trava entre processos do carregamento à gravação: duas coletas que terminam juntas não perdem o histórico uma da outra.
+
+## Arquivos compartilhados
+
+Painel, coletas, agendas e CLI são processos separados que alteram os mesmos arquivos. Quem lê, altera e grava usa `with filelock.locked(caminho):` em volta das três etapas. Usam essa trava: usuários do painel, inventário, `settings.yaml`, `schedule.yaml`, `history.json`, `bng_cache.json`, `known_hosts`, log das agendas, auditoria (a linha leva o hash da anterior) e crontab. Sessões, bloqueios de login, firewall, tratativas e `.env` têm trava equivalente no próprio módulo. A gravação de inventário, settings e agendas passa por `core/atomicwrite.py`, que troca o arquivo de uma vez e mantém dono, permissão e ACL. Os arquivos `.*.lock` ficam vazios, não vão no backup e podem ficar onde estão.
+
+Coletas do painel (`web/jobs.py`): cada uma ocupa uma de `MAX_RUNNING` vagas (`state/web_jobs/.vaga-N.lock`) desde antes de começar. Se o início falhar no meio, o processo é encerrado, os arquivos da tarefa são apagados e a vaga é liberada.
 
 ## Log de eventos e relatório executivo
 

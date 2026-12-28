@@ -31,6 +31,8 @@ from ..core import fonts as _fonts, i18n, retranslate
 from ..core.i18n import N_, gettext as _
 from ..core.settings import (DEFAULTS, COLOR_THEMES, color_theme, theme_css, with_user_theme, FAVICON_MAX_BYTES, FAVICON_TYPES, LOGO_MAX_BYTES, LOGO_TYPES, brand_colors, identity,
                              identity_mutator, load_settings, logo_check, logo_path)
+from ..core.atomicwrite import rewrite
+from ..core.filelock import locked
 from ..core.yamledit import edit_inventory
 from ..core.utils import csv_row, yaml_load
 from . import cronblock, envfile
@@ -726,7 +728,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     def yaml_edit(path: Path, mutate: Callable[[Any], Any], validate: Callable[[Path], Any] | None,
                   pre_text: Callable[[str], str] | None = None) -> Any:
-        """Prévia → valida uma cópia → grava no próprio arquivo (com backup). Erro de validação não grava nada."""
+        """Prévia → valida uma cópia → grava (com backup, mantendo dono e ACL). Erro de validação não grava nada.
+
+        Tudo sob a mesma trava entre processos: o que foi validado é o que é gravado."""
+        with locked(path):
+            return _yaml_edit(path, mutate, validate, pre_text)
+
+    def _yaml_edit(path: Path, mutate: Callable[[Any], Any], validate: Callable[[Path], Any] | None,
+                   pre_text: Callable[[str], str] | None) -> Any:
         result, _unused, text = edit_inventory(path, mutate, dry_run=True, pre_text=pre_text)
         g._last_backup = None
         if validate is not None:
@@ -737,7 +746,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 validate(Path(tmp))
             finally:
                 os.unlink(tmp)
-        _unused, bak, _unused = edit_inventory(path, mutate, backup=True, in_place=True, pre_text=pre_text)
+        _unused, bak, _unused = edit_inventory(path, mutate, backup=True, pre_text=pre_text)
         g._last_backup = bak
         return result
 
@@ -760,6 +769,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if bak is None:
             return
         try:
+            with locked(_bak_meta_path()):
+                _write_backup_meta(bak, origin)
+        except OSError:
+            pass
+
+    def _write_backup_meta(bak: Path, origin: str) -> None:
+        try:
             meta = json.loads(_bak_meta_path().read_text(encoding="utf-8")) if _bak_meta_path().exists() else {}
         except (OSError, ValueError):
             meta = {}
@@ -769,13 +785,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if len(meta) > 400:
             for k in sorted(meta)[:-400]:
                 meta.pop(k, None)
-        try:
-            state_dir.mkdir(parents=True, exist_ok=True)
-            tmp = _bak_meta_path().with_suffix(".tmp")
-            tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-            os.replace(tmp, _bak_meta_path())
-        except OSError:
-            pass
+        tmp = _bak_meta_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, _bak_meta_path())
 
     def raw_inventory() -> dict[str, Any]:
         import yaml
@@ -3743,14 +3755,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return redirect(url_for("system_settings_page") + "#versoes")
         text = p.read_text(encoding="utf-8")
         import shutil
-        bak = settings_path.with_name(f"{settings_path.name}.bak-{datetime.now():%Y%m%d_%H%M%S}")
-        if bak.exists():
-            time.sleep(1.05)
+        with locked(settings_path):
             bak = settings_path.with_name(f"{settings_path.name}.bak-{datetime.now():%Y%m%d_%H%M%S}")
-        shutil.copy2(settings_path, bak)          # o atual também vira versão: a restauração tem volta
-        with settings_path.open("r+", encoding="utf-8") as fh:     # mesmo arquivo (dono, grupo, ACL)
-            fh.write(text)
-            fh.truncate()
+            if bak.exists():
+                time.sleep(1.05)
+                bak = settings_path.with_name(f"{settings_path.name}.bak-{datetime.now():%Y%m%d_%H%M%S}")
+            shutil.copy2(settings_path, bak)          # o atual também vira versão: a restauração tem volta
+            rewrite(settings_path, text)              # mantém dono, grupo e ACL
         _backup_meta(bak, f"antes de restaurar {name}")
         audit("configuracoes-restaurar", name, copia_do_atual=bak.name)
         flash(_("settings.yaml restaurado da versão de {v}/{v2} {v3}:{v4}. A configuração anterior ficou em {bak}. Algumas opções só valem depois de reiniciar o serviço.", v=name[-15:-7][6:8], v2=name[-15:-7][4:6], v3=name[-6:-4], v4=name[-4:-2], bak=bak.name), "ok")
@@ -4480,9 +4491,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 flash(_("Não gravado: {exc}.", exc=exc), "error")
                 return redirect(request.path)
             if not schedule_path.exists():
-                schedule_path.parent.mkdir(parents=True, exist_ok=True)
-                schedule_path.write_text("# Agendas do NOC Automation Toolkit (editadas pelo painel web)\njobs:\n",
-                                         encoding="utf-8")
+                with locked(schedule_path, mode=0o640):
+                    if not schedule_path.exists():
+                        schedule_path.write_text("# Agendas do NOC Automation Toolkit (editadas pelo painel web)\n"
+                                                 "jobs:\n", encoding="utf-8")
 
             def mutate(data):
                 from ruamel.yaml.comments import CommentedMap, CommentedSeq
@@ -4544,7 +4556,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(_("schedule.yaml com erro: {err}", err=err), "error")
             return redirect(url_for("schedules"))
         try:
-            cronblock.install(cron_text(jl) if jl else None)
+            cronblock.install(cron_text(jl) if jl else None, lock_dir=state_dir / "locks")
         except (RuntimeError, OSError) as exc:
             flash(_("crontab não atualizado: {exc}", exc=exc), "error")
             return redirect(url_for("schedules"))
@@ -5203,7 +5215,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def _backup_cron_install() -> str:
         """Instala/remove a linha do backup automático no crontab (bloco próprio). "" = ok, senão o erro."""
         try:
-            cronblock.install(_backup_cron_text(settings()), cronblock.BACKUP)
+            cronblock.install(_backup_cron_text(settings()), cronblock.BACKUP, lock_dir=state_dir / "locks")
             return ""
         except (RuntimeError, OSError) as exc:
             return str(exc)

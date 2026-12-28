@@ -11,6 +11,24 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Corrigido
+- **Limite de coletas simultâneas do painel:** dois pedidos ao mesmo tempo podiam passar das 2 coletas. Checar e reservar
+  a vaga agora é uma operação só, que vale também entre processos.
+- **Coleta do painel que falha ao iniciar** (sem processo, disco cheio): o log é fechado, o processo é encerrado, nada fica
+  pela metade e o painel mostra o motivo. Antes o painel dava erro interno, e a coleta podia rodar sem aparecer na lista.
+- **Alterações simultâneas em arquivos compartilhados não se perdem mais.** Trava entre processos cobrindo ler, alterar e
+  gravar em: usuários do painel, inventário, `settings.yaml`, agendas, histórico das coletas, cache do `bng`,
+  `known_hosts`, log das agendas e crontab. Na auditoria, dois registros simultâneos podiam quebrar a corrente de hashes.
+- **Leitura durante a gravação:** inventário, `settings.yaml` e agendas eram regravados no próprio arquivo, e uma coleta no
+  mesmo instante podia ler uma parte. Agora o arquivo é trocado de uma vez, com o mesmo dono, permissão e ACL.
+- **F5: nenhuma preferência alterada no equipamento.** Driver próprio no lugar do `modify cli preference` do Netmiko, que
+  mudava a paginação na conta do usuário. A paginação é respondida na leitura, e a conta não precisa mais de acesso ao
+  bash. **Precisa ser validado em equipamento real.**
+
+### Segurança
+- **Allowlist como fonte única dos comandos:** o `compare configuration` passa a ser uma exceção declarada, aceita só em
+  Huawei VRP. Os comandos que preparam a sessão têm lista fechada por plataforma, e um teste confere os que o Netmiko envia.
+
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.

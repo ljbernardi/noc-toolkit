@@ -12,11 +12,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .connection import permission_denied
+from .connection import SAVED_CONFIG_CMD, permission_denied
 from .models import Device, Finding, Severity
 from .i18n import N_, msg as _
 
-COMMAND = "compare configuration"
+COMMAND = SAVED_CONFIG_CMD          # exceção declarada na política de comandos (core/connection.py)
 SUBJECT = N_("Configuração salva")
 
 _DIFF = re.compile(r"\bis not the same as\b|\bnot the same as the next startup\b"
