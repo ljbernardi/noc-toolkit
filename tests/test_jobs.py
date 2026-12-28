@@ -79,8 +79,15 @@ def test_slot_returns_when_job_ends(jm):
 
 
 def _open_fds(path):
-    return [f for f in os.listdir("/proc/self/fd") if os.path.exists(f"/proc/self/fd/{f}")
-            and os.readlink(f"/proc/self/fd/{f}").startswith(str(path))]
+    out = []
+    for f in os.listdir("/proc/self/fd"):
+        try:
+            target = os.readlink(f"/proc/self/fd/{f}")
+        except FileNotFoundError:      # fechado por outra thread entre a listagem e a leitura
+            continue
+        if target.startswith(str(path)):
+            out.append(f)
+    return out
 
 
 needs_proc = pytest.mark.skipif(not os.path.isdir("/proc/self/fd"), reason="/proc")
