@@ -20,6 +20,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - **Autor no rodapé dos relatórios e do painel PHP:** Lucas José Bernardi, com link, ao lado de bernardi.inf.br. Vale para
   os relatórios novos; os já gravados não mudam.
 
+### Adicionado
+- **Painel por HTTP e HTTPS ao mesmo tempo:** `scripts/install_web.sh --tls-cert ARQ --tls-key ARQ --allow-http` (modelo
+  `web/nginx-web-dual.conf.example`), sem redirecionar e sem HSTS. Sem `--allow-http` nada muda: a porta 80 redireciona.
+
+### Corrigido
+- **Acesso por HTTPS identificado como HTTP:** o waitress 3 descartava o `X-Forwarded-Proto` do nginx. O painel mostrava
+  "Painel acessado sem HTTPS", o cookie ficava sem `Secure` e o HSTS não era enviado. Os `X-Forwarded-*` continuam aceitos
+  só do loopback ou de `web.trusted_proxies`. Quem usa HTTPS entra de novo uma vez.
+- **Login por HTTP depois de entrar por HTTPS** no mesmo endereço: cada protocolo tem o seu cookie de sessão.
+- **`install_web.sh`:** oferece remover link quebrado em `sites-enabled` (impedia o nginx de subir), mostra o erro do
+  `nginx -t`, inicia o nginx se estiver parado e informa o endereço com `https://` quando há certificado.
+- **Release:** os modelos do nginx com HTTPS faltavam no `arquivos.tar.gz`.
+
 ---
 
 ## [1.21.0] - 2026-12-28

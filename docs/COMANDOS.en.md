@@ -2327,7 +2327,9 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
   `sessoes-encerradas`). When updating to 1.4.0 everyone logs in again once. **HTTPS:** `web.cookie_secure: auto`
   (default) marks the cookie as `Secure` when the access arrives over HTTPS and the panel sends `Strict-Transport-Security`
   (`web.hsts`); without HTTPS, administrators see a warning (`web.http_notice`). nginx site with HTTPS:
-  `scripts/install_web.sh --tls-cert FILE --tls-key FILE` or `web/nginx-web-https.conf.example`.
+  `scripts/install_web.sh --tls-cert FILE --tls-key FILE` or `web/nginx-web-https.conf.example`. To serve HTTP and HTTPS at
+  the same time, add `--allow-http` (`web/nginx-web-dual.conf.example`): the panel identifies each access, and HSTS is
+  not sent.
 - **Hardening (1.5.0):**
   - **Reports opened through the panel** use a CSP without `'unsafe-inline'`: only the toolkit templates' `<script>` run,
     authorized by SHA-256 (`noc_toolkit/web/report_script_hashes.txt` keeps those of previous versions, so old

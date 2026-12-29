@@ -1,0 +1,51 @@
+# nginx com HTTP e HTTPS ao mesmo tempo na frente do painel web (noc-toolkit web em 127.0.0.1:8088). Gerado pelo
+# scripts/install_web.sh --tls-cert ARQ --tls-key ARQ --allow-http; ou à mão:
+#   sudo cp web/nginx-web-dual.conf.example /etc/nginx/sites-available/noc-toolkit-web
+#   ajuste server_name e os caminhos do certificado; depois:
+#   sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx
+# O painel identifica cada acesso pelo X-Forwarded-Proto: por HTTPS, cookie Secure; por HTTP, aviso aos administradores.
+# Por HTTP a senha, o código 2FA e o cookie vão em texto claro. Para obrigar HTTPS: web/nginx-web-https.conf.example.
+server {
+    listen 80;
+    listen 443 ssl;
+    server_name noc-painel.local;
+    ssl_certificate     /etc/ssl/certs/noc-toolkit.crt;
+    ssl_certificate_key /etc/ssl/private/noc-toolkit.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:noctk:10m;
+    ssl_session_timeout 1d;
+    server_tokens off;
+
+    # HSTS obrigaria o navegador a usar só HTTPS: aqui ele é retirado, e o max-age=0 desfaz um que já esteja guardado
+    proxy_hide_header Strict-Transport-Security;
+    add_header Strict-Transport-Security "max-age=0" always;
+
+    # recomendado: só a rede do NOC
+    # allow 10.0.0.0/8;
+    # deny  all;
+
+    client_max_body_size 3m;          # importação de TXT/CSV e logotipo (o painel aceita até 2 MB)
+
+    # restauração de backup (upload do tar.gz): limite maior só aqui
+    location = /backup {
+        client_max_body_size 1g;
+        proxy_pass http://127.0.0.1:8088;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_read_timeout 600s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8088;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_read_timeout 120s;
+    }
+}

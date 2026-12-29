@@ -10,7 +10,7 @@ from noc_toolkit.core.utils import csv_cell
 
 
 def _cookie_headers(r):
-    return [v for k, v in r.headers.items() if k.lower() == "set-cookie" and v.startswith("noc_session=")]
+    return [v for k, v in r.headers.items() if k.lower() == "set-cookie" and v.startswith(("noc_session=", "noc_session_https="))]
 
 
 def test_cookie_secure_auto_and_hsts(inst):
@@ -39,10 +39,57 @@ def test_http_notice_for_admin_only(inst):
     assert "Painel acessado sem HTTPS" not in c.get("/").get_data(as_text=True)      # localhost: sem aviso
     remote = _as_host(app, c, "172.16.0.57")
     assert "Painel acessado sem HTTPS" in remote.get("/", base_url="http://172.16.0.57").get_data(as_text=True)
-    assert "Painel acessado sem HTTPS" not in remote.get("/", base_url="http://172.16.0.57", headers={
-        "X-Forwarded-Proto": "https"}).get_data(as_text=True)
+    remote.set_cookie("noc_session_https", c.get_cookie("noc_session").value, domain="172.16.0.57")
+    page = remote.get("/", base_url="http://172.16.0.57", headers={"X-Forwarded-Proto": "https"}).get_data(as_text=True)
+    assert "Sair" in page and "Painel acessado sem HTTPS" not in page
     leitor = _as_host(app, login(app, "leitor", READ_PW), "172.16.0.57")
     assert "Painel acessado sem HTTPS" not in leitor.get("/", base_url="http://172.16.0.57").get_data(as_text=True)
+
+
+def test_http_and_https_sessions_side_by_side(inst):
+    """Mesmo navegador e endereço: o cookie Secure do HTTPS não pode impedir o login por HTTP."""
+    _, app = inst
+    names = {}
+    for proto in ("https", "http"):
+        r = app.test_client().get("/login", headers={"X-Forwarded-Proto": proto})
+        (cookie,) = _cookie_headers(r)
+        names[proto] = cookie.split("=", 1)[0]
+        assert ("Secure" in cookie) == (proto == "https")
+    assert names == {"https": "noc_session_https", "http": "noc_session"}
+
+
+def test_forwarded_proto_only_from_trusted_peer(inst):
+    _, app = inst
+    h = {"X-Forwarded-Proto": "https", "X-Forwarded-Host": "falso.exemplo"}
+    r = app.test_client().get("/login", headers=h, environ_base={"REMOTE_ADDR": "203.0.113.9"})
+    assert all("Secure" not in x for x in _cookie_headers(r)) and "Strict-Transport-Security" not in r.headers
+
+
+def test_waitress_keeps_forwarded_proto(inst, monkeypatch):
+    """Com o servidor de verdade e as opções do "noc-toolkit web": o test_client não passa pelo waitress."""
+    import threading
+    import urllib.request
+
+    import waitress
+
+    from noc_toolkit.cli import main
+    root, app = inst
+    got = {}
+    monkeypatch.setattr(waitress, "serve", lambda app, **kw: got.update(kw))
+    monkeypatch.chdir(root)
+    assert main(["web"]) == 0
+    srv = waitress.create_server(app, **{**got, "host": "127.0.0.1", "port": 0})
+    threading.Thread(target=srv.run, daemon=True).start()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        for proto in ("https", "http"):
+            req = urllib.request.Request(f"http://127.0.0.1:{srv.effective_port}/login", headers={
+                "X-Forwarded-Proto": proto, "X-Forwarded-For": "10.0.0.5", "X-Forwarded-Host": "homologacao.internal"})
+            with opener.open(req, timeout=10) as r:
+                assert ("Strict-Transport-Security" in r.headers) == (proto == "https")
+                assert ("Secure" in r.headers["Set-Cookie"]) == (proto == "https")
+    finally:
+        srv.close()
 
 
 def test_logout_revokes_copied_cookie(inst):

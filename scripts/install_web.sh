@@ -18,7 +18,8 @@
 # 2FA (aplicativo autenticador) vem desativado: o painel recomenda ativar; o admin liga por usuário em Usuários.
 # Opções: --dir PASTA, --user USUARIO (dono do serviço; padrão: dono da pasta), -n/--server-name NOME,
 # --port 8088, --admin NOME (padrão admin), -y/--yes, --force (recria serviço e site), --dry-run,
-# --tls-cert ARQUIVO --tls-key ARQUIVO (site com HTTPS: 80 redireciona para 443; recomendado).
+# --tls-cert ARQUIVO --tls-key ARQUIVO (site com HTTPS: 80 redireciona para 443; recomendado),
+# --allow-http (com --tls-cert/--tls-key: atende HTTP e HTTPS, sem redirecionar e sem HSTS).
 set -uo pipefail
 
 DIR=""
@@ -27,6 +28,7 @@ SERVER_NAME=""
 PORT=8088
 TLS_CERT=""
 TLS_KEY=""
+ALLOW_HTTP=0
 ADMIN=admin
 YES=0
 FORCE=0
@@ -40,10 +42,11 @@ while [ $# -gt 0 ]; do
     --admin) ADMIN=$2; shift 2 ;;
     --tls-cert) TLS_CERT=$2; shift 2 ;;
     --tls-key) TLS_KEY=$2; shift 2 ;;
+    --allow-http) ALLOW_HTTP=1; shift ;;
     -y|--yes) YES=1; shift ;;
     --force) FORCE=1; shift ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "opção desconhecida: $1" >&2; exit 2 ;;
   esac
 done
@@ -63,6 +66,9 @@ if [ -n "$TLS_CERT$TLS_KEY" ]; then
     case "$f" in *[!A-Za-z0-9_./-]*) echo "caminho com caractere não aceito: $f" >&2; exit 2 ;; esac
     [ "$DRY" -eq 1 ] || [ -f "$f" ] || { echo "não encontrado: $f" >&2; exit 2; }
   done
+fi
+if [ "$ALLOW_HTTP" -eq 1 ] && [ -z "$TLS_CERT" ]; then
+  echo "--allow-http vale junto com --tls-cert e --tls-key (sem certificado o site já é só HTTP)" >&2; exit 2
 fi
 if ! [[ "$ADMIN" =~ ^[a-z0-9][a-z0-9_.-]{1,31}$ ]]; then echo "--admin inválido: $ADMIN" >&2; exit 2; fi
 if [ "$DRY" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then
@@ -160,10 +166,12 @@ step "4. Site do nginx ($SITE)"
 [ -n "$SERVER_NAME" ] || SERVER_NAME=$(hostname -f 2>/dev/null || hostname)
 site_text() {
   if [ -n "$TLS_CERT" ]; then
+    local model=nginx-web-https.conf.example
+    [ "$ALLOW_HTTP" -eq 0 ] || model=nginx-web-dual.conf.example
     sed -e "s#server_name noc-painel.local;#server_name $SERVER_NAME;#g" \
         -e "s#ssl_certificate     /etc/ssl/certs/noc-toolkit.crt;#ssl_certificate     $TLS_CERT;#" \
         -e "s#ssl_certificate_key /etc/ssl/private/noc-toolkit.key;#ssl_certificate_key $TLS_KEY;#" \
-        -e "s#proxy_pass http://127.0.0.1:[0-9]*;#proxy_pass http://127.0.0.1:$PORT;#" "$DIR/web/nginx-web-https.conf.example"
+        -e "s#proxy_pass http://127.0.0.1:[0-9]*;#proxy_pass http://127.0.0.1:$PORT;#" "$DIR/web/$model"
   else
     sed -e "s#server_name noc-painel.local;#server_name $SERVER_NAME;#" \
         -e "s#proxy_pass http://127.0.0.1:[0-9]*;#proxy_pass http://127.0.0.1:$PORT;#" "$DIR/web/nginx-web.conf.example"
@@ -171,6 +179,7 @@ site_text() {
 }
 starget="$NGINX_AVAIL/$SITE"
 [ -n "$TLS_CERT" ] || info "AVISO: site sem HTTPS — senha, código 2FA e cookie da sessão vão em texto claro na rede. Recomendado: --tls-cert ARQ --tls-key ARQ (veja web/nginx-web-https.conf.example)"
+[ "$ALLOW_HTTP" -eq 0 ] || info "AVISO: --allow-http — quem entrar por http:// envia senha, código 2FA e cookie em texto claro na rede"
 if [ ! -d "$NGINX_AVAIL" ]; then
   info "pulado: $NGINX_AVAIL não existe — instale o nginx (sudo apt install nginx) e rode de novo"
 else
@@ -185,6 +194,11 @@ else
   [ -e "$NGINX_SITES/$SITE" ] || run ln -s "$starget" "$NGINX_SITES/$SITE"
   # painel PHP antigo (root <instalação>/web) e o site default também escutam na porta 80
   for s in "$NGINX_SITES"/*; do
+    if [ -L "$s" ] && [ ! -e "$s" ]; then       # link quebrado: o nginx inteiro não sobe
+      info "link quebrado: $s → $(readlink "$s") (o arquivo não existe; o nginx não sobe com ele)"
+      ask "Remover o link quebrado?" && run rm -f "$s"
+      continue
+    fi
     [ -e "$s" ] || continue
     [ "$(basename "$s")" = "$SITE" ] && continue
     if grep -qsE "^\s*root\s+$DIR/web\s*;" "$s"; then
@@ -196,10 +210,11 @@ else
     fi
   done
   if [ "$DRY" -eq 1 ]; then
-    info "+ nginx -t && systemctl reload nginx"
-  elif command -v nginx >/dev/null 2>&1 && nginx -t >/dev/null 2>&1; then
-    run systemctl reload nginx
+    info "+ nginx -t && systemctl reload-or-restart nginx"
+  elif nginx_out=$(nginx -t 2>&1); then
+    run systemctl reload-or-restart nginx       # inicia se estiver parado
   else
+    printf '%s\n' "$nginx_out" | sed 's/^/  /'
     info "ERRO: nginx -t falhou — o site $SITE foi desativado; veja: sudo nginx -t"
     rm -f "$NGINX_SITES/$SITE"
   fi
@@ -237,7 +252,9 @@ else
   done
   if [ "$okh" -eq 1 ]; then
     info "OK: o painel responde em 127.0.0.1:$PORT"
-    info "acesse: http://$SERVER_NAME/  — recomendado: ative o 2FA em Minha conta (aplicativo autenticador)"
+    scheme=http; [ -z "$TLS_CERT" ] || scheme=https
+    also=""; [ "$ALLOW_HTTP" -eq 0 ] || also=" (ou http://${SERVER_NAME%% *}/)"
+    info "acesse: $scheme://${SERVER_NAME%% *}/$also  — recomendado: ative o 2FA em Minha conta (aplicativo autenticador)"
     info "recomendado: restrinja o acesso (allow/deny ou HTTPS) em $starget"
   else
     info "AVISO: o painel não respondeu em 127.0.0.1:$PORT — veja: journalctl -u $UNIT -n 50"
