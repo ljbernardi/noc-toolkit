@@ -32,6 +32,9 @@ DEFAULTS: dict[str, str] = {
     "jump_test": "10/min",
     "jump_test_chain": "10/min",
     "credential_test": "10/min",
+    "ai_open": "15/min",                   # chat com IA: chamadas pagas e que ocupam uma thread
+    "ai_send": "20/min",
+    "ai_action": "15/min",
     "auth_failures_test": "10/min",
     "backup_remote_test": "10/min",
     "backup_verify_now": "6/min",
@@ -40,7 +43,7 @@ DEFAULTS: dict[str, str] = {
     "backup_download": "10/min",
     "backup_page:POST": "10/min",          # gerar/restaurar/apagar backup
 }
-EXEMPT = {"health", "favicon", "app_js", "marks_js", "static"}
+EXEMPT = {"health", "favicon", "app_js", "chat_js", "marks_js", "static"}
 _RATE = re.compile(r"^\s*(\d+)\s*/\s*(\d*)\s*(s|seg|sec|m|min|h|hora|hour)\s*$", re.I)
 _UNIT = {"s": 1, "seg": 1, "sec": 1, "m": 60, "min": 60, "h": 3600, "hora": 3600, "hour": 3600}
 MAX_KEYS = 20000

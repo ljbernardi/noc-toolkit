@@ -97,6 +97,12 @@ LABELS: dict[str, str] = {
     "agenda-rodada": N_("Agenda executada agora"),
     "agendas-limite": N_("Limite de agendas simultâneas alterado"),
     "cron-instalado": N_("Agendas instaladas no cron"),
+    # chat com IA
+    "ia-conversa": N_("Conversa com a IA iniciada"),
+    "ia-gravar": N_("Chave de API de IA gravada"),
+    "ia-remover": N_("Integração com IA removida"),
+    "ia-padrao": N_("IA padrão do sistema alterada"),
+    "ia-preferida": N_("IA preferida do usuário alterada"),
     # firewall
     "firewall-bloqueio": N_("IP bloqueado (automático)"),
     "firewall-bloqueio-manual": N_("IP bloqueado (manual)"),

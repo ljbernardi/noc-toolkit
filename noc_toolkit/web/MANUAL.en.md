@@ -19,6 +19,7 @@ Day-to-day guide to the NOC Automation Toolkit: what to do on each panel screen 
 13. [Command line](#13-command-line)
 14. [Common problems](#14-common-problems)
 15. [Where each file lives](#15-where-each-file-lives)
+16. [AI chat](#16-ai-chat)
 
 ## 1. Panel access
 
@@ -215,6 +216,7 @@ Settings menu items visible only to full access.
 | Performance | Simultaneous SSH connections of the runs, panel threads and Totals reading processes. |
 | System (settings.yaml) | Edits the options of `config/settings.yaml` with a preview of the changes and a version history to restore. A blank field uses the default. The system language is `general.language` (pt_BR or en). |
 | Backup | Two tabs. *Backup*: **Create backup now**, local automatic backup (daily or weekly, time and how many to keep; installs in cron) and automatic upload to a remote server over FTP/FTPS, SFTP, SCP or Amazon S3 (with **Test upload**; with FTPS the certificate is checked, and a self-signed one is pinned with **Trust this certificate**), optionally encrypted (AES-256-GCM; keep the encryption password outside the server); **Encrypt local backups** makes the backups in `state/backups` come out as `.tar.gz.enc` with the same password; the list lets you download, upload and delete. *Restore*: restore a backup from the server, from the remote server (**List** and **Download and restore**) or from a file, including `.tar.gz.enc` (typing RESTAURAR and your password). From the remote server, an unencrypted backup is refused when the encryption password is configured (without it, only by ticking **Restore even without encryption**), and `web/config.php` never comes from there; in the other restores it only comes back with **Also restore web/config.php** ticked. A failure or delay of the automatic backup shows as a warning on the Network screen. In the Restore tab, the **restore test** (manual or periodic) downloads the backup, decrypts it and checks everything without restoring; if it fails, it opens a red alarm for all administrators, which stays until someone acknowledges it and then waits for a successful test. The backup contains secrets: keep it safe. |
+| AI integration | API keys for Claude, Gemini, ChatGPT and NVIDIA, the system default AI and the one each user picks (section 16). |
 | Application firewall | Block an IP or network, allowlist, country blocking and login failures of the last 24 h. |
 | Audit | *Panel changes* tab: who did what, chained by SHA-256 and with no way to delete. *Run logs* tab: logs of the runs and of the cron output, with filters for tag, device, IP, keywords and level. In both tabs: download the full file or export the filter result (TXT or CSV). Logs are written in Portuguese; with the panel in another language, messages show translated on the screen (hovering a message shows the written text). In the changes tab, each action shows a label in the language (hovering shows the written key). |
 
@@ -272,6 +274,8 @@ sudo systemctl restart noc-toolkit-web
 | ALARM: backup restore test failed | Read the reason in the alarm. Acknowledge it (with a note on what you are doing), fix it (encryption password, access to the destination, corrupted backup) and run **Test now** in the Restore tab; success closes the alarm. |
 | Generate PDF fails | See README, FAQ 15.4 and 15.5 (Chromium on the server). |
 | Lost the 2FA phone | Administrator: Users → Reset 2FA, or `noc-toolkit web-user reset-2fa NAME`. |
+| AI chat: "No response from the AI" | Read the reason in the chat. Key refused: save another one in Settings → AI integration. Connection failure: the server needs internet access on port 443 (behind a proxy, set `HTTPS_PROXY` in the service). |
+| AI chat: "add it again" next to the key | The key was encrypted on another server or `state/web_ai.key` was lost. Save the key again. |
 | Error with no apparent cause | Audit → Run logs, filtering by the device or the IP and level ERROR. |
 | Need to attach the log to a ticket | Audit → Run logs: filter by the device or period and use Export filtered (TXT). For support to analyze everything, Full files (.zip). |
 
@@ -289,5 +293,31 @@ Paths relative to the installation folder (e.g. `/opt/sistemas/noc-toolkit`).
 | `logs/noc-toolkit.log` | Run log of the collections (rotated .1 to .5) |
 | `logs/schedule.log` | Output of the cron schedules |
 | `logs/web-audit.log` | Panel audit log (append-only) |
+| `state/web_ai.json` and `state/web_ai.key` | AI chat API keys, encrypted, and the key that opens them (permission 600; the `.key` is not in the backups) |
 | `state/` | Internal state: history, authentication failures, queues and caches |
 | `noc_toolkit/i18n/` | Translation catalogs (`en.json`; a new language is a new file) |
+
+## 16. AI chat
+
+The balloon icon at the top of every screen opens the chat. It shows for full access and, for read-only users, only when there is a system default AI. The AI answers networking questions and helps read a command output you paste. It does not see reports, inventory or devices.
+
+What you type leaves the server for the AI provider. Do not paste passwords, keys or subscriber data.
+
+- Enter sends, Shift+Enter breaks the line, Esc closes. **Stop** interrupts the answer and **New conversation** erases everything.
+- The conversation stays only in the browser tab: it survives changing screens and disappears when you sign out. The panel does not store it. Audit records who started a conversation and with which provider, without the text.
+
+### Setting it up
+
+In **Settings → AI integration** (full access), paste the API key and click **Save and test**. The key is created on the provider's site, which charges for the usage. A Claude, ChatGPT or Gemini subscription does not work as a key.
+
+| Who | What the chat uses |
+|---|---|
+| Read-only | Always the system default AI. Cannot save a key or pick another one. |
+| Full access | The system default, another system AI or their own key, as set in **AI I use in the chat**. |
+
+The first system key becomes the default. With more than one, use **Make default**. A personal key serves only its owner and is erased if the account is removed or becomes read-only.
+
+### Model used
+
+- **Claude, Gemini and ChatGPT:** always the mid-tier one, in the newest version the key allows (Sonnet, Flash and Sol lines).
+- **NVIDIA:** when opened, the chat tests whether the model answers. If it does not, it moves on to the next one NVIDIA offers, for up to 45 seconds. If it stops in the middle of the conversation, the panel switches and says so in the chat.

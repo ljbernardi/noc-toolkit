@@ -1,0 +1,181 @@
+"""Script do chat com IA do painel (o ícone no topo de cada tela).
+
+A conversa fica só nesta aba do navegador (sessionStorage, com chave da sessão): continua ao trocar de tela e some ao
+sair. A resposta chega aos poucos (uma linha JSON por evento) e entra na tela como texto, nunca como HTML.
+"""
+
+CHAT_JS = r"""
+  'use strict';
+  var box = document.getElementById('aichat'), btn = document.getElementById('aichat-btn');
+  if (!box || !btn) { return; }
+  var logEl = box.querySelector('.ai-log'), form = box.querySelector('form'), inp = form.querySelector('textarea');
+  var go = form.querySelector('.ai-go'), stat = box.querySelector('.ai-st'), cfg = box.getAttribute('data-config');
+  var KEY = 'noc-chat:' + box.getAttribute('data-tab'), msgs = [], ready = false, busy = null, turn = 0, label = '', model = '';
+
+  try {
+    Object.keys(sessionStorage).forEach(function (k) {          // conversa de outra sessão nesta aba
+      if (k.indexOf('noc-chat:') === 0 && k !== KEY) { sessionStorage.removeItem(k); }
+    });
+    msgs = JSON.parse(sessionStorage.getItem(KEY) || '[]');
+    if (!Array.isArray(msgs)) { msgs = []; }
+  } catch (e) { msgs = []; }
+  function save() {
+    try { sessionStorage.setItem(KEY, JSON.stringify(msgs.slice(-100))); } catch (e) { /* cheio ou bloqueado */ }
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) { e.className = cls; }
+    if (text !== undefined) { e.textContent = text; }
+    return e;
+  }
+  function inline(parent, text) {                               // `código` e **negrito**; o resto é texto puro
+    text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/).forEach(function (p) {
+      if (/^`[^`]+`$/.test(p)) { parent.appendChild(el('code', '', p.slice(1, -1))); }
+      else if (/^\*\*[^*]+\*\*$/.test(p)) { parent.appendChild(el('b', '', p.slice(2, -2))); }
+      else if (p) { parent.appendChild(document.createTextNode(p)); }
+    });
+  }
+  function render(into, text) {
+    into.textContent = '';
+    var code = null, list = null, para = null;
+    text.split('\n').forEach(function (ln) {
+      var m;
+      if (/^\s*```/.test(ln)) {
+        if (code) { code = null; } else { code = el('pre'); code.tabIndex = 0; into.appendChild(code); }
+        list = para = null; return;
+      }
+      if (code) { code.appendChild(document.createTextNode((code.firstChild ? '\n' : '') + ln)); return; }
+      if (!ln.trim()) { list = para = null; return; }
+      if ((m = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/.exec(ln))) {
+        var tag = m[1] ? 'OL' : 'UL';
+        if (!list || list.tagName !== tag) { list = el(tag); if (m[1]) { list.start = +m[1]; } into.appendChild(list); }
+        var li = el('li'); inline(li, m[2]); list.appendChild(li); para = null; return;
+      }
+      if ((m = /^#{1,6}\s+(.*)$/.exec(ln))) {
+        var h = el('p'), b = el('b'); inline(b, m[1]); h.appendChild(b); into.appendChild(h); list = para = null; return;
+      }
+      if (para) { para.appendChild(el('br')); } else { para = el('p'); into.appendChild(para); list = null; }
+      inline(para, ln);
+    });
+  }
+
+  function nearEnd() { return logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 60; }
+  function toEnd() { logEl.scrollTop = logEl.scrollHeight; }
+  function bubble(role, text) {
+    var d = el('div', 'ai-m ' + role), who = el('div', 'ai-w', role === 'user' ? _t('Você') : _t('IA')), t = el('div', 'ai-t');
+    if (role === 'user') { t.textContent = text; } else { render(t, text); }
+    d.appendChild(who); d.appendChild(t); logEl.appendChild(d);
+    return t;
+  }
+  function note(text, err, retry) {
+    var p = el('div', 'ai-n' + (err ? ' err' : ''), text);
+    if (retry) {
+      var b = el('button', 'sec', _t('Tentar de novo')); b.type = 'button';
+      b.addEventListener('click', function () { p.remove(); inp.focus(); retry(); });
+      var acts = el('div'); acts.appendChild(b); p.appendChild(acts);
+      if (cfg) { var a = el('a', '', _t('Configurar')); a.href = cfg; acts.appendChild(a); }
+    }
+    logEl.appendChild(p); toEnd();
+  }
+  function status(text) { stat.textContent = text; }
+  function sync() {
+    go.textContent = busy ? _t('Parar') : _t('Enviar');
+    go.disabled = !busy && !ready;
+  }
+  function empty() {
+    if (!msgs.length && !logEl.querySelector('.ai-m')) { logEl.appendChild(el('p', 'ai-e muted', _t('Pergunte sobre redes, protocolos ou uma saída de comando. A IA não vê os dados do painel, só o que você escrever aqui.'))); }
+  }
+  function draw() { logEl.textContent = ''; msgs.forEach(function (m) { bubble(m.role, m.content); }); empty(); toEnd(); }
+
+  function failure(r) {                                         // resposta que não é o fluxo: JSON do chat ou página de erro
+    if (r.status === 401 || r.redirected) { return Promise.resolve(_t('Sua sessão terminou. Entre de novo no painel.')); }
+    return r.json().then(function (j) { return j.error; }).catch(function () { return ''; }).then(function (t) {
+      return t || _t('O painel não conseguiu atender. Recarregue a página e tente de novo.');
+    });
+  }
+  function post(url, data, signal) {
+    var fd = new URLSearchParams(data); fd.append('csrf', form.elements.csrf.value);
+    return fetch(url, {method: 'POST', body: fd, credentials: 'same-origin', signal: signal,
+                       headers: {Accept: 'application/json', 'X-Requested-With': 'fetch'}});
+  }
+  function shown() { return label + ' · ' + model; }
+
+  function connect() {
+    var my = ++turn;
+    ready = false; sync(); status(_t('Verificando se a IA está respondendo…'));
+    post(box.getAttribute('data-open'), {}).then(function (r) {
+      if (!r.ok) { return failure(r).then(function (t) { throw new Error(t); }); }
+      return r.json();
+    }, function () { throw new Error(_t('Sem conexão com o painel.')); }).then(function (j) {
+      if (my !== turn) { return; }
+      label = j.label + (j.own ? ' ' + _t('(sua chave)') : ''); model = j.model; ready = true;
+      status(shown()); sync();
+    }).catch(function (e) {
+      if (my !== turn) { return; }
+      status(_t('Sem resposta da IA')); note(e.message, true, connect);
+    });
+  }
+
+  function send() {
+    var text = inp.value.trim();
+    if (!text || busy || !ready) { return; }
+    var first = logEl.querySelector('.ai-e'); if (first) { first.remove(); }
+    msgs.push({role: 'user', content: text}); save(); var mine = bubble('user', text).parentNode;
+    inp.value = ''; grow();
+    var ctl = new AbortController(), out = bubble('assistant', ''), acc = '', err = '', cut = false, ended = false, frame = 0;
+    busy = ctl; sync(); logEl.setAttribute('aria-busy', 'true'); out.appendChild(el('span', 'muted', _t('Escrevendo…'))); toEnd();
+    function paint() { frame = 0; var end = nearEnd(); render(out, acc); if (end) { toEnd(); } }
+    function line(s) {
+      if (!s.trim()) { return; }
+      var ev = JSON.parse(s);
+      if (ev.model && ev.model !== model) {
+        out.parentNode.insertBefore(el('div', 'ai-n', _t('O modelo parou de responder. Trocado para:') + ' ' + ev.model), out);
+        model = ev.model; status(shown());
+      }
+      if (ev.text) { acc += ev.text; if (!frame) { frame = requestAnimationFrame(paint); } }
+      if (ev.end) { ended = true; cut = ev.end === 'cut'; }
+      if (ev.error) { err = ev.error; }
+    }
+    post(box.getAttribute('data-send'), {messages: JSON.stringify(msgs.slice(-100))}, ctl.signal).then(function (r) {
+      if (!r.ok || !r.body) { return failure(r).then(function (t) { err = t; }); }
+      var rd = r.body.getReader(), dec = new TextDecoder(), buf = '';
+      return rd.read().then(function step(x) {
+        buf += dec.decode(x.value || new Uint8Array(), {stream: !x.done});
+        var parts = buf.split('\n'); buf = parts.pop(); parts.forEach(line);
+        if (x.done) { line(buf); return; }
+        return rd.read().then(step);
+      });
+    }).catch(function () {
+      if (!ctl.signal.aborted) { err = _t('A conexão com o painel caiu no meio da resposta.'); }
+    }).then(function () {
+      if (frame) { cancelAnimationFrame(frame); }
+      if (busy !== ctl) { return; }                             // conversa apagada enquanto a resposta chegava
+      busy = null; sync();
+      if (acc) { msgs.push({role: 'assistant', content: acc}); save(); paint(); } else { out.parentNode.remove(); }
+      if (ctl.signal.aborted) { note(_t('Resposta interrompida.')); }
+      else if (err) { note(err, true); }
+      else if (!ended) { note(_t('A conexão com o painel caiu no meio da resposta.'), true); }
+      else if (cut) { note(_t('A resposta passou do tamanho máximo e foi cortada. Peça para continuar.')); }
+      if (!acc && !ctl.signal.aborted && !inp.value) { msgs.pop(); save(); mine.remove(); inp.value = text; grow(); }   // pronto para reenviar
+      logEl.setAttribute('aria-busy', 'false');
+    });
+  }
+
+  function grow() { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight + 2, 160) + 'px'; }
+  function open() { box.hidden = false; btn.setAttribute('aria-expanded', 'true'); draw(); inp.focus(); if (!busy) { connect(); } }
+  function close() { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); }
+  btn.addEventListener('click', function () { if (box.hidden) { open(); } else { close(); } });
+  box.querySelector('.ai-x').addEventListener('click', close);
+  box.querySelector('.ai-new').addEventListener('click', function () {
+    var b = busy; busy = null; if (b) { b.abort(); }
+    msgs = []; save(); logEl.setAttribute('aria-busy', 'false'); draw(); sync(); inp.focus();
+  });
+  box.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  inp.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+  });
+  inp.addEventListener('input', grow);
+  form.addEventListener('submit', function (e) { e.preventDefault(); if (busy) { busy.abort(); } else { send(); } });
+  btn.hidden = false;
+"""

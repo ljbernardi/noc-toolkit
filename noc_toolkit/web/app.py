@@ -7,6 +7,7 @@ nunca exibidas; as alterações de YAML mantêm comentários, criam backup e sã
 from __future__ import annotations
 
 import copy
+import hashlib
 import hmac
 import html as _html
 import json
@@ -35,7 +36,8 @@ from ..core.atomicwrite import rewrite
 from ..core.filelock import locked
 from ..core.yamledit import edit_inventory
 from ..core.utils import csv_row, yaml_load
-from . import cronblock, envfile
+from . import aiclient, cronblock, envfile
+from .aistore import OWN as AI_OWN, PROVIDERS as AI_PROVIDERS, AIStore, AIStoreError
 from .auth import ROLES, Throttle, UserError, UserStore
 from .jobs import JobManager
 from .safeurl import local_path, same_origin
@@ -110,6 +112,10 @@ def _stamp(ymd: str, hms: str) -> datetime | None:
 
 
 APP_JS = """
+/* tela de login: a conversa com a IA da sessão anterior não fica nesta aba */
+if (document.querySelector('main input[name=user][autocomplete=username]')) {
+  try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('noc-chat:') === 0) { sessionStorage.removeItem(k); } }); } catch (e) { /* bloqueado */ }
+}
 document.addEventListener('submit', function (e) {
   var m = e.target.getAttribute('data-confirm');
   if (m && !window.confirm(m)) { e.preventDefault(); }
@@ -549,6 +555,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     users = UserStore(state_dir / "web_users.json")
     require_2fa_admin = bool(web_cfg.get("require_2fa_admin", False))
     PENDING_TTL = 300
+    ai_store = AIStore(state_dir)
 
     def need_enroll(u: dict[str, Any]) -> bool:
         """Precisa cadastrar o aplicativo: 2FA ligado para o usuário (Usuários → Ativar 2FA) ou, com
@@ -1034,6 +1041,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except Exception:  # noqa: BLE001
             auth_fails = 0
         me = g.get("user") if (g.get("user") or {}).get("role") else None    # só usuário que entrou de fato
+        # chat com IA: para quem pode usar; sem nenhuma integração, só quem tem acesso total vê (e chega à configuração)
+        ai_chat = bool(me) and not need_enroll(me) and (is_admin() or ai_store.available(me))
+        ai_tab = hashlib.sha256(f"chat:{session.get('sid')}".encode()).hexdigest()[:16] if ai_chat else ""
         upd = None
         if is_admin() and (settings().get("web") or {}).get("update_check", True) is not False:
             try:
@@ -1051,7 +1061,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return {"help_anchor": _help(request.endpoint) if g.get("user") else None,
                 "csrf": session["csrf"], "me": me, "is_admin": is_admin(), "ident": ident, "upd": upd,
                 "ip_warn": ip_warn, "mfa_note": _mfa_note(me),
-                "install_root": str(root),
+                "install_root": str(root), "ai_chat": ai_chat, "ai_tab": ai_tab,
                 "hk_alerts": hk_alerts, "auth_fails": auth_fails, "bk_alarm": _bk_alarm(), "http_note": _http_note(),
                 "REPORT_MODULES": i18n.lazy_dict(REPORT_MODULES), "STATUS_LABEL": i18n.lazy_dict(STATUS_LABEL),
                 "FILTER_LABELS": i18n.lazy_dict(FILTER_LABELS),
@@ -1098,6 +1108,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def app_js():
         lang = i18n.normalize(request.args.get("l")) or i18n.get()
         return Response(i18n.js_prelude(APP_JS, lang) + APP_JS, mimetype="application/javascript")
+
+    @app.get("/static/chat.js")
+    def chat_js():
+        from .chat_js import CHAT_JS
+        lang = i18n.normalize(request.args.get("l")) or i18n.get()
+        return Response("(function () {\n" + i18n.js_prelude(CHAT_JS, lang) + CHAT_JS + "\n})();",
+                        mimetype="application/javascript")
 
     @app.get("/static/fontes/<name>.woff2")
     def font(name: str):
@@ -4592,6 +4609,148 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         audit("agenda-rodada", name, job=jid)
         return redirect(url_for("run_view", jid=jid))
 
+    # ------------------------------------------------------------------ chat com IA
+    _ai_busy: dict[str, int] = {}
+    _ai_mx = threading.Lock()
+
+    def _ai_slot(name: str) -> Callable[[], None] | None:
+        """Vaga para uma chamada à IA (ela ocupa uma thread do painel até o fim da resposta): no máximo metade das
+        threads no total e 2 por usuário, para o painel continuar respondendo. None = sem vaga; senão, a liberação."""
+        cap = max(1, int(app.config.get("NOC_THREADS") or 8) // 2)
+        with _ai_mx:
+            if sum(_ai_busy.values()) >= cap or _ai_busy.get(name, 0) >= 2:
+                return None
+            _ai_busy[name] = _ai_busy.get(name, 0) + 1
+        done: list[bool] = []
+
+        def release() -> None:
+            with _ai_mx:
+                if not done:
+                    done.append(True)
+                    _ai_busy[name] -= 1
+                    if not _ai_busy[name]:
+                        del _ai_busy[name]
+        return release
+
+    def _ai_json(code: int = 200, **data: Any) -> Response:
+        return Response(json.dumps({"ok": code == 200, **data}, ensure_ascii=False), status=code,
+                        mimetype="application/json")
+
+    def _ai_full() -> Response:
+        return _ai_json(503, error=_("o chat está atendendo o máximo de conversas ao mesmo tempo: tente de novo em instantes"))
+
+    def _ai_none() -> Response:
+        return _ai_json(409, error=_("Nenhuma IA configurada. Cadastre uma em Configurações → Integração com IA.") if is_admin()
+                        else _("Nenhuma IA configurada. Peça a quem tem acesso total no painel."))
+
+    @app.post("/ia/abrir")
+    def ai_open():
+        """Abertura do chat: diz qual IA vale para o usuário. Na NVIDIA, testa e escolhe um modelo que responde."""
+        try:
+            hit = ai_store.resolve(g.user)
+        except AIStoreError as exc:
+            return _ai_json(409, error=str(exc))
+        if hit is None:
+            return _ai_none()
+        scope, provider, key = hit
+        release = _ai_slot(g.user["name"])
+        if release is None:
+            return _ai_full()
+        try:
+            model = aiclient.prepare(provider, key)
+        except aiclient.AIError as exc:
+            return _ai_json(502, error=str(exc), label=AI_PROVIDERS[provider])
+        finally:
+            release()
+        return _ai_json(label=AI_PROVIDERS[provider], model=model, own=scope == AI_OWN)
+
+    @app.post("/ia/mensagem")
+    def ai_send():
+        """Resposta em streaming, uma linha JSON por evento: model, text, end ou error. Nada da conversa é gravado."""
+        from flask import stream_with_context
+        try:
+            msgs = aiclient.check_messages(json.loads(request.form.get("messages", "")))
+            hit = ai_store.resolve(g.user)
+        except (ValueError, aiclient.AIError) as exc:           # AIStoreError é ValueError
+            known = isinstance(exc, (aiclient.AIError, AIStoreError))
+            return _ai_json(400, error=str(exc) if known else _("conversa inválida — recarregue a página"))
+        if hit is None:
+            return _ai_none()
+        scope, provider, key = hit
+        release = _ai_slot(g.user["name"])
+        if release is None:
+            return _ai_full()
+        if len(msgs) == 1:                                      # um registro por conversa, sem o conteúdo
+            audit("ia-conversa", provider, origem="própria" if scope == AI_OWN else "sistema")
+        system = aiclient.system_prompt(i18n.get())
+
+        def events():
+            try:
+                for kind, val in aiclient.reply(provider, key, system, msgs):
+                    yield json.dumps({kind: val}, ensure_ascii=False) + "\n"
+            except aiclient.AIError as exc:
+                yield json.dumps({"error": str(exc)}, ensure_ascii=False) + "\n"
+            except Exception:  # noqa: BLE001 — a resposta já começou: o erro vai como evento, não como página
+                logging.getLogger("noc_toolkit.web").exception("chat de IA: erro inesperado")
+                yield json.dumps({"error": _("erro inesperado no chat; veja o log do painel")}, ensure_ascii=False) + "\n"
+        resp = Response(stream_with_context(events()), mimetype="application/x-ndjson")
+        resp.headers["X-Accel-Buffering"] = "no"               # o nginx repassa cada pedaço na hora
+        resp.call_on_close(release)                             # também quando o navegador desiste no meio
+        return resp
+
+    @app.get("/configuracoes/ia")
+    @admin_required
+    def ai_page():
+        try:
+            view = ai_store.view(g.user)
+        except AIStoreError as exc:
+            abort(400, str(exc))
+        return render_template("ai.html", V=view, LINES=aiclient.MID_LINE)
+
+    @app.post("/configuracoes/ia/<action>")
+    @admin_required
+    def ai_action(action: str):
+        f = request.form
+        scope, provider = f.get("scope", ""), f.get("provider", "")
+        label = AI_PROVIDERS.get(provider, provider)
+        back = redirect(url_for("ai_page") + ("#own" if scope == AI_OWN or action == "preferida" else ""))
+        try:
+            if action == "gravar":
+                ai_store.set_key(scope, provider, f.get("key", ""), g.user)
+                flash(_("{ia}: chave de API gravada.", ia=label), "ok")
+            elif action == "remover":
+                new = ai_store.remove_key(scope, provider, g.user)
+                flash(_("{ia}: integração removida.", ia=label), "ok")
+                if new:
+                    flash(_("A IA padrão do sistema agora é {ia}.", ia=AI_PROVIDERS[new]), "warning")
+            elif action == "padrao":
+                ai_store.set_system_default(provider, g.user)
+                flash(_("A IA padrão do sistema agora é {ia}.", ia=label), "ok")
+            elif action == "preferida":
+                ai_store.set_user_default(f.get("choice", ""), g.user)
+                flash(_("Preferência gravada (só para você)."), "ok")
+            elif action != "testar":
+                abort(404)
+            if action in ("gravar", "testar"):
+                key = ai_store.key(scope, provider, g.user)
+        except AIStoreError as exc:
+            flash(_("Não alterado: {exc}.", exc=exc), "error")
+            return back
+        if action != "testar":
+            audit("ia-" + action, provider or f.get("choice", "") or "padrão do sistema", **({"escopo": scope} if scope else {}))
+        if action in ("gravar", "testar"):
+            release = _ai_slot(g.user["name"])
+            if release is None:
+                flash(_("{ia}: não testado agora, há muitas conversas em andamento.", ia=label), "warning")
+                return back
+            try:
+                flash(_("{ia}: funcionando, com o modelo {model}.", ia=label, model=aiclient.prepare(provider, key)), "ok")
+            except aiclient.AIError as exc:
+                flash(_("Teste da integração: {exc}", exc=exc), "error")
+            finally:
+                release()
+        return back
+
     # ------------------------------------------------------------------ usuários
     @app.get("/usuarios")
     @admin_required
@@ -4618,6 +4777,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 msg = _("Senha de {v} redefinida (sessões abertas dele foram encerradas).", v=name)
             elif action == "perfil":
                 users.set_role(name, request.form.get("role", ""))
+                if request.form.get("role") != "admin":
+                    ai_store.drop_user(name)             # leitura só usa a IA padrão do sistema
                 msg = _("Perfil de {name} alterado.", name=name)
             elif action == "grupos":
                 users.set_user_groups(name, request.form.getlist("groups"))
@@ -4637,10 +4798,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if name == g.user["name"]:
                     raise UserError(_("você não pode apagar o próprio usuário"))
                 users.delete(name)
+                ai_store.drop_user(name)
                 msg = _("Usuário {name} apagado.", name=name)
             else:
                 abort(404)
-        except UserError as exc:
+        except (UserError, AIStoreError) as exc:
             flash(_("Não alterado: {exc}.", exc=exc), "error")
             return redirect(url_for("users_page"))
         audit("usuario-" + action, name, role=request.form.get("role"))

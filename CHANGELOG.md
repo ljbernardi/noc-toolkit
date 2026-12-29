@@ -11,6 +11,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Adicionado
+- **Chat com IA no painel com login:** ícone no topo de cada tela, com Claude, Gemini, ChatGPT e NVIDIA. As chaves de API ficam em
+  **Configurações → Integração com IA**, com uma IA padrão do sistema. Cada usuário de acesso total escolhe a sua ou cadastra
+  chave própria; leitura usa sempre a padrão. Claude, Gemini e ChatGPT usam o modelo intermediário. Na NVIDIA o painel testa o
+  modelo ao abrir o chat e troca se ele não responder. Só vai ao fornecedor o que a pessoa digita. O servidor precisa de saída
+  HTTPS para a internet.
+- **Backup:** `state/web_ai.key`, que abre as chaves de API, fica fora. Ao restaurar em outro servidor, cadastre as chaves de novo.
+
+### Interno
+- **`check_layout.py`:** o percurso passava do limite de pedidos do painel e as últimas páginas eram conferidas na tela de erro
+  429. A instalação temporária agora roda sem esse limite. Confere também o chat aberto.
+
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.

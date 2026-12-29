@@ -45,15 +45,17 @@ LOCAL_NAME_RE = re.compile(r"^noc-toolkit-backup_\d{8}_\d{6}(?:_[a-z0-9-]{1,40})
 # nem 2FA). Nunca vai no backup; na restauração, a de um backup antigo é ignorada e a atual é trocada.
 SESSION_KEY = "web_secret.key"
 SESSION_KEY_PREV = "web_secret.prev.key"
+# cifra das chaves de API do chat com IA (web/aistore.py): fora do backup, as chaves que vão nele não podem ser lidas
+AI_KEY = "web_ai.key"
 STATE_SKIP = {"backups", "web_jobs", "web_import", SESSION_KEY, SESSION_KEY_PREV, "web_secret.key.tmp",
               "web_secret.prev.key.tmp", ".web_secret.lock", "web_throttle.json", "web_throttle.json.tmp",
-              ".web_throttle.json.lock"}
+              ".web_throttle.json.lock", AI_KEY}
 SECRET_PREFIXES = (".env", "state/")             # restaurados com permissão 600
 RESTORABLE = ("config/", "inventory/", "state/", "reports/", "web/config.php", ".env")
 # arquivos que outros processos leem, alteram e gravam: a restauração usa a mesma trava deles (core/filelock.py)
 SHARED = ("config/settings.yaml", "config/schedule.yaml", "inventory/devices.yaml", ".env", "state/web_users.json",
           "state/history.json", "state/bng_cache.json", "state/settings_backups.json", "state/hostkeys.json",
-          "state/schedule_runs.jsonl", "state/web_sessions.json", "state/ssh_algos.json")
+          "state/schedule_runs.jsonl", "state/web_sessions.json", "state/ssh_algos.json", "state/web_ai.json")
 PHP_CONFIG = "web/config.php"      # código PHP (o painel PHP faz require): só restaurado com pedido explícito
 
 
@@ -88,7 +90,8 @@ def collect(root: Path, state_dir: Path, log_dir: Path, reports_dir: Path | None
             rel = p.relative_to(base)
             if rel.parts and rel.parts[0] in skip:
                 continue
-            if p.name.startswith(".") and p.name.endswith(".lock"):      # travas (core/filelock.py): sempre vazias
+            # travas (core/filelock.py, sempre vazias) e sobra de uma gravação interrompida da cifra do chat com IA
+            if p.name.startswith(".") and (p.name.endswith(".lock") or p.name.startswith(f".{AI_KEY}.")):
                 continue
             if p.is_file() and not p.is_symlink():
                 out.append((p, f"{arc}/{rel.as_posix()}"))
@@ -270,7 +273,7 @@ def restore(path: Path, root: Path, state_dir: Path, reports_dir: Path | None,
             n = _safe_name(m.name)
             if n == MANIFEST:
                 continue
-            if n in (AUDIT_ARC, f"state/{SESSION_KEY}", f"state/{SESSION_KEY_PREV}") or \
+            if n in (AUDIT_ARC, f"state/{SESSION_KEY}", f"state/{SESSION_KEY_PREV}", f"state/{AI_KEY}") or \
                     (n == PHP_CONFIG and not php_config):
                 skipped.append(n)
                 continue

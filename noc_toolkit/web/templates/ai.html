@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}{{ _("Integração com IA") }}{% endblock %}
+{% macro table(rows, scope) %}<div class="tbl ai-tbl"><table><tr><th>{{ _("IA") }}</th><th>{{ _("Situação") }}</th><th>{{ _("Chave de API") }}</th></tr>
+{% for r in rows %}<tr><td><b>{{ r.label }}</b><div class="small muted">{% if LINES.get(r.id) %}{{ _("modelo intermediário: linha {line}, a versão mais nova", line=LINES[r.id]) }}{% else %}{{ _("testa os modelos ao abrir o chat e usa um que responda") }}{% endif %}</div></td>
+<td>{% if r.broken %}<span class="pill critical">{{ _("cadastre de novo") }}</span>{% elif r.set %}<span class="pill ok">{{ _("cadastrada") }}</span>{% else %}<span class="muted">{{ _("não cadastrada") }}</span>{% endif %}
+{% if scope == 'system' and V.system_default == r.id %} <span class="pill rodando">{{ _("padrão") }}</span>{% endif %}
+{% if r.set %}<div class="small muted">{{ _("por {by} em {at}", by=r.by, at=r.at.replace('T', ' ')) }}</div>{% endif %}</td>
+<td><form method="post" action="{{ url_for('ai_action', action='gravar') }}" class="row">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="provider" value="{{ r.id }}">
+  <div><input type="password" name="key" required autocomplete="new-password" aria-label="{{ _s('Chave de API: {ia}', ia=r.label) }}" placeholder="{{ _s('trocar a chave') if r.set else _s('colar a chave') }}" style="width:100%"></div>
+  <div style="flex:0 0 auto"><button>{{ _("Gravar e testar") }}</button></div></form>
+{% if r.set %}<div class="ai-acts">
+  <form class="inline" method="post" action="{{ url_for('ai_action', action='testar') }}">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="provider" value="{{ r.id }}"><button class="sec">{{ _("Testar") }}</button></form>
+  {% if scope == 'system' and V.system_default != r.id %}<form class="inline" method="post" action="{{ url_for('ai_action', action='padrao') }}">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="provider" value="{{ r.id }}"><button class="sec">{{ _("Tornar padrão") }}</button></form>{% endif %}
+  <form class="inline" method="post" action="{{ url_for('ai_action', action='remover') }}" data-confirm="{{ _s('Remover a chave de {ia}?', ia=r.label) }}">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="provider" value="{{ r.id }}"><button class="danger">{{ _("Remover") }}</button></form>
+</div>{% endif %}</td></tr>{% endfor %}
+</table></div>{% endmacro %}
+{% block body %}
+<h1>{{ _("Integração com IA") }}</h1>
+<p>{{ _("O chat abre pelo ícone no topo de cada tela. As mensagens vão do servidor para o fornecedor da IA pela internet; o painel não envia relatórios, inventário nem credenciais.") }}</p>
+<p class="muted small">{{ _("É preciso uma <b>chave de API</b>, criada no site do fornecedor e cobrada por uso. A assinatura do Claude, do ChatGPT ou do Gemini não vale como chave. A chave é gravada cifrada, não aparece de novo e não vai utilizável nos backups.") }}
+{{ _("Criar chave:") }} <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude</a> · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini</a> · <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">ChatGPT</a> · <a href="https://build.nvidia.com/settings/api-keys" target="_blank" rel="noopener">NVIDIA</a></p>
+
+<h2>{{ _("IA do sistema") }}</h2>
+<p class="muted small">{{ _("Vale para todos. Usuários de leitura usam sempre a que estiver como padrão.") }}</p>
+{{ table(V.system, 'system') }}
+
+<h2 id="own">{{ _("Minha IA") }}</h2>
+<p class="muted small">{{ _("Só para a sua conta. A cobrança do uso vai para o dono da chave.") }}</p>
+<form class="card row" method="post" action="{{ url_for('ai_action', action='preferida') }}">{{ csrf_field() }}
+  <div><label for="ai-choice">{{ _("IA que eu uso no chat") }}</label>
+  <select id="ai-choice" name="choice" style="width:100%"><option value="">{{ _("Padrão do sistema") }}</option>
+  {% for r in V.system if r.set %}{% set v = 'system:' ~ r.id %}<option value="{{ v }}"{{ ' selected' if V.choice == v }}>{{ _s("{ia} (do sistema)", ia=r.label) }}</option>{% endfor %}
+  {% for r in V.own if r.set %}{% set v = 'own:' ~ r.id %}<option value="{{ v }}"{{ ' selected' if V.choice == v }}>{{ _s("{ia} (minha chave)", ia=r.label) }}</option>{% endfor %}</select></div>
+  <div style="flex:0 0 auto"><button>{{ _("Gravar preferência") }}</button></div>
+</form>
+{{ table(V.own, 'own') }}
+{% endblock %}
