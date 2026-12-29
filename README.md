@@ -248,7 +248,8 @@ sudo scripts/install_web.sh -n <IP-ou-nome-do-painel>          # só HTTP (senha
 Opções: `--dir PASTA`, `--user USUARIO` (dono do serviço; padrão: dono da pasta, nunca root), `--port 8088`,
 `--admin NOME`, `-y`, `--force` (recria serviço e site), `--dry-run`, `--tls-cert ARQ --tls-key ARQ` (site com HTTPS:
 a porta 80 só redireciona para a 443; modelo em `web/nginx-web-https.conf.example`, com o comando para gerar um
-certificado autoassinado de teste). Com HTTPS o painel marca o cookie como `Secure` e envia o HSTS sozinho
+certificado autoassinado de teste), `--allow-http` (com o certificado: atende HTTP **e** HTTPS, sem redirecionar e sem
+HSTS; modelo em `web/nginx-web-dual.conf.example`). Com HTTPS o painel marca o cookie como `Secure` e envia o HSTS sozinho
 (`web.cookie_secure: auto`); sem HTTPS, administradores veem um aviso no topo do painel.
 
 **Depois de instalar:**

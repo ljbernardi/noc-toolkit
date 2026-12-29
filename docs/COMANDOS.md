@@ -2327,7 +2327,9 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
   `sessoes-encerradas`). Ao atualizar para a 1.4.0 todos entram de novo uma vez. **HTTPS:** `web.cookie_secure: auto`
   (padrão) marca o cookie como `Secure` quando o acesso chega por HTTPS e o painel manda `Strict-Transport-Security`
   (`web.hsts`); sem HTTPS, administradores veem um aviso (`web.http_notice`). Site do nginx com HTTPS:
-  `scripts/install_web.sh --tls-cert ARQ --tls-key ARQ` ou `web/nginx-web-https.conf.example`.
+  `scripts/install_web.sh --tls-cert ARQ --tls-key ARQ` ou `web/nginx-web-https.conf.example`. Para atender HTTP e HTTPS ao
+  mesmo tempo, acrescente `--allow-http` (`web/nginx-web-dual.conf.example`): o painel identifica cada acesso, e o HSTS
+  não é enviado.
 - **Endurecimento (1.5.0):**
   - **Relatórios abertos pelo painel** usam CSP sem `'unsafe-inline'`: só rodam os `<script>` dos modelos do toolkit,
     autorizados pelo SHA-256 (`noc_toolkit/web/report_script_hashes.txt` guarda os de versões anteriores, para os

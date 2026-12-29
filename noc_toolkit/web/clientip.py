@@ -5,6 +5,9 @@ X-Forwarded-For (o último endereço da lista, ou o N-ésimo do fim com web.prox
 X-Real-IP. Os cabeçalhos só são aceitos quando a conexão vem de um proxy confiável (loopback ou
 web.trusted_proxies) — um cliente direto não consegue forjar o IP. Sem nenhum dos dois cabeçalhos, o IP visto
 é o do próprio nginx (127.0.0.1): o painel avisa quem tem acesso total.
+
+X-Forwarded-Proto e X-Forwarded-Host (lidos depois pelo ProxyFix: HTTP ou HTTPS e nome do site) seguem a mesma
+regra: vindos de quem não é proxy confiável, são descartados.
 """
 from __future__ import annotations
 
@@ -68,4 +71,7 @@ class ClientIP:
                 ip, environ[SOURCE_KEY] = real, "x-real-ip"
             if ip:
                 environ["REMOTE_ADDR"] = ip
+        else:
+            for h in ("HTTP_X_FORWARDED_PROTO", "HTTP_X_FORWARDED_HOST"):
+                environ.pop(h, None)
         return self.app(environ, start_response)

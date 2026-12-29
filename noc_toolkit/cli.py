@@ -1117,7 +1117,10 @@ def cmd_web(args) -> int:
     threads = max(2, min(64, threads))
     print(_("Threads do painel: {threads}", threads=threads))
     app.config["NOC_THREADS"] = threads
-    serve(app, host=args.host, port=args.port, threads=threads, ident="noc-toolkit")
+    # o waitress 3 apaga os X-Forwarded-* por padrão: sem isto o painel não sabe que o acesso ao nginx foi por HTTPS.
+    # Quem decide se o cabeçalho é confiável é o web/clientip.py (só do loopback ou de web.trusted_proxies).
+    serve(app, host=args.host, port=args.port, threads=threads, ident="noc-toolkit",
+          clear_untrusted_proxy_headers=False)
     return EXIT_OK
 
 

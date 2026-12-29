@@ -249,7 +249,8 @@ sudo scripts/install_web.sh -n <panel-IP-or-name>          # HTTP only (password
 Options: `--dir FOLDER`, `--user USER` (service owner; default: owner of the folder, never root), `--port 8088`,
 `--admin NAME`, `-y`, `--force` (recreates service and site), `--dry-run`, `--tls-cert FILE --tls-key FILE` (site with HTTPS:
 port 80 only redirects to 443; template in `web/nginx-web-https.conf.example`, with the command to generate a
-self-signed test certificate). With HTTPS the panel marks the cookie as `Secure` and sends HSTS by itself
+self-signed test certificate), `--allow-http` (with the certificate: serves HTTP **and** HTTPS, no redirect and no
+HSTS; template in `web/nginx-web-dual.conf.example`). With HTTPS the panel marks the cookie as `Secure` and sends HSTS by itself
 (`web.cookie_secure: auto`); without HTTPS, administrators see a warning at the top of the panel.
 
 **After installing:**

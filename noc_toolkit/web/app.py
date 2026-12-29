@@ -525,6 +525,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     class _Sessions(SecureCookieSessionInterface):
         def get_cookie_secure(self, app_: Flask) -> bool:     # auto: Secure quando o acesso chegou por HTTPS
             return cookie_mode == "always" or (cookie_mode == "auto" and request.is_secure)
+
+        def get_cookie_name(self, app_: Flask) -> str:
+            # Nome próprio no HTTPS: o navegador não deixa uma página HTTP trocar um cookie Secure de mesmo nome,
+            # e quem entrou por HTTPS não conseguiria mais entrar por HTTP no mesmo endereço.
+            name = str(app_.config["SESSION_COOKIE_NAME"])
+            return name + "_https" if cookie_mode == "auto" and request.is_secure else name
     app.session_interface = _Sessions()
     app.config.update(
         SESSION_COOKIE_NAME="noc_session", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
@@ -917,7 +923,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def _cookie_hint() -> str:
         if app.config["SESSION_COOKIE_SECURE"] and request.scheme != "https":
             return (_("O navegador não guardou o cookie da sessão: web.cookie_secure está ligado e o acesso é por HTTP. Use HTTPS ou ponha web.cookie_secure: false no config/settings.yaml e reinicie o serviço."))
-        if not request.cookies.get(app.config["SESSION_COOKIE_NAME"]):
+        if not request.cookies.get(app.session_interface.get_cookie_name(app)):
             return (_("Sessão renovada: entre de novo. Se repetir, o navegador está bloqueando o cookie deste endereço — libere cookies para ele."))
         return _("A página estava aberta havia muito tempo (ou o serviço reiniciou): entre de novo.")
 
