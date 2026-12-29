@@ -4725,6 +4725,22 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return _ai_json(label=AI_PROVIDERS[provider], model=model, own=scope == AI_OWN, reports=ai_store.reports(scope, provider),
                         history=_ai_history_ok(scope, provider), files=ai_store.files(scope, provider))
 
+    @app.post("/ia/modelo")
+    def ai_look():
+        """Guarda o visual de uma imagem do chat como modelo padrão, do usuário ou do sistema. Nenhuma imagem é guardada."""
+        if not is_admin():
+            return _ai_json(403, error=_("somente usuários com acesso total"))
+        scope, raw = request.form.get("scope", ""), request.form.get("look", "")
+        try:
+            ai_store.set_look(scope, json.loads(raw[:20000]) or {}, g.user)
+            look = ai_store.look(g.user)
+        except AIStoreError as exc:
+            return _ai_json(400, error=str(exc))
+        except (ValueError, RecursionError):
+            return _ai_json(400, error=_("a imagem não tem um visual para guardar"))
+        audit("ia-modelo", "sistema" if scope == AI_SYSTEM else g.user["name"], acao="guardado")   # i18n: ok
+        return _ai_json(look=look)
+
     def _ai_no_files() -> Response:
         return _ai_json(403, error=_("O envio de arquivos está desativado para esta IA. Quem tem acesso total ativa em Configurações → Integração com IA."))
 
@@ -4773,7 +4789,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         data = _ai_reports(asked) + "\n\n" + _ai_saved(asked, provider) if use_reports else ""
         if use_history:
             data += "\n\n" + _ai_history(asked)
-        system = aiclient.system_prompt(i18n.get(), data, use_history, use_files)
+        system = aiclient.system_prompt(i18n.get(), data, use_history, use_files, ai_store.look(g.user), is_admin())
         release = _ai_slot(g.user["name"])
         if release is None:
             return _ai_full()
@@ -4843,6 +4859,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 ai_store.set_files(scope, provider, allow, g.user)
                 who = _("Chaves próprias") if scope == AI_OWN else label
                 flash(_("{ia}: envio de arquivos ativado.", ia=who) if allow else _("{ia}: envio de arquivos desativado.", ia=who), "ok")
+            elif action == "modelo":
+                ai_store.set_look(scope, None, g.user)
+                flash(_("Modelo de imagem do sistema removido.") if scope == AI_SYSTEM else _("Seu modelo de imagem foi removido."), "ok")
+                audit("ia-modelo", "sistema" if scope == AI_SYSTEM else g.user["name"], acao="removido")   # i18n: ok
+                return redirect(url_for("ai_page") + "#modelo")   # i18n: ok
             elif action == "preferida":
                 ai_store.set_user_default(f.get("choice", ""), g.user)
                 flash(_("Preferência gravada (só para você)."), "ok")

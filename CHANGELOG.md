@@ -11,6 +11,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Planejado — aplicar ao fim da validação do IPv6 no `bng`
+- [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
+- [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
+- [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
+
+---
+
+## [1.26.0] - 2026-12-29
+
 ### Adicionado
 - **Anexar arquivos no chat com IA:** imagem (também colada com Ctrl+V), PDF ou texto, até 1,9 MB cada e 6 por pergunta. Começa
   desativado: quem tem acesso total ativa ou desativa em cada IA, em Configurações → Integração com IA, e uma vez para todas as
@@ -18,11 +27,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - **Baixar em CSV ou como imagem** as tabelas que a IA monta no chat.
 - **Imagem no padrão de outra:** anexe a imagem de modelo e peça os dados naquele formato. A IA lê as cores, o título e as colunas, e o
   painel desenha a imagem com a tabela da resposta, sem gerador de imagens. Logotipo, foto, gráfico e diagrama ficam de fora.
-
-### Planejado — aplicar ao fim da validação do IPv6 no `bng`
-- [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
-- [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
-- [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
+- **Modelo de imagem padrão:** embaixo da imagem, **Guardar como meu modelo** ou **Guardar como modelo do sistema** faz as próximas saírem
+  no mesmo visual, sem anexar de novo. O painel guarda só cores, letra, bordas e regras de cor, com título, rodapé e colunas como exemplo,
+  e não a imagem; por isso vale também com o envio de arquivos desativado. Outro modelo anexado vale só para aquela pergunta.
 
 ---
 

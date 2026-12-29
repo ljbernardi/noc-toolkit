@@ -302,7 +302,7 @@ def test_autorizacao_dos_relatorios(tmp_path):
     st.set_key("own", "openai", KEYS["openai"], ADMIN, reports=True)
     assert not st.reports("system", "claude") and not st.reports("own", "openai")        # nasce desligado; na própria, só pelo sistema
     st.set_reports("system", "claude", True, ADMIN)
-    assert st.status(READER) == {"id": "system:claude", "reports": True, "history": True, "files": False} and not st.reports("own", "openai") and not st.reports("system", "gemini")
+    assert st.status(READER) == {"id": "system:claude", "reports": True, "history": True, "files": False, "look": None} and not st.reports("own", "openai") and not st.reports("system", "gemini")
     st.set_key("system", "claude", KEYS["claude"] + "9", ADMIN)
     assert st.reports("system", "claude")                                                 # trocar a chave mantém
     st.set_reports("own", "", True, ADMIN)
@@ -646,6 +646,55 @@ def test_envio_de_arquivos_so_quando_ativado(inst, vendor):  # noqa: F811
     assert r.post("/configuracoes/ia/arquivos", data={"csrf": tr, "scope": "system", "provider": "claude", "allow": "1"}).status_code == 403
     log = (path / "logs" / "web-audit.log").read_text()
     assert "ia-arquivos" in log and "ia-anexo" in log and "modelo.png" not in log
+
+
+LOOK = {"title": "Sessões BGP", "columns": ["Host", "Estado"], "footer": "Fonte: NOC", "cards": [{"label": "fora", "value": "3", "background": "#b3261e", "text": "red"}],
+        "style": {"header_background": "#0b3d66", "text": "#123;x:url(//a)", "font": "comic", "grid": "full", "radius": 6, "extra": "x"},
+        "rules": [{"column": "Estado", "contains": "Idle", "background": "#f8d7d4"}, {"contains": ""}, 3]}
+
+
+def test_modelo_guardado_so_com_campos_conhecidos():
+    look = aistore.clean_look(LOOK)
+    assert look["style"] == {"header_background": "#0b3d66", "grid": "full", "radius": 6, "header_uppercase": False}
+    assert look["cards"] == [{"label": "fora", "background": "#b3261e"}]
+    assert look["rules"] == [{"column": "Estado", "contains": "Idle", "background": "#f8d7d4"}]
+    assert aistore.clean_look(look) == look
+    for bad in (None, [], {}, {"style": {}}, {"style": {"text": "javascript:1"}}, {"style": "x"}):
+        with pytest.raises(aistore.AIStoreError):
+            aistore.clean_look(bad)
+
+
+def test_modelo_de_imagem_do_usuario_vale_antes_do_sistema(inst, vendor):  # noqa: F811
+    path, app = inst
+    a, r = login(app), login(app, "leitor", READ_PW)
+    ta, tr = tok(a.get("/configuracoes/ia")), tok(r.get("/"))
+    a.post("/configuracoes/ia/gravar", data={"csrf": ta, "scope": "system", "provider": "claude", "key": KEYS["claude"]})
+
+    def keep(c, t, scope, look):
+        return c.post("/ia/modelo", data={"csrf": t, "scope": scope, "look": look if isinstance(look, str) else json.dumps(look)})
+
+    def system(c, t):
+        with c.post("/ia/mensagem", data={"csrf": t, "messages": json.dumps([{"role": "user", "content": "imagem"}])}) as resp:
+            resp.get_data()
+        return vendor.chats()[-1][1]["system"]
+    assert "saved default look" not in system(a, ta)
+    assert keep(r, tr, "system", LOOK).status_code == 403 and keep(r, tr, "own", LOOK).status_code == 403
+    assert [keep(a, ta, "system", b).status_code for b in ("{", "[]", "3", {"style": {}}, "[" * 20000)] == [400] * 5
+    assert keep(a, ta, "outro", LOOK).status_code == 400
+    # com o envio de arquivos desativado (o normal), o modelo guardado vale do mesmo jeito: nenhuma imagem sai do painel
+    assert keep(a, ta, "system", LOOK).get_json()["look"]["title"] == "Sessões BGP"
+    assert "#0b3d66" in system(r, tr) and "Only people with full access" in system(r, tr) and "#0b3d66" in r.get("/").get_data(as_text=True)
+    assert 'data-model=' not in r.get("/").get_data(as_text=True)
+    assert keep(a, ta, "own", {"title": "Meu \"><b>", "style": {"header_background": "#00ff00"}}).status_code == 200
+    assert "#00ff00" in system(a, ta) and "#0b3d66" not in system(a, ta) and "#00ff00" not in system(r, tr)
+    page = a.get("/configuracoes/ia").get_data(as_text=True)
+    assert "Sessões BGP" in page and "background:#00ff00" in page and 'Meu "><b>' not in page
+    a.post("/configuracoes/ia/modelo", data={"csrf": ta, "scope": "own"})
+    assert "#0b3d66" in system(a, ta)
+    assert r.post("/configuracoes/ia/modelo", data={"csrf": tr, "scope": "system"}).status_code == 403
+    a.post("/configuracoes/ia/modelo", data={"csrf": ta, "scope": "system"})
+    assert "saved default look" not in system(r, tr)
+    assert (path / "logs" / "web-audit.log").read_text().count("ia-modelo") == 4
 
 
 def _wait(cond):

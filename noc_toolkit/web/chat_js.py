@@ -13,6 +13,7 @@ CHAT_JS = r"""
   var go = form.querySelector('.ai-go'), stat = box.querySelector('.ai-st'), cfg = box.getAttribute('data-config');
   var can = box.getAttribute('data-files') === '1', clip = form.querySelector('.ai-at'), pickEl = form.querySelector('input[type=file]'), filesEl = form.querySelector('.ai-fs'), sending = 0, lastTable = null;
   var rep = box.getAttribute('data-reports') === '1', hist = box.getAttribute('data-history') === '1', noteEl = form.querySelector('p');
+  try { LOOK = JSON.parse(box.getAttribute('data-look') || 'null'); } catch (e) { LOOK = null; }
   var KEY = 'noc-chat:' + box.getAttribute('data-tab'), UI = KEY + ':ui', msgs = [], ready = false, busy = null, turn = 0, label = '', model = '';
   var ui = {};                                                  // open, draft, ai (IA já verificada), wait (resposta em andamento)
 

@@ -43,4 +43,15 @@
 {{ table(V.own, 'own') }}
 <div class="ai-acts" style="align-items:center"><span class="small">{% if V.own_reports and V.own_history %}{{ _("Chaves próprias, de todos os usuários: consultam os relatórios e o histórico.") }}{% elif V.own_reports %}{{ _("Chaves próprias, de todos os usuários: consultam os relatórios, sem o histórico.") }}{% else %}{{ _("Chaves próprias, de todos os usuários: sem acesso aos relatórios.") }}{% endif %}</span> {{ reports_form('own', '', V.own_reports, V.own_history) }}</div>
 <div class="ai-acts" style="align-items:center"><span class="small">{{ _("Chaves próprias, de todos os usuários: aceitam arquivos no chat.") if V.own_files else _("Chaves próprias, de todos os usuários: não aceitam arquivos no chat.") }}</span> {{ files_form('own', '', V.own_files) }}</div>
+
+<h2 id="modelo">{{ _("Modelo de imagem") }}</h2>
+<p class="muted small">{{ _("Visual padrão das imagens de tabela do chat: cores, letra e bordas, com o título e as colunas como exemplo. Para guardar, anexe o modelo no chat, peça a imagem e clique em <b>Guardar como meu modelo</b> ou <b>Guardar como modelo do sistema</b>, embaixo dela. O seu vale antes do modelo do sistema; quem é de leitura usa o do sistema. A imagem anexada não é guardada nem enviada de novo.") }}</p>
+{% for m in V.looks %}<div class="card"><b>{{ _("Do sistema") if m.scope == 'system' else _("Meu modelo") }}</b>
+{% if m.look %}{% set st = m.look.style %}{% set cols = m.look.columns[:4] or ['Host', 'IP'] %}{% set bd = st.border or '#a7aba8' %}
+<div class="small muted">{% if m.look.title %}{{ m.look.title }} · {% endif %}{{ _("por {by} em {at}", by=m.by, at=m.at.replace('T', ' ')) }}</div>
+<div style="overflow-x:auto"><table class="ai-lk" style="background:{{ st.row_background or st.background or '#f3f4f2' }};color:{{ st.text or '#15181a' }}"><tr>{% for c in cols %}<th style="background:{{ st.header_background or '#15181a' }};color:{{ st.header_text or '#ffffff' }};border-color:{{ bd }}">{{ c|upper if st.header_uppercase else c }}</th>{% endfor %}</tr>
+{% for i in range(2) %}<tr>{% for c in cols %}<td style="border-color:{{ bd }}{% if i and st.row_alternate %};background:{{ st.row_alternate }}{% endif %}">…</td>{% endfor %}</tr>{% endfor %}</table></div>
+<form class="inline" method="post" action="{{ url_for('ai_action', action='modelo') }}">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ m.scope }}"><button class="sec">{{ _("Remover modelo") }}</button></form>
+{% else %}<div class="small muted">{{ _("nenhum guardado") }}</div>{% endif %}</div>
+{% endfor %}
 {% endblock %}

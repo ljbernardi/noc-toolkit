@@ -341,6 +341,9 @@ O envio de arquivos vem desativado. No cadastro de uma IA do sistema, marque **A
 - O painel guarda o arquivo só em memória. Ele some ao sair ou quando o serviço reinicia; aí é preciso anexar de novo. As 6 anexações mais recentes da conversa acompanham cada pergunta.
 - Embaixo de cada tabela da resposta há **Baixar CSV** e **Baixar imagem**.
 - Para uma imagem no padrão de outra, anexe o modelo e peça, por exemplo, "monte os problemas do último relatório de BGP neste padrão". A IA escolhe cores, título e colunas pelo modelo; o painel desenha com os dados da tabela que aparece logo acima. Depois dá para ajustar: "deixe o cabeçalho azul".
+- Para não anexar o modelo toda vez, clique em **Guardar como meu modelo** embaixo da imagem. **Guardar como modelo do sistema** vale para todos que não têm o seu, inclusive usuários de leitura. As próximas imagens, e o **Baixar imagem** de qualquer tabela, saem nesse visual. Só o acesso total guarda.
+- O painel guarda as cores, a letra, as bordas e as regras de cor, com o título, o rodapé e as colunas como exemplo. A imagem anexada não é guardada nem enviada de novo, por isso o modelo vale também com o envio de arquivos desativado.
+- Outro modelo anexado numa pergunta vale só para ela. O guardado aparece, e pode ser removido, em **Modelo de imagem**, no fim da tela Integração com IA.
 - O desenho é sempre uma tabela, com título, quadros de número e rodapé. Logotipo, foto, gráfico e diagrama ficam de fora. Confira a tabela com o relatório: quem copia os dados para ela é a IA.
 
 ### Modelo usado

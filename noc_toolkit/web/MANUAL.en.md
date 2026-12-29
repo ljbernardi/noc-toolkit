@@ -341,6 +341,9 @@ File sending is off by default. When registering a system AI, tick **Accepts fil
 - The panel keeps the file only in memory. It is gone when you sign out or when the service restarts; then you have to attach it again. The 6 most recent files of the conversation go with each question.
 - Below each table in an answer there are **Download CSV** and **Download image**.
 - For an image that follows another one, attach the model and ask, for example, "build the problems of the latest BGP report in this style". The AI picks colors, title and columns from the model; the panel draws it with the data of the table shown right above. You can adjust it afterwards: "make the header blue".
+- To avoid attaching the model every time, click **Save as my model** below the image. **Save as the system model** applies to everyone without their own, including read-only users. The next images, and **Download image** on any table, use that look. Only full access can save.
+- The panel stores the colors, font, borders and color rules, with the title, footer and columns as an example. The attached image is neither stored nor sent again, so the model also works with file sending turned off.
+- Another model attached to a question applies to that question only. The saved one is shown, and can be removed, under **Image model**, at the end of the AI integration screen.
 - The drawing is always a table, with a title, number boxes and a footer. Logos, photos, charts and diagrams are left out. Check the table against the report: the AI is the one copying the data into it.
 
 ### Model used

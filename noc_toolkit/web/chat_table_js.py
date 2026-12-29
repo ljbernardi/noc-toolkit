@@ -6,7 +6,20 @@ que erra letras e números.
 """
 
 TABLE_JS = r"""
-  var DRAW_ROWS = 400;
+  var DRAW_ROWS = 400, LOOK = null;                             // LOOK: modelo de imagem guardado
+  function dressed(spec) {                                      // desenho sem estilo próprio usa o do modelo guardado
+    var out = {}; Object.keys(spec).forEach(function (k) { out[k] = spec[k]; });
+    if (!LOOK || (spec.style && typeof spec.style === 'object' && Object.keys(spec.style).length)) { return out; }
+    out.style = LOOK.style;
+    if (!Array.isArray(spec.rules) || !spec.rules.length) { out.rules = LOOK.rules; }
+    if (Array.isArray(spec.cards) && LOOK.cards.length) {
+      out.cards = spec.cards.map(function (c, i) {
+        var d = LOOK.cards[i % LOOK.cards.length]; c = c && typeof c === 'object' ? c : {};
+        return {label: c.label, value: c.value, background: c.background || d.background, text: c.text || d.text};
+      });
+    }
+    return out;
+  }
   function grid(table) {
     return Array.prototype.map.call(table.rows, function (r) {
       return Array.prototype.map.call(r.cells, function (c) { return c.textContent.trim(); });
@@ -126,7 +139,7 @@ TABLE_JS = r"""
     var d = el('div', 'ai-ta');
     d.appendChild(action(_t('Baixar CSV'), function () { download(new Blob([toCsv(grid(table))], {type: 'text/csv;charset=utf-8'}), 'csv'); }));
     d.appendChild(action(_t('Baixar imagem'), function () {
-      var cv = drawBoard(grid(table), {}); if (cv) { savePng(cv); } else { d.appendChild(el('span', 'small', _t('Tabela grande demais para uma imagem. Baixe em CSV.'))); }
+      var cv = drawBoard(grid(table), dressed({})); if (cv) { savePng(cv); } else { d.appendChild(el('span', 'small', _t('Tabela grande demais para uma imagem. Baixe em CSV.'))); }
     }));
     table.parentNode.parentNode.insertBefore(d, table.parentNode.nextSibling);
   }
@@ -136,10 +149,24 @@ TABLE_JS = r"""
     holder.textContent = '';
     if (!spec || typeof spec !== 'object' || Array.isArray(spec)) { holder.appendChild(el('span', 'small', _t('A IA mandou o desenho num formato inválido. Peça a imagem de novo.'))); return; }
     if (!table) { holder.appendChild(el('span', 'small', _t('A IA não mandou a tabela com os dados da imagem. Peça de novo.'))); return; }
+    spec = dressed(spec);
     try { cv = drawBoard(grid(table), spec); } catch (e) { cv = null; }
     if (!cv) { holder.appendChild(el('span', 'small', _t('Tabela grande demais para uma imagem. Baixe em CSV.'))); return; }
     cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', _t('Imagem da tabela') + (str(spec.title) ? ': ' + str(spec.title) : ''));
     holder.appendChild(cv);
     var d = el('div', 'ai-ta'); d.appendChild(action(_t('Baixar imagem'), function () { savePng(cv); })); holder.appendChild(d);
+    if (!box.getAttribute('data-model') || !spec.style || typeof spec.style !== 'object') { return; }
+    [['own', _t('Guardar como meu modelo')], ['system', _t('Guardar como modelo do sistema')]].forEach(function (w) {
+      d.appendChild(action(w[1], function () { keepLook(w[0], spec, grid(table)[0], this); }));
+    });
+  }
+  function keepLook(scope, spec, columns, b) {                  // só o visual vai para o painel; a imagem não é guardada
+    var look = {columns: columns}, say = function (t, err) { b.disabled = false; var o = b.parentNode.querySelector('.ai-ok'); if (o) { o.remove(); } o = el('span', 'ai-ok' + (err ? ' err' : ''), t); o.setAttribute('role', 'status'); b.parentNode.appendChild(o); };
+    ['title', 'subtitle', 'footer', 'cards', 'style', 'rules'].forEach(function (k) { look[k] = spec[k]; });
+    b.disabled = true;
+    post(box.getAttribute('data-model'), {scope: scope, look: JSON.stringify(look)}).then(function (r) {
+      if (!r.ok) { return failure(r).then(function (t) { say(t, true); }); }
+      return r.json().then(function (j) { LOOK = j.look; say(scope === 'own' ? _t('Guardado como seu modelo.') : _t('Guardado como modelo do sistema.')); });
+    }).catch(function () { say(_t('Sem conexão com o painel.'), true); });
   }
 """

@@ -4354,5 +4354,19 @@
  "A IA não mandou a tabela com os dados da imagem. Peça de novo.": "The AI did not send the table with the data for the image. Ask again.",
  "Imagem da tabela": "Image of the table",
  "Envio de arquivos para a IA alterado": "File sending to the AI changed",
- "Arquivo anexado no chat com IA": "File attached in the AI chat"
+ "Arquivo anexado no chat com IA": "File attached in the AI chat",
+ "a imagem não tem um visual para guardar": "the image has no look to save",
+ "Modelo de imagem do sistema removido.": "System image model removed.",
+ "Seu modelo de imagem foi removido.": "Your image model was removed.",
+ "Modelo de imagem do chat com IA alterado": "AI chat image model changed",
+ "Guardar como meu modelo": "Save as my model",
+ "Guardar como modelo do sistema": "Save as the system model",
+ "Guardado como seu modelo.": "Saved as your model.",
+ "Guardado como modelo do sistema.": "Saved as the system model.",
+ "Modelo de imagem": "Image model",
+ "Visual padrão das imagens de tabela do chat: cores, letra e bordas, com o título e as colunas como exemplo. Para guardar, anexe o modelo no chat, peça a imagem e clique em <b>Guardar como meu modelo</b> ou <b>Guardar como modelo do sistema</b>, embaixo dela. O seu vale antes do modelo do sistema; quem é de leitura usa o do sistema. A imagem anexada não é guardada nem enviada de novo.": "Default look of the chat's table images: colors, font and borders, with the title and columns as an example. To save one, attach the model in the chat, ask for the image and click <b>Save as my model</b> or <b>Save as the system model</b> below it. Yours comes before the system model; read-only users use the system one. The attached image is neither stored nor sent again.",
+ "Do sistema": "System",
+ "Meu modelo": "My model",
+ "Remover modelo": "Remove model",
+ "nenhum guardado": "none saved"
 }
