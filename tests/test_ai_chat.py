@@ -544,6 +544,21 @@ def test_script_do_chat_nao_gasta_o_limite_de_navegacao():
     assert {"app_js", "chat_js"} <= ratelimit.EXEMPT
 
 
+def test_perguntar_a_ia_em_cada_relatorio(inst, vendor):  # noqa: F811
+    path, app = inst
+    _demo_reports(path)
+    a = login(app)
+    ta = tok(a.get("/configuracoes/ia"))
+
+    def buttons():
+        return a.get("/relatorios").get_data(as_text=True).count("data-ask-ai=")
+    assert buttons() == 0                                                             # sem IA
+    a.post("/configuracoes/ia/gravar", data={"csrf": ta, "scope": "system", "provider": "claude", "key": KEYS["claude"]})
+    assert buttons() == 0                                                             # IA sem autorização para ler relatórios
+    a.post("/configuracoes/ia/relatorios", data={"csrf": ta, "scope": "system", "provider": "claude", "allow": "1"})
+    assert buttons() == len(list((path / "reports").glob("*.html"))) > 0
+
+
 def _wait(cond):
     import time
     for _i in range(200):

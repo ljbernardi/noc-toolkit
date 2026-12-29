@@ -327,6 +327,7 @@ Off by default. When adding a system AI, tick **May read the reports and the dro
 - For the history of drops and flaps, ask for example "what went down this week?", "which BGP peers flapped in the last 30 days?" or "what happened on PE-01 on 2026-12-12?". With no period in the question, it uses 7 days; the maximum is 90.
 - The history comes from comparing one collection with the previous one, the same base as the Executive report, and requires access to it in the group. Times are approximate, and a short drop between two collections may not show.
 - A permission given in version 1.23.0 does not include the history: click **Include history**.
+- On the Reports screen, **Ask the AI** opens the chat with that report's name already written. Finish the question and send it. Whatever you had typed stays there.
 - For an older report, give its file name as shown on the Reports screen ("list host, IP and problem from bgp_health_20261229_153054.html"), the date and the subject ("yesterday's BGP report at 8:00") or "the previous BGP report". With a period ("BGP reports of the last week") the AI receives the list with a summary of each one, up to 90 days; a file name or a date has no such limit.
 - Up to 6 older reports per question. A large report may not fit: normal rows go first, then the details per device, and the AI is told that it is incomplete. Archived months only have the occurrences.
 - Check the answer in the report before acting. The chat shows **reads the reports and the history** when the permission is on.
