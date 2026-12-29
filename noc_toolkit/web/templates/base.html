@@ -198,7 +198,7 @@ body.tv .mx .dev{font-size:19px}body.tv .cell{height:34px;font-size:19px}body.tv
 .ai-t p{margin:4px 0 8px}.ai-t ul,.ai-t ol{margin:4px 0 8px;padding-left:22px}.ai-t pre{margin:6px 0 10px;padding:10px 12px;border-radius:var(--r);background:var(--code);color:#eef0ee;font:13px/1.45 var(--mono);white-space:pre;overflow:auto}
 .ai-n{font-size:13px;color:var(--muted);margin:0 0 12px}.ai-n.err{color:var(--crit)}.ai-n div{display:flex;align-items:center;gap:14px;margin-top:8px}.ai-n.err a{color:inherit}
 .aichat form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:12px 16px;border-top:1px solid var(--line)}.aichat textarea{flex:1;min-width:0;resize:none;max-height:160px}.aichat form p{flex:1 1 100%;margin:0}
-.ai-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ai-ck{flex:1 1 100%;font-weight:400;font-size:14px}.ai-ck input{width:auto}.ai-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 /* o ícone fica preso no canto: com o menu em duas linhas ele não desce sozinho */
 @media (min-width:1101px){header.top:has(.ai-btn){position:relative;padding-right:66px}.ai-btn{position:absolute;top:7px;right:16px}}
 @media (min-width:1101px) and (max-width:1420px){header.top:has(.ai-btn) :is(nav.main>a,.menu-btn){padding:0 8px}header.top:has(.ai-btn){column-gap:12px}}
@@ -334,13 +334,13 @@ sudo systemctl restart noc-toolkit-web</pre>{{ _("<span class=\"small muted\">S�
 {% block body %}{% endblock %}
 </main>
 <footer>{{ _("{header} · NOC Automation Toolkit v{version} · <a href=\"https://bernardi.inf.br\" rel=\"noopener\" target=\"_blank\">bernardi.inf.br</a>", header=ident.header, version=version) }}{% if me %} · <a href="{{ url_for('about_page') }}"{% if request.endpoint == 'about_page' %} aria-current="page"{% endif %}>{{ _("Sobre") }}</a>{% endif %}</footer>
-{% if ai_chat and tv_theme is not defined %}<section id="aichat" class="aichat" role="dialog" aria-labelledby="aichat-t" data-open="{{ url_for('ai_open') }}" data-send="{{ url_for('ai_send') }}" data-tab="{{ ai_tab }}"{% if is_admin %} data-config="{{ url_for('ai_page') }}"{% endif %} hidden>
+{% if ai_chat and tv_theme is not defined %}<section id="aichat" class="aichat" role="dialog" aria-labelledby="aichat-t" data-open="{{ url_for('ai_open') }}" data-send="{{ url_for('ai_send') }}" data-tab="{{ ai_tab }}" data-reports="{{ 1 if ai_chat.reports else 0 }}"{% if is_admin %} data-config="{{ url_for('ai_page') }}"{% endif %} hidden>
   <div class="ai-h"><h2 id="aichat-t">{{ _("Chat com IA") }}</h2><button type="button" class="link ai-new">{{ _("Nova conversa") }}</button><button type="button" class="ai-x" aria-label="{{ _s('Fechar o chat') }}" title="{{ _s('Fechar o chat') }}">×</button>
   <div class="ai-st small muted" role="status"></div></div>
   <div class="ai-log" role="log" tabindex="0" aria-label="{{ _s('Conversa') }}"></div>
   <form><input type="hidden" name="csrf" value="{{ csrf }}">
     <textarea rows="2" maxlength="12000" aria-label="{{ _s('Mensagem') }}" aria-describedby="aichat-n" placeholder="{{ _s('Escreva sua pergunta') }}"></textarea><button class="ai-go">{{ _("Enviar") }}</button>
-    <p id="aichat-n" class="small muted">{{ _("O texto vai para o fornecedor da IA. Não cole senhas nem chaves.") }}</p></form>
+    <p id="aichat-n" class="small muted">{{ _("O texto e trechos dos relatórios vão para o fornecedor da IA. Não cole senhas nem chaves.") if ai_chat.reports else _("O texto vai para o fornecedor da IA. Não cole senhas nem chaves.") }}</p></form>
 </section>
 <script src="{{ url_for('chat_js', l=html_lang().replace('-', '_')) }}" defer></script>{% endif %}
 <script src="{{ url_for('app_js', l=html_lang().replace('-', '_')) }}"></script>

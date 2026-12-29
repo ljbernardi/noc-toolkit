@@ -238,7 +238,7 @@ The home screen, **Network**, shows a device-by-protocol matrix with the last re
 device, site or tag.
 
 Optional: **AI chat** (Claude, Gemini, ChatGPT or NVIDIA) through an icon at the top of every screen. It requires an API key
-from the provider, saved in **Settings → AI integration**, and outbound HTTPS from the server to the internet. See the manual, section 16.
+from the provider, saved in **Settings → AI integration** (where report access is also allowed), and outbound HTTPS from the server to the internet. See the manual, section 16.
 
 **One-command installation** — panel dependencies, systemd service, nginx site, append-only audit log and
 first administrator:

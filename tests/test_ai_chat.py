@@ -200,7 +200,7 @@ ADMIN, READER = {"name": "ana", "role": "admin", "created": "1"}, {"name": "leo"
 
 def test_regra_de_escolha(tmp_path):
     st = aistore.AIStore(tmp_path)
-    assert st.resolve(ADMIN) is None and not st.available(READER)
+    assert st.resolve(ADMIN) is None and st.status(ADMIN) is None and st.status(READER) is None
     st.set_key("own", "nvidia", KEYS["nvidia"], ADMIN)
     assert st.resolve(ADMIN)[:2] == ("own", "nvidia") and st.resolve(READER) is None
     st.set_key("system", "gemini", KEYS["gemini"], ADMIN)
@@ -251,7 +251,7 @@ def test_painel_de_ponta_a_ponta(inst, vendor):  # noqa: F811
     path, app = inst
     a, r = login(app), login(app, "leitor", READ_PW)
     assert "aichat-btn" not in app.test_client().get("/login").get_data(as_text=True)
-    assert "aichat-btn" in a.get("/").get_data(as_text=True) and "aichat-btn" not in r.get("/").get_data(as_text=True)
+    assert "aichat-btn" not in a.get("/").get_data(as_text=True) and "aichat-btn" not in r.get("/").get_data(as_text=True)
     ta = tok(a.get("/configuracoes/ia"))
 
     def act(action, **d):
@@ -266,18 +266,101 @@ def test_painel_de_ponta_a_ponta(inst, vendor):  # noqa: F811
     assert "aichat-btn" in home and "aichat-btn" not in r.get("/?tv=1").get_data(as_text=True)
     tr = tok(r.get("/"))
     opened = r.post("/ia/abrir", data={"csrf": tr}).get_json()
-    assert opened == {"ok": True, "label": "Claude (Anthropic)", "model": "claude-sonnet-5-10", "own": False}
+    assert opened == {"ok": True, "label": "Claude (Anthropic)", "model": "claude-sonnet-5-10", "own": False, "reports": False}
     resp = send(r, tr, "minha pergunta sigilosa")
     evs = [json.loads(x) for x in resp.get_data(as_text=True).splitlines()]
     assert evs[0] == {"model": "claude-sonnet-5-10"} and evs[-1] == {"end": "ok"} and resp.headers["X-Accel-Buffering"] == "no"
     assert vendor.chats()[-1][0] == "claude"
     # leitura não chega à configuração nem por fora da interface
     assert r.get("/configuracoes/ia").status_code == 403
-    for action in ("gravar", "preferida", "padrao", "remover", "testar"):
+    for action in ("gravar", "preferida", "padrao", "remover", "testar", "relatorios"):
         assert r.post(f"/configuracoes/ia/{action}", data={"csrf": tr, "scope": "own", "provider": "openai", "key": KEYS["openai"], "choice": "own:openai"}).status_code == 403
     assert r.post("/ia/mensagem", data={"messages": "[]"}).status_code == 400         # sem CSRF
     log = (path / "logs" / "web-audit.log").read_text()
     assert "ia-conversa" in log and "sigilosa" not in log and not any(k in log for k in KEYS.values())
+
+
+def test_icone_segue_a_ia_que_a_pessoa_pode_usar(inst, vendor):  # noqa: F811
+    _path, app = inst
+    a, r = login(app), login(app, "leitor", READ_PW)
+    ta = tok(a.get("/configuracoes/ia"))
+
+    def icon(c):
+        return "aichat-btn" in c.get("/").get_data(as_text=True)
+    a.post("/configuracoes/ia/gravar", data={"csrf": ta, "scope": "own", "provider": "openai", "key": KEYS["openai"]})
+    assert icon(a) and not icon(r)                            # chave própria não serve à leitura
+    a.post("/configuracoes/ia/gravar", data={"csrf": ta, "scope": "system", "provider": "claude", "key": KEYS["claude"]})
+    assert icon(a) and icon(r)
+    for scope, prov in (("own", "openai"), ("system", "claude")):
+        a.post("/configuracoes/ia/remover", data={"csrf": ta, "scope": scope, "provider": prov})
+    assert not icon(a) and not icon(r)
+
+
+def test_autorizacao_dos_relatorios(tmp_path):
+    st = aistore.AIStore(tmp_path)
+    st.set_key("system", "claude", KEYS["claude"], ADMIN)
+    st.set_key("own", "openai", KEYS["openai"], ADMIN, reports=True)
+    assert not st.reports("system", "claude") and not st.reports("own", "openai")        # nasce desligado; na própria, só pelo sistema
+    st.set_reports("system", "claude", True, ADMIN)
+    assert st.status(READER) == {"reports": True} and not st.reports("own", "openai") and not st.reports("system", "gemini")
+    st.set_key("system", "claude", KEYS["claude"] + "9", ADMIN)
+    assert st.reports("system", "claude")                                                 # trocar a chave mantém
+    st.set_reports("own", "", True, ADMIN)
+    assert st.reports("own", "openai")
+    st.remove_key("system", "claude", ADMIN)
+    st.set_key("system", "claude", KEYS["claude"], ADMIN)
+    assert not st.reports("system", "claude")                                             # cadastro novo pede de novo
+    with pytest.raises(aistore.AIStoreError):
+        st.set_reports("system", "claude", True, READER)
+
+
+def _demo_reports(path):
+    from noc_toolkit.cli import main
+    import os
+    old = os.getcwd()
+    os.chdir(path)
+    try:
+        for m in ("bgp", "system"):
+            main([m, "--demo", "-q", "--output-dir", str(path / "reports")])
+    finally:
+        os.chdir(old)
+
+
+def test_relatorios_so_com_autorizacao_e_so_o_que_a_pessoa_ve(inst, vendor):  # noqa: F811
+    path, app = inst
+    _demo_reports(path)
+    users = app.extensions["noc"]["users"]
+    users.set_group("so-system", "", {"system": "ver"}, ["bgp", "system"])
+    users.set_user_groups("leitor", ["so-system"])
+    a, r = login(app), login(app, "leitor", READ_PW)
+    ta = tok(a.get("/configuracoes/ia"))
+    a.post("/configuracoes/ia/gravar", data={"csrf": ta, "scope": "system", "provider": "claude", "key": KEYS["claude"]})
+
+    def asked(c, text):
+        with send(c, tok(c.get("/")), text) as resp:                   # fecha: libera a vaga, como o servidor faz
+            assert '"end": "ok"' in resp.get_data(as_text=True)
+        return vendor.chats()[-1][1]["system"]
+    assert "BORDA-HW-01" not in asked(a, "BGP do BORDA-HW-01?")
+    a.post("/configuracoes/ia/relatorios", data={"csrf": ta, "scope": "system", "provider": "claude", "allow": "1"})
+    full = asked(a, "BGP do borda-hw-01?")
+    assert "TRANSITO-A" in full and "<reports>" in full and "| BGP |" in full and len(full) < 30000
+    limited = asked(r, "BGP do BORDA-HW-01?")
+    assert "<reports>" in limited and "TRANSITO-A" not in limited and "BGP" not in limited.split("<reports>")[1]
+    log = (path / "logs" / "web-audit.log").read_text()
+    assert "ia-relatorios" in log and '"relatorios": "sim"' in log
+    a.post("/configuracoes/ia/relatorios", data={"csrf": ta, "scope": "system", "provider": "claude", "allow": "0"})
+    assert "<reports>" not in asked(a, "BGP do BORDA-HW-01?")
+
+
+def test_trecho_do_relatorio_sem_saida_bruta_e_com_tamanho_limitado():
+    from noc_toolkit.web import aireports
+    ok = '<tr class="sev-ok"><td>OK</td><td>peer</td></tr>' * 900
+    doc = ('<details class="device" id="device-A"><summary>A</summary><table>' + ok + '<tr class="sev-critical"><td>CRIT</td><td>10.0.0.1</td></tr></table>'
+           '<details class="raw"><summary>x</summary><pre>password cipher XYZ</pre></details></details>'
+           '<details class="device" id="device-A2"><summary>A2</summary></details><p>rodape</p>')
+    text = aireports.section(doc, "A")
+    assert "CRIT | 10.0.0.1" in text and "peer" not in text and "XYZ" not in text and "A2" not in text
+    assert "rodape" not in aireports.section(doc, "A2") and aireports.section(doc, "B") == ""
 
 
 def test_script_do_chat_nao_gasta_o_limite_de_navegacao():

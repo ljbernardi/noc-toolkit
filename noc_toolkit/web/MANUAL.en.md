@@ -299,12 +299,12 @@ Paths relative to the installation folder (e.g. `/opt/sistemas/noc-toolkit`).
 
 ## 16. AI chat
 
-The balloon icon at the top of every screen opens the chat. It shows for full access and, for read-only users, only when there is a system default AI. The AI answers networking questions and helps read a command output you paste. It does not see reports, inventory or devices.
+The balloon icon at the top of every screen opens the chat. It shows only to people who have an AI they can use: read-only needs the system default AI; full access needs any system AI or a personal key. The AI answers networking questions and helps read a command output you paste. It does not access devices.
 
 What you type leaves the server for the AI provider. Do not paste passwords, keys or subscriber data.
 
 - Enter sends, Shift+Enter breaks the line, Esc closes. **Stop** interrupts the answer and **New conversation** erases everything.
-- The conversation stays only in the browser tab: it survives changing screens and disappears when you sign out. The panel does not store it. Audit records who started a conversation and with which provider, without the text.
+- The conversation stays only in the browser tab: it survives changing screens and disappears when you sign out. The panel does not store it. Audit records who started a conversation and with which provider, and whether the AI was reading the reports, without the text.
 
 ### Setting it up
 
@@ -316,6 +316,15 @@ In **Settings → AI integration** (full access), paste the API key and click **
 | Full access | The system default, another system AI or their own key, as set in **AI I use in the chat**. |
 
 The first system key becomes the default. With more than one, use **Make default**. A personal key serves only its owner and is erased if the account is removed or becomes read-only.
+
+### Reading the reports
+
+Off by default. When adding a system AI, tick **May read the panel reports** or, with the key already saved, click **Allow reports**. Personal keys have a single permission at the bottom of the screen, valid for all users.
+
+- With each question the AI receives a summary of the latest reading, the problems and, for devices mentioned by name, the report tables. This includes names, IPs and descriptions. Credentials, configurations and raw outputs are not sent.
+- Only the modules the person asking may see are included. Their group applies in the chat as it does on the screens.
+- Mentioning the device, the site, a `#tag` or the subject (BGP, CPU, GPON) brings the right data. The AI does not receive history: for that, use Server totals or the Executive report.
+- Check the answer in the report before acting. The chat shows **reads the reports** when the permission is on.
 
 ### Model used
 

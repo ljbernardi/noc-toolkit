@@ -36,8 +36,8 @@ from ..core.atomicwrite import rewrite
 from ..core.filelock import locked
 from ..core.yamledit import edit_inventory
 from ..core.utils import csv_row, yaml_load
-from . import aiclient, cronblock, envfile
-from .aistore import OWN as AI_OWN, PROVIDERS as AI_PROVIDERS, AIStore, AIStoreError
+from . import aiclient, aireports, cronblock, envfile
+from .aistore import OWN as AI_OWN, PROVIDERS as AI_PROVIDERS, SYSTEM as AI_SYSTEM, AIStore, AIStoreError
 from .auth import ROLES, Throttle, UserError, UserStore
 from .jobs import JobManager
 from .safeurl import local_path, same_origin
@@ -1041,8 +1041,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except Exception:  # noqa: BLE001
             auth_fails = 0
         me = g.get("user") if (g.get("user") or {}).get("role") else None    # só usuário que entrou de fato
-        # chat com IA: para quem pode usar; sem nenhuma integração, só quem tem acesso total vê (e chega à configuração)
-        ai_chat = bool(me) and not need_enroll(me) and (is_admin() or ai_store.available(me))
+        # chat com IA: só para quem tem uma IA que possa usar; {"reports": bool}
+        ai_chat = ai_store.status(me) if me and not need_enroll(me) else None
         ai_tab = hashlib.sha256(f"chat:{session.get('sid')}".encode()).hexdigest()[:16] if ai_chat else ""
         upd = None
         if is_admin() and (settings().get("web") or {}).get("update_check", True) is not False:
@@ -4643,6 +4643,19 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return _ai_json(409, error=_("Nenhuma IA configurada. Cadastre uma em Configurações → Integração com IA.") if is_admin()
                         else _("Nenhuma IA configurada. Peça a quem tem acesso total no painel."))
 
+    def _ai_reports(questions: list[str]) -> str:
+        """Dados dos relatórios para a IA, com os módulos que quem pergunta pode ver. Falha na leitura não derruba o chat."""
+        try:
+            rows = list_reports(2000)
+            last: dict[str, str] = {}
+            real = [r for r in rows if not r["demo"]] or rows
+            for r in real:
+                last.setdefault(r["module"], f"- {r['title']}, {r['ts']:%Y-%m-%d %H:%M}: {r['summary']}")
+            return aireports.context(net_matrix(rows), questions, reports_dir(), retr, list(last.values()))
+        except Exception:  # noqa: BLE001
+            logging.getLogger("noc_toolkit.web").exception("chat de IA: leitura dos relatórios falhou")
+            return _("Os relatórios não puderam ser lidos agora.")
+
     @app.post("/ia/abrir")
     def ai_open():
         """Abertura do chat: diz qual IA vale para o usuário. Na NVIDIA, testa e escolhe um modelo que responde."""
@@ -4662,7 +4675,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return _ai_json(502, error=str(exc), label=AI_PROVIDERS[provider])
         finally:
             release()
-        return _ai_json(label=AI_PROVIDERS[provider], model=model, own=scope == AI_OWN)
+        return _ai_json(label=AI_PROVIDERS[provider], model=model, own=scope == AI_OWN, reports=ai_store.reports(scope, provider))
 
     @app.post("/ia/mensagem")
     def ai_send():
@@ -4677,12 +4690,13 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if hit is None:
             return _ai_none()
         scope, provider, key = hit
+        use_reports = ai_store.reports(scope, provider)
+        system = aiclient.system_prompt(i18n.get(), _ai_reports([m["content"] for m in msgs if m["role"] == "user"]) if use_reports else "")
         release = _ai_slot(g.user["name"])
         if release is None:
             return _ai_full()
         if len(msgs) == 1:                                      # um registro por conversa, sem o conteúdo
-            audit("ia-conversa", provider, origem="própria" if scope == AI_OWN else "sistema")
-        system = aiclient.system_prompt(i18n.get())
+            audit("ia-conversa", provider, origem="própria" if scope == AI_OWN else "sistema", relatorios="sim" if use_reports else "não")
 
         def events():
             try:
@@ -4716,7 +4730,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         back = redirect(url_for("ai_page") + ("#own" if scope == AI_OWN or action == "preferida" else ""))
         try:
             if action == "gravar":
-                ai_store.set_key(scope, provider, f.get("key", ""), g.user)
+                ai_store.set_key(scope, provider, f.get("key", ""), g.user, reports=f.get("reports") == "1")
                 flash(_("{ia}: chave de API gravada.", ia=label), "ok")
             elif action == "remover":
                 new = ai_store.remove_key(scope, provider, g.user)
@@ -4726,6 +4740,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             elif action == "padrao":
                 ai_store.set_system_default(provider, g.user)
                 flash(_("A IA padrão do sistema agora é {ia}.", ia=label), "ok")
+            elif action == "relatorios":
+                allow = f.get("allow") == "1"
+                ai_store.set_reports(scope, provider, allow, g.user)
+                who = _("Chaves próprias") if scope == AI_OWN else label
+                flash(_("{ia}: consulta aos relatórios autorizada.", ia=who) if allow else _("{ia}: sem acesso aos relatórios.", ia=who), "ok")
             elif action == "preferida":
                 ai_store.set_user_default(f.get("choice", ""), g.user)
                 flash(_("Preferência gravada (só para você)."), "ok")
@@ -4737,7 +4756,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             flash(_("Não alterado: {exc}.", exc=exc), "error")
             return back
         if action != "testar":
-            audit("ia-" + action, provider or f.get("choice", "") or "padrão do sistema", **({"escopo": scope} if scope else {}))
+            extra = {"escopo": scope} if scope else {}
+            if action == "relatorios" or (action == "gravar" and scope == AI_SYSTEM):
+                extra["relatorios"] = "sim" if ai_store.reports(scope, provider) else "não"   # i18n: ok
+            audit("ia-" + action, provider or ("chaves próprias" if action == "relatorios" else f.get("choice", "") or "padrão do sistema"), **extra)
         if action in ("gravar", "testar"):
             release = _ai_slot(g.user["name"])
             if release is None:

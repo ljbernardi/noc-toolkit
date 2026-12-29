@@ -6,6 +6,9 @@ precisam ser cadastradas de novo; no mesmo servidor, continuam valendo.
 
 Quem usa o quê (``resolve``): usuário de leitura usa só o padrão do sistema. Quem tem acesso total pode escolher outra
 integração do sistema ou cadastrar uma própria. A regra é aplicada aqui, a cada uso, pelo perfil atual do usuário.
+
+Relatórios (``reports``): a IA só recebe dados do painel se quem tem acesso total autorizou no cadastro dela. As chaves
+próprias dependem de uma autorização só, do sistema (``own_reports``). Tudo começa desligado.
 """
 from __future__ import annotations
 
@@ -51,6 +54,7 @@ class AIStore:
             raise AIStoreError(_("{path} inválido", path=self.path))
         data.setdefault("system", {}).setdefault("providers", {})
         data["system"].setdefault("default", "")
+        data["system"].setdefault("own_reports", False)
         data.setdefault("users", {})
         return data
 
@@ -112,7 +116,8 @@ class AIStore:
         raise AIStoreError(_("integração inválida"))
 
     # ---------------------------------------------------------------- alterações (só acesso total)
-    def set_key(self, scope: str, provider: str, key: str, user: dict[str, Any]) -> None:
+    def set_key(self, scope: str, provider: str, key: str, user: dict[str, Any], reports: bool = False) -> None:
+        """Grava a chave. ``reports`` só vale para integração nova do sistema; trocar a chave mantém a autorização."""
         key = key.strip()
         if provider not in PROVIDERS:
             raise AIStoreError(_("integração inválida"))
@@ -123,8 +128,12 @@ class AIStore:
             node = self._scope(data, scope, user, create=True)
             f = self._fernet(create=True)
             assert f is not None
-            node["providers"][provider] = {"key": f.encrypt(key.encode("ascii")).decode("ascii"), "by": user["name"],
-                                           "at": datetime.now().isoformat(timespec="seconds")}
+            old = node["providers"].get(provider)
+            rec = {"key": f.encrypt(key.encode("ascii")).decode("ascii"), "by": user["name"],
+                   "at": datetime.now().isoformat(timespec="seconds")}
+            if scope == SYSTEM:
+                rec["reports"] = bool(old.get("reports")) if old else bool(reports)
+            node["providers"][provider] = rec
             if scope == SYSTEM and node["default"] not in node["providers"]:
                 node["default"] = provider                # a primeira cadastrada já fica como padrão
             self._save(data)
@@ -142,6 +151,19 @@ class AIStore:
                 new = node["default"] = next((p for p in PROVIDERS if p in node["providers"]), "")
             self._save(data)
             return new
+
+    def set_reports(self, scope: str, provider: str, allow: bool, user: dict[str, Any]) -> None:
+        """Autoriza ou não a consulta aos relatórios: uma IA do sistema ou, com ``OWN``, todas as chaves próprias."""
+        with self._lock:
+            data = self._load()
+            system = self._scope(data, SYSTEM, user)
+            if scope == OWN:
+                system["own_reports"] = bool(allow)
+            elif scope == SYSTEM and provider in system["providers"]:
+                system["providers"][provider]["reports"] = bool(allow)
+            else:
+                raise AIStoreError(_("integração não cadastrada"))
+            self._save(data)
 
     def set_system_default(self, provider: str, user: dict[str, Any]) -> None:
         with self._lock:
@@ -185,11 +207,23 @@ class AIStore:
         own = next(((OWN, p) for p in PROVIDERS if p in node["providers"]), None)
         return self._pick(data, node, node["default"]) or sysdef or own
 
-    def available(self, user: dict[str, Any]) -> bool:
+    @staticmethod
+    def _reports(data: dict[str, Any], hit: tuple[str, str]) -> bool:
+        scope, provider = hit
+        return data["system"]["own_reports"] is True if scope == OWN else data["system"]["providers"][provider].get("reports") is True
+
+    def status(self, user: dict[str, Any]) -> dict[str, Any] | None:
+        """Para o ícone do chat: None = nenhuma IA que o usuário possa usar; senão, se ela consulta os relatórios."""
         try:
-            return self._choose(self._load(), user) is not None
+            data = self._load()
+            hit = self._choose(data, user)
+            return {"reports": self._reports(data, hit)} if hit else None
         except AIStoreError:
-            return False
+            return None
+
+    def reports(self, scope: str, provider: str) -> bool:
+        data = self._load()
+        return (scope == OWN or provider in data["system"]["providers"]) and self._reports(data, (scope, provider))
 
     def resolve(self, user: dict[str, Any]) -> tuple[str, str, str] | None:
         """(escopo, fornecedor, chave de API) para o usuário. None = nenhuma IA configurada para ele."""
@@ -225,8 +259,10 @@ class AIStore:
             for p, label in PROVIDERS.items():
                 rec = src["providers"].get(p)
                 out.append({"id": p, "label": label, "set": rec is not None, "by": (rec or {}).get("by", ""),
-                            "at": (rec or {}).get("at", ""), "broken": rec is not None and self._decrypt(rec) is None})
+                            "at": (rec or {}).get("at", ""), "broken": rec is not None and self._decrypt(rec) is None,
+                            "reports": bool((rec or {}).get("reports"))})
             return out
         return {"system": rows(data["system"]), "own": rows(node), "system_default": data["system"]["default"],
+                "own_reports": data["system"]["own_reports"] is True,
                 "choice": node["default"] if self._pick(data, node, node["default"]) else "",
                 "active": self._choose(data, user)}

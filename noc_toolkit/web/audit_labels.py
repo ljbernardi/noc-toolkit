@@ -102,6 +102,7 @@ LABELS: dict[str, str] = {
     "ia-gravar": N_("Chave de API de IA gravada"),
     "ia-remover": N_("Integração com IA removida"),
     "ia-padrao": N_("IA padrão do sistema alterada"),
+    "ia-relatorios": N_("Acesso da IA aos relatórios alterado"),
     "ia-preferida": N_("IA preferida do usuário alterada"),
     # firewall
     "firewall-bloqueio": N_("IP bloqueado (automático)"),

@@ -105,6 +105,11 @@ def main() -> int:
     from noc_toolkit.web.app import create_app
     app = create_app(tmp, Path("config/settings.yaml"), Path("inventory/devices.yaml"))
     app.extensions["noc"]["users"].add(USER, PASSWORD, "admin")
+    # IA de faz de conta, para o ícone aparecer: o endereço recusa a conexão e nada sai desta máquina
+    from noc_toolkit.web import aiclient
+    from noc_toolkit.web.aistore import AIStore
+    aiclient.URLS = {p: "http://127.0.0.1:9" for p in aiclient.URLS}
+    AIStore(tmp / "state").set_key("system", "claude", "chave-de-demonstracao", {"name": USER, "role": "admin"}, reports=True)
     srv = make_server("127.0.0.1", 0, app)
     base = f"http://127.0.0.1:{srv.server_port}"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -189,7 +194,7 @@ def main() -> int:
                 problems.append(f"{w}x{h} /equipamentos/importar: a prévia da importação não abriu")
             check(w, h, "/equipamentos/importar", " (prévia)")
             pg.goto(base + "/")
-            pg.locator("#aichat-btn").click()                                # sem IA cadastrada: aviso com botões
+            pg.locator("#aichat-btn").click()                                # IA sem resposta: aviso com botões
             pg.wait_for_selector("#aichat .ai-n button")
             check(w, h, "/", " (chat com IA aberto)")
         b.close()

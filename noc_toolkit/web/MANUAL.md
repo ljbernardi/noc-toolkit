@@ -299,12 +299,12 @@ Caminhos relativos à pasta de instalação (ex.: `/opt/sistemas/noc-toolkit`).
 
 ## 16. Chat com IA
 
-O ícone de balão no topo de cada tela abre o chat. Ele aparece para acesso total e, para leitura, só quando existe uma IA padrão do sistema. A IA responde perguntas de rede e ajuda a ler uma saída de comando que você colar. Ela não vê relatórios, inventário nem equipamentos.
+O ícone de balão no topo de cada tela abre o chat. Ele só aparece para quem tem uma IA que possa usar: leitura precisa da IA padrão do sistema; acesso total, de qualquer IA do sistema ou de uma chave própria. A IA responde perguntas de rede e ajuda a ler uma saída de comando que você colar. Ela não acessa equipamentos.
 
 O texto digitado sai do servidor para o fornecedor da IA. Não cole senhas, chaves nem dados de assinantes.
 
 - Enter envia, Shift+Enter quebra a linha, Esc fecha. **Parar** interrompe a resposta e **Nova conversa** apaga tudo.
-- A conversa fica só na aba do navegador: continua ao trocar de tela e some ao sair. O painel não a grava. A Auditoria registra quem abriu uma conversa e com qual fornecedor, sem o texto.
+- A conversa fica só na aba do navegador: continua ao trocar de tela e some ao sair. O painel não a grava. A Auditoria registra quem abriu uma conversa e com qual fornecedor, e se a IA consultava os relatórios, sem o texto.
 
 ### Configurar
 
@@ -316,6 +316,15 @@ Em **Configurações → Integração com IA** (acesso total), cole a chave de A
 | Acesso total | A padrão do sistema, outra IA do sistema ou uma chave própria, conforme **IA que eu uso no chat**. |
 
 A primeira chave do sistema vira a padrão. Com mais de uma, use **Tornar padrão**. A chave própria serve só ao dono e é apagada se a conta for removida ou passar a leitura.
+
+### Consulta aos relatórios
+
+Vem desligada. No cadastro de uma IA do sistema, marque **Pode consultar os relatórios do painel** ou, com a chave já gravada, clique em **Autorizar relatórios**. Para as chaves próprias há uma autorização só, no fim da tela, que vale para todos os usuários.
+
+- A cada pergunta a IA recebe um resumo da última leitura, os problemas e, para os equipamentos citados pelo nome, as tabelas do relatório. Isso inclui nomes, IPs e descrições. Credenciais, configurações e saídas brutas não são enviadas.
+- Só entram os módulos que a pessoa que pergunta pode ver. O grupo dela vale no chat como vale nas telas.
+- Citar o equipamento, o site, uma `#tag` ou o assunto (BGP, CPU, GPON) traz os dados certos. A IA não recebe o histórico: para isso, use Totais do servidor ou o Relatório executivo.
+- Confira a resposta no relatório antes de agir. O quadro do chat mostra **consulta os relatórios** quando a autorização está ligada.
 
 ### Modelo usado
 
