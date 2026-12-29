@@ -11,14 +11,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
-### Adicionado
-- **Perguntar à IA** em cada relatório das telas Relatórios e Relatório executivo: abre o chat com o nome do arquivo já escrito, sem enviar
-  e sem apagar a conversa nem o rascunho. Só aparece quando a IA da pessoa pode consultar os relatórios.
-
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
 - [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
+
+---
+
+## [1.25.0] - 2026-12-29
+
+### Adicionado
+- **Perguntar à IA** em cada relatório das telas Relatórios e Relatório executivo: abre o chat com o nome do arquivo já escrito, sem enviar
+  e sem apagar a conversa nem o rascunho. Só aparece quando a IA da pessoa pode consultar os relatórios.
 
 ---
 
