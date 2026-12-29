@@ -344,7 +344,8 @@ File sending is off by default. When registering a system AI, tick **Accepts fil
 - To avoid attaching the model every time, click **Save as my model** below the image. **Save as the system model** applies to everyone without their own, including read-only users. The next images, and **Download image** on any table, use that look. Only full access can save.
 - The panel stores the colors, font, borders and color rules, with the title, footer and columns as an example. The attached image is neither stored nor sent again, so the model also works with file sending turned off.
 - Another model attached to a question applies to that question only. The saved one is shown, and can be removed, under **Image model**, at the end of the AI integration screen.
-- The drawing is always a table, with a title, number boxes and a footer. Logos, photos, charts and diagrams are left out. Check the table against the report: the AI is the one copying the data into it.
+- The logo registered under Company identity goes at the top of the image, to the right of the title (above it when the title is centered). Dark backgrounds use the dark mode version; without one, the normal logo sits on a white box. For an image without it, ask for "no logo".
+- The drawing is always a table, with a title, number boxes and a footer. Logos from the attached model, photos, charts and diagrams are left out. Check the table against the report: the AI is the one copying the data into it.
 
 ### Model used
 

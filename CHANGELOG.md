@@ -11,6 +11,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Adicionado
+- **Logotipo do provedor nas imagens do chat com IA:** o cadastrado em Identificação da Empresa entra no topo de toda imagem
+  de tabela. Em fundo escuro usa a versão para o modo escuro ou, sem ela, o normal sobre branco. Para tirar, peça "sem logotipo"; o modelo guardado lembra a escolha.
+
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.

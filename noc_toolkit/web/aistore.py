@@ -49,7 +49,7 @@ _COLORS = ("background", "text", "border", "title", "title_background", "header_
 
 
 def clean_look(raw: Any) -> dict[str, Any]:
-    """Só os campos conhecidos, com cor em #hex e texto curto. AIStoreError se não houver nenhum estilo."""
+    """Só os campos conhecidos, com cor em #hex e texto curto; ``logo``: falso tira o logotipo do provedor. AIStoreError se não houver nenhum estilo."""
     def items(v: Any, n: int) -> list[Any]:
         return v[:n] if isinstance(v, list) else []
 
@@ -70,7 +70,7 @@ def clean_look(raw: Any) -> dict[str, Any]:
     if type(st.get("radius")) in (int, float) and 0 <= st["radius"] <= 24:
         style["radius"] = st["radius"]
     two = ("background", "text")
-    out: dict[str, Any] = {"style": style}
+    out: dict[str, Any] = {"style": style, "logo": raw.get("logo") is not False}
     out["rules"] = [{"column": text(q.get("column"), 60), "contains": text(q.get("contains"), 60), **colors(q, two)}
                     for q in items(raw.get("rules"), 20) if isinstance(q, dict) and text(q.get("contains"), 60)]
     out["cards"] = [{"label": text(c.get("label"), 80), **colors(c, two)} for c in items(raw.get("cards"), 8) if isinstance(c, dict)]
