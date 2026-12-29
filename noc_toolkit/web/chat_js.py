@@ -227,6 +227,11 @@ CHAT_JS = r"""
   function grow() { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight + 2, 160) + 'px'; }
   function show(on) { box.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); }
   function open() { show(true); ui.open = true; keep(); grow(); toEnd(); inp.focus(); if (!busy && !ready) { connect(); } }
+  function askAbout(name) {                                     // "Perguntar à IA" de um relatório: cita o arquivo, sem enviar nem apagar o rascunho
+    var text = inp.value.replace(/\s+$/, '');
+    if (text.indexOf(name) < 0) { inp.value = (text ? text + '\n' + _t('Relatório:') + ' ' + name : _t('Sobre o relatório') + ' ' + name + ':') + ' '; }
+    ui.draft = inp.value; open(); inp.setSelectionRange(inp.value.length, inp.value.length); inp.scrollTop = inp.scrollHeight;
+  }
   function close() { show(false); ui.open = false; keep(); btn.focus(); }
   function start() {                                            // cada tela começa como a anterior estava, sem tirar o foco da página
     logEl.setAttribute('aria-live', 'off');                      // a conversa redesenhada não é lida de novo em voz alta
@@ -249,6 +254,9 @@ CHAT_JS = r"""
   form.addEventListener('submit', function (e) { e.preventDefault(); if (busy) { stop(); } else { send(); } });
   window.addEventListener('pageshow', function (e) {            // voltou pelo histórico do navegador: a conversa andou em outra tela
     if (e.persisted) { if (busy) { var b = busy; busy = null; b.abort(); } ready = false; start(); }
+  });
+  document.querySelectorAll('[data-ask-ai]').forEach(function (b) {
+    b.hidden = false; b.addEventListener('click', function () { askAbout(b.getAttribute('data-ask-ai')); });
   });
   btn.hidden = false; start();
 """

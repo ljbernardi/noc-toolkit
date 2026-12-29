@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.25.0] - 2026-12-29
+
+### Adicionado
+- **Perguntar à IA** em cada relatório das telas Relatórios e Relatório executivo: abre o chat com o nome do arquivo já escrito, sem enviar
+  e sem apagar a conversa nem o rascunho. Só aparece quando a IA da pessoa pode consultar os relatórios.
+
+---
+
 ## [1.24.0] - 2026-12-29
 
 ### Atenção ao atualizar
