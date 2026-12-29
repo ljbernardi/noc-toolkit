@@ -1,19 +1,19 @@
 {% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}{{ _("Integração com IA") }}{% endblock %}
-{% macro reports_form(scope, provider, on) %}<form class="inline" method="post" action="{{ url_for('ai_action', action='relatorios') }}">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="provider" value="{{ provider }}"><input type="hidden" name="allow" value="{{ 0 if on else 1 }}"><button class="sec">{{ _("Retirar acesso aos relatórios") if on else _("Autorizar relatórios") }}</button></form>{% endmacro %}
+{% macro reports_form(scope, provider, on, hist) %}{% if on and not hist %}<form class="inline" method="post" action="{{ url_for('ai_action', action='relatorios') }}">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="provider" value="{{ provider }}"><input type="hidden" name="allow" value="1"><button class="sec">{{ _("Incluir histórico") }}</button></form> {% endif %}<form class="inline" method="post" action="{{ url_for('ai_action', action='relatorios') }}">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="provider" value="{{ provider }}"><input type="hidden" name="allow" value="{{ 0 if on else 1 }}"><button class="sec">{{ _("Retirar acesso aos relatórios") if on else _("Autorizar relatórios") }}</button></form>{% endmacro %}
 {% macro table(rows, scope) %}<div class="tbl ai-tbl"><table><tr><th>{{ _("IA") }}</th><th>{{ _("Situação") }}</th><th>{{ _("Chave de API") }}</th></tr>
 {% for r in rows %}<tr><td><b>{{ r.label }}</b><div class="small muted">{% if LINES.get(r.id) %}{{ _("modelo intermediário: linha {line}, a versão mais nova", line=LINES[r.id]) }}{% else %}{{ _("testa os modelos ao abrir o chat e usa um que responda") }}{% endif %}</div></td>
 <td>{% if r.broken %}<span class="pill critical">{{ _("cadastre de novo") }}</span>{% elif r.set %}<span class="pill ok">{{ _("cadastrada") }}</span>{% else %}<span class="muted">{{ _("não cadastrada") }}</span>{% endif %}
 {% if scope == 'system' and V.system_default == r.id %} <span class="pill rodando">{{ _("padrão") }}</span>{% endif %}
-{% if r.set and scope == 'system' %}<div class="small">{{ _("consulta os relatórios") if r.reports else _("sem acesso aos relatórios") }}</div>{% endif %}
+{% if r.set and scope == 'system' %}<div class="small">{% if r.reports and r.history %}{{ _("consulta os relatórios e o histórico") }}{% elif r.reports %}{{ _("consulta os relatórios, sem o histórico") }}{% else %}{{ _("sem acesso aos relatórios") }}{% endif %}</div>{% endif %}
 {% if r.set %}<div class="small muted">{{ _("por {by} em {at}", by=r.by, at=r.at.replace('T', ' ')) }}</div>{% endif %}</td>
 <td><form method="post" action="{{ url_for('ai_action', action='gravar') }}" class="row">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="provider" value="{{ r.id }}">
   <div><input type="password" name="key" required autocomplete="new-password" aria-label="{{ _s('Chave de API: {ia}', ia=r.label) }}" placeholder="{{ _s('trocar a chave') if r.set else _s('colar a chave') }}" style="width:100%"></div>
   <div style="flex:0 0 auto"><button>{{ _("Gravar e testar") }}</button></div>
-  {% if scope == 'system' and not r.set %}<label class="ai-ck"><input type="checkbox" name="reports" value="1"> {{ _("Pode consultar os relatórios do painel") }}</label>{% endif %}</form>
+  {% if scope == 'system' and not r.set %}<label class="ai-ck"><input type="checkbox" name="reports" value="1"> {{ _("Pode consultar os relatórios e o histórico de quedas") }}</label>{% endif %}</form>
 {% if r.set %}<div class="ai-acts">
   <form class="inline" method="post" action="{{ url_for('ai_action', action='testar') }}">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="provider" value="{{ r.id }}"><button class="sec">{{ _("Testar") }}</button></form>
   {% if scope == 'system' and V.system_default != r.id %}<form class="inline" method="post" action="{{ url_for('ai_action', action='padrao') }}">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="provider" value="{{ r.id }}"><button class="sec">{{ _("Tornar padrão") }}</button></form>{% endif %}
-  {% if scope == 'system' %}{{ reports_form('system', r.id, r.reports) }}{% endif %}
+  {% if scope == 'system' %}{{ reports_form('system', r.id, r.reports, r.history) }}{% endif %}
   <form class="inline" method="post" action="{{ url_for('ai_action', action='remover') }}" data-confirm="{{ _s('Remover a chave de {ia}?', ia=r.label) }}">{{ csrf_field() }}<input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="provider" value="{{ r.id }}"><button class="danger">{{ _("Remover") }}</button></form>
 </div>{% endif %}</td></tr>{% endfor %}
 </table></div>{% endmacro %}
@@ -23,7 +23,7 @@
 <p class="muted small">{{ _("É preciso uma <b>chave de API</b>, criada no site do fornecedor e cobrada por uso. A assinatura do Claude, do ChatGPT ou do Gemini não vale como chave. A chave é gravada cifrada, não aparece de novo e não vai utilizável nos backups.") }}
 {{ _("Criar chave:") }} <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude</a> · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini</a> · <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">ChatGPT</a> · <a href="https://build.nvidia.com/settings/api-keys" target="_blank" rel="noopener">NVIDIA</a></p>
 
-<p class="muted small">{{ _("<b>Relatórios:</b> a IA só os consulta se você autorizar aqui. Autorizada, ela recebe a cada pergunta um resumo da última leitura e os detalhes dos equipamentos citados (nomes, IPs, descrições e problemas), limitados ao que a pessoa que pergunta pode ver. Credenciais, configurações e saídas brutas não são enviadas.") }}</p>
+<p class="muted small">{{ _("<b>Relatórios:</b> a IA só os consulta se você autorizar aqui. Autorizada, ela recebe a cada pergunta um resumo da última leitura, os detalhes dos equipamentos citados (nomes, IPs, descrições e problemas) e o histórico de quedas e flaps, limitados ao que a pessoa que pergunta pode ver. Credenciais, configurações e saídas brutas não são enviadas.") }}</p>
 
 <h2>{{ _("IA do sistema") }}</h2>
 <p class="muted small">{{ _("Vale para todos. Usuários de leitura usam sempre a que estiver como padrão.") }}</p>
@@ -39,5 +39,5 @@
   <div style="flex:0 0 auto"><button>{{ _("Gravar preferência") }}</button></div>
 </form>
 {{ table(V.own, 'own') }}
-<div class="ai-acts" style="align-items:center"><span class="small">{% if V.own_reports %}{{ _("Chaves próprias, de todos os usuários: consultam os relatórios.") }}{% else %}{{ _("Chaves próprias, de todos os usuários: sem acesso aos relatórios.") }}{% endif %}</span> {{ reports_form('own', '', V.own_reports) }}</div>
+<div class="ai-acts" style="align-items:center"><span class="small">{% if V.own_reports and V.own_history %}{{ _("Chaves próprias, de todos os usuários: consultam os relatórios e o histórico.") }}{% elif V.own_reports %}{{ _("Chaves próprias, de todos os usuários: consultam os relatórios, sem o histórico.") }}{% else %}{{ _("Chaves próprias, de todos os usuários: sem acesso aos relatórios.") }}{% endif %}</span> {{ reports_form('own', '', V.own_reports, V.own_history) }}</div>
 {% endblock %}

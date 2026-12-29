@@ -266,7 +266,7 @@ def test_painel_de_ponta_a_ponta(inst, vendor):  # noqa: F811
     assert "aichat-btn" in home and "aichat-btn" not in r.get("/?tv=1").get_data(as_text=True)
     tr = tok(r.get("/"))
     opened = r.post("/ia/abrir", data={"csrf": tr}).get_json()
-    assert opened == {"ok": True, "label": "Claude (Anthropic)", "model": "claude-sonnet-5-10", "own": False, "reports": False}
+    assert opened == {"ok": True, "label": "Claude (Anthropic)", "model": "claude-sonnet-5-10", "own": False, "reports": False, "history": False}
     resp = send(r, tr, "minha pergunta sigilosa")
     evs = [json.loads(x) for x in resp.get_data(as_text=True).splitlines()]
     assert evs[0] == {"model": "claude-sonnet-5-10"} and evs[-1] == {"end": "ok"} and resp.headers["X-Accel-Buffering"] == "no"
@@ -302,7 +302,7 @@ def test_autorizacao_dos_relatorios(tmp_path):
     st.set_key("own", "openai", KEYS["openai"], ADMIN, reports=True)
     assert not st.reports("system", "claude") and not st.reports("own", "openai")        # nasce desligado; na própria, só pelo sistema
     st.set_reports("system", "claude", True, ADMIN)
-    assert st.status(READER) == {"reports": True} and not st.reports("own", "openai") and not st.reports("system", "gemini")
+    assert st.status(READER) == {"reports": True, "history": True} and not st.reports("own", "openai") and not st.reports("system", "gemini")
     st.set_key("system", "claude", KEYS["claude"] + "9", ADMIN)
     assert st.reports("system", "claude")                                                 # trocar a chave mantém
     st.set_reports("own", "", True, ADMIN)
@@ -361,6 +361,107 @@ def test_trecho_do_relatorio_sem_saida_bruta_e_com_tamanho_limitado():
     text = aireports.section(doc, "A")
     assert "CRIT | 10.0.0.1" in text and "peer" not in text and "XYZ" not in text and "A2" not in text
     assert "rodape" not in aireports.section(doc, "A2") and aireports.section(doc, "B") == ""
+
+
+def test_autorizacao_da_1230_segue_sem_historico(tmp_path):
+    st = aistore.AIStore(tmp_path)
+    st.set_key("system", "claude", KEYS["claude"], ADMIN, reports=True)
+    data = json.loads(st.path.read_text())
+    del data["system"]["providers"]["claude"]["history"]                                  # como a 1.23.0 gravou
+    data["system"]["own_reports"] = True
+    st.path.write_text(json.dumps(data))
+    assert st.reports("system", "claude") and not st.history("system", "claude") and not st.history("own", "openai")
+    st.set_key("system", "claude", KEYS["claude"], ADMIN)                                 # trocar a chave não libera
+    assert not st.history("system", "claude")
+    st.set_reports("system", "claude", True, ADMIN)
+    assert st.history("system", "claude")
+    st.set_reports("system", "claude", False, ADMIN)
+    assert not st.history("system", "claude")
+
+
+@pytest.mark.parametrize("text, days, dates", [
+    ("o que caiu esta semana?", 7, []), ("e ontem?", 7, ["2026-12-28"]), ("quedas nos últimos 30 dias", 30, []),
+    ("last 2 weeks", 14, []), ("o que houve em 12/12?", 18, ["2026-12-12"]), ("em 31/12 caiu?", 90, ["2025-12-31"]),
+    ("flaps em 2026-12-01", 29, ["2026-12-01"]), ("quedas no mês", 31, []), ("últimos 400 dias", 90, []), ("CPU do PE-01", 7, []),
+    ("rede 10.0.0.0/24 e porta 0/1/12", 7, [])])
+def test_periodo_da_pergunta(text, days, dates):
+    from datetime import date
+    from noc_toolkit.web import aireports
+    got = aireports.period(["qualquer coisa", text], date(2026, 12, 29))
+    assert got[0] == days and sorted(d.isoformat() for d in got[1]) == dates
+
+
+def _event(ts, module, device, etype, subject="", **kw):
+    return json.dumps({"ts": ts, "module": module, "device": device, "type": etype, "category": "", "subject": subject, "count": 1, "detail": "", **kw}) + "\n"
+
+
+def test_historico_periodo_permissao_e_tamanho(tmp_path):
+    from datetime import date
+    from noc_toolkit.web import aireports
+    f = tmp_path / "events.jsonl"
+    today = date(2026, 12, 29)
+
+    def hist(q, can=lambda m: True):
+        return aireports.history(f, [q], can, lambda s, _l: s, {"PE-01": ("Norte", ["borda"])}, today)
+    assert "Nenhuma coleta" in hist("o que caiu?")                                        # sem arquivo
+    f.write_text(_event("2026-11-01T08:00:00", "bgp", "VELHO", "caiu", "peer antigo")
+                 + _event("2026-12-27T08:00:00", "bgp", "*", "execucao")
+                 + _event("2026-12-27T08:00:00", "bgp", "PE-01", "caiu", "10.0.0.1 AS1", at="2026-12-27T07:10:00", detail="Idle")
+                 + _event("2026-12-27T08:00:00", "system", "PE-01", "metrica", values={"cpu": 10})
+                 + _event("2026-12-27T08:00:00", "bgp", "PE-01", "credencial", detail="perfil segredo")
+                 + "linha quebrada\n"
+                 + _event("2026-12-28T08:00:00", "gpon", "OLT-1", "novas_quedas", "PON 0/1", count=4, window_from="2026-12-27T08:00:00"))
+    text = hist("o que caiu esta semana?")
+    assert "2026-12-23" in text and "5 queda(s)" in text and "~2026-12-27 07:10" in text and "×4" in text
+    assert "VELHO" not in text and "segredo" not in text and "metrica" not in text and "Dias sem coleta: 2026-12-23" in text
+    assert "VELHO" in hist("quedas dos últimos 60 dias")
+    only = hist("o que caiu esta semana?", lambda m: m == "gpon")
+    assert "OLT-1" in only and "PE-01" not in only and "10.0.0.1" not in only
+    order = hist("o que caiu no site Norte?")
+    assert order.index("| PE-01 | 10.0.0.1") < order.index("| OLT-1 | PON 0/1")
+    with f.open("a") as fh:
+        for i in range(3000):
+            fh.write(_event("2026-12-28T09:00:00", "bgp", f"R{i}", "caiu", "10.9.9.9 " + "x" * 60))
+    big = hist("quedas?")
+    assert len(big) < 10000 and "omitida(s)" in big and len(hist("CPU?")) < 4500
+
+
+def test_historico_le_do_fim_sem_perder_evento(tmp_path):
+    from datetime import date
+    from noc_toolkit.web import aireports
+    f = tmp_path / "events.jsonl"
+    with f.open("w") as fh:
+        for m in range(1, 13):
+            for d in range(1, 29):
+                fh.write(_event(f"2026-{m:02d}-{d:02d}T08:00:00", "bgp", "A", "caiu", "p"))
+                fh.write(_event(f"2026-{m:02d}-{d:02d}T08:00:00", "bgp", "A", "metrica", pad="x" * 40000))
+    got, older = aireports.load_events(f, date(2026, 12, 1))
+    assert len(got) == 28 and older
+    assert len(aireports.load_events(f, date(2025, 1, 1))[0]) == 12 * 28
+
+
+def test_historico_no_painel_exige_o_executivo(inst, vendor):  # noqa: F811
+    from datetime import datetime
+    path, app = inst
+    now = datetime.now().isoformat(timespec="seconds")
+    (path / "state" / "events.jsonl").write_text(_event(now, "bgp", "*", "execucao") + _event(now, "bgp", "BORDA-X", "caiu", "peer-secreto")
+                                                 + _event(now, "system", "SW-Y", "inacessivel", "SW-Y"))
+    users = app.extensions["noc"]["users"]
+    mods = ["bgp", "system", "executivo"]
+    a, r = login(app), login(app, "leitor", READ_PW)
+    a.post("/configuracoes/ia/gravar", data={"csrf": tok(a.get("/configuracoes/ia")), "scope": "system", "provider": "claude", "key": KEYS["claude"], "reports": "1"})
+
+    def asked(c):
+        with send(c, tok(c.get("/")), "o que caiu esta semana?") as resp:
+            assert '"end": "ok"' in resp.get_data(as_text=True)
+        return vendor.chats()[-1][1]["system"]
+    assert "peer-secreto" in asked(a) and "SW-Y" in asked(a)
+    users.set_group("noc-g", "", {"system": "ver"}, mods)
+    users.set_user_groups("leitor", ["noc-g"])
+    assert "SW-Y" not in asked(r) and "latest reading: say so when asked about history" in asked(r)
+    users.set_group("noc-g", "", {"system": "ver", "executivo": "ver"}, mods)
+    text = asked(r)
+    assert "SW-Y" in text and "peer-secreto" not in text and "BORDA-X" not in text
 
 
 def test_script_do_chat_nao_gasta_o_limite_de_navegacao():

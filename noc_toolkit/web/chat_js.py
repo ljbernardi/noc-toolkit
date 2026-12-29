@@ -10,7 +10,7 @@ CHAT_JS = r"""
   if (!box || !btn) { return; }
   var logEl = box.querySelector('.ai-log'), form = box.querySelector('form'), inp = form.querySelector('textarea');
   var go = form.querySelector('.ai-go'), stat = box.querySelector('.ai-st'), cfg = box.getAttribute('data-config');
-  var rep = box.getAttribute('data-reports') === '1', noteEl = form.querySelector('p');
+  var rep = box.getAttribute('data-reports') === '1', hist = box.getAttribute('data-history') === '1', noteEl = form.querySelector('p');
   var KEY = 'noc-chat:' + box.getAttribute('data-tab'), msgs = [], ready = false, busy = null, turn = 0, label = '', model = '';
 
   try {
@@ -85,7 +85,8 @@ CHAT_JS = r"""
     go.disabled = !busy && !ready;
   }
   function empty() {
-    if (!msgs.length && !logEl.querySelector('.ai-m')) { logEl.appendChild(el('p', 'ai-e muted', rep ? _t('Pergunte sobre a última leitura da rede. Cite o equipamento para a IA receber os detalhes dele. Ela só recebe os relatórios que você pode ver.')
+    if (!msgs.length && !logEl.querySelector('.ai-m')) { logEl.appendChild(el('p', 'ai-e muted', hist ? _t('Pergunte sobre a última leitura ou o que caiu nos últimos dias. Cite o equipamento para a IA receber os detalhes dele. Ela só recebe o que você pode ver.')
+      : rep ? _t('Pergunte sobre a última leitura da rede. Cite o equipamento para a IA receber os detalhes dele. Ela só recebe os relatórios que você pode ver.')
       : _t('Pergunte sobre redes, protocolos ou uma saída de comando. A IA não vê os dados do painel, só o que você escrever aqui.'))); }
   }
   function draw() { logEl.textContent = ''; msgs.forEach(function (m) { bubble(m.role, m.content); }); empty(); toEnd(); }
@@ -101,7 +102,7 @@ CHAT_JS = r"""
     return fetch(url, {method: 'POST', body: fd, credentials: 'same-origin', signal: signal,
                        headers: {Accept: 'application/json', 'X-Requested-With': 'fetch'}});
   }
-  function shown() { return label + ' · ' + model + (rep ? ' · ' + _t('consulta os relatórios') : ''); }
+  function shown() { return label + ' · ' + model + (hist ? ' · ' + _t('consulta os relatórios e o histórico') : rep ? ' · ' + _t('consulta os relatórios') : ''); }
 
   function connect() {
     var my = ++turn;
@@ -112,8 +113,8 @@ CHAT_JS = r"""
     }, function () { throw new Error(_t('Sem conexão com o painel.')); }).then(function (j) {
       if (my !== turn) { return; }
       label = j.label + (j.own ? ' ' + _t('(sua chave)') : ''); model = j.model; ready = true;
-      if (j.reports !== rep) {                                  // autorização mudou depois que a tela abriu
-        rep = j.reports;
+      if (j.reports !== rep || j.history !== hist) {                                  // autorização mudou depois que a tela abriu
+        rep = j.reports; hist = j.history;
         noteEl.textContent = rep ? _t('O texto e trechos dos relatórios vão para o fornecedor da IA. Não cole senhas nem chaves.') : _t('O texto vai para o fornecedor da IA. Não cole senhas nem chaves.');
         var e = logEl.querySelector('.ai-e'); if (e) { e.remove(); } empty();
       }

@@ -334,7 +334,7 @@ sudo systemctl restart noc-toolkit-web</pre>{{ _("<span class=\"small muted\">S�
 {% block body %}{% endblock %}
 </main>
 <footer>{{ _("{header} · NOC Automation Toolkit v{version} · <a href=\"https://bernardi.inf.br\" rel=\"noopener\" target=\"_blank\">bernardi.inf.br</a>", header=ident.header, version=version) }}{% if me %} · <a href="{{ url_for('about_page') }}"{% if request.endpoint == 'about_page' %} aria-current="page"{% endif %}>{{ _("Sobre") }}</a>{% endif %}</footer>
-{% if ai_chat and tv_theme is not defined %}<section id="aichat" class="aichat" role="dialog" aria-labelledby="aichat-t" data-open="{{ url_for('ai_open') }}" data-send="{{ url_for('ai_send') }}" data-tab="{{ ai_tab }}" data-reports="{{ 1 if ai_chat.reports else 0 }}"{% if is_admin %} data-config="{{ url_for('ai_page') }}"{% endif %} hidden>
+{% if ai_chat and tv_theme is not defined %}<section id="aichat" class="aichat" role="dialog" aria-labelledby="aichat-t" data-open="{{ url_for('ai_open') }}" data-send="{{ url_for('ai_send') }}" data-tab="{{ ai_tab }}" data-reports="{{ 1 if ai_chat.reports else 0 }}" data-history="{{ 1 if ai_chat.history else 0 }}"{% if is_admin %} data-config="{{ url_for('ai_page') }}"{% endif %} hidden>
   <div class="ai-h"><h2 id="aichat-t">{{ _("Chat com IA") }}</h2><button type="button" class="link ai-new">{{ _("Nova conversa") }}</button><button type="button" class="ai-x" aria-label="{{ _s('Fechar o chat') }}" title="{{ _s('Fechar o chat') }}">×</button>
   <div class="ai-st small muted" role="status"></div></div>
   <div class="ai-log" role="log" tabindex="0" aria-label="{{ _s('Conversa') }}"></div>

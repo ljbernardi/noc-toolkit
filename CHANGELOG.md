@@ -11,6 +11,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Atenção ao atualizar
+- **Autorizações dadas na 1.23.0 continuam sem o histórico.** Para liberar, clique em **Incluir histórico** em Configurações →
+  Integração com IA.
+
+### Adicionado
+- **Histórico de quedas e flaps no chat com IA**, para perguntas como "o que caiu esta semana?". Usa a base do Relatório executivo, com
+  7 dias por padrão e até 90 conforme a pergunta. Vale a mesma autorização dos relatórios. Só entram os módulos que a pessoa pode
+  ver, e é preciso ter acesso ao Relatório executivo.
+
 ### Planejado — aplicar ao fim da validação do IPv6 no `bng`
 - [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
