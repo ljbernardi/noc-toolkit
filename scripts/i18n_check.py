@@ -58,7 +58,7 @@ def from_python() -> dict[str, str]:
 def from_js() -> dict[str, str]:
     from noc_toolkit.core.i18n import js_msgids
     out: dict[str, str] = {}
-    for f in (PKG / "web" / "app.py", PKG / "web" / "marks_js.py", PKG / "web" / "chat_js.py"):
+    for f in (PKG / "web" / "app.py", PKG / "web" / "marks_js.py", PKG / "web" / "chat_js.py", PKG / "web" / "chat_table_js.py"):
         for m in js_msgids(f.read_text(encoding="utf-8")):
             out.setdefault(m, f.relative_to(ROOT).as_posix() + " (js)")
     return out

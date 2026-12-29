@@ -332,6 +332,17 @@ Vem desligada. No cadastro de uma IA do sistema, marque **Pode consultar os rela
 - São até 6 relatórios antigos por pergunta. Um relatório grande pode não caber inteiro: primeiro saem as linhas normais, depois o detalhe por equipamento, e a IA é avisada de que está incompleto. Dos meses arquivados só há as ocorrências.
 - Confira a resposta no relatório antes de agir. O quadro do chat mostra **consulta os relatórios e o histórico** quando a autorização está ligada.
 
+### Arquivos, CSV e imagens
+
+O envio de arquivos vem desativado. No cadastro de uma IA do sistema, marque **Aceita arquivos anexados no chat** ou, com a chave já gravada, clique em **Ativar envio de arquivos**. O mesmo botão desativa. Para as chaves próprias há uma opção só, no fim da tela.
+
+- Anexe pelo clipe ao lado da pergunta ou cole uma captura de tela com Ctrl+V. Valem imagem, PDF e texto (TXT, LOG, CSV, JSON), até 1,9 MB cada e 6 por pergunta. Imagem grande é reduzida antes de sair do navegador. Planilha precisa ser exportada em CSV. A NVIDIA não lê PDF.
+- O arquivo vai inteiro para o fornecedor da IA. Confira antes se há senha, chave ou dado de assinante, principalmente em configuração de equipamento.
+- O painel guarda o arquivo só em memória. Ele some ao sair ou quando o serviço reinicia; aí é preciso anexar de novo. As 6 anexações mais recentes da conversa acompanham cada pergunta.
+- Embaixo de cada tabela da resposta há **Baixar CSV** e **Baixar imagem**.
+- Para uma imagem no padrão de outra, anexe o modelo e peça, por exemplo, "monte os problemas do último relatório de BGP neste padrão". A IA escolhe cores, título e colunas pelo modelo; o painel desenha com os dados da tabela que aparece logo acima. Depois dá para ajustar: "deixe o cabeçalho azul".
+- O desenho é sempre uma tabela, com título, quadros de número e rodapé. Logotipo, foto, gráfico e diagrama ficam de fora. Confira a tabela com o relatório: quem copia os dados para ela é a IA.
+
 ### Modelo usado
 
 - **Claude, Gemini e ChatGPT:** sempre o intermediário, na versão mais nova que a chave libera (linhas Sonnet, Flash e Sol).

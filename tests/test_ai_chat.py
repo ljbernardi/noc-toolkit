@@ -266,7 +266,7 @@ def test_painel_de_ponta_a_ponta(inst, vendor):  # noqa: F811
     assert "aichat-btn" in home and "aichat-btn" not in r.get("/?tv=1").get_data(as_text=True)
     tr = tok(r.get("/"))
     opened = r.post("/ia/abrir", data={"csrf": tr}).get_json()
-    assert opened == {"ok": True, "label": "Claude (Anthropic)", "model": "claude-sonnet-5-10", "own": False, "reports": False, "history": False}
+    assert opened == {"ok": True, "label": "Claude (Anthropic)", "model": "claude-sonnet-5-10", "own": False, "reports": False, "history": False, "files": False}
     resp = send(r, tr, "minha pergunta sigilosa")
     evs = [json.loads(x) for x in resp.get_data(as_text=True).splitlines()]
     assert evs[0] == {"model": "claude-sonnet-5-10"} and evs[-1] == {"end": "ok"} and resp.headers["X-Accel-Buffering"] == "no"
@@ -302,7 +302,7 @@ def test_autorizacao_dos_relatorios(tmp_path):
     st.set_key("own", "openai", KEYS["openai"], ADMIN, reports=True)
     assert not st.reports("system", "claude") and not st.reports("own", "openai")        # nasce desligado; na própria, só pelo sistema
     st.set_reports("system", "claude", True, ADMIN)
-    assert st.status(READER) == {"id": "system:claude", "reports": True, "history": True} and not st.reports("own", "openai") and not st.reports("system", "gemini")
+    assert st.status(READER) == {"id": "system:claude", "reports": True, "history": True, "files": False} and not st.reports("own", "openai") and not st.reports("system", "gemini")
     st.set_key("system", "claude", KEYS["claude"] + "9", ADMIN)
     assert st.reports("system", "claude")                                                 # trocar a chave mantém
     st.set_reports("own", "", True, ADMIN)
@@ -557,6 +557,95 @@ def test_perguntar_a_ia_em_cada_relatorio(inst, vendor):  # noqa: F811
     assert buttons() == 0                                                             # IA sem autorização para ler relatórios
     a.post("/configuracoes/ia/relatorios", data={"csrf": ta, "scope": "system", "provider": "claude", "allow": "1"})
     assert buttons() == len(list((path / "reports").glob("*.html"))) > 0
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 50
+
+
+def test_tipo_do_anexo_vem_do_conteudo():
+    from noc_toolkit.web import aifiles
+    assert aifiles.read("x.txt", PNG)["mime"] == "image/png" and aifiles.read("a", b"%PDF-1.7 x")["kind"] == "pdf"
+    f = aifiles.read("C:\\tmp\\../<b>saída.log", "olá\n".encode("cp1252"))
+    assert f["text"] == "olá\n" and f["name"] == "b_saída.log" or "/" not in f["name"] and "<" not in f["name"]
+    assert "INCOMPLETO" in aifiles.read("g.txt", b"x" * 50000)["text"]
+    for raw in (b"", b"PK\x03\x04\0\0", b"GIF89a\0", b"x" * 1_900_001):
+        with pytest.raises(aiclient.AIError):
+            aifiles.read("a.xlsx", raw)
+
+
+def test_anexos_presos_a_sessao_e_com_limite(monkeypatch):
+    from noc_toolkit.web import aifiles
+    monkeypatch.setattr(aifiles, "MAX_OWNER", 250)
+    st = aifiles.AIFiles()
+    ids = [st.put("s1", f"{i}.txt", b"y" * 100) for i in range(3)]
+    q = lambda *f: [{"role": "user", "content": "veja", "files": list(f)}]  # noqa: E731
+    assert "no longer available" in st.attach("s1", "claude", q(ids[0]), True)[0]["content"]          # o mais antigo saiu
+    assert "yyy" in st.attach("s1", "claude", q(ids[2]), True)[0]["content"]
+    assert "yyy" not in st.attach("s2", "claude", q(ids[2]), True)[0]["content"]                      # outra sessão
+    assert "yyy" not in st.attach("s1", "claude", q(ids[2]), False)[0]["content"]                     # desativado
+    pdf = st.put("s1", "a.pdf", b"%PDF-1")
+    assert "media" not in st.attach("s1", "nvidia", q(pdf), True)[0] and st.attach("s1", "claude", q(pdf), True)[0]["media"]
+    st.drop("s1")
+    assert "no longer available" in st.attach("s1", "claude", q(pdf), True)[0]["content"]
+
+
+@pytest.mark.parametrize("provider", ["claude", "gemini", "openai", "nvidia"])
+def test_formato_do_anexo_em_cada_fornecedor(vendor, provider):
+    img = {"name": "m.png", "kind": "image", "mime": "image/png", "data": PNG}
+    msgs = [{"role": "user", "content": "oi"}, {"role": "assistant", "content": "olá"}, {"role": "user", "content": "veja", "media": [img]}]
+    assert list(aiclient.reply(provider, KEYS[provider], "sys", msgs))[-1] == ("end", "ok")
+    body = vendor.chats()[-1][1]
+    if provider == "claude":
+        part = body["messages"][-1]["content"]
+        assert part[0]["type"] == "image" and part[0]["source"]["media_type"] == "image/png" and part[1] == {"type": "text", "text": "veja"}
+    elif provider == "gemini":
+        part = body["contents"][-1]["parts"]
+        assert part[0]["inlineData"]["mimeType"] == "image/png" and part[1] == {"text": "veja"}
+    elif provider == "openai":
+        part = body["input"][-1]["content"]
+        assert part[0]["type"] == "input_image" and part[0]["image_url"].startswith("data:image/png;base64,") and part[1]["type"] == "input_text"
+    else:
+        part = body["messages"][-1]["content"]
+        assert part[0]["image_url"]["url"].startswith("data:image/png;base64,") and aiclient.VISION.search(body["model"])
+
+
+def test_nvidia_sem_modelo_que_leia_imagem(vendor, monkeypatch):
+    monkeypatch.setitem(MODELS, "nvidia", ["z-ai/glm-5.3-flash", "openai/gpt-oss-120b"])
+    img = {"name": "m.png", "kind": "image", "mime": "image/png", "data": PNG}
+    with pytest.raises(aiclient.AIError, match="leia imagem"):
+        list(aiclient.reply("nvidia", KEYS["nvidia"], "sys", [{"role": "user", "content": "veja", "media": [img]}]))
+    assert list(aiclient.reply("nvidia", KEYS["nvidia"], "sys", [{"role": "user", "content": "oi"}]))[-1] == ("end", "ok")
+
+
+def test_envio_de_arquivos_so_quando_ativado(inst, vendor):  # noqa: F811
+    import io
+    path, app = inst
+    a, r = login(app), login(app, "leitor", READ_PW)
+    ta, tr = tok(a.get("/configuracoes/ia")), tok(r.get("/"))
+    a.post("/configuracoes/ia/gravar", data={"csrf": ta, "scope": "system", "provider": "claude", "key": KEYS["claude"]})
+
+    def up(c, t, raw=PNG, name="modelo.png"):
+        return c.post("/ia/anexar", data={"csrf": t, "file": (io.BytesIO(raw), name)}, content_type="multipart/form-data")
+
+    def ask_(c, t, f):
+        with c.post("/ia/mensagem", data={"csrf": t, "messages": json.dumps([{"role": "user", "content": "veja", "files": [f]}])}) as resp:
+            return resp.status_code, resp.get_data(as_text=True)
+    assert up(r, tr).status_code == 403 and 'data-files="0"' in r.get("/").get_data(as_text=True)      # começa desativado
+
+    def allow(v):
+        return a.post("/configuracoes/ia/arquivos", data={"csrf": ta, "scope": "system", "provider": "claude", "allow": v}, follow_redirects=True).get_data(as_text=True)
+    assert "Desativar envio de arquivos" in allow("1") and 'data-files="1"' in r.get("/").get_data(as_text=True)
+    assert r.post("/ia/abrir", data={"csrf": tr}).get_json()["files"] is True
+    f = up(r, tr).get_json()["file"]
+    assert ask_(r, tr, f)[0] == 200 and vendor.chats()[-1][1]["messages"][-1]["content"][0]["type"] == "image"
+    assert ask_(a, ta, f)[0] == 200 and isinstance(vendor.chats()[-1][1]["messages"][-1]["content"], str)  # arquivo de outra sessão
+    assert up(r, tr, b"PK\x03\x04\0", "a.xlsx").status_code == 400
+    n = len(vendor.chats())
+    allow("0")
+    assert up(r, tr).status_code == 403 and ask_(r, tr, f)[0] == 403 and len(vendor.chats()) == n
+    assert r.post("/configuracoes/ia/arquivos", data={"csrf": tr, "scope": "system", "provider": "claude", "allow": "1"}).status_code == 403
+    log = (path / "logs" / "web-audit.log").read_text()
+    assert "ia-arquivos" in log and "ia-anexo" in log and "modelo.png" not in log
 
 
 def _wait(cond):

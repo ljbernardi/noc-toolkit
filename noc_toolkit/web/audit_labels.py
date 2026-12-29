@@ -104,6 +104,8 @@ LABELS: dict[str, str] = {
     "ia-padrao": N_("IA padrão do sistema alterada"),
     "ia-relatorios": N_("Acesso da IA aos relatórios alterado"),
     "ia-preferida": N_("IA preferida do usuário alterada"),
+    "ia-arquivos": N_("Envio de arquivos para a IA alterado"),
+    "ia-anexo": N_("Arquivo anexado no chat com IA"),
     # firewall
     "firewall-bloqueio": N_("IP bloqueado (automático)"),
     "firewall-bloqueio-manual": N_("IP bloqueado (manual)"),

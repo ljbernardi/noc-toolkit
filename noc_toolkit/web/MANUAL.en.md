@@ -332,6 +332,17 @@ Off by default. When adding a system AI, tick **May read the reports and the dro
 - Up to 6 older reports per question. A large report may not fit: normal rows go first, then the details per device, and the AI is told that it is incomplete. Archived months only have the occurrences.
 - Check the answer in the report before acting. The chat shows **reads the reports and the history** when the permission is on.
 
+### Files, CSV and images
+
+File sending is off by default. When registering a system AI, tick **Accepts files attached in the chat** or, with the key already saved, click **Turn on file sending**. The same button turns it off. Personal keys share a single option at the end of the screen.
+
+- Attach with the paper clip next to the question or paste a screenshot with Ctrl+V. Images, PDF and text (TXT, LOG, CSV, JSON) are accepted, up to 1.9 MB each and 6 per question. Large images are reduced before leaving the browser. Spreadsheets must be exported to CSV. NVIDIA does not read PDF.
+- The whole file goes to the AI provider. Check first for passwords, keys or subscriber data, mainly in device configurations.
+- The panel keeps the file only in memory. It is gone when you sign out or when the service restarts; then you have to attach it again. The 6 most recent files of the conversation go with each question.
+- Below each table in an answer there are **Download CSV** and **Download image**.
+- For an image that follows another one, attach the model and ask, for example, "build the problems of the latest BGP report in this style". The AI picks colors, title and columns from the model; the panel draws it with the data of the table shown right above. You can adjust it afterwards: "make the header blue".
+- The drawing is always a table, with a title, number boxes and a footer. Logos, photos, charts and diagrams are left out. Check the table against the report: the AI is the one copying the data into it.
+
 ### Model used
 
 - **Claude, Gemini and ChatGPT:** always the mid-tier one, in the newest version the key allows (Sonnet, Flash and Sol lines).
