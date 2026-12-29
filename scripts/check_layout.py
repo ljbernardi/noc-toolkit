@@ -65,7 +65,10 @@ def build_install(tmp: Path) -> None:
     s = (ROOT / "config/settings.example.yaml").read_text(encoding="utf-8")
     s = s.replace("\nweb:", "\nweb:\n  require_2fa_admin: false", 1) if "\nweb:" in s \
         else s + "\nweb:\n  require_2fa_admin: false\n"
-    (tmp / "config/settings.yaml").write_text(s, encoding="utf-8")
+    import yaml
+    conf = yaml.safe_load(s)
+    conf["web"]["rate_limit"] = {"enabled": False}      # o percurso passa do limite e conferiria a página de erro 429
+    (tmp / "config/settings.yaml").write_text(yaml.safe_dump(conf, allow_unicode=True), encoding="utf-8")
     shutil.copy2(ROOT / "inventory/devices.example.yaml", tmp / "inventory/devices.yaml")
     env = {**os.environ, "PYTHONPATH": str(ROOT), "HOME": str(tmp)}
     mods = ["bgp", "ospf-mpls", "system", "environment", "gpon", "bng", "cgnat"]
@@ -102,6 +105,11 @@ def main() -> int:
     from noc_toolkit.web.app import create_app
     app = create_app(tmp, Path("config/settings.yaml"), Path("inventory/devices.yaml"))
     app.extensions["noc"]["users"].add(USER, PASSWORD, "admin")
+    # IA de faz de conta, para o ícone aparecer: o endereço recusa a conexão e nada sai desta máquina
+    from noc_toolkit.web import aiclient
+    from noc_toolkit.web.aistore import AIStore
+    aiclient.URLS = {p: "http://127.0.0.1:9" for p in aiclient.URLS}
+    AIStore(tmp / "state").set_key("system", "claude", "chave-de-demonstracao", {"name": USER, "role": "admin"}, reports=True)
     srv = make_server("127.0.0.1", 0, app)
     base = f"http://127.0.0.1:{srv.server_port}"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -185,6 +193,10 @@ def main() -> int:
             if "linha(s) válidas" not in pg.content():
                 problems.append(f"{w}x{h} /equipamentos/importar: a prévia da importação não abriu")
             check(w, h, "/equipamentos/importar", " (prévia)")
+            pg.goto(base + "/")
+            pg.locator("#aichat-btn").click()                                # IA sem resposta: aviso com botões
+            pg.wait_for_selector("#aichat .ai-n button")
+            check(w, h, "/", " (chat com IA aberto)")
         b.close()
     srv.shutdown()
     shutil.rmtree(tmp, ignore_errors=True)

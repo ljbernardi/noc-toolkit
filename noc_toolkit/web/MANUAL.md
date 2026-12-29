@@ -19,6 +19,7 @@ Guia de uso do NOC Automation Toolkit no dia a dia: o que fazer em cada tela do 
 13. [Linha de comando](#13-linha-de-comando)
 14. [Problemas comuns](#14-problemas-comuns)
 15. [Onde fica cada arquivo](#15-onde-fica-cada-arquivo)
+16. [Chat com IA](#16-chat-com-ia)
 
 ## 1. Acesso ao painel
 
@@ -215,6 +216,7 @@ Itens do menu Configurações visíveis só para acesso total.
 | Desempenho | Conexões SSH simultâneas das coletas, threads do painel e processos de leitura dos Totais. |
 | Sistema (settings.yaml) | Edita as opções do `config/settings.yaml` com prévia das mudanças e histórico de versões para restaurar. Campo em branco usa o padrão. |
 | Backup | Duas abas. *Backup*: **Gerar backup agora**, backup automático local (diário ou semanal, horário e quantos manter; instala no cron) e envio automático para servidor externo por FTP/FTPS, SFTP, SCP ou Amazon S3 (com **Testar envio**; no FTPS o certificado é conferido, e um autoassinado é fixado com **Confiar neste certificado**), opcionalmente cifrado (AES-256-GCM; guarde a senha de criptografia fora do servidor); **Cifrar os backups locais** faz os backups de `state/backups` saírem como `.tar.gz.enc` com a mesma senha; a lista permite baixar, enviar e apagar. *Restauração*: restaurar um backup do servidor, do servidor externo (**Listar** e **Baixar e restaurar**) ou de um arquivo, inclusive `.tar.gz.enc` (digitando RESTAURAR e sua senha). Do servidor externo, backup sem criptografia é recusado quando a senha de criptografia está configurada (sem ela, só marcando **Restaurar mesmo sem criptografia**), e o `web/config.php` nunca vem de lá; nas outras restaurações ele só volta com **Restaurar também web/config.php** marcado. Falha ou atraso do backup automático aparece como aviso na tela Rede. Na aba Restauração, o **teste de restauração** (manual ou periódico) baixa o backup, decifra e confere tudo sem restaurar; se falhar, abre um alarme vermelho para todos os administradores, que fica até alguém reconhecer e depois aguarda um teste com sucesso. O backup contém segredos: guarde com cuidado. |
+| Integração com IA | Chaves de API do Claude, Gemini, ChatGPT e NVIDIA, a IA padrão do sistema e a de cada usuário (seção 16). |
 | Firewall da aplicação | Bloquear IP ou rede, lista branca, bloqueio por país e falhas de login das últimas 24 h. |
 | Auditoria | Aba *Alterações no painel*: quem fez o quê, encadeado por SHA-256 e sem como apagar. Aba *Logs de execução*: logs das coletas e da saída do cron, com filtros de tag, equipamento, IP, palavras-chave e nível. Nas duas abas: baixar o arquivo completo ou exportar o resultado do filtro (TXT ou CSV). Os logs são gravados em português; com o painel em outro idioma, as mensagens aparecem traduzidas na tela (o mouse sobre a mensagem mostra o texto gravado). Na aba de alterações, cada ação aparece com um rótulo no idioma (o mouse mostra a chave gravada). |
 
@@ -272,6 +274,8 @@ sudo systemctl restart noc-toolkit-web
 | ALARME: teste de restauração do backup falhou | Leia o motivo no alarme. Reconheça (com uma observação do que está fazendo), corrija (senha de criptografia, acesso ao destino, backup corrompido) e rode **Testar agora** na aba Restauração; o sucesso encerra o alarme. |
 | Gerar PDF falha | Veja README, perguntas frequentes 15.4 e 15.5 (Chromium no servidor). |
 | Perdeu o celular do 2FA | Administrador: Usuários → Redefinir 2FA, ou `noc-toolkit web-user reset-2fa NOME`. |
+| Chat com IA: "Sem resposta da IA" | Leia o motivo no quadro. Chave recusada: grave outra em Configurações → Integração com IA. Falha de conexão: o servidor precisa sair para a internet na porta 443 (atrás de proxy, defina `HTTPS_PROXY` no serviço). |
+| Chat com IA: "cadastre de novo" ao lado da chave | A chave foi cifrada em outro servidor ou o `state/web_ai.key` se perdeu. Grave a chave outra vez. |
 | Erro sem causa aparente | Auditoria → Logs de execução, filtrando pelo equipamento ou pelo IP e nível ERROR. |
 | Precisa anexar o log num chamado | Auditoria → Logs de execução: filtre pelo equipamento ou período e use Exportar filtrado (TXT). Para o suporte analisar tudo, Baixar arquivos completos (.zip). |
 
@@ -289,5 +293,40 @@ Caminhos relativos à pasta de instalação (ex.: `/opt/sistemas/noc-toolkit`).
 | `logs/noc-toolkit.log` | Log de execução das coletas (com rotação .1 a .5) |
 | `logs/schedule.log` | Saída das agendas do cron |
 | `logs/web-audit.log` | Auditoria do painel (só recebe registros novos) |
+| `state/web_ai.json` e `state/web_ai.key` | Chaves de API do chat com IA, cifradas, e a chave que as abre (permissão 600; o `.key` não vai nos backups) |
 | `state/` | Estado interno: histórico, falhas de autenticação, filas e caches |
 | `noc_toolkit/i18n/` | Catálogos de tradução (`en.json`; idioma novo = arquivo novo) |
+
+## 16. Chat com IA
+
+O ícone de balão no topo de cada tela abre o chat. Ele só aparece para quem tem uma IA que possa usar: leitura precisa da IA padrão do sistema; acesso total, de qualquer IA do sistema ou de uma chave própria. A IA responde perguntas de rede e ajuda a ler uma saída de comando que você colar. Ela não acessa equipamentos.
+
+O texto digitado sai do servidor para o fornecedor da IA. Não cole senhas, chaves nem dados de assinantes.
+
+- Enter envia, Shift+Enter quebra a linha, Esc fecha. **Parar** interrompe a resposta e **Nova conversa** apaga tudo.
+- A conversa fica só na aba do navegador: continua ao trocar de tela e some ao sair. O painel não a grava. A Auditoria registra quem abriu uma conversa e com qual fornecedor, e se a IA consultava os relatórios, sem o texto.
+
+### Configurar
+
+Em **Configurações → Integração com IA** (acesso total), cole a chave de API e clique em **Gravar e testar**. A chave é criada no site do fornecedor e o uso é cobrado por ele. A assinatura do Claude, do ChatGPT ou do Gemini não vale como chave.
+
+| Quem | O que usa no chat |
+|---|---|
+| Leitura | Sempre a IA padrão do sistema. Não cadastra chave nem escolhe outra. |
+| Acesso total | A padrão do sistema, outra IA do sistema ou uma chave própria, conforme **IA que eu uso no chat**. |
+
+A primeira chave do sistema vira a padrão. Com mais de uma, use **Tornar padrão**. A chave própria serve só ao dono e é apagada se a conta for removida ou passar a leitura.
+
+### Consulta aos relatórios
+
+Vem desligada. No cadastro de uma IA do sistema, marque **Pode consultar os relatórios do painel** ou, com a chave já gravada, clique em **Autorizar relatórios**. Para as chaves próprias há uma autorização só, no fim da tela, que vale para todos os usuários.
+
+- A cada pergunta a IA recebe um resumo da última leitura, os problemas e, para os equipamentos citados pelo nome, as tabelas do relatório. Isso inclui nomes, IPs e descrições. Credenciais, configurações e saídas brutas não são enviadas.
+- Só entram os módulos que a pessoa que pergunta pode ver. O grupo dela vale no chat como vale nas telas.
+- Citar o equipamento, o site, uma `#tag` ou o assunto (BGP, CPU, GPON) traz os dados certos. A IA não recebe o histórico: para isso, use Totais do servidor ou o Relatório executivo.
+- Confira a resposta no relatório antes de agir. O quadro do chat mostra **consulta os relatórios** quando a autorização está ligada.
+
+### Modelo usado
+
+- **Claude, Gemini e ChatGPT:** sempre o intermediário, na versão mais nova que a chave libera (linhas Sonnet, Flash e Sol).
+- **NVIDIA:** ao abrir, o chat testa se o modelo responde. Se não responder, passa para o próximo dos que a NVIDIA oferece, por até 45 segundos. Se ele parar no meio da conversa, o painel troca e avisa no quadro.

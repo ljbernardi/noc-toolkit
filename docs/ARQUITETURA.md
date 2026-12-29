@@ -103,6 +103,7 @@
 | Execução acidental de configuração | Allowlist por regex, fonte única em `core/connection.py`: apenas `show`/`display` e `dir`, mais as exceções de `READ_ONLY_EXCEPTIONS` (hoje só `compare configuration`, só em Huawei VRP), sem `;` nem quebras de linha, com no máximo dois pipes de uma lista fechada (`include`, `match`, `exclude`, `except`, `last N`, `no-more`/`nomore`, `display xml/json/set`). `save`, `redirect`, `tee`, `append` e qualquer outro pipe são bloqueados |
 | Comando auxiliar fora da allowlist | Preparação da sessão (paginação, `enable`, partição do A10) só com o que está em `SESSION_COMMANDS`, por plataforma: os drivers próprios conferem antes de enviar, e `tests/test_command_policy.py` confere o que os do Netmiko mandam |
 | Alteração perdida em arquivo compartilhado | `core/filelock.py`: trava `flock` entre processos (`.<arquivo>.lock`) cobrindo ler, alterar e gravar |
+| Chave de API do chat com IA exposta | Cifrada (Fernet) em `state/web_ai.json`, com a chave em `state/web_ai.key`, fora dos backups; não volta para a tela, o log nem a auditoria; redirecionamento do fornecedor é recusado |
 | MITM no SSH | `strict_host_key_checking: true` (RejectPolicy + known_hosts) por padrão |
 | XML malicioso (Junos) | Parsing via `defusedxml` |
 | HTML injetado via description/hostname | Jinja2 com autoescape + Content-Security-Policy no relatório |
@@ -192,6 +193,12 @@ O `environment` (Rx de cada óptico com luz, com o alarme baixo do módulo) e o 
 ## Painel web (`web/index.php`)
 
 PHP sem dependências e somente leitura. Lista os `.html` de `reports_dir` (mais recentes primeiro, até `max_files`), tira o módulo e a data de geração do nome do arquivo (`<módulo>_health_AAAAMMDD_HHMMSS[_DEMO].html`, `executivo_quedas_<início>-<fim>_<data>.html`) e lê só os primeiros 96 KB de cada relatório para achar o status (`<div class="banner …">`) e o resumo. Os relatórios são entregues pelo próprio script (`?view=` / `?json=`): o nome passa por uma expressão regular, o `realpath` precisa estar dentro da pasta, e a resposta usa a mesma Content-Security-Policy dos relatórios. O nginx expõe apenas o `index.php`.
+
+## Chat com IA (`web/aistore.py`, `web/aiclient.py`, `web/aireports.py`, `web/chat_js.py`)
+
+`aistore` guarda as chaves e decide, a cada pedido e pelo perfil atual, qual integração o usuário usa: leitura só recebe a padrão do sistema. `aiclient` fala com os quatro fornecedores pela biblioteca padrão (sem dependência nova), escolhe o modelo e devolve a resposta aos poucos. O painel repassa como uma linha JSON por evento, e o navegador monta o texto sem HTML. A conversa vive no `sessionStorage` da aba e é reenviada a cada pergunta. `aireports` monta os dados dos relatórios quando o cadastro da IA autoriza: parte da matriz da tela Rede já filtrada pelas permissões de quem pergunta, segue os equipamentos e assuntos citados e tem tamanho limitado. O texto vai na instrução de sistema, marcado como dado. Não há chamada de ferramentas, porque nem todo modelo da NVIDIA aceita. O chat ocupa no máximo metade das threads do painel e duas por usuário.
+
+Modelo de Claude, Gemini e ChatGPT: a versão mais nova da linha em `MID_LINE`, vista na lista de modelos da chave, com `MID` de reserva. Se um fornecedor mudar o nome da linha intermediária, ajuste esses dois. NVIDIA: `/v1/models` lista modelos que não respondem, por isso cada candidato é testado com um pedido curto, começando pelo último que funcionou.
 
 ## Severidades
 

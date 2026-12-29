@@ -187,12 +187,31 @@ body.tv .updbar,body.tv .helpq{display:none}
 body.tv .mx .dev{font-size:19px}body.tv .cell{height:34px;font-size:19px}body.tv .mx thead th{font-size:14px}body.tv .mx .site{font-size:15px}body.tv .net-l{gap:24px}
 @media (min-width:1500px){body.tv .net-l.two{display:grid;grid-template-columns:1fr 1fr;align-items:start}body.tv .net-g{grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}body.tv .net-g section>h2{margin-top:0}}
 .tv-mods{display:flex;flex-wrap:wrap;gap:6px 28px;font-size:17px}
+/* chat com IA: ícone no topo e quadro ao lado do conteúdo */
+.ai-btn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;min-height:0;padding:0;background:none;border:0;color:inherit}.ai-btn[hidden]{display:none}
+.ai-btn:hover,.ai-btn[aria-expanded=true]{background:var(--bg);color:var(--fg);filter:none}
+.aichat{position:fixed;z-index:60;top:66px;right:16px;bottom:16px;width:440px;max-width:calc(100% - 32px);display:flex;flex-direction:column;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--lift);overflow:hidden}.aichat[hidden]{display:none}
+.ai-h{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;padding:12px 16px;border-bottom:1px solid var(--line)}.ai-h h2{margin:0;font-size:17px;flex:1}.ai-st{flex:1 1 100%;overflow-wrap:anywhere}.ai-new{min-height:28px;font-size:14px}
+.ai-x{width:32px;height:32px;min-height:0;padding:0;background:none;border:0;color:var(--fg);font-size:24px;line-height:1}.ai-x:hover{background:var(--head);filter:none}
+.ai-log{flex:1;min-height:0;overflow:auto;padding:14px 16px;overflow-wrap:anywhere}.ai-log:focus-visible{outline-offset:-3px}
+.ai-m{margin:0 0 14px}.ai-m.user{background:var(--head);border-radius:var(--r);padding:8px 12px;margin-left:32px}.ai-m.user .ai-t{white-space:pre-wrap}.ai-w{font-size:12px;color:var(--muted)}
+.ai-t p{margin:4px 0 8px}.ai-t ul,.ai-t ol{margin:4px 0 8px;padding-left:22px}.ai-t pre{margin:6px 0 10px;padding:10px 12px;border-radius:var(--r);background:var(--code);color:#eef0ee;font:13px/1.45 var(--mono);white-space:pre;overflow:auto}
+.ai-n{font-size:13px;color:var(--muted);margin:0 0 12px}.ai-n.err{color:var(--crit)}.ai-n div{display:flex;align-items:center;gap:14px;margin-top:8px}.ai-n.err a{color:inherit}
+.aichat form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:12px 16px;border-top:1px solid var(--line)}.aichat textarea{flex:1;min-width:0;resize:none;max-height:160px}.aichat form p{flex:1 1 100%;margin:0}
+.ai-ck{flex:1 1 100%;font-weight:400;font-size:14px}.ai-ck input{width:auto}.ai-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+/* o ícone fica preso no canto: com o menu em duas linhas ele não desce sozinho */
+@media (min-width:1101px){header.top:has(.ai-btn){position:relative;padding-right:66px}.ai-btn{position:absolute;top:7px;right:16px}}
+@media (min-width:1101px) and (max-width:1420px){header.top:has(.ai-btn) :is(nav.main>a,.menu-btn){padding:0 8px}header.top:has(.ai-btn){column-gap:12px}}
+@media (max-width:640px){.ai-tbl table,.ai-tbl tbody,.ai-tbl tr,.ai-tbl td{display:block}.ai-tbl tr:first-child{display:none}.ai-tbl tr{padding:8px 0}.ai-tbl td{border:0;padding:4px 14px}.ai-tbl tr+tr+tr{border-top:1px solid var(--line)}}
+@media (max-width:640px){.aichat{top:0;right:0;bottom:0;left:0;width:auto;max-width:none;border:0;border-radius:0}}
+@media print{.aichat,.ai-btn{display:none!important}}
 /* celular e tablet em pé */
 @media (max-width:1100px){
   header.top{padding:0 16px;gap:0 12px;align-items:center;min-height:56px}
   header.top .brand{min-width:0;flex:1}header.top .brand>div{min-width:0}
   header.top .org{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
-  .navtoggle{display:inline-flex;align-items:center}
+  .navtoggle{display:inline-flex;align-items:center;order:2;margin-left:0}
+  .ai-btn{order:1;width:44px;height:44px}header.top nav.main{order:3}header.top .user{order:4}
   header.top nav.main,header.top .user{display:none;width:100%}
   header.top.open nav.main{display:block;border-top:1px solid #4d5254;padding:6px 0}
   header.top.open .user{display:flex;border-top:1px solid #4d5254;padding:10px 0 14px;margin-left:0}
@@ -252,7 +271,7 @@ body.tv .mx .dev{font-size:19px}body.tv .cell{height:34px;font-size:19px}body.tv
   <button type="button" class="navtoggle" aria-expanded="false" aria-controls="mainnav"><span class="lb">{{ _("Menu") }}</span>{% if hk_alerts %}<span class="n pill critical">{{ hk_alerts }}</span>{% endif %}</button>
   {% set ep = request.endpoint or '' %}
   {% set eq_on = ep.startswith(('host', 'tags', 'auth_failures')) or ep in ('executive', 'ssh_keys', 'ssh_sha1_page') %}
-  {% set cfg_on = ep.startswith(('schedule', 'credential', 'jump')) or ep in ('identity_page', 'performance_page', 'system_settings_page', 'users_page', 'groups_page', 'backup_page', 'audit_page', 'firewall_page') %}
+  {% set cfg_on = ep.startswith(('schedule', 'credential', 'jump')) or ep in ('identity_page', 'performance_page', 'system_settings_page', 'users_page', 'groups_page', 'backup_page', 'audit_page', 'firewall_page', 'ai_page') %}
   <nav class="main" id="mainnav" aria-label='{{ _s("Principal") }}'>
     {% macro item(href, text, on) %}<a href="{{ href }}"{% if on %} class="on" aria-current="page"{% endif %}>{{ text }}</a>{% endmacro %}
     {{ item(url_for('index'), _s('Rede'), ep == 'index') }}
@@ -274,7 +293,8 @@ body.tv .mx .dev{font-size:19px}body.tv .cell{height:34px;font-size:19px}body.tv
       <button type="button" class="menu-btn{{ ' on' if cfg_on }}" aria-haspopup="true">{{ _("Configurações <span class=\"caret\">▾</span>") }}</button>
       <div class="sub">
         {{ _("<a href=\"{schedules}\" class=\"{schedule}\">Agendamentos</a>", schedules=url_for('schedules'), schedule='on' if ep.startswith('schedule')) }}
-        {% if is_admin %}{{ _("<a href=\"{credentials}\" class=\"{credential}\">Credenciais</a>\n        <a href=\"{jump_hosts}\" class=\"{jump}\">Jump hosts</a>\n        <a href=\"{identity_page}\" class=\"{identity_page2}\">Identificação da Empresa</a>\n        <a href=\"{users_page}\" class=\"{users_page2}\">Usuários</a>\n        <a href=\"{groups_page}\" class=\"{groups_page2}\">Grupos</a>\n        <a href=\"{backup_page}\" class=\"{backup_page2}\">Backup</a>\n        <a href=\"{firewall_page}\" class=\"{firewall_page2}\">Firewall da aplicação</a>\n        <a href=\"{performance_page}\" class=\"{performance_page2}\">Desempenho</a>\n        <a href=\"{system_settings_page}\" class=\"{system_settings_page2}\">Sistema (settings.yaml)</a>\n        <a href=\"{audit_page}\" class=\"{audit_page2}\">Auditoria</a>", credentials=url_for('credentials'), credential='on' if ep.startswith('credential'), jump_hosts=url_for('jump_hosts'), jump='on' if ep.startswith('jump'), identity_page=url_for('identity_page'), identity_page2='on' if ep == 'identity_page', users_page=url_for('users_page'), users_page2='on' if ep == 'users_page', groups_page=url_for('groups_page'), groups_page2='on' if ep == 'groups_page', backup_page=url_for('backup_page'), backup_page2='on' if ep == 'backup_page', firewall_page=url_for('firewall_page'), firewall_page2='on' if ep == 'firewall_page', performance_page=url_for('performance_page'), performance_page2='on' if ep == 'performance_page', system_settings_page=url_for('system_settings_page'), system_settings_page2='on' if ep == 'system_settings_page', audit_page=url_for('audit_page'), audit_page2='on' if ep == 'audit_page') }}{% endif %}
+        {% if is_admin %}{{ _("<a href=\"{credentials}\" class=\"{credential}\">Credenciais</a>\n        <a href=\"{jump_hosts}\" class=\"{jump}\">Jump hosts</a>\n        <a href=\"{identity_page}\" class=\"{identity_page2}\">Identificação da Empresa</a>\n        <a href=\"{users_page}\" class=\"{users_page2}\">Usuários</a>\n        <a href=\"{groups_page}\" class=\"{groups_page2}\">Grupos</a>\n        <a href=\"{backup_page}\" class=\"{backup_page2}\">Backup</a>\n        <a href=\"{firewall_page}\" class=\"{firewall_page2}\">Firewall da aplicação</a>\n        <a href=\"{performance_page}\" class=\"{performance_page2}\">Desempenho</a>\n        <a href=\"{system_settings_page}\" class=\"{system_settings_page2}\">Sistema (settings.yaml)</a>\n        <a href=\"{audit_page}\" class=\"{audit_page2}\">Auditoria</a>", credentials=url_for('credentials'), credential='on' if ep.startswith('credential'), jump_hosts=url_for('jump_hosts'), jump='on' if ep.startswith('jump'), identity_page=url_for('identity_page'), identity_page2='on' if ep == 'identity_page', users_page=url_for('users_page'), users_page2='on' if ep == 'users_page', groups_page=url_for('groups_page'), groups_page2='on' if ep == 'groups_page', backup_page=url_for('backup_page'), backup_page2='on' if ep == 'backup_page', firewall_page=url_for('firewall_page'), firewall_page2='on' if ep == 'firewall_page', performance_page=url_for('performance_page'), performance_page2='on' if ep == 'performance_page', system_settings_page=url_for('system_settings_page'), system_settings_page2='on' if ep == 'system_settings_page', audit_page=url_for('audit_page'), audit_page2='on' if ep == 'audit_page') }}
+        {{ item(url_for('ai_page'), _s('Integração com IA'), ep == 'ai_page') }}{% endif %}
       </div>
     </div>
     {{ _("<a href=\"{manual_page}\" class=\"{manual_page2}\" title=\"Manual de operação\">Manual</a>", manual_page=url_for('manual_page'), manual_page2='on' if ep == 'manual_page') }}
@@ -285,6 +305,7 @@ body.tv .mx .dev{font-size:19px}body.tv .cell{height:34px;font-size:19px}body.tv
     {{ _("<a class=\"chipbtn\" href=\"{tv}\" title=\"Painel para tela de parede: escuro, fonte maior, recarrega sozinho\">Modo TV</a>", tv=url_for('index', tv=1)) }}
     <form class="inline" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>{{ _("Sair") }}</button></form>
   </div>
+  {% if ai_chat %}<button type="button" id="aichat-btn" class="ai-btn" aria-expanded="false" aria-controls="aichat" aria-label="{{ _s('Chat com IA') }}" title="{{ _s('Chat com IA') }}" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 4H7a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3h1v3.5l4.2-3.5H17a3 3 0 0 0 3-3v-1.5"/><path d="M18 2.5l1.1 2.9L22 6.5l-2.9 1.1L18 10.5l-1.1-2.9L14 6.5l2.9-1.1z" fill="currentColor" stroke="none"/></svg></button>{% endif %}
 </header>
 {% endif %}{% endblock %}
 <main id="conteudo">
@@ -313,6 +334,15 @@ sudo systemctl restart noc-toolkit-web</pre>{{ _("<span class=\"small muted\">S�
 {% block body %}{% endblock %}
 </main>
 <footer>{{ _("{header} · NOC Automation Toolkit v{version} · <a href=\"https://bernardi.inf.br\" rel=\"noopener\" target=\"_blank\">bernardi.inf.br</a>", header=ident.header, version=version) }}{% if me %} · <a href="{{ url_for('about_page') }}"{% if request.endpoint == 'about_page' %} aria-current="page"{% endif %}>{{ _("Sobre") }}</a>{% endif %}</footer>
+{% if ai_chat and tv_theme is not defined %}<section id="aichat" class="aichat" role="dialog" aria-labelledby="aichat-t" data-open="{{ url_for('ai_open') }}" data-send="{{ url_for('ai_send') }}" data-tab="{{ ai_tab }}" data-reports="{{ 1 if ai_chat.reports else 0 }}"{% if is_admin %} data-config="{{ url_for('ai_page') }}"{% endif %} hidden>
+  <div class="ai-h"><h2 id="aichat-t">{{ _("Chat com IA") }}</h2><button type="button" class="link ai-new">{{ _("Nova conversa") }}</button><button type="button" class="ai-x" aria-label="{{ _s('Fechar o chat') }}" title="{{ _s('Fechar o chat') }}">×</button>
+  <div class="ai-st small muted" role="status"></div></div>
+  <div class="ai-log" role="log" tabindex="0" aria-label="{{ _s('Conversa') }}"></div>
+  <form><input type="hidden" name="csrf" value="{{ csrf }}">
+    <textarea rows="2" maxlength="12000" aria-label="{{ _s('Mensagem') }}" aria-describedby="aichat-n" placeholder="{{ _s('Escreva sua pergunta') }}"></textarea><button class="ai-go">{{ _("Enviar") }}</button>
+    <p id="aichat-n" class="small muted">{{ _("O texto e trechos dos relatórios vão para o fornecedor da IA. Não cole senhas nem chaves.") if ai_chat.reports else _("O texto vai para o fornecedor da IA. Não cole senhas nem chaves.") }}</p></form>
+</section>
+<script src="{{ url_for('chat_js', l=html_lang().replace('-', '_')) }}" defer></script>{% endif %}
 <script src="{{ url_for('app_js', l=html_lang().replace('-', '_')) }}"></script>
 </body>
 </html>

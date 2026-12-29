@@ -236,6 +236,9 @@ ao vivo, agendas instaladas no crontab, gestão de usuários e grupos, backup e 
 o dono do toolkit (systemd) em `127.0.0.1:8088`, atrás do nginx. A tela inicial, **Rede**, mostra uma matriz de equipamento
 por protocolo com a última leitura de cada um, com filtro por equipamento, site ou tag.
 
+Opcional: **chat com IA** (Claude, Gemini, ChatGPT ou NVIDIA) por um ícone no topo de cada tela. Exige uma chave de API do
+fornecedor, cadastrada em **Configurações → Integração com IA** (onde também se autoriza a consulta aos relatórios), e saída HTTPS do servidor para a internet. Ver o manual, seção 16.
+
 **Instalação num comando** — dependências do painel, serviço systemd, site do nginx, log de auditoria só-acréscimo e
 primeiro administrador:
 

@@ -1,0 +1,393 @@
+"""Chat com IA do painel: quem usa qual integração, chaves cifradas, escolha do modelo e resposta em streaming.
+
+Um servidor HTTP local faz o papel dos quatro fornecedores, no formato de cada API. Nada sai para a rede."""
+import json
+import stat
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+pytest.importorskip("flask")
+
+from noc_toolkit.core import backup  # noqa: E402
+from noc_toolkit.web import aiclient, aistore  # noqa: E402
+from test_web import READ_PW, inst, login, tok  # noqa: E402,F401
+
+KEYS = {p: f"chave-{p}-0123456789abcdef" for p in aistore.PROVIDERS}
+MODELS = {"claude": ["claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-10", "claude-sonnet-4-5-20250929", "claude-haiku-5-5"],
+          "gemini": ["gemini-4-argon", "gemini-3.8-flash", "gemini-3.10-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"],
+          "openai": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.4-sol", "gpt-6-luna", "gpt-6.2-sol-healthcare"],
+          "nvidia": ["nvidia/nemotron-3.5-embed-1b", "z-ai/glm-5.3-flash", "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                     "qwen/qwen4-35b-a3b", "nvidia/llama-3.1-nemotron-safety-guard-8b-v3"]}
+
+
+class Vendor:
+    """Estado do fornecedor falso: pedidos recebidos e o que responder."""
+
+    def __init__(self):
+        self.calls, self.down, self.status, self.events = [], set(), {}, None
+
+    def chats(self):
+        return [(p, b) for p, _h, b in self.calls if b is not None]
+
+
+def _events(provider, text):
+    a, b = text[:5], text[5:]
+    if provider == "claude":
+        return [{"type": "message_start"}, {"type": "ping"}, *({"type": "content_block_delta", "delta": {"type": "text_delta", "text": x}} for x in (a, b)),
+                {"type": "message_delta", "delta": {"stop_reason": "end_turn"}}, {"type": "message_stop"}]
+    if provider == "openai":
+        return [{"type": "response.created"}, *({"type": "response.output_text.delta", "delta": x} for x in (a, b)), {"type": "response.completed"}]
+    if provider == "gemini":
+        return [{"candidates": [{"content": {"parts": [{"text": a}]}}]},
+                {"candidates": [{"content": {"parts": [{"text": b}]}, "finishReason": "STOP"}]}]
+    return [{"choices": [{"delta": {"reasoning_content": "hmm"}}]}, {"choices": [{"delta": {"content": "<thi"}}]},
+            {"choices": [{"delta": {"content": "nk>segredo</think>" + a}}]}, {"choices": [{"delta": {"content": b}, "finish_reason": "stop"}]}]
+
+
+@pytest.fixture()
+def vendor(monkeypatch):
+    v = Vendor()
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _do(self, body):
+            _e, prov, rest = self.path.split("/", 2)
+            v.calls.append((prov, dict(self.headers), body))
+            cred = (self.headers.get("x-api-key") or self.headers.get("x-goog-api-key")
+                    or (self.headers.get("Authorization") or "").removeprefix("Bearer "))
+            model = (body or {}).get("model") or rest.partition("models/")[2].partition(":")[0]
+            code = 401 if cred != KEYS[prov] else v.status.get(prov, 200)
+            if body is not None and model in v.down:
+                code = 404
+            if code != 200:
+                return self._send(code, json.dumps({"error": {"message": f"nope {cred}"}}))
+            if body is None:
+                if prov == "gemini":
+                    return self._send(200, json.dumps({"models": [{"name": "models/" + m, "supportedGenerationMethods": ["generateContent"]} for m in MODELS[prov]]}))
+                return self._send(200, json.dumps({"data": [{"id": m} for m in MODELS[prov]]}))
+            if prov == "nvidia" and not body.get("stream"):
+                return self._send(200, json.dumps({"choices": [{"message": {"content": "pong"}}]}))
+            evs = v.events if v.events is not None else _events(prov, "Olá, **NOC**")
+            self._send(200, "".join(f"data: {json.dumps(e)}\n\n" for e in evs))
+
+        def _send(self, code, text):
+            raw = text.encode()
+            self.send_response(code)
+            if code == 302:
+                self.send_header("Location", "/openai/roubo")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            self._do(None)
+
+        def do_POST(self):
+            self._do(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setattr(aiclient, "URLS", {p: f"http://127.0.0.1:{srv.server_port}/{p}" for p in aistore.PROVIDERS})
+    aiclient._models.clear()
+    aiclient._good.clear()
+    yield v
+    srv.shutdown()
+    srv.server_close()
+
+
+def ask(provider, **kw):
+    return list(aiclient.reply(provider, KEYS[provider], "sys", [{"role": "user", "content": "oi"}], **kw))
+
+
+# ------------------------------------------------------------------------------------------- fornecedores
+@pytest.mark.parametrize("provider, model", [("claude", "claude-sonnet-5-10"), ("gemini", "gemini-3.10-flash"),
+                                             ("openai", "gpt-6.4-sol"), ("nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b")])
+def test_resposta_e_modelo(vendor, provider, model):
+    out = ask(provider)
+    assert out[0] == ("model", model) and out[-1] == ("end", "ok")
+    assert "".join(t for k, t in out if k == "text") == "Olá, **NOC**"
+    prov, body = vendor.chats()[-1]
+    assert prov == provider
+    if provider == "claude":       # a API recusa temperature e exige max_tokens
+        assert body["max_tokens"] and body["system"] == "sys" and "temperature" not in body
+        assert {k.lower(): x for k, x in vendor.calls[-1][1].items()}["anthropic-version"]
+    if provider == "openai":
+        assert body["store"] is False and body["instructions"] == "sys"
+
+
+def test_sem_permissao_de_listar_usa_o_modelo_conhecido():
+    assert aiclient.pick_mid("claude", []) == ["claude-sonnet-5-6"]
+    assert aiclient.pick_mid("gemini", ["gemini-3.8-flash", "gemini-4-flash"]) == ["gemini-4-flash", "gemini-3.8-flash"]
+
+
+def test_modelo_retirado_cai_para_o_anterior_da_linha(vendor):
+    vendor.down = {"claude-sonnet-5-10"}
+    out = ask("claude")
+    assert [m for k, m in out if k == "model"] == ["claude-sonnet-5-10", "claude-sonnet-5-5"] and out[-1] == ("end", "ok")
+
+
+def test_nvidia_troca_de_modelo_ao_abrir_e_no_meio(vendor):
+    first, second = "nvidia/nemotron-3.5-super-vl-120b-a12b", "z-ai/glm-5.3-flash"
+    vendor.down = {first}
+    assert aiclient.prepare("nvidia", KEYS["nvidia"]) == second
+    vendor.down = {second}                                     # parou depois de aberto
+    assert [m for k, m in ask("nvidia") if k == "model"] == [second, first]
+    vendor.down = set(MODELS["nvidia"])
+    with pytest.raises(aiclient.AIError):
+        aiclient.prepare("nvidia", KEYS["nvidia"])
+    assert not any("embed" in b["model"] or "guard" in b["model"] for _p, b in vendor.chats())
+
+
+def test_nvidia_limite_da_chave_nao_sai_testando(vendor):
+    aiclient.candidates("nvidia", KEYS["nvidia"])
+    vendor.status["nvidia"] = 429
+    with pytest.raises(aiclient.AIError) as e:
+        aiclient.prepare("nvidia", KEYS["nvidia"])
+    assert e.value.kind == "rate" and len(vendor.chats()) == 1
+
+
+def test_erros_nao_mostram_a_chave(vendor):
+    aiclient.candidates("openai", KEYS["openai"])
+    vendor.status["openai"] = 400
+    with pytest.raises(aiclient.AIError) as e:
+        ask("openai")
+    assert KEYS["openai"] not in str(e.value) and "***" in str(e.value)
+    with pytest.raises(aiclient.AIError) as e:
+        aiclient.prepare("claude", "chave-errada-0123456789")
+    assert e.value.kind == "auth"
+
+
+def test_redirecionamento_nao_leva_a_chave(vendor):
+    vendor.status["openai"] = 302
+    with pytest.raises(aiclient.AIError):
+        list(aiclient.stream("openai", KEYS["openai"], "gpt-6.2-sol", "s", [{"role": "user", "content": "oi"}]))
+    assert len(vendor.calls) == 1
+
+
+@pytest.mark.parametrize("provider, events, kind", [
+    ("claude", [{"type": "message_delta", "delta": {"stop_reason": "refusal"}}], "refused"),
+    ("claude", [{"type": "error", "error": {"type": "overloaded_error"}}], "server"),
+    ("gemini", [{"promptFeedback": {"blockReason": "SAFETY"}}], "refused"),
+    ("openai", [{"type": "response.failed", "response": {"error": {"code": "rate_limit_exceeded"}}}], "rate"),
+    ("openai", [{"type": "response.output_text.delta", "delta": "metade"}], "net"),            # caiu no meio
+])
+def test_fluxo_com_erro(vendor, provider, events, kind):
+    vendor.events = events
+    with pytest.raises(aiclient.AIError) as e:
+        ask(provider)
+    assert e.value.kind == kind
+
+
+def test_conversa_do_navegador_e_conferida():
+    m = lambda r, c: {"role": r, "content": c}  # noqa: E731
+    assert aiclient.check_messages([m("user", "a"), m("user", "b")]) == [m("user", "a\n\nb")]
+    many = [m("user" if i % 2 == 0 else "assistant", "x" * 5000) for i in range(41)]
+    out = aiclient.check_messages(many)
+    assert out[0]["role"] == out[-1]["role"] == "user" and sum(len(x["content"]) for x in out) <= 60000
+    for bad in ([], "x", [m("system", "a")], [m("user", "a"), m("assistant", "b")], [m("user", "x" * 12001)], [{"role": "user"}]):
+        with pytest.raises(aiclient.AIError):
+            aiclient.check_messages(bad)
+
+
+# ------------------------------------------------------------------------------------------- quem usa o quê
+ADMIN, READER = {"name": "ana", "role": "admin", "created": "1"}, {"name": "leo", "role": "leitura", "created": "2"}
+
+
+def test_regra_de_escolha(tmp_path):
+    st = aistore.AIStore(tmp_path)
+    assert st.resolve(ADMIN) is None and st.status(ADMIN) is None and st.status(READER) is None
+    st.set_key("own", "nvidia", KEYS["nvidia"], ADMIN)
+    assert st.resolve(ADMIN)[:2] == ("own", "nvidia") and st.resolve(READER) is None
+    st.set_key("system", "gemini", KEYS["gemini"], ADMIN)
+    st.set_key("system", "claude", KEYS["claude"], ADMIN)
+    assert st.resolve(READER) == ("system", "gemini", KEYS["gemini"]) == st.resolve(ADMIN)
+    st.set_user_default("own:nvidia", ADMIN)
+    assert st.resolve(ADMIN) == ("own", "nvidia", KEYS["nvidia"]) and st.resolve(READER)[1] == "gemini"
+    # perdeu o acesso total: volta ao padrão do sistema na hora, mesmo com chave própria gravada
+    assert st.resolve({**ADMIN, "role": "leitura"})[:2] == ("system", "gemini")
+    # conta nova com o mesmo nome não herda
+    assert st.resolve({**ADMIN, "created": "9"})[:2] == ("system", "gemini")
+    assert st.remove_key("system", "gemini", ADMIN) == "claude" and st.resolve(READER)[1] == "claude"
+    for call in (lambda: st.set_key("own", "claude", KEYS["claude"], READER), lambda: st.set_system_default("claude", READER),
+                 lambda: st.set_user_default("own:claude", ADMIN), lambda: st.set_key("system", "claude", "com espaço no meio dela", ADMIN)):
+        with pytest.raises(aistore.AIStoreError):
+            call()
+
+
+def test_chaves_cifradas_e_fora_do_backup(tmp_path):
+    state = tmp_path / "state"
+    st = aistore.AIStore(state)
+    st.set_key("system", "claude", KEYS["claude"], ADMIN)
+    assert KEYS["claude"] not in st.path.read_text() and KEYS["claude"] not in json.dumps(st.view(ADMIN))
+    assert all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in (st.path, st.key_path))
+    (state / ".web_ai.key.abc.tmp").write_text("x")
+    names = {arc for _p, arc in backup.collect(tmp_path, state, tmp_path / "logs", None, False, None)}
+    assert "state/web_ai.json" in names and not any("web_ai.key" in n for n in names)
+    st.key_path.unlink()                                       # restaurado em outro servidor
+    assert st.view(ADMIN)["system"][0]["broken"]
+    with pytest.raises(aistore.AIStoreError):
+        st.resolve(READER)
+
+
+def test_cadastros_simultaneos_nao_se_perdem(tmp_path):
+    users = [{"name": f"u{i}", "role": "admin", "created": str(i)} for i in range(12)]
+    ts = [threading.Thread(target=lambda u=u: aistore.AIStore(tmp_path).set_key("own", "openai", KEYS["openai"], u)) for u in users]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert all(aistore.AIStore(tmp_path).resolve(u) == ("own", "openai", KEYS["openai"]) for u in users)
+
+
+# ------------------------------------------------------------------------------------------- painel
+def send(c, t, text="oi"):
+    return c.post("/ia/mensagem", data={"csrf": t, "messages": json.dumps([{"role": "user", "content": text}])})
+
+
+def test_painel_de_ponta_a_ponta(inst, vendor):  # noqa: F811
+    path, app = inst
+    a, r = login(app), login(app, "leitor", READ_PW)
+    assert "aichat-btn" not in app.test_client().get("/login").get_data(as_text=True)
+    assert "aichat-btn" not in a.get("/").get_data(as_text=True) and "aichat-btn" not in r.get("/").get_data(as_text=True)
+    ta = tok(a.get("/configuracoes/ia"))
+
+    def act(action, **d):
+        return a.post(f"/configuracoes/ia/{action}", data={"csrf": ta, **d}, follow_redirects=True).get_data(as_text=True)
+    page = act("gravar", scope="system", provider="claude", key=KEYS["claude"])
+    assert "claude-sonnet-5-10" in page and KEYS["claude"] not in page
+    act("gravar", scope="own", provider="openai", key=KEYS["openai"])
+    act("preferida", choice="own:openai")
+
+    assert a.post("/ia/abrir", data={"csrf": ta}).get_json()["own"] is True
+    home = r.get("/").get_data(as_text=True)
+    assert "aichat-btn" in home and "aichat-btn" not in r.get("/?tv=1").get_data(as_text=True)
+    tr = tok(r.get("/"))
+    opened = r.post("/ia/abrir", data={"csrf": tr}).get_json()
+    assert opened == {"ok": True, "label": "Claude (Anthropic)", "model": "claude-sonnet-5-10", "own": False, "reports": False}
+    resp = send(r, tr, "minha pergunta sigilosa")
+    evs = [json.loads(x) for x in resp.get_data(as_text=True).splitlines()]
+    assert evs[0] == {"model": "claude-sonnet-5-10"} and evs[-1] == {"end": "ok"} and resp.headers["X-Accel-Buffering"] == "no"
+    assert vendor.chats()[-1][0] == "claude"
+    # leitura não chega à configuração nem por fora da interface
+    assert r.get("/configuracoes/ia").status_code == 403
+    for action in ("gravar", "preferida", "padrao", "remover", "testar", "relatorios"):
+        assert r.post(f"/configuracoes/ia/{action}", data={"csrf": tr, "scope": "own", "provider": "openai", "key": KEYS["openai"], "choice": "own:openai"}).status_code == 403
+    assert r.post("/ia/mensagem", data={"messages": "[]"}).status_code == 400         # sem CSRF
+    log = (path / "logs" / "web-audit.log").read_text()
+    assert "ia-conversa" in log and "sigilosa" not in log and not any(k in log for k in KEYS.values())
+
+
+def test_icone_segue_a_ia_que_a_pessoa_pode_usar(inst, vendor):  # noqa: F811
+    _path, app = inst
+    a, r = login(app), login(app, "leitor", READ_PW)
+    ta = tok(a.get("/configuracoes/ia"))
+
+    def icon(c):
+        return "aichat-btn" in c.get("/").get_data(as_text=True)
+    a.post("/configuracoes/ia/gravar", data={"csrf": ta, "scope": "own", "provider": "openai", "key": KEYS["openai"]})
+    assert icon(a) and not icon(r)                            # chave própria não serve à leitura
+    a.post("/configuracoes/ia/gravar", data={"csrf": ta, "scope": "system", "provider": "claude", "key": KEYS["claude"]})
+    assert icon(a) and icon(r)
+    for scope, prov in (("own", "openai"), ("system", "claude")):
+        a.post("/configuracoes/ia/remover", data={"csrf": ta, "scope": scope, "provider": prov})
+    assert not icon(a) and not icon(r)
+
+
+def test_autorizacao_dos_relatorios(tmp_path):
+    st = aistore.AIStore(tmp_path)
+    st.set_key("system", "claude", KEYS["claude"], ADMIN)
+    st.set_key("own", "openai", KEYS["openai"], ADMIN, reports=True)
+    assert not st.reports("system", "claude") and not st.reports("own", "openai")        # nasce desligado; na própria, só pelo sistema
+    st.set_reports("system", "claude", True, ADMIN)
+    assert st.status(READER) == {"reports": True} and not st.reports("own", "openai") and not st.reports("system", "gemini")
+    st.set_key("system", "claude", KEYS["claude"] + "9", ADMIN)
+    assert st.reports("system", "claude")                                                 # trocar a chave mantém
+    st.set_reports("own", "", True, ADMIN)
+    assert st.reports("own", "openai")
+    st.remove_key("system", "claude", ADMIN)
+    st.set_key("system", "claude", KEYS["claude"], ADMIN)
+    assert not st.reports("system", "claude")                                             # cadastro novo pede de novo
+    with pytest.raises(aistore.AIStoreError):
+        st.set_reports("system", "claude", True, READER)
+
+
+def _demo_reports(path):
+    from noc_toolkit.cli import main
+    import os
+    old = os.getcwd()
+    os.chdir(path)
+    try:
+        for m in ("bgp", "system"):
+            main([m, "--demo", "-q", "--output-dir", str(path / "reports")])
+    finally:
+        os.chdir(old)
+
+
+def test_relatorios_so_com_autorizacao_e_so_o_que_a_pessoa_ve(inst, vendor):  # noqa: F811
+    path, app = inst
+    _demo_reports(path)
+    users = app.extensions["noc"]["users"]
+    users.set_group("so-system", "", {"system": "ver"}, ["bgp", "system"])
+    users.set_user_groups("leitor", ["so-system"])
+    a, r = login(app), login(app, "leitor", READ_PW)
+    ta = tok(a.get("/configuracoes/ia"))
+    a.post("/configuracoes/ia/gravar", data={"csrf": ta, "scope": "system", "provider": "claude", "key": KEYS["claude"]})
+
+    def asked(c, text):
+        with send(c, tok(c.get("/")), text) as resp:                   # fecha: libera a vaga, como o servidor faz
+            assert '"end": "ok"' in resp.get_data(as_text=True)
+        return vendor.chats()[-1][1]["system"]
+    assert "BORDA-HW-01" not in asked(a, "BGP do BORDA-HW-01?")
+    a.post("/configuracoes/ia/relatorios", data={"csrf": ta, "scope": "system", "provider": "claude", "allow": "1"})
+    full = asked(a, "BGP do borda-hw-01?")
+    assert "TRANSITO-A" in full and "<reports>" in full and "| BGP |" in full and len(full) < 30000
+    limited = asked(r, "BGP do BORDA-HW-01?")
+    assert "<reports>" in limited and "TRANSITO-A" not in limited and "BGP" not in limited.split("<reports>")[1]
+    log = (path / "logs" / "web-audit.log").read_text()
+    assert "ia-relatorios" in log and '"relatorios": "sim"' in log
+    a.post("/configuracoes/ia/relatorios", data={"csrf": ta, "scope": "system", "provider": "claude", "allow": "0"})
+    assert "<reports>" not in asked(a, "BGP do BORDA-HW-01?")
+
+
+def test_trecho_do_relatorio_sem_saida_bruta_e_com_tamanho_limitado():
+    from noc_toolkit.web import aireports
+    ok = '<tr class="sev-ok"><td>OK</td><td>peer</td></tr>' * 900
+    doc = ('<details class="device" id="device-A"><summary>A</summary><table>' + ok + '<tr class="sev-critical"><td>CRIT</td><td>10.0.0.1</td></tr></table>'
+           '<details class="raw"><summary>x</summary><pre>password cipher XYZ</pre></details></details>'
+           '<details class="device" id="device-A2"><summary>A2</summary></details><p>rodape</p>')
+    text = aireports.section(doc, "A")
+    assert "CRIT | 10.0.0.1" in text and "peer" not in text and "XYZ" not in text and "A2" not in text
+    assert "rodape" not in aireports.section(doc, "A2") and aireports.section(doc, "B") == ""
+
+
+def test_script_do_chat_nao_gasta_o_limite_de_navegacao():
+    from noc_toolkit.web import ratelimit
+    assert {"app_js", "chat_js"} <= ratelimit.EXEMPT
+
+
+def test_vagas_do_chat(inst, vendor):  # noqa: F811
+    _path, app = inst
+    a = login(app)
+    ta = tok(a.get("/configuracoes/ia"))
+    a.post("/configuracoes/ia/gravar", data={"csrf": ta, "scope": "system", "provider": "claude", "key": KEYS["claude"]})
+    app.config["NOC_THREADS"] = 2                                                     # 1 vaga
+    held = a.post("/ia/mensagem", data={"csrf": ta, "messages": json.dumps([{"role": "user", "content": "oi"}])}, buffered=False)
+    assert send(a, ta).status_code == 503
+    held.close()                                                                      # o navegador desistiu
+    assert send(a, ta).status_code == 200
+
+
+def test_rebaixar_usuario_apaga_as_chaves_dele(inst, vendor):  # noqa: F811
+    path, app = inst
+    app.extensions["noc"]["users"].add("bia", "Senha-Boa-789", "admin")
+    b = login(app, "bia", "Senha-Boa-789")
+    tb = tok(b.get("/configuracoes/ia"))
+    b.post("/configuracoes/ia/gravar", data={"csrf": tb, "scope": "own", "provider": "claude", "key": KEYS["claude"]})
+    f = path / "state" / "web_ai.json"
+    assert "bia" in json.loads(f.read_text())["users"]
+    a = login(app)
+    a.post("/usuarios/perfil", data={"csrf": tok(a.get("/usuarios")), "name": "bia", "role": "leitura"})
+    assert "bia" not in json.loads(f.read_text())["users"]

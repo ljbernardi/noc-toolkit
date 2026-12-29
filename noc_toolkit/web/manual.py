@@ -136,6 +136,7 @@ HELP: list[tuple[tuple[str, ...], int]] = [
     (("ssh_keys", "auth_failures"), 10),
     (("schedule",), 11),
     (("users", "groups", "identity", "backup", "firewall", "performance", "system_settings", "audit"), 12),
+    (("ai_",), 16),
 ]
 
 
