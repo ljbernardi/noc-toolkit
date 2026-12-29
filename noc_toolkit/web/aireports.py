@@ -42,6 +42,23 @@ def _plain(s: str) -> str:
     return " ".join(_html.unescape(re.sub(r"<[^>]+>", " ", s)).split())
 
 
+def lines(src: str) -> str:
+    """Texto de um trecho do relatório: uma linha por linha de tabela, células separadas por ``|``."""
+    src = re.sub(r"</t[dh]>\s*<t[dh][^>]*>", " | ", " ".join(src.split()))
+    src = re.sub(r"</?(?:tr|table|div|details|summary|p|li|h[1-6]|section)\b[^>]*>", "\n", src)
+    return "\n".join(x for x in (_plain(ln) for ln in src.split("\n")) if x.strip(" |"))
+
+
+def close(body: str) -> int:
+    """Posição em que termina o ``<details>`` que abre ``body``."""
+    depth = 0
+    for m in re.finditer(r"<(/?)details\b", body):
+        depth += -1 if m.group(1) else 1
+        if not depth:
+            return m.start()
+    return len(body)
+
+
 def section(doc: str, device: str) -> str:
     """Tabelas do equipamento no relatório, uma linha de texto por linha da tabela."""
     start = doc.find(f'<details class="device" id="device-{_html.escape(device)}"')
@@ -50,18 +67,8 @@ def section(doc: str, device: str) -> str:
     end = doc.find('<details class="device"', start + 10)
     body = doc[start:end if end > 0 else len(doc)]
     if end < 0:                                        # último equipamento: para no fim do bloco dele
-        depth = 0
-        for m in re.finditer(r"<(/?)details\b", body):
-            depth += -1 if m.group(1) else 1
-            if not depth:
-                body = body[:m.start()]
-                break
+        body = body[:close(body)]
     body = re.sub(r"<(pre|script|style)\b.*?</\1>", " ", body, flags=re.S)
-
-    def lines(src: str) -> str:
-        src = re.sub(r"</t[dh]>\s*<t[dh][^>]*>", " | ", " ".join(src.split()))
-        src = re.sub(r"</?(?:tr|table|div|details|summary|p|li)\b[^>]*>", "\n", src)
-        return "\n".join(x for x in (_plain(ln) for ln in src.split("\n")) if x.strip(" |"))
     text = lines(body)
     if len(text) > MAX_SECTION:                        # não coube: saem as linhas normais
         text = lines(re.sub(r'<tr class="sev-ok".*?</tr>', " ", body, flags=re.S))
@@ -157,8 +164,8 @@ def context(net: dict[str, Any], questions: list[str], rdir: Path, retr: Callabl
 ABOUT_HISTORY = re.compile(r"\b(ca[ií]\w*|qued\w*|flap\w*|hist[óo]ri\w*|histor\w*|oscil\w*|inst[áa]ve\w*|instabil\w*|volt(?:ou|aram)|recuper\w*|reincid\w*|"   # i18n: ok
                            r"desaparec\w*|inacess\w*|indispon\w*|drop\w*|down|outage\w*|unstable|unreachable|recover\w*|went|fell)\b", re.I)   # i18n: ok
 _UNITS = (("semana|week", 7), ("m[êe]s|month", 30), ("dia|day", 1))   # i18n: ok
-_PERIODS = ((r"trimestre|quarter", 90), (r"(?:m[êe]s|month) (?:passado|retrasado)|last month", 62), (r"m[êe]s|mensa\w+|month\w*", 31),   # i18n: ok
-            (r"quinzena|fortnight|semana passada|last week", 14), (r"semana\w*|week\w*", 7))   # i18n: ok
+_PERIODS = ((r"trimestre|quarter", 90), (r"(?:m[êe]s|month) (?:passado|retrasado|anterior)|last month", 62), (r"m[êe]s|mensa\w+|month\w*", 31),   # i18n: ok
+            (r"quinzena|fortnight|semana (?:passada|anterior)|last week", 14), (r"semana\w*|week\w*", 7))   # i18n: ok
 
 
 def period(questions: list[str], today: date) -> tuple[int, set[date], bool]:

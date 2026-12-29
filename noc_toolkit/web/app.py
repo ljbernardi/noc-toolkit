@@ -36,7 +36,7 @@ from ..core.atomicwrite import rewrite
 from ..core.filelock import locked
 from ..core.yamledit import edit_inventory
 from ..core.utils import csv_row, yaml_load
-from . import aiclient, aireports, cronblock, envfile
+from . import aiclient, aireports, aisaved, cronblock, envfile
 from .aistore import OWN as AI_OWN, PROVIDERS as AI_PROVIDERS, SYSTEM as AI_SYSTEM, AIStore, AIStoreError
 from .auth import ROLES, Throttle, UserError, UserStore
 from .jobs import JobManager
@@ -4658,6 +4658,33 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             logging.getLogger("noc_toolkit.web").exception("chat de IA: leitura dos relatórios falhou")
             return _("Os relatórios não puderam ser lidos agora.")
 
+    def _ai_saved(questions: list[str], provider: str) -> str:
+        """Relatórios antigos citados na pergunta. Só entra nome que está na pasta e módulo que a pessoa pode ver."""
+        try:
+            folder, rows = reports_dir(), []
+            for p in folder.glob("*.html"):
+                info = _parse_name(p.name, 0)
+                if info["module"] != "outro" and can_view(info["module"]):
+                    rows.append({"name": p.name, **info})
+            have = {r["name"] for r in rows}
+            rows += [r for r in _archive.totals_entries(folder) if r["name"] not in have and can_view(r["module"])]
+
+            def summary(r: dict[str, Any]) -> str:
+                if r.get("archived"):
+                    crit = sum(x[0] == "critical" for x in r["rows"])
+                    return _("{critical} crítico(s) e {warning} alerta(s)", critical=crit, warning=len(r["rows"]) - crit)
+                try:
+                    p = folder / r["name"]
+                    meta = _read_meta(p, p.stat().st_mtime)
+                    return retr(meta["summary"], meta["lang"])
+                except OSError:
+                    return ""
+            return aisaved.saved(rows, questions, lambda name: (folder / name).read_text(encoding="utf-8", errors="replace"), summary,
+                                 {d.name: d.host for d in devices_safe()[0]}, limit=aisaved.MAX_SAVED.get(provider, aisaved.MAX_SAVED_DEFAULT))
+        except Exception:  # noqa: BLE001
+            logging.getLogger("noc_toolkit.web").exception("chat de IA: leitura dos relatórios gravados falhou")
+            return _("Os relatórios antigos não puderam ser lidos agora.")
+
     def _ai_history_ok(scope: str, provider: str) -> bool:
         """Histórico: autorizado no cadastro da IA e, para quem pergunta, liberado como o Relatório executivo, que usa a mesma base."""
         return ai_store.history(scope, provider) and can_view("executivo")
@@ -4708,7 +4735,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         use_reports = ai_store.reports(scope, provider)
         use_history = _ai_history_ok(scope, provider)
         asked = [m["content"] for m in msgs if m["role"] == "user"]
-        data = _ai_reports(asked) if use_reports else ""
+        data = _ai_reports(asked) + "\n\n" + _ai_saved(asked, provider) if use_reports else ""
         if use_history:
             data += "\n\n" + _ai_history(asked)
         system = aiclient.system_prompt(i18n.get(), data, use_history)

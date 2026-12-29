@@ -39,7 +39,7 @@ CHAT_JS = r"""
   }
   function render(into, text) {
     into.textContent = '';
-    var code = null, list = null, para = null;
+    var code = null, list = null, para = null, table = null;
     text.split('\n').forEach(function (ln) {
       var m;
       if (/^\s*```/.test(ln)) {
@@ -47,6 +47,16 @@ CHAT_JS = r"""
         list = para = null; return;
       }
       if (code) { code.appendChild(document.createTextNode((code.firstChild ? '\n' : '') + ln)); return; }
+      if (/^\s*\|.*\|\s*$/.test(ln)) {                              // tabela: a primeira linha é o cabeçalho
+        if (/^[\s|:-]+$/.test(ln)) { return; }
+        var row = el('tr'), cell = table ? 'td' : 'th';
+        ln.trim().slice(1, -1).replace(/\\\|/g, '\u0001').split('|').forEach(function (c) {
+          var x = el(cell); inline(x, c.replace(/\u0001/g, '|').replace(/<br\s*\/?>/gi, ' ').trim()); row.appendChild(x);
+        });
+        if (!table) { var wrap = el('div', 'ai-tb'); wrap.tabIndex = 0; table = el('table'); wrap.appendChild(table); into.appendChild(wrap); }
+        table.appendChild(row); list = para = null; return;
+      }
+      table = null;
       if (!ln.trim()) { list = para = null; return; }
       if ((m = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/.exec(ln))) {
         var tag = m[1] ? 'OL' : 'UL';
@@ -85,8 +95,8 @@ CHAT_JS = r"""
     go.disabled = !busy && !ready;
   }
   function empty() {
-    if (!msgs.length && !logEl.querySelector('.ai-m')) { logEl.appendChild(el('p', 'ai-e muted', hist ? _t('Pergunte sobre a última leitura ou o que caiu nos últimos dias. Cite o equipamento para a IA receber os detalhes dele. Ela só recebe o que você pode ver.')
-      : rep ? _t('Pergunte sobre a última leitura da rede. Cite o equipamento para a IA receber os detalhes dele. Ela só recebe os relatórios que você pode ver.')
+    if (!msgs.length && !logEl.querySelector('.ai-m')) { logEl.appendChild(el('p', 'ai-e muted', hist ? _t('Pergunte sobre a última leitura ou o que caiu nos últimos dias. Cite o equipamento para a IA receber os detalhes dele, ou o arquivo ou a data de um relatório antigo. Ela só recebe o que você pode ver.')
+      : rep ? _t('Pergunte sobre a última leitura da rede. Cite o equipamento para a IA receber os detalhes dele, ou o arquivo ou a data de um relatório antigo. Ela só recebe os relatórios que você pode ver.')
       : _t('Pergunte sobre redes, protocolos ou uma saída de comando. A IA não vê os dados do painel, só o que você escrever aqui.'))); }
   }
   function draw() { logEl.textContent = ''; msgs.forEach(function (m) { bubble(m.role, m.content); }); empty(); toEnd(); }

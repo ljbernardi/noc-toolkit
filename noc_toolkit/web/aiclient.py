@@ -255,6 +255,9 @@ def system_prompt(lang: str, reports: str = "", history: bool = False) -> str:
                 "are estimates within the interval shown, a drop between collections may have gone unseen, and few or no "
                 "collections in a period mean missing data, not a stable network. State the period you used. " if history else
                 "It holds only the latest reading: say so when asked about history. ")
+        past += ("Saved reports: only the ones the question names by file name or date come with their content; for another one, ask "
+                 "for its file name or date instead of saying you cannot open files. When a report is marked incomplete, say in the "
+                 "answer that it is and what is missing. ")
         view = ("Below, between <reports> tags, is data from the panel's latest reports, limited to what this person may "
                 "see and selected for the question. Use it to answer about their network, always give the reading time "
                 "you relied on, and never invent a device, value or problem that is not there. " + past + "When something is missing, say so and "
@@ -269,7 +272,7 @@ def system_prompt(lang: str, reports: str = "", history: bool = False) -> str:
             "others). " + view + "You cannot run anything on devices. When data is missing, ask for it. Before suggesting a command that changes a "
             "device's configuration, say that it does. If a password or key shows up in the conversation, advise "
             f"changing it. Answer in the language the person writes in (panel language: {lang}). Be direct and use "
-            "simple Markdown: short paragraphs, lists and code blocks, no tables." + data)
+            "simple Markdown: short paragraphs, lists, code blocks and, when it helps, small tables." + data)
 
 
 def _payload(provider: str, model: str, system: str, msgs: list[dict[str, str]]) -> tuple[str, dict[str, Any]]:

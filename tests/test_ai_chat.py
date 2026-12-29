@@ -464,6 +464,81 @@ def test_historico_no_painel_exige_o_executivo(inst, vendor):  # noqa: F811
     assert "SW-Y" in text and "peer-secreto" not in text and "BORDA-X" not in text
 
 
+def _saved_rows():
+    from datetime import datetime
+    out = []
+    for mod in ("bgp", "environment"):
+        for d, h in ((20, 8), (28, 8), (28, 15), (29, 8), (29, 15)):
+            ts = datetime(2026, 12, d, h, 30, 54)
+            out.append({"name": f"{mod}_health_{ts:%Y%m%d_%H%M%S}.html", "module": mod, "ts": ts, "demo": False})
+    return out
+
+
+@pytest.mark.parametrize("text, read, listed", [
+    ("tabela com host e IP do environment_health_20261229_083054.html", ["environment_health_20261229_083054"], 0),
+    ("o que tem em /relatorios/bgp_health_20261220_083054.html?", ["bgp_health_20261220_083054"], 0),
+    ("relatório de BGP de ontem", ["bgp_health_20261228_153054"], 2),
+    ("como estava a temperatura em 28/12 às 9h?", ["environment_health_20261228_083054"], 2),
+    ("compare o relatório de ambiente atual com o anterior", ["environment_health_20261229_083054"], 0),
+    ("relatórios de BGP da última semana", [], 2),
+    ("relatório de BGP da semana anterior", [], 3),
+    ("BGP em 28/12 e 20/12", ["bgp_health_20261228_153054", "bgp_health_20261220_083054"], 3),
+    ("o que caiu ontem?", [], 0), ("como está o BGP hoje?", [], 0), ("oi", [], 0)])
+def test_relatorio_antigo_citado(text, read, listed):
+    from datetime import date
+    from noc_toolkit.web import aisaved
+    got = aisaved.pick(_saved_rows(), [text], date(2026, 12, 29))
+    assert [r["name"][:-5] for r in got[0]] == read and len(got[1]) == listed and got[2] == []
+    assert [r["name"][:-5] for r in aisaved.pick(_saved_rows(), [text, "e só os críticos?"], date(2026, 12, 29))[0]] == read
+
+
+def test_relatorio_antigo_nunca_vira_caminho_e_avisa_o_que_faltou():
+    from datetime import date
+    from noc_toolkit.web import aisaved
+    opened = []
+
+    def load(name):
+        opened.append(name)
+        dev = "".join(f'<details class="device" id="device-R{i}"><summary><span class="muted mono">10.0.0.{i}</span></summary><pre>bruta</pre><table>'
+                      f'<tr class="sev-ok"><td>ok</td><td>{"n" * 300}</td></tr><tr class="sev-critical"><td>ruim</td><td>{"p" * 100}</td></tr></table></details>' for i in range(20))
+        return ('<main><table><tr class="sev-critical"><td>CRÍTICO</td><td><a href="#device-R3" data-jump="R3">R3</a></td><td>PWR2</td></tr></table>' + dev + "</main>")
+
+    def ask_(q, limit=45000, rows=None):
+        return aisaved.saved(rows or _saved_rows(), [q], load, lambda r: "resumo", {"R3": "10.0.0.3"}, date(2026, 12, 29), limit)
+    for bad in ("../../etc/passwd", "../state/web_ai.json", "/etc/x_health_20261229_083054.html", "bgp_health_20261111_111111"):
+        text = ask_("leia " + bad)
+        assert opened == [] and ("health" not in bad or "Não encontrado" in text)
+    name = "bgp_health_20261229_083054.html"
+    full = ask_(name)
+    assert opened == [name] and "CRÍTICO | R3 (10.0.0.3) | PWR2" in full and "bruta" not in full and "nnn" in full and "INCOMPLETO" not in full
+    assert "nnn" not in ask_(name, 5500) and "linhas normais" in ask_(name, 5500)
+    short = ask_("detalhe do R15 em " + name, 2500)
+    assert "RELATÓRIO INCOMPLETO" in short and "10.0.0.15" in short and len(short) < 3000
+    old = {**_saved_rows()[0], "name": "bgp_health_20260101_080000.html", "archived": "2026-01", "rows": [("critical", "R3", "peer", "caiu")] * 200}
+    text = ask_("bgp_health_20260101_080000", 3000, [old])
+    assert "2026-01" in text and "R3 (10.0.0.3) | peer | caiu" in text and "de 200 ocorrências" in text
+
+
+def test_relatorio_antigo_no_painel_respeita_o_grupo(inst, vendor):  # noqa: F811
+    path, app = inst
+    _demo_reports(path)
+    names = {p.name.split("_")[0]: p.name for p in (path / "reports").glob("*_health_*.html")}
+    users = app.extensions["noc"]["users"]
+    users.set_group("so-system", "", {"system": "ver"}, ["bgp", "system"])
+    users.set_user_groups("leitor", ["so-system"])
+    a, r = login(app), login(app, "leitor", READ_PW)
+    a.post("/configuracoes/ia/gravar", data={"csrf": tok(a.get("/configuracoes/ia")), "scope": "system", "provider": "claude", "key": KEYS["claude"], "reports": "1"})
+
+    def asked(c, text):
+        with send(c, tok(c.get("/")), text) as resp:
+            assert '"end": "ok"' in resp.get_data(as_text=True)
+        return vendor.chats()[-1][1]["system"]
+    assert "TRANSITO-A" in asked(a, "resuma " + names["bgp"]) and "Conteúdo de " + names["bgp"] in asked(a, names["bgp"])
+    no = asked(r, "resuma " + names["bgp"])
+    assert "Não encontrado" in no and "TRANSITO-A" not in no and "Conteúdo de" not in no
+    assert "Conteúdo de " + names["system"] in asked(r, names["system"])
+
+
 def test_script_do_chat_nao_gasta_o_limite_de_navegacao():
     from noc_toolkit.web import ratelimit
     assert {"app_js", "chat_js"} <= ratelimit.EXEMPT

@@ -327,6 +327,8 @@ Vem desligada. No cadastro de uma IA do sistema, marque **Pode consultar os rela
 - Para o histórico de quedas e flaps, pergunte por exemplo "o que caiu esta semana?", "quais peers BGP oscilaram nos últimos 30 dias?" ou "o que houve no PE-01 em 12/12?". Sem período na pergunta, valem 7 dias; o máximo é 90.
 - O histórico vem da comparação entre uma coleta e a anterior, a mesma base do Relatório executivo, e exige acesso a ele no grupo. Os horários são aproximados, e uma queda curta entre duas coletas pode não aparecer.
 - Autorização dada na versão 1.23.0 não inclui o histórico: clique em **Incluir histórico**.
+- Para um relatório antigo, cite o nome do arquivo, como aparece na tela Relatórios ("liste host, IP e problema do bgp_health_20261229_153054.html"), a data e o assunto ("relatório de BGP de ontem às 8h") ou "o relatório de BGP anterior". Com um período ("relatórios de BGP da última semana") a IA recebe a lista com o resumo de cada um, até 90 dias; pelo nome ou por uma data não há esse limite.
+- São até 6 relatórios antigos por pergunta. Um relatório grande pode não caber inteiro: primeiro saem as linhas normais, depois o detalhe por equipamento, e a IA é avisada de que está incompleto. Dos meses arquivados só há as ocorrências.
 - Confira a resposta no relatório antes de agir. O quadro do chat mostra **consulta os relatórios e o histórico** quando a autorização está ligada.
 
 ### Modelo usado
