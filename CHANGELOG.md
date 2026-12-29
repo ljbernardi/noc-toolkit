@@ -16,6 +16,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
 - [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
 
+---
+
+## [1.22.0] - 2026-12-29
+
+### Atenção ao atualizar
+- **Quem acessa o painel por HTTPS terá de entrar de novo uma vez**, porque o cookie de sessão do HTTPS mudou de nome.
+
 ### Alterado
 - **Autor no rodapé dos relatórios e do painel PHP:** Lucas José Bernardi, com link, ao lado de bernardi.inf.br. Vale para
   os relatórios novos; os já gravados não mudam.
@@ -32,6 +39,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - **`install_web.sh`:** oferece remover link quebrado em `sites-enabled` (impedia o nginx de subir), mostra o erro do
   `nginx -t`, inicia o nginx se estiver parado e informa o endereço com `https://` quando há certificado.
 - **Release:** os modelos do nginx com HTTPS faltavam no `arquivos.tar.gz`.
+
+### Interno
+- **CI:** aviso no PR quando o toolkit muda e o README e o manual não, ou quando só um dos idiomas mudou. Não reprova.
 
 ---
 
