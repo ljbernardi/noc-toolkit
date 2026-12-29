@@ -31,7 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "noc_toolkit"
-JS_FILES = ("app.py", "marks_js.py", "chat_js.py")                       # scripts do painel guardados em constantes *_JS
+JS_FILES = ("app.py", "marks_js.py", "chat_js.py", "chat_table_js.py")                       # scripts do painel guardados em constantes *_JS
 BASELINE = ROOT / "scripts" / "i18n_untranslated.txt"
 
 PT = re.compile(r"[ãõçáéíóúâêôà]|\b(não|sem|com|para|equipamentos?|arquivos?|relatórios?|senhas?|usuários?|erro|falhou|"

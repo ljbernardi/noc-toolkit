@@ -36,7 +36,7 @@ from ..core.atomicwrite import rewrite
 from ..core.filelock import locked
 from ..core.yamledit import edit_inventory
 from ..core.utils import csv_row, yaml_load
-from . import aiclient, aijobs, aireports, aisaved, cronblock, envfile
+from . import aiclient, aifiles, aijobs, aireports, aisaved, cronblock, envfile
 from .aistore import OWN as AI_OWN, PROVIDERS as AI_PROVIDERS, SYSTEM as AI_SYSTEM, AIStore, AIStoreError
 from .auth import ROLES, Throttle, UserError, UserStore
 from .jobs import JobManager
@@ -1114,8 +1114,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.get("/static/chat.js")
     def chat_js():
         from .chat_js import CHAT_JS
+        from .chat_table_js import TABLE_JS
+        src = TABLE_JS + CHAT_JS
         lang = i18n.normalize(request.args.get("l")) or i18n.get()
-        return Response("(function () {\n" + i18n.js_prelude(CHAT_JS, lang) + CHAT_JS + "\n})();",
+        return Response("(function () {\n" + i18n.js_prelude(src, lang) + src + "\n})();",
                         mimetype="application/javascript")
 
     @app.get("/static/fontes/<name>.woff2")
@@ -1269,6 +1271,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     def logout():
         audit("logout")
         ai_jobs.drop(str(session.get("sid")))
+        ai_files.drop(str(session.get("sid")))
         sessions_reg.drop(session.get("sid"))     # o cookie (mesmo copiado) deixa de valer na hora
         session.clear()
         return redirect(url_for("login"))
@@ -4614,6 +4617,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     # ------------------------------------------------------------------ chat com IA
     ai_jobs = aijobs.AIJobs()
+    ai_files = aifiles.AIFiles()
     _ai_busy: dict[str, int] = {}
     _ai_mx = threading.Lock()
 
@@ -4719,7 +4723,49 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         finally:
             release()
         return _ai_json(label=AI_PROVIDERS[provider], model=model, own=scope == AI_OWN, reports=ai_store.reports(scope, provider),
-                        history=_ai_history_ok(scope, provider))
+                        history=_ai_history_ok(scope, provider), files=ai_store.files(scope, provider))
+
+    @app.post("/ia/modelo")
+    def ai_look():
+        """Guarda o visual de uma imagem do chat como modelo padrão, do usuário ou do sistema. Nenhuma imagem é guardada."""
+        if not is_admin():
+            return _ai_json(403, error=_("somente usuários com acesso total"))
+        scope, raw = request.form.get("scope", ""), request.form.get("look", "")
+        try:
+            ai_store.set_look(scope, json.loads(raw[:20000]) or {}, g.user)
+            look = ai_store.look(g.user)
+        except AIStoreError as exc:
+            return _ai_json(400, error=str(exc))
+        except (ValueError, RecursionError):
+            return _ai_json(400, error=_("a imagem não tem um visual para guardar"))
+        audit("ia-modelo", "sistema" if scope == AI_SYSTEM else g.user["name"], acao="guardado")   # i18n: ok
+        return _ai_json(look=look)
+
+    def _ai_no_files() -> Response:
+        return _ai_json(403, error=_("O envio de arquivos está desativado para esta IA. Quem tem acesso total ativa em Configurações → Integração com IA."))
+
+    @app.post("/ia/anexar")
+    def ai_attach():
+        """Arquivo para a próxima pergunta. Fica em memória, preso a esta sessão."""
+        try:
+            hit = ai_store.resolve(g.user)
+        except AIStoreError as exc:
+            return _ai_json(409, error=str(exc))
+        if hit is None:
+            return _ai_none()
+        if not ai_store.files(*hit[:2]):
+            return _ai_no_files()
+        up = request.files.get("file")
+        if up is None:
+            return _ai_json(400, error=_("escolha um arquivo"))
+        try:
+            out = ai_files.put(str(session.get("sid")), up.filename or "", up.read(aifiles.MAX_FILE + 1))
+        except aiclient.AIError as exc:
+            return _ai_json(400, error=str(exc))
+        if out["kind"] == "pdf" and hit[1] == "nvidia":
+            return _ai_json(400, error=_("Os modelos da NVIDIA não leem PDF. Anexe uma imagem ou o texto."))
+        audit("ia-anexo", hit[1], tipo=out["kind"])   # i18n: ok
+        return _ai_json(file=out)
 
     @app.post("/ia/mensagem")
     def ai_send():
@@ -4736,10 +4782,14 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         use_reports = ai_store.reports(scope, provider)
         use_history = _ai_history_ok(scope, provider)
         asked = [m["content"] for m in msgs if m["role"] == "user"]
+        use_files = ai_store.files(scope, provider)
+        if msgs[-1].get("files") and not use_files:
+            return _ai_no_files()
+        msgs = ai_files.attach(str(session.get("sid")), provider, msgs, use_files)
         data = _ai_reports(asked) + "\n\n" + _ai_saved(asked, provider) if use_reports else ""
         if use_history:
             data += "\n\n" + _ai_history(asked)
-        system = aiclient.system_prompt(i18n.get(), data, use_history)
+        system = aiclient.system_prompt(i18n.get(), data, use_history, use_files, ai_store.look(g.user), is_admin())
         release = _ai_slot(g.user["name"])
         if release is None:
             return _ai_full()
@@ -4789,7 +4839,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         back = redirect(url_for("ai_page") + ("#own" if scope == AI_OWN or action == "preferida" else ""))
         try:
             if action == "gravar":
-                ai_store.set_key(scope, provider, f.get("key", ""), g.user, reports=f.get("reports") == "1")
+                ai_store.set_key(scope, provider, f.get("key", ""), g.user, reports=f.get("reports") == "1", files=f.get("files") == "1")
                 flash(_("{ia}: chave de API gravada.", ia=label), "ok")
             elif action == "remover":
                 new = ai_store.remove_key(scope, provider, g.user)
@@ -4804,6 +4854,16 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 ai_store.set_reports(scope, provider, allow, g.user)
                 who = _("Chaves próprias") if scope == AI_OWN else label
                 flash(_("{ia}: consulta aos relatórios e ao histórico autorizada.", ia=who) if allow else _("{ia}: sem acesso aos relatórios.", ia=who), "ok")
+            elif action == "arquivos":
+                allow = f.get("allow") == "1"
+                ai_store.set_files(scope, provider, allow, g.user)
+                who = _("Chaves próprias") if scope == AI_OWN else label
+                flash(_("{ia}: envio de arquivos ativado.", ia=who) if allow else _("{ia}: envio de arquivos desativado.", ia=who), "ok")
+            elif action == "modelo":
+                ai_store.set_look(scope, None, g.user)
+                flash(_("Modelo de imagem do sistema removido.") if scope == AI_SYSTEM else _("Seu modelo de imagem foi removido."), "ok")
+                audit("ia-modelo", "sistema" if scope == AI_SYSTEM else g.user["name"], acao="removido")   # i18n: ok
+                return redirect(url_for("ai_page") + "#modelo")   # i18n: ok
             elif action == "preferida":
                 ai_store.set_user_default(f.get("choice", ""), g.user)
                 flash(_("Preferência gravada (só para você)."), "ok")
@@ -4818,7 +4878,9 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             extra = {"escopo": scope} if scope else {}
             if action == "relatorios" or (action == "gravar" and scope == AI_SYSTEM):
                 extra["relatorios"] = "sim" if ai_store.reports(scope, provider) else "não"   # i18n: ok
-            audit("ia-" + action, provider or ("chaves próprias" if action == "relatorios" else f.get("choice", "") or "padrão do sistema"), **extra)
+            if action == "arquivos" or (action == "gravar" and scope == AI_SYSTEM):
+                extra["arquivos"] = "sim" if ai_store.files(scope, provider) else "não"   # i18n: ok
+            audit("ia-" + action, provider or ("chaves próprias" if action in ("relatorios", "arquivos") else f.get("choice", "") or "padrão do sistema"), **extra)
         if action in ("gravar", "testar"):
             release = _ai_slot(g.user["name"])
             if release is None:

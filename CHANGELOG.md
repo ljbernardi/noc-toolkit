@@ -18,6 +18,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.26.0] - 2026-12-29
+
+### Adicionado
+- **Anexar arquivos no chat com IA:** imagem (também colada com Ctrl+V), PDF ou texto, até 1,9 MB cada e 6 por pergunta. Começa
+  desativado: quem tem acesso total ativa ou desativa em cada IA, em Configurações → Integração com IA, e uma vez para todas as
+  chaves próprias. Desativado, o servidor também recusa o envio. O arquivo fica só em memória, até a pessoa sair. A NVIDIA não lê PDF.
+- **Baixar em CSV ou como imagem** as tabelas que a IA monta no chat.
+- **Imagem no padrão de outra:** anexe a imagem de modelo e peça os dados naquele formato. A IA lê as cores, o título e as colunas, e o
+  painel desenha a imagem com a tabela da resposta, sem gerador de imagens. Logotipo, foto, gráfico e diagrama ficam de fora.
+- **Modelo de imagem padrão:** embaixo da imagem, **Guardar como meu modelo** ou **Guardar como modelo do sistema** faz as próximas saírem
+  no mesmo visual, sem anexar de novo. O painel guarda só cores, letra, bordas e regras de cor, com título, rodapé e colunas como exemplo,
+  e não a imagem; por isso vale também com o envio de arquivos desativado. Outro modelo anexado vale só para aquela pergunta.
+
+---
+
 ## [1.25.0] - 2026-12-29
 
 ### Adicionado
