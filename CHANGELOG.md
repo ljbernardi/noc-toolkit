@@ -18,6 +18,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.27.0] - 2026-12-29
+
+### Adicionado
+- **Logotipo do provedor nas imagens do chat com IA:** o cadastrado em Identificação da Empresa entra no topo de toda imagem
+  de tabela. Em fundo escuro usa a versão para o modo escuro ou, sem ela, o normal sobre branco. Para tirar, peça "sem logotipo"; o modelo guardado lembra a escolha.
+
+---
+
 ## [1.26.0] - 2026-12-29
 
 ### Adicionado

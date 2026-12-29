@@ -659,6 +659,7 @@ def test_modelo_guardado_so_com_campos_conhecidos():
     assert look["cards"] == [{"label": "fora", "background": "#b3261e"}]
     assert look["rules"] == [{"column": "Estado", "contains": "Idle", "background": "#f8d7d4"}]
     assert aistore.clean_look(look) == look
+    assert look["logo"] is True and aistore.clean_look({**LOOK, "logo": False})["logo"] is False
     for bad in (None, [], {}, {"style": {}}, {"style": {"text": "javascript:1"}}, {"style": "x"}):
         with pytest.raises(aistore.AIStoreError):
             aistore.clean_look(bad)
