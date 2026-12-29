@@ -8,7 +8,8 @@ Quem usa o quê (``resolve``): usuário de leitura usa só o padrão do sistema.
 integração do sistema ou cadastrar uma própria. A regra é aplicada aqui, a cada uso, pelo perfil atual do usuário.
 
 Relatórios (``reports``): a IA só recebe dados do painel se quem tem acesso total autorizou no cadastro dela. As chaves
-próprias dependem de uma autorização só, do sistema (``own_reports``). Tudo começa desligado.
+próprias dependem de uma autorização só, do sistema (``own_reports``). Tudo começa desligado. A autorização inclui
+o histórico de quedas (``history``); a dada na 1.23.0, que não o tinha, segue sem ele até alguém clicar em Incluir histórico.
 """
 from __future__ import annotations
 
@@ -133,6 +134,7 @@ class AIStore:
                    "at": datetime.now().isoformat(timespec="seconds")}
             if scope == SYSTEM:
                 rec["reports"] = bool(old.get("reports")) if old else bool(reports)
+                rec["history"] = bool(old.get("history")) if old else bool(reports)
             node["providers"][provider] = rec
             if scope == SYSTEM and node["default"] not in node["providers"]:
                 node["default"] = provider                # a primeira cadastrada já fica como padrão
@@ -153,14 +155,14 @@ class AIStore:
             return new
 
     def set_reports(self, scope: str, provider: str, allow: bool, user: dict[str, Any]) -> None:
-        """Autoriza ou não a consulta aos relatórios: uma IA do sistema ou, com ``OWN``, todas as chaves próprias."""
+        """Autoriza ou não a consulta aos relatórios e ao histórico: uma IA do sistema ou, com ``OWN``, todas as chaves próprias."""
         with self._lock:
             data = self._load()
             system = self._scope(data, SYSTEM, user)
             if scope == OWN:
-                system["own_reports"] = bool(allow)
+                system["own_reports"] = system["own_history"] = bool(allow)
             elif scope == SYSTEM and provider in system["providers"]:
-                system["providers"][provider]["reports"] = bool(allow)
+                system["providers"][provider].update(reports=bool(allow), history=bool(allow))
             else:
                 raise AIStoreError(_("integração não cadastrada"))
             self._save(data)
@@ -212,18 +214,27 @@ class AIStore:
         scope, provider = hit
         return data["system"]["own_reports"] is True if scope == OWN else data["system"]["providers"][provider].get("reports") is True
 
+    @classmethod
+    def _history(cls, data: dict[str, Any], hit: tuple[str, str]) -> bool:
+        src = data["system"].get("own_history") if hit[0] == OWN else data["system"]["providers"][hit[1]].get("history")
+        return src is True and cls._reports(data, hit)
+
     def status(self, user: dict[str, Any]) -> dict[str, Any] | None:
-        """Para o ícone do chat: None = nenhuma IA que o usuário possa usar; senão, se ela consulta os relatórios."""
+        """Para o ícone do chat: None = nenhuma IA que o usuário possa usar; senão, o que ela consulta."""
         try:
             data = self._load()
             hit = self._choose(data, user)
-            return {"reports": self._reports(data, hit)} if hit else None
+            return {"id": ":".join(hit), "reports": self._reports(data, hit), "history": self._history(data, hit)} if hit else None
         except AIStoreError:
             return None
 
     def reports(self, scope: str, provider: str) -> bool:
         data = self._load()
         return (scope == OWN or provider in data["system"]["providers"]) and self._reports(data, (scope, provider))
+
+    def history(self, scope: str, provider: str) -> bool:
+        data = self._load()
+        return (scope == OWN or provider in data["system"]["providers"]) and self._history(data, (scope, provider))
 
     def resolve(self, user: dict[str, Any]) -> tuple[str, str, str] | None:
         """(escopo, fornecedor, chave de API) para o usuário. None = nenhuma IA configurada para ele."""
@@ -260,9 +271,9 @@ class AIStore:
                 rec = src["providers"].get(p)
                 out.append({"id": p, "label": label, "set": rec is not None, "by": (rec or {}).get("by", ""),
                             "at": (rec or {}).get("at", ""), "broken": rec is not None and self._decrypt(rec) is None,
-                            "reports": bool((rec or {}).get("reports"))})
+                            "reports": bool((rec or {}).get("reports")), "history": bool((rec or {}).get("history"))})
             return out
         return {"system": rows(data["system"]), "own": rows(node), "system_default": data["system"]["default"],
-                "own_reports": data["system"]["own_reports"] is True,
+                "own_reports": data["system"]["own_reports"] is True, "own_history": data["system"].get("own_history") is True,
                 "choice": node["default"] if self._pick(data, node, node["default"]) else "",
                 "active": self._choose(data, user)}

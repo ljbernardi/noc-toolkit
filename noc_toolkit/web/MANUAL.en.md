@@ -299,12 +299,12 @@ Paths relative to the installation folder (e.g. `/opt/sistemas/noc-toolkit`).
 
 ## 16. AI chat
 
-The balloon icon at the top of every screen opens the chat. It shows only to people who have an AI they can use: read-only needs the system default AI; full access needs any system AI or a personal key. The AI answers networking questions and helps read a command output you paste. It does not access devices.
+The round button in the bottom right corner of every screen opens the chat. It shows only to people who have an AI they can use: read-only needs the system default AI; full access needs any system AI or a personal key. The AI answers networking questions and helps read a command output you paste. It does not access devices.
 
 What you type leaves the server for the AI provider. Do not paste passwords, keys or subscriber data.
 
 - Enter sends, Shift+Enter breaks the line, Esc closes. **Stop** interrupts the answer and **New conversation** erases everything.
-- The conversation stays only in the browser tab: it survives changing screens and disappears when you sign out. The panel does not store it. Audit records who started a conversation and with which provider, and whether the AI was reading the reports, without the text.
+- When you change screens the chat stays as it was: open or closed, with the conversation, the draft and even an answer that was still arriving. The conversation stays only in this browser tab and disappears when you sign out. The panel does not store it. Audit records who started a conversation and with which provider, and whether the AI was reading the reports, without the text.
 
 ### Setting it up
 
@@ -319,12 +319,17 @@ The first system key becomes the default. With more than one, use **Make default
 
 ### Reading the reports
 
-Off by default. When adding a system AI, tick **May read the panel reports** or, with the key already saved, click **Allow reports**. Personal keys have a single permission at the bottom of the screen, valid for all users.
+Off by default. When adding a system AI, tick **May read the reports and the drop history** or, with the key already saved, click **Allow reports**. Personal keys have a single permission at the bottom of the screen, valid for all users.
 
 - With each question the AI receives a summary of the latest reading, the problems and, for devices mentioned by name, the report tables. This includes names, IPs and descriptions. Credentials, configurations and raw outputs are not sent.
 - Only the modules the person asking may see are included. Their group applies in the chat as it does on the screens.
-- Mentioning the device, the site, a `#tag` or the subject (BGP, CPU, GPON) brings the right data. The AI does not receive history: for that, use Server totals or the Executive report.
-- Check the answer in the report before acting. The chat shows **reads the reports** when the permission is on.
+- Mentioning the device, the site, a `#tag` or the subject (BGP, CPU, GPON) brings the right data.
+- For the history of drops and flaps, ask for example "what went down this week?", "which BGP peers flapped in the last 30 days?" or "what happened on PE-01 on 2026-12-12?". With no period in the question, it uses 7 days; the maximum is 90.
+- The history comes from comparing one collection with the previous one, the same base as the Executive report, and requires access to it in the group. Times are approximate, and a short drop between two collections may not show.
+- A permission given in version 1.23.0 does not include the history: click **Include history**.
+- For an older report, give its file name as shown on the Reports screen ("list host, IP and problem from bgp_health_20261229_153054.html"), the date and the subject ("yesterday's BGP report at 8:00") or "the previous BGP report". With a period ("BGP reports of the last week") the AI receives the list with a summary of each one, up to 90 days; a file name or a date has no such limit.
+- Up to 6 older reports per question. A large report may not fit: normal rows go first, then the details per device, and the AI is told that it is incomplete. Archived months only have the occurrences.
+- Check the answer in the report before acting. The chat shows **reads the reports and the history** when the permission is on.
 
 ### Model used
 

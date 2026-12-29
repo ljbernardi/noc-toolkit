@@ -197,6 +197,7 @@ def main() -> int:
             pg.locator("#aichat-btn").click()                                # IA sem resposta: aviso com botões
             pg.wait_for_selector("#aichat .ai-n button")
             check(w, h, "/", " (chat com IA aberto)")
+            pg.locator("#aichat .ai-x").click()                              # ele fica aberto ao trocar de tela
         b.close()
     srv.shutdown()
     shutil.rmtree(tmp, ignore_errors=True)

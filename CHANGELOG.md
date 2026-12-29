@@ -18,6 +18,30 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.24.0] - 2026-12-29
+
+### Atenção ao atualizar
+- **Autorizações dadas na 1.23.0 continuam sem o histórico.** Para liberar, clique em **Incluir histórico** em Configurações →
+  Integração com IA.
+- **Autorizações dadas na 1.23.0 passam a valer para os relatórios antigos**, só dos módulos que a pessoa pode ver. Quem não quiser
+  isso deve clicar em **Retirar acesso aos relatórios**.
+
+### Adicionado
+- **Histórico de quedas e flaps no chat com IA**, para perguntas como "o que caiu esta semana?". Usa a base do Relatório executivo, com
+  7 dias por padrão e até 90 conforme a pergunta. Vale a mesma autorização dos relatórios. Só entram os módulos que a pessoa pode
+  ver, e é preciso ter acesso ao Relatório executivo.
+- **Relatórios antigos no chat com IA:** cite o nome do arquivo ("liste host, IP e problema do environment_health_20261229_153054.html"),
+  a data ("relatório de BGP de ontem às 8h") ou "o relatório anterior". Vai o conteúdo do relatório, com o IP ao lado do nome do
+  equipamento. Se não couber inteiro, a IA é avisada do que faltou. Dos meses já arquivados vão só as ocorrências.
+- O chat mostra tabelas.
+
+### Alterado
+- **O ícone do chat com IA virou um botão suspenso** no canto inferior direito, em todas as telas.
+- **O chat continua o mesmo ao trocar de tela:** aberto ou fechado, com a conversa, o rascunho e a resposta que ainda estava chegando.
+  Some ao sair do painel.
+
+---
+
 ## [1.23.0] - 2026-12-29
 
 ### Adicionado

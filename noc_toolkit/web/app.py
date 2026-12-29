@@ -36,7 +36,7 @@ from ..core.atomicwrite import rewrite
 from ..core.filelock import locked
 from ..core.yamledit import edit_inventory
 from ..core.utils import csv_row, yaml_load
-from . import aiclient, aireports, cronblock, envfile
+from . import aiclient, aijobs, aireports, aisaved, cronblock, envfile
 from .aistore import OWN as AI_OWN, PROVIDERS as AI_PROVIDERS, SYSTEM as AI_SYSTEM, AIStore, AIStoreError
 from .auth import ROLES, Throttle, UserError, UserStore
 from .jobs import JobManager
@@ -1041,8 +1041,10 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         except Exception:  # noqa: BLE001
             auth_fails = 0
         me = g.get("user") if (g.get("user") or {}).get("role") else None    # só usuário que entrou de fato
-        # chat com IA: só para quem tem uma IA que possa usar; {"reports": bool}
+        # chat com IA: só para quem tem uma IA que possa usar; {"reports": bool, "history": bool}
         ai_chat = ai_store.status(me) if me and not need_enroll(me) else None
+        if ai_chat:
+            ai_chat["history"] = ai_chat["history"] and can_view("executivo")
         ai_tab = hashlib.sha256(f"chat:{session.get('sid')}".encode()).hexdigest()[:16] if ai_chat else ""
         upd = None
         if is_admin() and (settings().get("web") or {}).get("update_check", True) is not False:
@@ -1266,6 +1268,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.post("/logout")
     def logout():
         audit("logout")
+        ai_jobs.drop(str(session.get("sid")))
         sessions_reg.drop(session.get("sid"))     # o cookie (mesmo copiado) deixa de valer na hora
         session.clear()
         return redirect(url_for("login"))
@@ -4610,6 +4613,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return redirect(url_for("run_view", jid=jid))
 
     # ------------------------------------------------------------------ chat com IA
+    ai_jobs = aijobs.AIJobs()
     _ai_busy: dict[str, int] = {}
     _ai_mx = threading.Lock()
 
@@ -4656,6 +4660,45 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             logging.getLogger("noc_toolkit.web").exception("chat de IA: leitura dos relatórios falhou")
             return _("Os relatórios não puderam ser lidos agora.")
 
+    def _ai_saved(questions: list[str], provider: str) -> str:
+        """Relatórios antigos citados na pergunta. Só entra nome que está na pasta e módulo que a pessoa pode ver."""
+        try:
+            folder, rows = reports_dir(), []
+            for p in folder.glob("*.html"):
+                info = _parse_name(p.name, 0)
+                if info["module"] != "outro" and can_view(info["module"]):
+                    rows.append({"name": p.name, **info})
+            have = {r["name"] for r in rows}
+            rows += [r for r in _archive.totals_entries(folder) if r["name"] not in have and can_view(r["module"])]
+
+            def summary(r: dict[str, Any]) -> str:
+                if r.get("archived"):
+                    crit = sum(x[0] == "critical" for x in r["rows"])
+                    return _("{critical} crítico(s) e {warning} alerta(s)", critical=crit, warning=len(r["rows"]) - crit)
+                try:
+                    p = folder / r["name"]
+                    meta = _read_meta(p, p.stat().st_mtime)
+                    return retr(meta["summary"], meta["lang"])
+                except OSError:
+                    return ""
+            return aisaved.saved(rows, questions, lambda name: (folder / name).read_text(encoding="utf-8", errors="replace"), summary,
+                                 {d.name: d.host for d in devices_safe()[0]}, limit=aisaved.MAX_SAVED.get(provider, aisaved.MAX_SAVED_DEFAULT))
+        except Exception:  # noqa: BLE001
+            logging.getLogger("noc_toolkit.web").exception("chat de IA: leitura dos relatórios gravados falhou")
+            return _("Os relatórios antigos não puderam ser lidos agora.")
+
+    def _ai_history_ok(scope: str, provider: str) -> bool:
+        """Histórico: autorizado no cadastro da IA e, para quem pergunta, liberado como o Relatório executivo, que usa a mesma base."""
+        return ai_store.history(scope, provider) and can_view("executivo")
+
+    def _ai_history(questions: list[str]) -> str:
+        try:
+            return aireports.history(state_dir / "events.jsonl", questions, can_view, retr,
+                                     {d.name: (d.site or "", list(d.tags)) for d in devices_safe()[0]})
+        except Exception:  # noqa: BLE001
+            logging.getLogger("noc_toolkit.web").exception("chat de IA: leitura do histórico falhou")
+            return _("O histórico não pôde ser lido agora.")
+
     @app.post("/ia/abrir")
     def ai_open():
         """Abertura do chat: diz qual IA vale para o usuário. Na NVIDIA, testa e escolhe um modelo que responde."""
@@ -4675,12 +4718,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return _ai_json(502, error=str(exc), label=AI_PROVIDERS[provider])
         finally:
             release()
-        return _ai_json(label=AI_PROVIDERS[provider], model=model, own=scope == AI_OWN, reports=ai_store.reports(scope, provider))
+        return _ai_json(label=AI_PROVIDERS[provider], model=model, own=scope == AI_OWN, reports=ai_store.reports(scope, provider),
+                        history=_ai_history_ok(scope, provider))
 
     @app.post("/ia/mensagem")
     def ai_send():
-        """Resposta em streaming, uma linha JSON por evento: model, text, end ou error. Nada da conversa é gravado."""
-        from flask import stream_with_context
+        """Resposta em streaming, uma linha JSON por evento: model, text, end ou error. Nada da conversa vai para o disco."""
         try:
             msgs = aiclient.check_messages(json.loads(request.form.get("messages", "")))
             hit = ai_store.resolve(g.user)
@@ -4691,26 +4734,42 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             return _ai_none()
         scope, provider, key = hit
         use_reports = ai_store.reports(scope, provider)
-        system = aiclient.system_prompt(i18n.get(), _ai_reports([m["content"] for m in msgs if m["role"] == "user"]) if use_reports else "")
+        use_history = _ai_history_ok(scope, provider)
+        asked = [m["content"] for m in msgs if m["role"] == "user"]
+        data = _ai_reports(asked) + "\n\n" + _ai_saved(asked, provider) if use_reports else ""
+        if use_history:
+            data += "\n\n" + _ai_history(asked)
+        system = aiclient.system_prompt(i18n.get(), data, use_history)
         release = _ai_slot(g.user["name"])
         if release is None:
             return _ai_full()
         if len(msgs) == 1:                                      # um registro por conversa, sem o conteúdo
-            audit("ia-conversa", provider, origem="própria" if scope == AI_OWN else "sistema", relatorios="sim" if use_reports else "não")
+            audit("ia-conversa", provider, origem="própria" if scope == AI_OWN else "sistema", relatorios="sim" if use_reports else "não",
+                  historico="sim" if use_history else "não")   # i18n: ok
 
-        def events():
-            try:
-                for kind, val in aiclient.reply(provider, key, system, msgs):
-                    yield json.dumps({kind: val}, ensure_ascii=False) + "\n"
-            except aiclient.AIError as exc:
-                yield json.dumps({"error": str(exc)}, ensure_ascii=False) + "\n"
-            except Exception:  # noqa: BLE001 — a resposta já começou: o erro vai como evento, não como página
-                logging.getLogger("noc_toolkit.web").exception("chat de IA: erro inesperado")
-                yield json.dumps({"error": _("erro inesperado no chat; veja o log do painel")}, ensure_ascii=False) + "\n"
-        resp = Response(stream_with_context(events()), mimetype="application/x-ndjson")
+        jid, sid = request.form.get("id", ""), str(session.get("sid"))
+        if not aijobs.JOB_ID.match(jid):
+            jid = secrets.token_hex(16)
+        ai_jobs.start(sid, jid, lambda: aiclient.reply(provider, key, system, msgs), release)
+        return _ai_stream(sid, jid)
+
+    def _ai_stream(sid: str, jid: str) -> Response:
+        lines = ai_jobs.follow(sid, jid)
+        if lines is None:
+            return _ai_json(404, error=_("Esta resposta não está mais disponível. Pergunte de novo."))
+        resp = Response(lines, mimetype="application/x-ndjson")
         resp.headers["X-Accel-Buffering"] = "no"               # o nginx repassa cada pedaço na hora
-        resp.call_on_close(release)                             # também quando o navegador desiste no meio
         return resp
+
+    @app.post("/ia/continuar")
+    def ai_follow():
+        """A tela mudou no meio da resposta: a nova recebe a mesma resposta, desde o começo."""
+        return _ai_stream(str(session.get("sid")), request.form.get("id", ""))
+
+    @app.post("/ia/parar")
+    def ai_stop():
+        ai_jobs.cancel(str(session.get("sid")), request.form.get("id", ""))
+        return _ai_json()
 
     @app.get("/configuracoes/ia")
     @admin_required
@@ -4744,7 +4803,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 allow = f.get("allow") == "1"
                 ai_store.set_reports(scope, provider, allow, g.user)
                 who = _("Chaves próprias") if scope == AI_OWN else label
-                flash(_("{ia}: consulta aos relatórios autorizada.", ia=who) if allow else _("{ia}: sem acesso aos relatórios.", ia=who), "ok")
+                flash(_("{ia}: consulta aos relatórios e ao histórico autorizada.", ia=who) if allow else _("{ia}: sem acesso aos relatórios.", ia=who), "ok")
             elif action == "preferida":
                 ai_store.set_user_default(f.get("choice", ""), g.user)
                 flash(_("Preferência gravada (só para você)."), "ok")

@@ -299,12 +299,12 @@ Caminhos relativos à pasta de instalação (ex.: `/opt/sistemas/noc-toolkit`).
 
 ## 16. Chat com IA
 
-O ícone de balão no topo de cada tela abre o chat. Ele só aparece para quem tem uma IA que possa usar: leitura precisa da IA padrão do sistema; acesso total, de qualquer IA do sistema ou de uma chave própria. A IA responde perguntas de rede e ajuda a ler uma saída de comando que você colar. Ela não acessa equipamentos.
+O botão redondo no canto inferior direito, presente em todas as telas, abre o chat. Ele só aparece para quem tem uma IA que possa usar: leitura precisa da IA padrão do sistema; acesso total, de qualquer IA do sistema ou de uma chave própria. A IA responde perguntas de rede e ajuda a ler uma saída de comando que você colar. Ela não acessa equipamentos.
 
 O texto digitado sai do servidor para o fornecedor da IA. Não cole senhas, chaves nem dados de assinantes.
 
 - Enter envia, Shift+Enter quebra a linha, Esc fecha. **Parar** interrompe a resposta e **Nova conversa** apaga tudo.
-- A conversa fica só na aba do navegador: continua ao trocar de tela e some ao sair. O painel não a grava. A Auditoria registra quem abriu uma conversa e com qual fornecedor, e se a IA consultava os relatórios, sem o texto.
+- Ao trocar de tela o chat segue como estava: aberto ou fechado, com a conversa, o rascunho e até a resposta que ainda estava chegando. A conversa fica só nesta aba do navegador e some ao sair. O painel não a grava. A Auditoria registra quem abriu uma conversa e com qual fornecedor, e se a IA consultava os relatórios, sem o texto.
 
 ### Configurar
 
@@ -319,12 +319,17 @@ A primeira chave do sistema vira a padrão. Com mais de uma, use **Tornar padrã
 
 ### Consulta aos relatórios
 
-Vem desligada. No cadastro de uma IA do sistema, marque **Pode consultar os relatórios do painel** ou, com a chave já gravada, clique em **Autorizar relatórios**. Para as chaves próprias há uma autorização só, no fim da tela, que vale para todos os usuários.
+Vem desligada. No cadastro de uma IA do sistema, marque **Pode consultar os relatórios e o histórico de quedas** ou, com a chave já gravada, clique em **Autorizar relatórios**. Para as chaves próprias há uma autorização só, no fim da tela, que vale para todos os usuários.
 
 - A cada pergunta a IA recebe um resumo da última leitura, os problemas e, para os equipamentos citados pelo nome, as tabelas do relatório. Isso inclui nomes, IPs e descrições. Credenciais, configurações e saídas brutas não são enviadas.
 - Só entram os módulos que a pessoa que pergunta pode ver. O grupo dela vale no chat como vale nas telas.
-- Citar o equipamento, o site, uma `#tag` ou o assunto (BGP, CPU, GPON) traz os dados certos. A IA não recebe o histórico: para isso, use Totais do servidor ou o Relatório executivo.
-- Confira a resposta no relatório antes de agir. O quadro do chat mostra **consulta os relatórios** quando a autorização está ligada.
+- Citar o equipamento, o site, uma `#tag` ou o assunto (BGP, CPU, GPON) traz os dados certos.
+- Para o histórico de quedas e flaps, pergunte por exemplo "o que caiu esta semana?", "quais peers BGP oscilaram nos últimos 30 dias?" ou "o que houve no PE-01 em 12/12?". Sem período na pergunta, valem 7 dias; o máximo é 90.
+- O histórico vem da comparação entre uma coleta e a anterior, a mesma base do Relatório executivo, e exige acesso a ele no grupo. Os horários são aproximados, e uma queda curta entre duas coletas pode não aparecer.
+- Autorização dada na versão 1.23.0 não inclui o histórico: clique em **Incluir histórico**.
+- Para um relatório antigo, cite o nome do arquivo, como aparece na tela Relatórios ("liste host, IP e problema do bgp_health_20261229_153054.html"), a data e o assunto ("relatório de BGP de ontem às 8h") ou "o relatório de BGP anterior". Com um período ("relatórios de BGP da última semana") a IA recebe a lista com o resumo de cada um, até 90 dias; pelo nome ou por uma data não há esse limite.
+- São até 6 relatórios antigos por pergunta. Um relatório grande pode não caber inteiro: primeiro saem as linhas normais, depois o detalhe por equipamento, e a IA é avisada de que está incompleto. Dos meses arquivados só há as ocorrências.
+- Confira a resposta no relatório antes de agir. O quadro do chat mostra **consulta os relatórios e o histórico** quando a autorização está ligada.
 
 ### Modelo usado
 
