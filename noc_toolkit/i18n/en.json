@@ -4312,5 +4312,7 @@
  "não pôde ser lido agora": "could not be read right now",
  "Conteúdo de {name}, leitura de {when}": "Content of {name}, reading of {when}",
  "{critical} crítico(s) e {warning} alerta(s)": "{critical} critical and {warning} warning(s)",
- "Os relatórios antigos não puderam ser lidos agora.": "The older reports could not be read right now."
+ "Os relatórios antigos não puderam ser lidos agora.": "The older reports could not be read right now.",
+ "Esta resposta não está mais disponível. Pergunte de novo.": "This answer is no longer available. Ask again.",
+ "A resposta continua em outra aba.": "The answer continues in another tab."
 }

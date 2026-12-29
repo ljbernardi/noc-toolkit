@@ -34,6 +34,7 @@ DEFAULTS: dict[str, str] = {
     "credential_test": "10/min",
     "ai_open": "15/min",                   # chat com IA: chamadas pagas e que ocupam uma thread
     "ai_send": "20/min",
+    "ai_follow": "60/min",                 # a cada troca de tela com resposta em andamento
     "ai_action": "15/min",
     "auth_failures_test": "10/min",
     "backup_remote_test": "10/min",

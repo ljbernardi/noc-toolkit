@@ -224,7 +224,7 @@ class AIStore:
         try:
             data = self._load()
             hit = self._choose(data, user)
-            return {"reports": self._reports(data, hit), "history": self._history(data, hit)} if hit else None
+            return {"id": ":".join(hit), "reports": self._reports(data, hit), "history": self._history(data, hit)} if hit else None
         except AIStoreError:
             return None
 

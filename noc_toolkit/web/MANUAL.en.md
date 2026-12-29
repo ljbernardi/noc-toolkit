@@ -299,12 +299,12 @@ Paths relative to the installation folder (e.g. `/opt/sistemas/noc-toolkit`).
 
 ## 16. AI chat
 
-The balloon icon at the top of every screen opens the chat. It shows only to people who have an AI they can use: read-only needs the system default AI; full access needs any system AI or a personal key. The AI answers networking questions and helps read a command output you paste. It does not access devices.
+The round button in the bottom right corner of every screen opens the chat. It shows only to people who have an AI they can use: read-only needs the system default AI; full access needs any system AI or a personal key. The AI answers networking questions and helps read a command output you paste. It does not access devices.
 
 What you type leaves the server for the AI provider. Do not paste passwords, keys or subscriber data.
 
 - Enter sends, Shift+Enter breaks the line, Esc closes. **Stop** interrupts the answer and **New conversation** erases everything.
-- The conversation stays only in the browser tab: it survives changing screens and disappears when you sign out. The panel does not store it. Audit records who started a conversation and with which provider, and whether the AI was reading the reports, without the text.
+- When you change screens the chat stays as it was: open or closed, with the conversation, the draft and even an answer that was still arriving. The conversation stays only in this browser tab and disappears when you sign out. The panel does not store it. Audit records who started a conversation and with which provider, and whether the AI was reading the reports, without the text.
 
 ### Setting it up
 

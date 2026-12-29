@@ -302,7 +302,7 @@ def test_autorizacao_dos_relatorios(tmp_path):
     st.set_key("own", "openai", KEYS["openai"], ADMIN, reports=True)
     assert not st.reports("system", "claude") and not st.reports("own", "openai")        # nasce desligado; na própria, só pelo sistema
     st.set_reports("system", "claude", True, ADMIN)
-    assert st.status(READER) == {"reports": True, "history": True} and not st.reports("own", "openai") and not st.reports("system", "gemini")
+    assert st.status(READER) == {"id": "system:claude", "reports": True, "history": True} and not st.reports("own", "openai") and not st.reports("system", "gemini")
     st.set_key("system", "claude", KEYS["claude"] + "9", ADMIN)
     assert st.reports("system", "claude")                                                 # trocar a chave mantém
     st.set_reports("own", "", True, ADMIN)
@@ -544,16 +544,75 @@ def test_script_do_chat_nao_gasta_o_limite_de_navegacao():
     assert {"app_js", "chat_js"} <= ratelimit.EXEMPT
 
 
-def test_vagas_do_chat(inst, vendor):  # noqa: F811
+def _wait(cond):
+    import time
+    for _i in range(200):
+        if cond():
+            return
+        time.sleep(0.02)
+    raise AssertionError("não aconteceu a tempo")
+
+
+def test_resposta_continua_ao_trocar_de_tela(inst, vendor, monkeypatch):  # noqa: F811
+    """A tela fecha no meio: a seguinte recebe a mesma resposta inteira; outra sessão e quem saiu não recebem."""
     _path, app = inst
-    a = login(app)
-    ta = tok(a.get("/configuracoes/ia"))
+    a, other = login(app), login(app)
+    ta, to = tok(a.get("/configuracoes/ia")), tok(other.get("/"))
     a.post("/configuracoes/ia/gravar", data={"csrf": ta, "scope": "system", "provider": "claude", "key": KEYS["claude"]})
     app.config["NOC_THREADS"] = 2                                                     # 1 vaga
-    held = a.post("/ia/mensagem", data={"csrf": ta, "messages": json.dumps([{"role": "user", "content": "oi"}])}, buffered=False)
-    assert send(a, ta).status_code == 503
-    held.close()                                                                      # o navegador desistiu
-    assert send(a, ta).status_code == 200
+    gate, calls = threading.Event(), []
+
+    def slow(*_a):
+        calls.append(1)
+        yield "model", "m"
+        yield "text", "come"
+        gate.wait(10)
+        yield "text", "ço"
+        yield "end", "ok"
+    monkeypatch.setattr(aiclient, "reply", slow)
+    jid = "ab" * 16
+
+    def ask_(c, t, path, i=jid):
+        return c.post(path, data={"csrf": t, "id": i, "messages": json.dumps([{"role": "user", "content": "oi"}])}, buffered=False)
+    first = ask_(a, ta, "/ia/mensagem")
+    assert b"model" in next(iter(first.response))
+    first.close()                                                                     # trocou de tela
+    assert ask_(a, ta, "/ia/mensagem", "cd" * 16).status_code == 503                  # ainda gera e ocupa a vaga
+    assert ask_(other, to, "/ia/continuar").status_code == 404
+    old = ask_(a, ta, "/ia/continuar")
+    new = ask_(a, ta, "/ia/continuar")
+    assert '"moved"' in old.get_data(as_text=True)                                    # a tela anterior solta a thread
+    gate.set()
+    evs = [json.loads(x) for x in new.get_data(as_text=True).splitlines()]
+    assert evs == [{"model": "m"}, {"text": "come"}, {"text": "ço"}, {"end": "ok"}] and calls == [1]
+    assert '"end"' in ask_(a, ta, "/ia/continuar").get_data(as_text=True)             # recarregar depois do fim também traz
+    a.post("/ia/parar", data={"csrf": ta, "id": jid})
+    assert ask_(a, ta, "/ia/continuar").status_code == 404
+
+    gate.clear()
+    ask_(a, ta, "/ia/mensagem", "ef" * 16).close()
+    a.post("/sair", data={"csrf": ta})
+    gate.set()
+    a2 = login(app)
+    t2 = tok(a2.get("/"))
+    assert ask_(a2, t2, "/ia/continuar", "ef" * 16).status_code == 404
+    _wait(lambda: ask_(a2, t2, "/ia/mensagem", "12" * 16).status_code == 200)         # a vaga voltou
+
+
+def test_resposta_sem_tela_nenhuma_para_de_gerar(monkeypatch):
+    from noc_toolkit.web import aijobs
+    monkeypatch.setattr(aijobs, "ALONE", 0.05)
+    jobs, freed, made = aijobs.AIJobs(), [], []
+
+    def endless():
+        import time
+        while True:
+            made.append(1)
+            yield "text", "x"
+            time.sleep(0.02)
+    assert jobs.start("s", "a", endless, lambda: freed.append(1))
+    _wait(lambda: freed)
+    assert len(made) < 50 and not jobs.start("s", "a", endless, lambda: freed.append(2)) and freed == [1, 2]
 
 
 def test_rebaixar_usuario_apaga_as_chaves_dele(inst, vendor):  # noqa: F811

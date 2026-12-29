@@ -36,7 +36,7 @@ from ..core.atomicwrite import rewrite
 from ..core.filelock import locked
 from ..core.yamledit import edit_inventory
 from ..core.utils import csv_row, yaml_load
-from . import aiclient, aireports, aisaved, cronblock, envfile
+from . import aiclient, aijobs, aireports, aisaved, cronblock, envfile
 from .aistore import OWN as AI_OWN, PROVIDERS as AI_PROVIDERS, SYSTEM as AI_SYSTEM, AIStore, AIStoreError
 from .auth import ROLES, Throttle, UserError, UserStore
 from .jobs import JobManager
@@ -1268,6 +1268,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @app.post("/logout")
     def logout():
         audit("logout")
+        ai_jobs.drop(str(session.get("sid")))
         sessions_reg.drop(session.get("sid"))     # o cookie (mesmo copiado) deixa de valer na hora
         session.clear()
         return redirect(url_for("login"))
@@ -4612,6 +4613,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         return redirect(url_for("run_view", jid=jid))
 
     # ------------------------------------------------------------------ chat com IA
+    ai_jobs = aijobs.AIJobs()
     _ai_busy: dict[str, int] = {}
     _ai_mx = threading.Lock()
 
@@ -4721,8 +4723,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     @app.post("/ia/mensagem")
     def ai_send():
-        """Resposta em streaming, uma linha JSON por evento: model, text, end ou error. Nada da conversa é gravado."""
-        from flask import stream_with_context
+        """Resposta em streaming, uma linha JSON por evento: model, text, end ou error. Nada da conversa vai para o disco."""
         try:
             msgs = aiclient.check_messages(json.loads(request.form.get("messages", "")))
             hit = ai_store.resolve(g.user)
@@ -4746,19 +4747,29 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             audit("ia-conversa", provider, origem="própria" if scope == AI_OWN else "sistema", relatorios="sim" if use_reports else "não",
                   historico="sim" if use_history else "não")   # i18n: ok
 
-        def events():
-            try:
-                for kind, val in aiclient.reply(provider, key, system, msgs):
-                    yield json.dumps({kind: val}, ensure_ascii=False) + "\n"
-            except aiclient.AIError as exc:
-                yield json.dumps({"error": str(exc)}, ensure_ascii=False) + "\n"
-            except Exception:  # noqa: BLE001 — a resposta já começou: o erro vai como evento, não como página
-                logging.getLogger("noc_toolkit.web").exception("chat de IA: erro inesperado")
-                yield json.dumps({"error": _("erro inesperado no chat; veja o log do painel")}, ensure_ascii=False) + "\n"
-        resp = Response(stream_with_context(events()), mimetype="application/x-ndjson")
+        jid, sid = request.form.get("id", ""), str(session.get("sid"))
+        if not aijobs.JOB_ID.match(jid):
+            jid = secrets.token_hex(16)
+        ai_jobs.start(sid, jid, lambda: aiclient.reply(provider, key, system, msgs), release)
+        return _ai_stream(sid, jid)
+
+    def _ai_stream(sid: str, jid: str) -> Response:
+        lines = ai_jobs.follow(sid, jid)
+        if lines is None:
+            return _ai_json(404, error=_("Esta resposta não está mais disponível. Pergunte de novo."))
+        resp = Response(lines, mimetype="application/x-ndjson")
         resp.headers["X-Accel-Buffering"] = "no"               # o nginx repassa cada pedaço na hora
-        resp.call_on_close(release)                             # também quando o navegador desiste no meio
         return resp
+
+    @app.post("/ia/continuar")
+    def ai_follow():
+        """A tela mudou no meio da resposta: a nova recebe a mesma resposta, desde o começo."""
+        return _ai_stream(str(session.get("sid")), request.form.get("id", ""))
+
+    @app.post("/ia/parar")
+    def ai_stop():
+        ai_jobs.cancel(str(session.get("sid")), request.form.get("id", ""))
+        return _ai_json()
 
     @app.get("/configuracoes/ia")
     @admin_required

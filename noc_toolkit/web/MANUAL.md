@@ -299,12 +299,12 @@ Caminhos relativos à pasta de instalação (ex.: `/opt/sistemas/noc-toolkit`).
 
 ## 16. Chat com IA
 
-O ícone de balão no topo de cada tela abre o chat. Ele só aparece para quem tem uma IA que possa usar: leitura precisa da IA padrão do sistema; acesso total, de qualquer IA do sistema ou de uma chave própria. A IA responde perguntas de rede e ajuda a ler uma saída de comando que você colar. Ela não acessa equipamentos.
+O botão redondo no canto inferior direito, presente em todas as telas, abre o chat. Ele só aparece para quem tem uma IA que possa usar: leitura precisa da IA padrão do sistema; acesso total, de qualquer IA do sistema ou de uma chave própria. A IA responde perguntas de rede e ajuda a ler uma saída de comando que você colar. Ela não acessa equipamentos.
 
 O texto digitado sai do servidor para o fornecedor da IA. Não cole senhas, chaves nem dados de assinantes.
 
 - Enter envia, Shift+Enter quebra a linha, Esc fecha. **Parar** interrompe a resposta e **Nova conversa** apaga tudo.
-- A conversa fica só na aba do navegador: continua ao trocar de tela e some ao sair. O painel não a grava. A Auditoria registra quem abriu uma conversa e com qual fornecedor, e se a IA consultava os relatórios, sem o texto.
+- Ao trocar de tela o chat segue como estava: aberto ou fechado, com a conversa, o rascunho e até a resposta que ainda estava chegando. A conversa fica só nesta aba do navegador e some ao sair. O painel não a grava. A Auditoria registra quem abriu uma conversa e com qual fornecedor, e se a IA consultava os relatórios, sem o texto.
 
 ### Configurar
 

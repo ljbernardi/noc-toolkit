@@ -284,7 +284,7 @@ listas, janela "Tratar") tem sombra, com borda fina.
 - **Tabela:** quadro arredondado, divisória `line`, cabeçalho com linha de 1 px na cor `field`. A tabela larga rola dentro do próprio quadro.
 - **Campos:** borda de 1 px (`field`), rótulo acima. Listas longas usam `msel` ou `tag_picker`. Filtros ficam em `fbox`.
 - **Avisos** (`.flash` no painel, `.banner` nos relatórios): fundo cheio em erro e alerta, neutro nos demais.
-- **Chat com IA** (`#aichat`, `web/chat_js.py`): ícone no canto direito da barra; quadro flutuante de 440 px com sombra `lift`, tela
+- **Chat com IA** (`#aichat`, `web/chat_js.py`): botão redondo de 56 px (`accent`) suspenso no canto inferior direito; quadro de 440 px acima dele, com sombra `lift`, tela
   inteira até 640 px. A pergunta tem fundo `head` e recuo; a resposta é texto direto no quadro. O estado e o modelo ficam sob o título.
 - **Menu:** Rede, Relatórios, Coletas, Tratativas, Equipamentos, Configurações e Manual. O item atual é uma pílula com o fundo
   da página. As abas são um controle segmentado.

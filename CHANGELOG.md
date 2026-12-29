@@ -11,6 +11,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não publicado]
 
+### Planejado — aplicar ao fim da validação do IPv6 no `bng`
+- [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
+- [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
+- [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
+
+---
+
+## [1.24.0] - 2026-12-29
+
 ### Atenção ao atualizar
 - **Autorizações dadas na 1.23.0 continuam sem o histórico.** Para liberar, clique em **Incluir histórico** em Configurações →
   Integração com IA.
@@ -26,10 +35,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
   equipamento. Se não couber inteiro, a IA é avisada do que faltou. Dos meses já arquivados vão só as ocorrências.
 - O chat mostra tabelas.
 
-### Planejado — aplicar ao fim da validação do IPv6 no `bng`
-- [x] Pools de suspensão/débito como **cativos** — feito na 0.19.4.
-- [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
-- [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
+### Alterado
+- **O ícone do chat com IA virou um botão suspenso** no canto inferior direito, em todas as telas.
+- **O chat continua o mesmo ao trocar de tela:** aberto ou fechado, com a conversa, o rascunho e a resposta que ainda estava chegando.
+  Some ao sair do painel.
 
 ---
 
