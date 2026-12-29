@@ -81,6 +81,34 @@ jobs:
       - name: Scripts de shell (sintaxe)
         run: for f in scripts/*.sh; do bash -n "$f"; done
 
+  # Painel no PHP 8.5 e superiores (imagens oficiais do PHP). Saiu versão nova? Acrescente aqui e no README.
+  panel-php:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.5", "8.6"]
+    container: php:${{ matrix.php }}-cli-trixie
+    steps:
+      - name: Pacotes do Debian
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            python3 python3-venv python3-pip git ca-certificates >/dev/null
+          php -v | head -1
+      - uses: actions/checkout@v4
+      - name: Instalar
+        run: |
+          python3 -m venv /tmp/venv
+          bash scripts/install_deps.sh --pip /tmp/venv/bin/pip -e .
+          /tmp/venv/bin/pip install -q -c requirements.lock -e ".[dev]"
+      - name: Testes do painel PHP e dos scripts dele
+        run: |
+          php -l web/index.php
+          /tmp/venv/bin/pytest -q tests/test_web_index.py tests/test_check_panel.py tests/test_install_panel.py \
+            tests/test_state_group.py tests/test_identity.py tests/test_i18n.py tests/test_descriptions.py \
+            tests/test_security_fase3.py
+
   # Layout: todas as páginas do painel e os relatórios no celular (360 px) e em 4K, sem estourar a tela.
   # As páginas são descobertas pelos links: página nova entra sozinha. Falhou? As capturas ficam nos artefatos.
   layout:
@@ -135,10 +163,11 @@ jobs:
   ci-ok:
     name: CI ok
     if: always()
-    needs: [test, panel-debian, layout, security]
+    needs: [test, panel-debian, panel-php, layout, security]
     runs-on: ubuntu-latest
     steps:
-      - name: Todas as versões do Python e do Debian passaram, e o layout e a segurança também
+      - name: Todas as versões do Python, do Debian e do PHP passaram, e o layout e a segurança também
         run: |
           test "${{ needs.test.result }}" = success && test "${{ needs.panel-debian.result }}" = success \
+            && test "${{ needs.panel-php.result }}" = success \
             && test "${{ needs.layout.result }}" = success && test "${{ needs.security.result }}" = success

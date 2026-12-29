@@ -39,6 +39,8 @@ Language: the panel is available in Portuguese (Brazil) and English. Each user p
 
 Help in the panel: the **?** button next to each screen's title opens the section of this manual about it. In the **Manual** menu, the search field shows only the sections with all the typed words (Enter goes to the first match, Esc clears) and **Export PDF** downloads the whole manual for printing or training.
 
+The **About** link, in the footer of every screen, shows the installed version, the project's author, the license and the source code address.
+
 Lost the 2FA phone: ask an administrator for **Reset 2FA** in Settings → Users. You enroll the app again on the next login.
 
 ## 2. Shift routine
@@ -262,6 +264,8 @@ sudo systemctl restart noc-toolkit-web
 | Timeout or SSH port blocked | Test ping and SSH from the server. If the device needs a jump host, check that it is set in the device record. |
 | "SSH host key replaced" | Follow section 10. Do not accept it without confirming the replacement. |
 | Schedule did not run (warning on the Network screen) | In Schedules, compare expected and installed; reinstall in cron. See the Schedule output tab in Audit → Run logs. |
+| "2 runs are already in progress" when starting a collection | The panel runs up to two collections at a time. Wait for one to finish and try again. |
+| "Could not start the run" | The server could not open the process or write to `state/web_jobs/`. The reason is in parentheses (disk full, permission). Nothing was left running: fix it and try again. |
 | Schedule marked as *skipped* | There was no slot within the simultaneous runs limit. Raise the limit or the queue time, or spread the times. |
 | Server totals out of date | Settings → Performance → Read the pending ones now. |
 | Automatic backup with ERROR in the last run | See the message in Settings → Backup and `logs/backup.log`. For the remote upload, use **Test upload**; an unknown host key asks for **Trust this key**. |

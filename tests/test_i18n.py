@@ -1,5 +1,6 @@
 """Idiomas: catálogo completo, escolha por usuário/navegador/padrão, telas traduzidas e manual por idioma."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -102,7 +103,7 @@ def test_pages_render_in_english(inst):
     pt_words = re.compile(r"\b(Gravar|Apagar|Equipamentos|Configurações|Usuários|Relatórios|Coletas|Senha)\b")
     for url in ("/", "/coletas", "/equipamentos", "/relatorios", "/credenciais", "/jump-hosts", "/usuarios",
                 "/grupos", "/backup", "/firewall", "/agendas", "/auditoria", "/conta", "/equipamentos/ssh-sha1",
-                "/host-keys", "/desempenho", "/identificacao", "/manual"):
+                "/host-keys", "/desempenho", "/identificacao", "/manual", "/sobre"):
         r = c.get(url)
         assert r.status_code == 200, url
         text = re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", r.get_data(as_text=True), flags=re.S)
@@ -210,7 +211,7 @@ def test_php_panel_follows_language(tmp_path):
     main(["bgp", "--demo", "-q", "-o", str(tmp_path)])
 
     def page(lang):
-        env = {"NOC_REPORTS_DIR": str(tmp_path), "PATH": "/usr/bin:/bin", "NOC_LANG": lang}
+        env = {"NOC_REPORTS_DIR": str(tmp_path), "PATH": os.environ["PATH"], "NOC_LANG": lang}
         return subprocess.run(["php", "-r", 'include "web/index.php";'], cwd=ROOT, capture_output=True,
                               text=True, env=env).stdout
 

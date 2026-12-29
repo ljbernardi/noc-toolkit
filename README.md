@@ -27,6 +27,7 @@ Detalhes de arquitetura e segurança: [docs/ARQUITETURA.md](docs/ARQUITETURA.md)
 Referência completa de comandos, opções e exemplos: [docs/COMANDOS.md](docs/COMANDOS.md) (inglês: [docs/COMANDOS.en.md](docs/COMANDOS.en.md)).
 Dúvidas recorrentes da operação: [15. Perguntas frequentes](#15-perguntas-frequentes).
 
+Autor: [Lucas José Bernardi](https://carreira.bernardi.inf.br/). Licença: [Apache-2.0](LICENSE) (avisos de autoria em [NOTICE](NOTICE)).
 Projeto de [bernardi.inf.br](https://bernardi.inf.br). O nome do provedor e do setor que usam o toolkit é
 configurado em `general.organization` e `general.department` (ver seção 3).
 
@@ -205,7 +206,7 @@ sudo chmod 755 /opt/noc-toolkit /opt/noc-toolkit/web
 cp /opt/noc-toolkit/web/config.example.php /opt/noc-toolkit/web/config.php   # edite title (os caminhos já são os da instalação)
 sudo cp /opt/noc-toolkit/web/nginx.conf.example /etc/nginx/sites-available/noc-toolkit
 sudo ln -s ../sites-available/noc-toolkit /etc/nginx/sites-enabled/noc-toolkit
-# edite server_name e o socket do PHP-FPM no fastcgi_pass (ls /run/php/: php8.4 no Debian 13, php8.2 no Debian 12)
+# edite server_name (o fastcgi_pass usa /run/php/php-fpm.sock, que acompanha a versão do PHP instalada)
 sudo nginx -t && sudo systemctl reload nginx
 sudo /opt/noc-toolkit/scripts/check_panel.sh      # confere PHP-FPM, Chromium, permissões e nginx (só lê)
 ```
@@ -215,6 +216,8 @@ Atalho: `sudo scripts/install_panel.sh -n <nome-do-painel>` faz todos os passos 
 O `scripts/check_panel.sh` aponta, uma linha por item (OK / AVISO / ERRO), o que falta para o painel: `proc_open` bloqueado em `disable_functions` (sem "Gerar PDF"), `open_basedir`, Chromium ausente ou que não abre como `www-data`, pasta de relatórios sem leitura/setgid para o PHP-FPM, `web/config.php`, o site do nginx (sem site, mostra o `sed` que gera um a partir do `nginx.conf.example` com a pasta da instalação e a versão do PHP-FPM instalada) e o `fastcgi_pass` apontando para um socket que não existe ou para outra versão do PHP (mostra a linha certa). No Ubuntu, o `/usr/bin/chromium-browser` só chama o Chromium **snap**, que não roda como `www-data` ("cannot track application process"): o script reconhece e mostra como instalar o Google Chrome `.deb`; o painel e o `--pdf` escolhem sozinhos o navegador `.deb` antes do snap. Para o botão **Gerar relatório executivo**: se o `noc-toolkit` é encontrado, se o `www-data` lê `state/events.jsonl` e `config/settings.yaml` (quando falha, mostra o **diagnóstico**: o `namei -l` do caminho e a pasta que bloqueia a passagem, o `getfacl` do arquivo — entrada do `www-data` ausente ou **máscara zerada** por um `chmod` depois do `setfacl` —, sistema de arquivos montado sem ACL, e o comando que resolve, inclusive pelo grupo com `general.state_group`) e se grava na pasta de relatórios; como root, **gera um executivo de verdade como `www-data`** (`--days 1`, num temporário apagado em seguida) e mostra os avisos dessa execução — os esperados (o `www-data` não lê o `.env` nem grava o log em arquivo) aparecem como `OK`. Rode como root para os testes como `www-data`; o `update.sh` roda ele sozinho no fim. Em instalação por `git clone`, rode depois do `git pull`.
 
 O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>.html`. Qualquer outro caminho (inclusive `/index.php` e `/config.php`) responde 404.
+
+**Versão do PHP:** o painel é testado a cada mudança no PHP 8.2 e 8.4 (Debian 12 e 13), 8.5 e 8.6. O site gerado pelo exemplo usa `/run/php/php-fpm.sock`, link que o pacote do PHP-FPM no Debian/Ubuntu mantém para a versão em uso (a mais nova, se houver mais de uma), então trocar de versão não exige editar o nginx. Site criado antes, preso a uma versão (ex.: `php8.5-fpm.sock`): troque o `fastcgi_pass` por `unix:/run/php/php-fpm.sock;` e rode `sudo nginx -t && sudo systemctl reload nginx`.
 
 **Fedora/RHEL:** `sudo dnf install nginx php-fpm`; o usuário do PHP-FPM é `apache` (ou `nginx`, conforme `/etc/php-fpm.d/www.conf`), o socket é `/run/php-fpm/www.sock` e não existe `snippets/fastcgi-php.conf` (use `include fastcgi_params;`; o `fastcgi_param SCRIPT_FILENAME` do exemplo continua igual). Com SELinux: `sudo chcon -R -t httpd_sys_content_t /opt/noc-toolkit/web /opt/noc-toolkit/reports`.
 
@@ -245,7 +248,8 @@ sudo scripts/install_web.sh -n <IP-ou-nome-do-painel>          # só HTTP (senha
 Opções: `--dir PASTA`, `--user USUARIO` (dono do serviço; padrão: dono da pasta, nunca root), `--port 8088`,
 `--admin NOME`, `-y`, `--force` (recria serviço e site), `--dry-run`, `--tls-cert ARQ --tls-key ARQ` (site com HTTPS:
 a porta 80 só redireciona para a 443; modelo em `web/nginx-web-https.conf.example`, com o comando para gerar um
-certificado autoassinado de teste). Com HTTPS o painel marca o cookie como `Secure` e envia o HSTS sozinho
+certificado autoassinado de teste), `--allow-http` (com o certificado: atende HTTP **e** HTTPS, sem redirecionar e sem
+HSTS; modelo em `web/nginx-web-dual.conf.example`). Com HTTPS o painel marca o cookie como `Secure` e envia o HSTS sozinho
 (`web.cookie_secure: auto`); sem HTTPS, administradores veem um aviso no topo do painel.
 
 **Depois de instalar:**
@@ -888,7 +892,7 @@ commit
 | Painel: "Pasta de relatórios não encontrada" | `reports_dir` em `web/config.php` (ou `NOC_REPORTS_DIR`) errado, ou o PHP-FPM sem permissão de leitura na pasta |
 | Painel lista a pasta, mas não os relatórios novos | Relatórios gerados em outra pasta (use `general.output_dir` absoluto) ou sem o grupo do PHP-FPM (`chmod 2750` + `chgrp` na pasta) |
 | `nginx -t`: "try_files directive is duplicate" | Exemplo antigo (v0.9.0): remova o `try_files` do `location = /`, pois o `snippets/fastcgi-php.conf` já o define. Use o `web/nginx.conf.example` atual |
-| Painel: 502 Bad Gateway | Socket do PHP-FPM errado no `fastcgi_pass` (veja `ls /run/php/`) ou serviço parado (`systemctl status php*-fpm`) |
+| Painel: 502 Bad Gateway | Socket do PHP-FPM errado no `fastcgi_pass` (veja `ls -l /run/php/`; depois de trocar a versão do PHP, use `/run/php/php-fpm.sock`) ou serviço parado (`systemctl status php*-fpm`) |
 | `bng`: queda de assinantes logo após manutenção planejada | Esperado: a comparação é com a execução anterior. Rode de novo após o retorno, ou use `--no-history` durante a janela |
 | `bng`: CGNAT não aparece | Falta `bng: {cgnat: true}` no equipamento (ou use `--cgnat`); no Juniper, confira `cgnat_card` (`spc3` ou `msmpc`) |
 | Falha de autenticação só em alguns equipamentos (ex.: A10), com a mesma senha que funciona no `ssh` | O equipamento só aceita a senha por keyboard-interactive: o toolkit já tenta esse método (`ssh.keyboard_interactive: true`). Se continuar, teste no servidor: `ssh -o PreferredAuthentications=keyboard-interactive usuario@IP` |

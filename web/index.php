@@ -60,7 +60,7 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '1.20.1';
+const VERSION = '1.21.0';
 // i18n:begin — os textos (valores) destas constantes passam por t() na exibição; scripts/i18n_check.py lê este bloco
 const MODULES = [
     'bgp'         => 'BGP Health Check',
@@ -528,6 +528,20 @@ function pdf_fail(int $code, string $msg): void
     throw new PdfFail($msg, $code);
 }
 
+/** Durante "Gerar PDF" e "Gerar relatório executivo", aviso do PHP vira exceção (mensagem no pop-up). Descontinuação
+ *  não: a função ainda funciona, e um PHP mais novo derrubaria a geração. Vai só para o log do PHP-FPM. */
+function gen_error_handler(int $no, string $msg, string $file, int $line): bool
+{
+    if (!(error_reporting() & $no)) {
+        return false;
+    }
+    if ($no === E_DEPRECATED || $no === E_USER_DEPRECATED) {
+        error_log('noc-toolkit: ' . $msg . ' em ' . $file . ':' . $line);
+        return true;
+    }
+    throw new ErrorException($msg, 0, $no, $file, $line);
+}
+
 function pdf_respond_error(int $code, string $msg): void
 {
     if (!headers_sent()) {
@@ -616,12 +630,7 @@ if (isset($_GET['pdfgen'])) {
             echo t('Erro no PHP ao gerar o PDF: {error} (detalhes no log do PHP-FPM).', ['error' => $e['message']]);
         }
     });
-    set_error_handler(function (int $no, string $msg, string $file, int $line): bool {
-        if (!(error_reporting() & $no)) {
-            return false;
-        }
-        throw new ErrorException($msg, 0, $no, $file, $line);
-    });
+    set_error_handler('gen_error_handler');
     try {
         pdf_generate($config, $dir);
     } catch (PdfFail $e) {
@@ -805,12 +814,7 @@ function exec_generate(array $config, ?string $dir): void
 }
 
 if (isset($_GET['execgen'])) {
-    set_error_handler(function (int $no, string $msg, string $file, int $line): bool {
-        if (!(error_reporting() & $no)) {
-            return false;
-        }
-        throw new ErrorException($msg, 0, $no, $file, $line);
-    });
+    set_error_handler('gen_error_handler');
     try {
         exec_generate($config, $dir);
     } catch (PdfFail $e) {
@@ -1222,7 +1226,7 @@ $n = count($days); $slot = ($W - $L - 10) / $n; $bw = min($slot - 2, 46);
 </dialog>
 <?php endif; ?>
 </main>
-<footer><?= h($config['title']) ?> · NOC Automation Toolkit v<?= VERSION ?> · <?= h(t('painel de leitura (não altera os relatórios)')) ?> · <?= h($dir ?? '') ?> · <a href="https://bernardi.inf.br" rel="noopener" target="_blank" style="color:inherit">bernardi.inf.br</a></footer>
+<footer><?= h($config['title']) ?> · NOC Automation Toolkit v<?= VERSION ?> · <?= h(t('painel de leitura (não altera os relatórios)')) ?> · <?= h($dir ?? '') ?> · <a href="https://bernardi.inf.br" rel="noopener" target="_blank" style="color:inherit">bernardi.inf.br</a> · <a href="https://carreira.bernardi.inf.br/" rel="noopener" target="_blank" style="color:inherit">Lucas José Bernardi</a></footer>
 <script>
 (function(){
   const q = document.getElementById('q'), mod = document.getElementById('mod'), st = document.getElementById('st');

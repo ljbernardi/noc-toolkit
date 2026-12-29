@@ -21,3 +21,6 @@ __pycache__/
 .pytest_cache/
 build/
 dist/
+
+# travas entre processos (core/filelock.py)
+.*.lock

@@ -16,6 +16,7 @@ from .core import i18n
 from .core.connection import SSHSession
 from .core.i18n import gettext as _
 from .core.credentials import Credential, check_env_file_permissions, keyring_set, resolve_credential
+from .core import filelock
 from .core.history import HistoryStore
 from .core.inventory import PLATFORMS, SERIES_ALIASES, filter_devices, load_inventory
 from .core.logging_setup import setup_logging
@@ -55,7 +56,7 @@ def _demo_session_factory(outputs: dict[str, dict[str, str]], unreachable: set[s
         def run(self, command: str) -> str:
             from .core import savedconfig
             from .core.connection import assert_read_only, split_partition
-            assert_read_only(split_partition(command)[1])        # "[partition P] show ..." (A10)
+            assert_read_only(split_partition(command)[1], self.device.platform)   # "[partition P] show ..." (A10)
             if command == savedconfig.COMMAND and command not in outputs[self.device.name]:
                 return savedconfig.demo_output(self.device)
             from .core import mgmtplane
@@ -1116,7 +1117,10 @@ def cmd_web(args) -> int:
     threads = max(2, min(64, threads))
     print(_("Threads do painel: {threads}", threads=threads))
     app.config["NOC_THREADS"] = threads
-    serve(app, host=args.host, port=args.port, threads=threads, ident="noc-toolkit")
+    # o waitress 3 apaga os X-Forwarded-* por padrão: sem isto o painel não sabe que o acesso ao nginx foi por HTTPS.
+    # Quem decide se o cabeçalho é confiável é o web/clientip.py (só do loopback ou de web.trusted_proxies).
+    serve(app, host=args.host, port=args.port, threads=threads, ident="noc-toolkit",
+          clear_untrusted_proxy_headers=False)
     return EXIT_OK
 
 
@@ -1300,7 +1304,7 @@ def cmd_identity(args) -> int:
     if args.dry_run:
         print(_("(--dry-run: nada gravado)"))
         return EXIT_OK
-    _unused, backup, _unused = edit_inventory(settings_path, mutate, backup=not args.no_backup, in_place=True)
+    _unused, backup, _unused = edit_inventory(settings_path, mutate, backup=not args.no_backup)
     load_settings(settings_path)          # valida o resultado
     print(_("Gravado:   {settings_path}", settings_path=settings_path))
     if backup:
@@ -1680,32 +1684,33 @@ def cmd_run_module(args) -> int:
     run = run_module(module, devices, credentials, settings, factory, workers, filters,
                      demo=args.demo, quiet=args.quiet)
 
-    store = None
-    if not args.demo and not args.no_history:
-        store = HistoryStore(Path(general.get("state_dir", "state")).expanduser() / "history.json",
-                             group=general.get("state_group"))
-    state = (store.module_state(module.name) if store else
-             module.demo_state(run.started_at) if args.demo else None)
-    module.post_run(run, settings, state)
-
-    from .core import marks as _marks
     html_target = report_path(output_dir, run, "html")
-    try:
-        mk = _marks.store_for(settings).apply(run, html_target.name)
-    except OSError as exc:
-        log.warning("Tratativas não aplicadas (state/tratativas.json): %s", exc)
-    else:
-        if not args.quiet and any(mk.values()):
-            print(_("Tratativas: {ignored} ignorado(s), {severity} com criticidade alterada, {validated} resolvido(s) validado(s), {not_validated} não validado(s)", ignored=mk['ignored'], severity=mk['severity'], validated=mk['validated'], not_validated=mk['not_validated']),
-                  file=sys.stderr)
+    keep_history = not args.demo and not args.no_history
+    history_path = Path(general.get("state_dir", "state")).expanduser() / "history.json"
+    # do carregamento ao save(): outra coleta pode terminar ao mesmo tempo e gravar o mesmo history.json
+    with filelock.locked(history_path) if keep_history else contextlib.nullcontext():
+        store = HistoryStore(history_path, group=general.get("state_group")) if keep_history else None
+        state = (store.module_state(module.name) if store else
+                 module.demo_state(run.started_at) if args.demo else None)
+        module.post_run(run, settings, state)
 
-    if store:
-        n = store.apply(module, run)
-        store.record_run(module, run, module.summarize(run))
-        store.record_metrics(module, run)
-        store.save()
-        if n and not args.quiet:
-            print(_("Histórico: {n} mudança(s) desde a última verificação", n=n), file=sys.stderr)
+        from .core import marks as _marks
+        try:
+            mk = _marks.store_for(settings).apply(run, html_target.name)
+        except OSError as exc:
+            log.warning("Tratativas não aplicadas (state/tratativas.json): %s", exc)
+        else:
+            if not args.quiet and any(mk.values()):
+                print(_("Tratativas: {ignored} ignorado(s), {severity} com criticidade alterada, {validated} resolvido(s) validado(s), {not_validated} não validado(s)", ignored=mk['ignored'], severity=mk['severity'], validated=mk['validated'], not_validated=mk['not_validated']),
+                      file=sys.stderr)
+
+        if store:
+            n = store.apply(module, run)
+            store.record_run(module, run, module.summarize(run))
+            store.record_metrics(module, run)
+            store.save()
+            if n and not args.quiet:
+                print(_("Histórico: {n} mudança(s) desde a última verificação", n=n), file=sys.stderr)
 
     from .core import descsuggest, savedconfig
     desc_path = descsuggest.write(module, run, settings, html_target)

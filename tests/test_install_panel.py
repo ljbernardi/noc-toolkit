@@ -29,7 +29,7 @@ def setup(tmp: Path) -> tuple[Path, dict]:
         (tmp / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
         (tmp / "bin" / name).chmod(0o755)
     env = dict(os.environ, PHP_ETC=str(tmp / "php"), NGINX_AVAIL=str(tmp / "avail"), NGINX_SITES=str(tmp / "sites"),
-               PATH=f"{tmp / 'bin'}:{os.environ['PATH']}")
+               PHP_RUN=str(tmp / "run"), PATH=f"{tmp / 'bin'}:{os.environ['PATH']}")
     return inst, env
 
 
@@ -51,6 +51,17 @@ def test_dry_run_changes_nothing(tmp_path):
     assert not list((tmp_path / "avail").iterdir())
 
 
+def test_versionless_socket_preferred(tmp_path):
+    """Com o php-fpm.sock (Debian/Ubuntu), o site não fica preso à versão do PHP instalada."""
+    import socket
+    inst, env = setup(tmp_path)
+    (tmp_path / "run").mkdir()
+    with socket.socket(socket.AF_UNIX) as srv:
+        srv.bind(str(tmp_path / "run" / "php-fpm.sock"))
+        out = go(inst, env, "--dry-run", "-n", "painel.teste").stdout
+    assert "server_name painel.teste, php-fpm.sock" in out and "php8.5-fpm.sock" not in out
+
+
 def test_requires_root_and_install(tmp_path):
     inst, env = setup(tmp_path)
     if os.geteuid() != 0:
@@ -69,7 +80,7 @@ def test_real_run_as_root(tmp_path):
     r = go(inst, env, "-n", "painel.teste")
     site = (tmp_path / "avail" / "noc-toolkit").read_text()
     assert f"root {inst}/web;" in site and "server_name painel.teste;" in site
-    assert "unix:/run/php/php8.5-fpm.sock;" in site
+    assert f"unix:{tmp_path}/run/php8.5-fpm.sock;" in site
     assert os.path.islink(tmp_path / "sites" / "noc-toolkit") and (tmp_path / "sites" / "default").exists()
     assert "stub systemctl reload nginx" in r.stdout
     rep = inst / "reports"

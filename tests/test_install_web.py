@@ -16,6 +16,7 @@ def setup(base: Path, owner: str | None = None) -> tuple[Path, dict]:
     (inst / "web").mkdir(parents=True)
     (inst / "scripts").mkdir()
     for f in ("web/noc-toolkit-web.service.example", "web/nginx-web.conf.example", "web/nginx-web-https.conf.example",
+              "web/nginx-web-dual.conf.example",
               "scripts/install_web.sh"):
         shutil.copy2(ROOT / f, inst / f)
     venv = inst / ".venv" / "bin"
@@ -66,6 +67,17 @@ def test_tls_validation(tmp_path):
     assert r.returncode == 2 and "absoluto" in r.stderr
     r = go(inst, env, "--dry-run", "--tls-cert", "/a b.crt", "--tls-key", "/k")
     assert r.returncode == 2 and "não aceito" in r.stderr
+    r = go(inst, env, "--dry-run", "--allow-http")
+    assert r.returncode == 2 and "--allow-http" in r.stderr
+
+
+def test_broken_link_reported(tmp_path):
+    inst, env = setup(tmp_path)
+    link = tmp_path / "sites" / "antigo"
+    link.symlink_to(tmp_path / "avail" / "sumiu")
+    r = go(inst, env, "--dry-run", "-y", "-n", "painel.teste")
+    assert r.returncode == 0 and f"link quebrado: {link}" in r.stdout and f"+ rm -f {link}" in r.stdout
+    assert link.is_symlink()                       # simulação não remove
 
 
 def test_validation(tmp_path):
@@ -95,7 +107,7 @@ def test_real_run_as_root():
         assert os.path.islink(base / "sites" / "noc-toolkit-web")
         assert not (base / "sites" / "noc-toolkit").exists() and not (base / "sites" / "default").exists()
         assert "stub systemctl enable --now noc-toolkit-web.service" in r.stdout
-        assert "stub systemctl reload nginx" in r.stdout and "não respondeu" in r.stdout
+        assert "stub systemctl reload-or-restart nginx" in r.stdout and "não respondeu" in r.stdout
         r2 = go(inst, env, "-n", "painel.teste", "--port", "8091")
         assert "já está assim" in r2.stdout and "daemon-reload" not in r2.stdout
         r3 = go(inst, env, "-n", "outro", "--port", "8091")
@@ -113,5 +125,19 @@ def test_real_run_as_root():
         assert f"ssl_certificate     {crt};" in site and f"ssl_certificate_key {key};" in site
         assert site.count("server_name painel.teste;") == 2 and "proxy_pass http://127.0.0.1:8091;" in site
         assert "AVISO: site sem HTTPS" not in r4.stdout
+        # HTTP e HTTPS juntos: sem redirecionar e sem HSTS; link quebrado de outro site é removido
+        broken = base / "sites" / "antigo"
+        broken.symlink_to(base / "avail" / "sumiu")
+        r5 = go(inst, env, "-n", "painel.teste", "--port", "8091", "--force", "-y", "--tls-cert", str(crt),
+                "--tls-key", str(key), "--allow-http")
+        site = (base / "avail" / "noc-toolkit-web").read_text()
+        assert r5.returncode == 0 and "return 301" not in site
+        assert "listen 80;" in site and "listen 443 ssl;" in site and f"ssl_certificate     {crt};" in site
+        assert "proxy_hide_header Strict-Transport-Security;" in site and "server_name painel.teste;" in site
+        assert not broken.is_symlink() and "AVISO: --allow-http" in r5.stdout
+        # nginx -t com erro: mostra o motivo
+        (base / "bin" / "nginx").write_text("#!/bin/sh\necho 'nginx: [emerg] motivo' >&2; exit 1\n")
+        r6 = go(inst, env, "-n", "painel.teste", "--port", "8091", "-y")
+        assert "[emerg] motivo" in r6.stdout and not (base / "sites" / "noc-toolkit-web").is_symlink()
     finally:
         shutil.rmtree(base, ignore_errors=True)

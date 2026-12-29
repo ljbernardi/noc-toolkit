@@ -13,6 +13,8 @@ from noc_toolkit.core.settings import DEFAULT_DEPARTMENT, identity, load_setting
 from noc_toolkit.modules.environment.module import EnvironmentHealthModule
 
 ROOT = Path(__file__).resolve().parents[1]
+AUTHOR = ('<a href="https://carreira.bernardi.inf.br/" rel="noopener" target="_blank" style="color:inherit">'
+          'Lucas José Bernardi</a></footer>')
 
 
 def test_identity_combinations():
@@ -35,6 +37,7 @@ def test_reports_show_identity():
     assert '<div class="org">Provedor Teste · NOC Sul</div>' in html
     assert "<title>Environment Health Check — Provedor Teste —" in html
     assert "<footer>Provedor Teste · NOC Sul · NOC Automation Toolkit" in html and "bernardi.inf.br" in html
+    assert AUTHOR in html
     txt = descsuggest.build("environment", RunResult(module="environment", title="e", started_at=run.started_at,
                             results=[DeviceResult(device=Device("SW", "1.1.1.1", "huawei"),
                                                   data={"nodesc_ifs": ["GE1"]})]), header="Provedor Teste · NOC Sul")
@@ -66,7 +69,7 @@ def test_panel_reads_identity(tmp_path):
                    '  department: outro\n')
     out = page()
     assert '<div class="org">Provedor X · CGR Sul' in out and "<title>Relatórios — Provedor X · CGR Sul" in out
-    assert "bernardi.inf.br" in out
+    assert "bernardi.inf.br" in out and AUTHOR in out
     cfg.write_text("general:\n  report_header: 'CGR antigo'\n")
     assert '<div class="org">CGR antigo' in page()
     assert '<div class="org">Título fixo' in page({"NOC_TITLE": "Título fixo"})
@@ -89,13 +92,13 @@ def _cli(*args, cwd: Path):
                           env={**__import__("os").environ, "PYTHONPATH": str(ROOT)}, timeout=60)
 
 
-def test_identity_command_writes_in_place(tmp_path):
+def test_identity_command_keeps_owner_and_mode(tmp_path):
     import os
     (tmp_path / "config").mkdir()
     cfg = tmp_path / "config" / "settings.yaml"
     cfg.write_text(SETTINGS_TXT)
     os.chmod(cfg, 0o640)
-    ino = cfg.stat().st_ino
+    owner = (cfg.stat().st_uid, cfg.stat().st_gid)
     r = _cli("identity", "-o", "Provedor Y", "-d", "NOC Oeste", "--dry-run", cwd=tmp_path)
     assert "general.organization  (vazio)  →  Provedor Y" in r.stdout and "report_header" in r.stdout
     assert cfg.read_text() == SETTINGS_TXT
@@ -104,7 +107,7 @@ def test_identity_command_writes_in_place(tmp_path):
     txt = cfg.read_text()
     assert "organization: Provedor Y" in txt and "department: NOC Oeste" in txt and "report_header" not in txt
     assert "# comentário do topo" in txt and "keep_days: 90                 # mantém" in txt and "conn_timeout: 15" in txt
-    assert cfg.stat().st_ino == ino and oct(cfg.stat().st_mode)[-3:] == "640"       # mesmo arquivo: dono/ACL ficam
+    assert (cfg.stat().st_uid, cfg.stat().st_gid) == owner and oct(cfg.stat().st_mode)[-3:] == "640"       # ACL: test_atomicwrite.py
     assert list((tmp_path / "config").glob("settings.yaml.bak-*"))
     assert "Cabeçalho: Provedor Y · NOC Oeste" in r.stdout
     r = _cli("identity", cwd=tmp_path)

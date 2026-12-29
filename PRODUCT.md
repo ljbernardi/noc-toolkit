@@ -43,7 +43,7 @@ Um só kit para redes com vários fabricantes (Huawei, Juniper, Cisco, Datacom, 
 
 ## Brand Commitments
 
-- Nome: NOC Automation Toolkit (`noc-toolkit`), projeto de bernardi.inf.br.
+- Nome: NOC Automation Toolkit (`noc-toolkit`), projeto de bernardi.inf.br. Autor: Lucas José Bernardi (https://carreira.bernardi.inf.br/).
 - O código não traz marca de provedor. Nome, setor, logotipo, favicon e cor vêm da configuração (`general.*`).
 - Já existem os temas Padrão, Rosa, Roxo e Azul, cada um em claro e escuro, com escolha por usuário.
 - Voz: direta e operacional, dizendo o que houve e o que fazer.

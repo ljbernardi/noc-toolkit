@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import re
 import subprocess
+from contextlib import nullcontext
+from pathlib import Path
+
+from ..core.filelock import locked
 from ..core.i18n import gettext as _
 
 BEGIN = "# >>> noc-toolkit (painel web) — não edite entre estes marcadores >>>"
@@ -71,9 +75,12 @@ def replace_block(text: str, block: str | None, marks: tuple[str, str] = (BEGIN,
     return "\n".join(out) + "\n" if out else ""
 
 
-def install(block: str | None, marks: tuple[str, str] = (BEGIN, END)) -> str:
-    new = replace_block(read_crontab(), block, marks)
-    r = subprocess.run(["crontab", "-"], input=new, capture_output=True, text=True, timeout=20)
+def install(block: str | None, marks: tuple[str, str] = (BEGIN, END), lock_dir: Path | None = None) -> str:
+    """Troca o bloco no crontab. Com lock_dir (o painel usa state/locks), ler e gravar ficam sob a mesma trava: as
+    agendas e o backup automático gravados juntos não apagam a linha um do outro."""
+    with locked(Path(lock_dir) / "crontab") if lock_dir else nullcontext():
+        new = replace_block(read_crontab(), block, marks)
+        r = subprocess.run(["crontab", "-"], input=new, capture_output=True, text=True, timeout=20)
     if r.returncode != 0:
         raise RuntimeError((r.stderr or _("crontab - falhou")).strip())
     return new

@@ -16,6 +16,62 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - [x] Vínculo **pool → prefixo** IPv6 e domínios — feito na 0.20.0.
 - [x] Uso do **PD no executivo** com previsão de esgotamento — feito na 0.21.0.
 
+### Alterado
+- **Autor no rodapé dos relatórios e do painel PHP:** Lucas José Bernardi, com link, ao lado de bernardi.inf.br. Vale para
+  os relatórios novos; os já gravados não mudam.
+
+### Adicionado
+- **Painel por HTTP e HTTPS ao mesmo tempo:** `scripts/install_web.sh --tls-cert ARQ --tls-key ARQ --allow-http` (modelo
+  `web/nginx-web-dual.conf.example`), sem redirecionar e sem HSTS. Sem `--allow-http` nada muda: a porta 80 redireciona.
+
+### Corrigido
+- **Acesso por HTTPS identificado como HTTP:** o waitress 3 descartava o `X-Forwarded-Proto` do nginx. O painel mostrava
+  "Painel acessado sem HTTPS", o cookie ficava sem `Secure` e o HSTS não era enviado. Os `X-Forwarded-*` continuam aceitos
+  só do loopback ou de `web.trusted_proxies`. Quem usa HTTPS entra de novo uma vez.
+- **Login por HTTP depois de entrar por HTTPS** no mesmo endereço: cada protocolo tem o seu cookie de sessão.
+- **`install_web.sh`:** oferece remover link quebrado em `sites-enabled` (impedia o nginx de subir), mostra o erro do
+  `nginx -t`, inicia o nginx se estiver parado e informa o endereço com `https://` quando há certificado.
+- **Release:** os modelos do nginx com HTTPS faltavam no `arquivos.tar.gz`.
+
+---
+
+## [1.21.0] - 2026-12-28
+
+### Adicionado
+- **Tela Sobre no painel** (`/sobre`, link no rodapé): versão, autor (Lucas José Bernardi), licença e código-fonte. O autor também
+  entra nos metadados do pacote e no README.
+- **Licença Apache-2.0:** arquivos `LICENSE` e `NOTICE`, incluídos no `.whl` e no `arquivos.tar.gz` da release. As fontes
+  do pacote continuam na SIL Open Font License.
+
+---
+
+## [1.20.2] - 2026-12-28
+
+### Corrigido
+- **Limite de coletas simultâneas do painel:** dois pedidos ao mesmo tempo podiam passar das 2 coletas. Checar e reservar
+  a vaga agora é uma operação só, que vale também entre processos.
+- **Coleta do painel que falha ao iniciar** (sem processo, disco cheio): o log é fechado, o processo é encerrado, nada fica
+  pela metade e o painel mostra o motivo. Antes o painel dava erro interno, e a coleta podia rodar sem aparecer na lista.
+- **Alterações simultâneas em arquivos compartilhados não se perdem mais.** Trava entre processos cobrindo ler, alterar e
+  gravar em: usuários do painel, inventário, `settings.yaml`, agendas, histórico das coletas, cache do `bng`,
+  `known_hosts`, log das agendas e crontab. Na auditoria, dois registros simultâneos podiam quebrar a corrente de hashes.
+- **Leitura durante a gravação:** inventário, `settings.yaml` e agendas eram regravados no próprio arquivo, e uma coleta no
+  mesmo instante podia ler uma parte. Agora o arquivo é trocado de uma vez, com o mesmo dono, permissão e ACL.
+- **F5: nenhuma preferência alterada no equipamento.** Driver próprio no lugar do `modify cli preference` do Netmiko, que
+  mudava a paginação na conta do usuário. A paginação é respondida na leitura, e a conta não precisa mais de acesso ao
+  bash. **Precisa ser validado em equipamento real.**
+
+### Compatibilidade
+- **Painel PHP (modo A) no PHP 8.5 e superiores:** testado no 8.5 e no 8.6, que entram na CI. O exemplo do nginx e o
+  `install_panel.sh` usam `/run/php/php-fpm.sock`, que acompanha a versão instalada, em vez do socket de uma versão. O
+  `check_panel.sh` mostra para qual versão ele aponta. Site já existente não é alterado: troque o `fastcgi_pass` (README).
+- *Gerar PDF* e *Gerar relatório executivo* não param mais por função descontinuada numa versão nova do PHP: o aviso vai
+  só para o log do PHP-FPM.
+
+### Segurança
+- **Allowlist como fonte única dos comandos:** o `compare configuration` passa a ser uma exceção declarada, aceita só em
+  Huawei VRP. Os comandos que preparam a sessão têm lista fechada por plataforma, e um teste confere os que o Netmiko envia.
+
 ---
 
 ## [1.20.1] - 2026-12-24

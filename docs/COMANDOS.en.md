@@ -49,7 +49,8 @@ noc-toolkit [global options] <command> [command options] [filters]
 "Read-only" is enforced in the code: before sending, each command must be `show`/`display`/`dir` or
 `compare configuration`, with at most two filter pipes (`include`, `exclude`, `section`, `no-more`, `display
 xml/json/set`...). A command with `;` or any control character (`\r`, line break, tab, Ctrl-C) is blocked
-and never reaches the device.
+and never reaches the device. `compare configuration` is the only exception and is valid only on Huawei VRP. The commands
+that prepare the session (turning paging off, `enable`, A10 partition) also come from a closed list per platform.
 
 | Command | What it does | Connects to devices? | Changes files? |
 |---|---|---|---|
@@ -1572,7 +1573,7 @@ noc-toolkit cgnat [filters] [-C CHECK ...] [-w N] [-o DIR] [--json] [--include-r
 | Hillstone SG / X-Series (StoneOS) | `hillstone` (alias `stoneos`) | `hillstone_stoneos` |
 | F5 BIG-IP with CGNAT | `f5` (aliases `bigip`, `big-ip`) | `f5_tmsh` |
 
-The SRX also receives the modules that already handle Juniper (`bgp`, `ospf-mpls`, `system`, `environment`). A10, Hillstone and F5 only receive `cgnat`. On F5, the user must land in `tmsh` (or have the `tmsh` shell as default).
+The SRX also receives the modules that already handle Juniper (`bgp`, `ospf-mpls`, `system`, `environment`). A10, Hillstone and F5 only receive `cgnat`. On F5, the user can land directly in `tmsh` or in bash (the toolkit enters with `tmsh -q`). Paging is answered while reading: no preference (`modify cli preference`) is changed on the account.
 
 **A10:** after login, the own driver (`A10AcosSSH`) enters privileged mode with `enable` and answers a **blank** password (ACOS default), required for the `show` commands. If the device requires an enable password, set it in the credential profile with `enable_password_env: NOC_A10_ENABLE_PASSWORD` (variable in `.env`) or `enable_password: login` (the same as the login); without that — or with the variable missing/empty — enable is sent **blank**. With command authorization through TACACS, the A10 may refuse the first request ("% Command authorization failed"): the driver waits up to 40 s and tries `enable` up to 3 times; a `show` refused that way is repeated once. If TACACS always refuses, the report says "command not authorized (TACACS)": allow `enable` and the `show` commands for the toolkit user. The A10 accepts the password only through *keyboard-interactive* and **discards the first authentication request of each connection** (takes ~15 s and refuses, any method). So, on A10s, the toolkit does what the terminal's `ssh` does: sends the `none` request first (only asks for the accepted methods), then keyboard-interactive, and waits up to 30 s for authentication. On other platforms, keyboard-interactive only kicks in if the password is refused. `ssh.keyboard_interactive: first` applies the A10 order to all; `false` turns it off.
 
@@ -2096,7 +2097,7 @@ Steps to turn SHA-1 off: `noc-toolkit ssh-sha1`; in the panel, check the listed 
 
 Shows or writes `general.organization` (provider), `general.department` (department), `general.logo` and
 `general.favicon` in `config/settings.yaml`. The "Provider · Department" text and the logo go at the top of every report, of the PDFs generated
-from them and of the web panel. It writes **in the file itself** (keeps comments, owner, group and the ACL the panel uses
+from them and of the web panel. It writes atomically (keeps comments, owner, group and the ACL the panel uses
 to read it) and creates `settings.yaml.bak-<date>`. Changing the department removes the old `report_header`.
 
 ```bash
@@ -2326,7 +2327,9 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
   `sessoes-encerradas`). When updating to 1.4.0 everyone logs in again once. **HTTPS:** `web.cookie_secure: auto`
   (default) marks the cookie as `Secure` when the access arrives over HTTPS and the panel sends `Strict-Transport-Security`
   (`web.hsts`); without HTTPS, administrators see a warning (`web.http_notice`). nginx site with HTTPS:
-  `scripts/install_web.sh --tls-cert FILE --tls-key FILE` or `web/nginx-web-https.conf.example`.
+  `scripts/install_web.sh --tls-cert FILE --tls-key FILE` or `web/nginx-web-https.conf.example`. To serve HTTP and HTTPS at
+  the same time, add `--allow-http` (`web/nginx-web-dual.conf.example`): the panel identifies each access, and HSTS is
+  not sent.
 - **Hardening (1.5.0):**
   - **Reports opened through the panel** use a CSP without `'unsafe-inline'`: only the toolkit templates' `<script>` run,
     authorized by SHA-256 (`noc_toolkit/web/report_script_hashes.txt` keeps those of previous versions, so old
@@ -2339,6 +2342,12 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
   - **PDF as root is refused** (Chromium only opens as root without the sandbox): run the panel/CLI with the installation
     user, or `general.pdf_allow_root: true` at your own risk.
   - `.env` written with a lock and atomically (new file + rename, same owner and 600).
+  - Panel users, inventory, settings, schedules, history, `known_hosts`, audit log and crontab are also changed under a
+    lock between processes: panel, collections, cron and CLI running together do not erase each other's changes. The
+    `.<name>.lock` files next to them are empty and are not included in the backup.
+  - Inventory, settings and schedules are swapped at once, with the same owner, permission and ACL: whoever reads during a
+    write sees the old file or the new one, whole. If the access cannot be kept (e.g. a file owned by someone else), the
+    write is done on the file itself.
   - Locks of the schedules, the automatic backup and the restore test in `state/locks/` (before in `/tmp`, where
     another server user could hold the lock); the PHP panel uses its own temporary folder (0700).
   - **SSH algorithms with SHA-1** (kex `diffie-hellman-group1/14-sha1`, `group-exchange-sha1`, host key/signature
@@ -2594,7 +2603,7 @@ noc-toolkit restore FILE.tar.gz -y                   # no question (scripts)
 - The file has a `MANIFEST.json` with the SHA-256 of each file. The restore **checks everything before writing**
   (refuses absolute paths, `..`, links and anything outside the folders above) and **first makes a backup of the current
   state** (`..._antes-da-restauracao.tar.gz`).
-- Existing files are rewritten in place (keep owner and ACL); new `.env` and `state/` files get 600.
+- Existing files are swapped atomically (keep owner and ACL); new `.env` and `state/` files get 600.
 - **`web/config.php`** is PHP code (the PHP panel does `require` on it): it is only restored with `--with-php-config` (CLI) or
   with the **Also restore web/config.php** option checked (panel, server backup or by file). From the external
   server, never.
@@ -3057,7 +3066,7 @@ The tool looks for `config/settings.yaml` and `inventory/devices.yaml` starting 
 
 `main` only accepts changes through a **pull request with green CI** (the "CI ok" check, which only passes if the tests
 pass on all Python versions **and** the panel and scripts pass on the PHP/bash of Debian 12 and 13 — the
-`panel-debian` job, in a container, with Debian's `php-cli` without extra extensions, as on the servers). A direct push to `main` is refused, even for administrators.
+`panel-debian` job, in a container, with Debian's `php-cli` without extra extensions, as on the servers — and on PHP 8.5 and 8.6, the `panel-php` job). A direct push to `main` is refused, even for administrators.
 
 ```bash
 git switch -c my-change

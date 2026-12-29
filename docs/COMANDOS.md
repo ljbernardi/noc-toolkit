@@ -49,7 +49,8 @@ noc-toolkit [opções globais] <comando> [opções do comando] [filtros]
 "Só leitura" é garantido no código: antes de enviar, cada comando precisa ser `show`/`display`/`dir` ou
 `compare configuration`, com no máximo dois pipes de filtro (`include`, `exclude`, `section`, `no-more`, `display
 xml/json/set`...). Comando com `;` ou qualquer caractere de controle (`\r`, quebra de linha, tab, Ctrl-C) é bloqueado
-e não chega ao equipamento.
+e não chega ao equipamento. O `compare configuration` é a única exceção e só vale em Huawei VRP. Os comandos que preparam
+a sessão (desligar a paginação, `enable`, partição do A10) também saem de uma lista fechada por plataforma.
 
 | Comando | O que faz | Conecta nos equipamentos? | Altera arquivos? |
 |---|---|---|---|
@@ -1571,7 +1572,7 @@ noc-toolkit cgnat [filtros] [-C CHECK ...] [-w N] [-o DIR] [--json] [--include-r
 | Hillstone SG / X-Series (StoneOS) | `hillstone` (alias `stoneos`) | `hillstone_stoneos` |
 | F5 BIG-IP com CGNAT | `f5` (aliases `bigip`, `big-ip`) | `f5_tmsh` |
 
-O SRX também passa a receber os módulos que já atendem Juniper (`bgp`, `ospf-mpls`, `system`, `environment`). A10, Hillstone e F5 só recebem o `cgnat`. No F5, o usuário precisa cair no `tmsh` (ou ter o shell `tmsh` como padrão).
+O SRX também passa a receber os módulos que já atendem Juniper (`bgp`, `ospf-mpls`, `system`, `environment`). A10, Hillstone e F5 só recebem o `cgnat`. No F5, o usuário pode cair direto no `tmsh` ou no bash (o toolkit entra com `tmsh -q`). A paginação é respondida durante a leitura: nenhuma preferência (`modify cli preference`) é alterada na conta.
 
 **A10:** depois do login, o driver próprio (`A10AcosSSH`) entra no modo privilegiado com `enable` e responde a senha **em branco** (padrão do ACOS), necessário para os comandos `show`. Se o equipamento exigir senha de enable, informe-a no perfil de credencial com `enable_password_env: NOC_A10_ENABLE_PASSWORD` (variável no `.env`) ou `enable_password: login` (a mesma do login); sem isso — ou com a variável ausente/vazia — o enable é enviado **em branco**. Com autorização de comandos por TACACS, o A10 pode recusar o primeiro pedido ("% Command authorization failed"): o driver espera até 40 s e tenta o `enable` até 3 vezes; um `show` recusado dessa forma é repetido uma vez. Se o TACACS recusar sempre, o relatório avisa "comando não autorizado (TACACS)": libere `enable` e os `show` para o usuário do toolkit. O A10 aceita a senha só por *keyboard-interactive* e **descarta o primeiro pedido de autenticação de cada conexão** (leva ~15 s e recusa, qualquer método). Por isso, nos A10, o toolkit faz como o `ssh` do terminal: manda primeiro o pedido `none` (só pergunta os métodos aceitos), depois keyboard-interactive, e espera até 30 s pela autenticação. Nas outras plataformas, keyboard-interactive só entra se a senha for recusada. `ssh.keyboard_interactive: first` aplica a ordem do A10 a todos; `false` desliga.
 
@@ -2095,7 +2096,7 @@ Roteiro para desligar o SHA-1: `noc-toolkit ssh-sha1`; no painel, marcar os list
 
 Mostra ou grava `general.organization` (provedor), `general.department` (setor), `general.logo` e
 `general.favicon` no `config/settings.yaml`. O texto "Provedor · Setor" e o logotipo vão no topo de todos os relatórios, nos PDFs gerados a
-partir deles e no painel web. Grava **no próprio arquivo** (mantém comentários, dono, grupo e a ACL que o painel usa
+partir deles e no painel web. Grava de forma atômica (mantém comentários, dono, grupo e a ACL que o painel usa
 para ler) e cria `settings.yaml.bak-<data>`. Alterar o setor remove o `report_header` antigo.
 
 ```bash
@@ -2326,7 +2327,9 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
   `sessoes-encerradas`). Ao atualizar para a 1.4.0 todos entram de novo uma vez. **HTTPS:** `web.cookie_secure: auto`
   (padrão) marca o cookie como `Secure` quando o acesso chega por HTTPS e o painel manda `Strict-Transport-Security`
   (`web.hsts`); sem HTTPS, administradores veem um aviso (`web.http_notice`). Site do nginx com HTTPS:
-  `scripts/install_web.sh --tls-cert ARQ --tls-key ARQ` ou `web/nginx-web-https.conf.example`.
+  `scripts/install_web.sh --tls-cert ARQ --tls-key ARQ` ou `web/nginx-web-https.conf.example`. Para atender HTTP e HTTPS ao
+  mesmo tempo, acrescente `--allow-http` (`web/nginx-web-dual.conf.example`): o painel identifica cada acesso, e o HSTS
+  não é enviado.
 - **Endurecimento (1.5.0):**
   - **Relatórios abertos pelo painel** usam CSP sem `'unsafe-inline'`: só rodam os `<script>` dos modelos do toolkit,
     autorizados pelo SHA-256 (`noc_toolkit/web/report_script_hashes.txt` guarda os de versões anteriores, para os
@@ -2339,6 +2342,12 @@ sudo ln -s /etc/nginx/sites-available/noc-toolkit-web /etc/nginx/sites-enabled/ 
   - **PDF como root é recusado** (o Chromium só abre como root sem sandbox): rode o painel/CLI com o usuário da
     instalação, ou `general.pdf_allow_root: true` por sua conta.
   - `.env` gravado com lock e de forma atômica (arquivo novo + rename, mesmo dono e 600).
+  - Usuários do painel, inventário, settings, agendas, histórico, `known_hosts`, auditoria e crontab também são alterados
+    sob lock entre processos: painel, coletas, cron e CLI ao mesmo tempo não apagam a alteração um do outro. Os arquivos
+    `.<nome>.lock` ao lado deles são vazios e não vão no backup.
+  - Inventário, settings e agendas são trocados de uma vez, com o mesmo dono, permissão e ACL: quem lê durante a gravação vê
+    o arquivo antigo ou o novo, inteiro. Se não der para manter os acessos (ex.: arquivo de outro dono), a gravação é
+    feita no próprio arquivo.
   - Locks das agendas, do backup automático e do teste de restauração em `state/locks/` (antes em `/tmp`, onde
     outro usuário do servidor podia segurar o lock); o painel PHP usa uma pasta temporária própria (0700).
   - **Algoritmos SSH com SHA-1** (kex `diffie-hellman-group1/14-sha1`, `group-exchange-sha1`, host key/assinatura
@@ -3058,7 +3067,7 @@ variáveis `NOC_TOOLKIT_SETTINGS` e `NOC_TOOLKIT_INVENTORY`), por isso rode de `
 
 O `main` só aceita alterações por **pull request com o CI verde** (verificação "CI ok", que só passa se os testes
 passarem em todas as versões do Python **e** o painel e os scripts passarem no PHP/bash do Debian 12 e 13 — job
-`panel-debian`, em contêiner, com o `php-cli` do Debian sem extensões extras, como nos servidores). Push direto no `main` é recusado, inclusive para administradores.
+`panel-debian`, em contêiner, com o `php-cli` do Debian sem extensões extras, como nos servidores — e do PHP 8.5 e 8.6, job `panel-php`). Push direto no `main` é recusado, inclusive para administradores.
 
 ```bash
 git switch -c minha-alteracao
