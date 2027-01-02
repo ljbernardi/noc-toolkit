@@ -8,7 +8,8 @@ from types import SimpleNamespace
 import paramiko
 import pytest
 
-from noc_toolkit.cli import build_parser, cmd_check_config
+from noc_toolkit.commands.config import cmd_check_config
+from noc_toolkit.commands.parser import build_parser
 from noc_toolkit.core import sshinfo
 from noc_toolkit.core.models import Device, RunResult
 from noc_toolkit.core.runner import run_device

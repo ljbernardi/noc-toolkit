@@ -919,7 +919,9 @@ noc-toolkit/
 ├── CHANGELOG.md
 ├── docs/ARQUITETURA.md · docs/COMANDOS.md · docs/COMANDOS.en.md
 ├── noc_toolkit/
-│   ├── cli.py
+│   ├── cli.py         reads the command line and calls the command
+│   ├── commands/      one file per subject: collect, reports, inventory, ssh, config, schedule, backup, web
+│   ├── web/           panel with login (screens in web/routes/)
 │   ├── core/          settings, inventory, credentials, connection, drivers, runner, report, history,
 │   │                  executive (outage report), yamledit (inventory editing), i18n (languages), models
 │   ├── i18n/          translation catalogs (en.json); the source text is Portuguese

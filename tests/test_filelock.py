@@ -104,6 +104,7 @@ def test_history_keeps_every_collection(tmp_path):
 
 def test_cli_holds_history_lock_from_load_to_save(tmp_path, monkeypatch):
     from noc_toolkit import cli
+    from noc_toolkit.commands import collect
     from noc_toolkit.core.history import HistoryStore
     held = []
     real_init, real_save = HistoryStore.__init__, HistoryStore.save
@@ -123,14 +124,14 @@ def test_cli_holds_history_lock_from_load_to_save(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "settings.yaml").write_text("{}\n")
-    module = cli.REGISTRY["bgp"]
+    module = collect.REGISTRY["bgp"]
     devices, _outputs = module.demo()[:2]
     from noc_toolkit.core.models import RunResult
     import datetime as dt
-    monkeypatch.setattr(cli, "load_inventory", lambda *_: list(devices))
-    monkeypatch.setattr(cli, "resolve_credential", lambda *a, **k: type("C", (), {"source": "teste"})())
+    monkeypatch.setattr(collect, "load_inventory", lambda *_: list(devices))
+    monkeypatch.setattr(collect, "resolve_credential", lambda *a, **k: type("C", (), {"source": "teste"})())
     now = dt.datetime.now()
-    monkeypatch.setattr(cli, "run_module", lambda m, devs, *a, **k: RunResult(module="bgp", title="BGP", results=[],
+    monkeypatch.setattr(collect, "run_module", lambda m, devs, *a, **k: RunResult(module="bgp", title="BGP", results=[],
                                                                             started_at=now, finished_at=now))
     cli.main(["bgp", "-q"])
     assert held == [True, True]

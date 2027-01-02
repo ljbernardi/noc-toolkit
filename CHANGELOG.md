@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.28.2] - 2027-01-02
+
+### Interno
+- **Linha de comando dividida por assunto:** o `cli.py`, que tinha 2.324 linhas, virou um arquivo por grupo de comandos em `noc_toolkit/commands/`.
+  Nada muda para quem usa: comandos, opções, mensagens, códigos de saída e arquivos gravados são os mesmos. Como está organizado:
+  `docs/ARQUITETURA.md`.
+
+---
+
 ## [1.28.1] - 2027-01-02
 
 ### Interno

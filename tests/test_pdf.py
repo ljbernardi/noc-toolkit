@@ -55,6 +55,7 @@ def test_browser_failure(monkeypatch, tmp_path):
 
 def test_module_pdf_option(monkeypatch, tmp_path):
     from noc_toolkit import cli
+    from noc_toolkit.commands.common import EXIT_CRITICAL, EXIT_ERROR  # noqa: F401
     p = cli.build_parser()
     for m in ("bgp", "bng", "environment", "system", "ospf-mpls", "gpon", "cgnat"):
         assert p.parse_args([m, "--pdf"]).pdf is True
@@ -71,7 +72,7 @@ def test_module_pdf_option(monkeypatch, tmp_path):
     assert rc in (0, 1, 2) and made and made[0].suffix == ".pdf" and made[0].with_suffix(".html").exists()
     # falha no PDF: o relatório HTML continua; código de erro só se não houver problema mais grave
     monkeypatch.setattr(pdf, "html_to_pdf", lambda *a, **k: (_ for _ in ()).throw(pdf.PdfError("sem chromium")))
-    assert cli.main(["system", "--demo", "--pdf", "-q", "-o", str(tmp_path)]) == cli.EXIT_CRITICAL
+    assert cli.main(["system", "--demo", "--pdf", "-q", "-o", str(tmp_path)]) == EXIT_CRITICAL
 
     made.clear()
     seen = {}
@@ -111,6 +112,7 @@ def test_safe_pdf_name_and_title(monkeypatch, tmp_path):
             pdf.safe_pdf_name(bad)
     assert "Chamado &amp; X" in pdf.title_banner("Chamado & X")
     from noc_toolkit import cli
+    from noc_toolkit.commands.common import EXIT_CRITICAL, EXIT_ERROR  # noqa: F401
     seen = {}
 
     def fake(html, path, settings, timeout=120, only_problems=False, title=None):
@@ -121,7 +123,7 @@ def test_safe_pdf_name_and_title(monkeypatch, tmp_path):
     monkeypatch.setattr(pdf, "html_to_pdf", fake)
     cli.main(["bgp", "--demo", "-q", "--pdf-title", "Chamado 9: Op/X", "-o", str(tmp_path)])
     assert seen["title"] == "Chamado 9 OpX"
-    assert cli.main(["executive-report", "--demo", "--pdf-title", "CON", "-o", str(tmp_path)]) == cli.EXIT_ERROR
+    assert cli.main(["executive-report", "--demo", "--pdf-title", "CON", "-o", str(tmp_path)]) == EXIT_ERROR
 
 
 def test_refuses_as_root(monkeypatch, tmp_path):
