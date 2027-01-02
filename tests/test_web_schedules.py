@@ -1,7 +1,5 @@
 """Painel web — coletas pelo painel, agendas e crontab."""
-import os
 import time
-from pathlib import Path
 
 import pytest
 

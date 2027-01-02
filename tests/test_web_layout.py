@@ -1,5 +1,4 @@
 """Painel web — o que aparece em toda tela: menu no celular, manual e Sobre."""
-import re
 from pathlib import Path
 
 import pytest

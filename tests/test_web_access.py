@@ -6,7 +6,6 @@ import pytest
 pytest.importorskip("flask")
 
 from noc_toolkit.web import auth  # noqa: E402
-from noc_toolkit.web.app import create_app  # noqa: E402
 from webfake import ADMIN_PW, READ_PW, inst, login, post, tok  # noqa: E402,F401
 
 

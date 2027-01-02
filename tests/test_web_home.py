@@ -1,6 +1,4 @@
 """Painel web — Início e totais."""
-import os
-import time
 
 import pytest
 
