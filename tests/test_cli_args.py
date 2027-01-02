@@ -1,6 +1,6 @@
 import pytest
 
-from noc_toolkit.cli import build_parser
+from noc_toolkit.commands.parser import build_parser
 
 
 @pytest.mark.parametrize("argv", [

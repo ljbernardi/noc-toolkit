@@ -914,7 +914,9 @@ noc-toolkit/
 ├── CHANGELOG.md
 ├── docs/ARQUITETURA.md · docs/COMANDOS.md · docs/COMANDOS.en.md
 ├── noc_toolkit/
-│   ├── cli.py
+│   ├── cli.py         lê a linha de comando e chama o comando
+│   ├── commands/      um arquivo por assunto: collect, reports, inventory, ssh, config, schedule, backup, web
+│   ├── web/           painel com login (telas em web/routes/)
 │   ├── core/          settings, inventory, credentials, connection, drivers, runner, report, history,
 │   │                  executive (relatório de quedas), yamledit (edição do inventário), models
 │   ├── modules/

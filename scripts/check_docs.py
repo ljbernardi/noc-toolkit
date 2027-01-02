@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from noc_toolkit.cli import build_parser  # noqa: E402
+from noc_toolkit.commands.parser import build_parser  # noqa: E402
 
 IGNORED_OPTIONS = {"-h", "--help"}
 

@@ -316,7 +316,7 @@ def test_history_skips_unreachable(tmp_path):
 
 
 def test_demo_full_scenario():
-    from noc_toolkit.cli import _demo_session_factory
+    from noc_toolkit.commands.common import _demo_session_factory
     from noc_toolkit.core.credentials import Credential
     from noc_toolkit.core.runner import run_module
     from noc_toolkit.core.settings import load_settings

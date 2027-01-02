@@ -49,7 +49,7 @@ def test_evpn_formats():
 
 
 def _demo_data(name):
-    from noc_toolkit.cli import _demo_session_factory
+    from noc_toolkit.commands.common import _demo_session_factory
     from noc_toolkit.core.credentials import Credential
     from noc_toolkit.core.runner import run_module
     from noc_toolkit.core.settings import load_settings

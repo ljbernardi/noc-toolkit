@@ -177,7 +177,7 @@ def test_commands_override_and_platforms():
 
 
 def test_demo_end_to_end():
-    from noc_toolkit.cli import _demo_session_factory
+    from noc_toolkit.commands.common import _demo_session_factory
     from noc_toolkit.core.credentials import Credential
     from noc_toolkit.core.runner import run_module
     from noc_toolkit.core.settings import load_settings

@@ -13,7 +13,7 @@
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ CLI  (noc_toolkit/cli.py)                                                │
+│ CLI  (noc_toolkit/cli.py e noc_toolkit/commands/)                        │
 │  bgp | bgp-discover | ospf-mpls | ospf-mpls-discover | system | environ. │
 │  gpon | bng | cgnat                                                      │
 │  executive-report | list-modules | check-config | keyring-set            │
@@ -64,6 +64,12 @@
    Falha em um equipamento vira uma ocorrência CRÍTICA e nunca interrompe os demais.
 5. **Report** renderiza o HTML com autoescape (a saída de equipamento nunca é interpretada como HTML) e grava com permissão `640`.
 6. **Código de saída**: `0` OK · `1` alerta · `2` crítico · `3` erro de execução/configuração.
+
+## Linha de comando (`cli.py`, `commands/`)
+
+`cli.py` tem só o `main`: define o idioma, lê as opções, carrega o `.env` e o log e chama o comando. Cada comando fica em `commands/`, no arquivo do assunto, e as opções e a ajuda de todos ficam em `commands/parser.py`. `commands/common.py` tem os códigos de saída, os caminhos, os filtros e a sessão simulada do `--demo`.
+
+Comando novo: a função `cmd_...` no arquivo do assunto, as opções em `parser.py`, a chamada no `main` e a documentação em `docs/COMANDOS.md` e `docs/COMANDOS.en.md`. `tests/test_cli_commands.py` reprova comando que está na ajuda e não no `main`.
 
 ## Contrato de um módulo (`modules/base.py`)
 
