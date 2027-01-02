@@ -2924,7 +2924,7 @@ follow the server's time zone; run `crontab` from inside the toolkit folder and 
 
 Screen texts go through `_("texto em português")` (Python and screens), `_s(...)` (attributes and plain texts in
 screens), `N_("...")` (constants translated at display time) and `_t('...')` (panel scripts). The PHP panel uses
-`t('...')` and the constants block between `// i18n:begin` and `// i18n:end` in `web/index.php`; the help of the
+`t('...')` and the constants block between `// i18n:begin` and `// i18n:end` in `web/panel_text.php`; the help of the
 options in Settings → System comes from the comments of `config/settings.example.yaml`. The catalog of each
 language (`noc_toolkit/i18n/<code>.json`) maps the Portuguese text to the translation, and `i18n_check.py` collects all of these sources.
 

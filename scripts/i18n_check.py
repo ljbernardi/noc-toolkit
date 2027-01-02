@@ -67,13 +67,17 @@ def from_js() -> dict[str, str]:
 def from_php() -> dict[str, str]:
     """Painel PHP (modo A): t('...') e os textos das constantes entre // i18n:begin e // i18n:end."""
     out: dict[str, str] = {}
-    f = ROOT / "web" / "index.php"
-    if not f.is_file():
-        return out
-    src = f.read_text(encoding="utf-8")
+    for f in (ROOT / "web" / "index.php", *sorted((ROOT / "web").glob("panel_*.php"))):
+        if f.is_file():
+            _php_file(f, out)
+    return out
+
+
+def _php_file(f: Path, out: dict[str, str]) -> None:
+    src, name = f.read_text(encoding="utf-8"), "web/" + f.name
     unq = lambda m: m.replace("\\'", "'").replace("\\\\", "\\")
     for m in re.finditer(r"(?<![A-Za-z0-9_])t\('((?:[^'\\]|\\.)*)'", src):
-        out.setdefault(unq(m.group(1)), "web/index.php")
+        out.setdefault(unq(m.group(1)), name)
     blk = re.search(r"// i18n:begin(.*?)// i18n:end", src, re.S)
     if blk:
         body = re.sub(r"//[^\n]*", "", blk.group(1))
@@ -82,10 +86,9 @@ def from_php() -> dict[str, str]:
                 continue                          # chave do array
             v = unq(m.group(1))
             if re.search(r"[A-Za-zÀ-ÿ]{2,}", v) and not re.fullmatch(r"[a-z_\-]+|[A-Z]+|[0-9.]+", v):
-                out.setdefault(v, "web/index.php (constantes)")
+                out.setdefault(v, name + " (constantes)")
             elif v in ("dom", "seg", "ter", "qua", "qui", "sex", "sáb", "CRÍTICO", "ALERTA", "RELATÓRIO", "INFO"):
-                out.setdefault(v, "web/index.php (constantes)")
-    return out
+                out.setdefault(v, name + " (constantes)")
 
 
 def from_settings_help() -> dict[str, str]:

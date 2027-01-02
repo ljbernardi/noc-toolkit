@@ -18,6 +18,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.28.3] - 2027-01-02
+
+### Interno
+- **Painel PHP (modo A) dividido por assunto:** o `web/index.php`, que tinha 1.437 linhas, ficou com a configuração e a escolha do que responder;
+  o resto está em `web/panel_*.php`, na mesma pasta. As páginas, os endereços e o `web/config.php` são os mesmos. O `update.sh` e o
+  `git pull` já trazem os arquivos novos. **Quem copia só o `index.php` para outro servidor** precisa copiar também os `panel_*.php`;
+  se faltar algum, o painel diz qual.
+- **`check_panel.sh`** confere se os arquivos do painel estão completos e legíveis para o PHP-FPM.
+- **Testes do painel com login** divididos por tela (`tests/test_web_<assunto>.py`).
+
+---
+
 ## [1.28.2] - 2027-01-02
 
 ### Interno

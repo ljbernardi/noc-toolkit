@@ -2925,7 +2925,7 @@ seguem o fuso do servidor; rode o `crontab` de dentro da pasta do toolkit e com 
 
 Textos de tela passam por `_("texto em português")` (Python e telas), `_s(...)` (atributos e textos simples nas
 telas), `N_("...")` (constantes traduzidas na hora de exibir) e `_t('...')` (scripts do painel). O painel PHP usa
-`t('...')` e o bloco de constantes entre `// i18n:begin` e `// i18n:end` no `web/index.php`; a ajuda das opções em
+`t('...')` e o bloco de constantes entre `// i18n:begin` e `// i18n:end` no `web/panel_text.php`; a ajuda das opções em
 Configurações → Sistema vem dos comentários do `config/settings.example.yaml`. O catálogo de cada
 idioma (`noc_toolkit/i18n/<código>.json`) mapeia o texto em português para a tradução, e o `i18n_check.py` recolhe todas essas fontes.
 

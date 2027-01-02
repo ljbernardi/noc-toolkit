@@ -8,7 +8,7 @@ from noc_toolkit.core.settings import _VARS, COLOR_THEMES, _hex_rgb, _lum
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {"panel": ROOT / "noc_toolkit/web/templates/base.html", "report": ROOT / "noc_toolkit/templates/base.html",
-         "php": ROOT / "web/index.php"}
+         "php": ROOT / "web/panel_style.php"}
 SEVERITIES = {"panel": ("ok", "info", "warn", "crit"), "report": ("ok", "info", "warning", "critical"),
               "php": ("ok", "info", "warning", "critical")}
 

@@ -21,7 +21,7 @@ def setup(tmp: Path) -> tuple[Path, dict]:
     (inst / "web").mkdir(parents=True)
     (inst / "scripts").mkdir()
     for f in ("web/index.php", "web/config.example.php", "web/nginx.conf.example", "scripts/check_panel.sh",
-              "scripts/install_panel.sh"):
+              "scripts/install_panel.sh", *(f"web/{p.name}" for p in (ROOT / "web").glob("panel_*.php"))):
         shutil.copy2(ROOT / f, inst / f)
     (inst / "state").mkdir()
     (inst / "state" / "events.jsonl").write_text("{}\n")

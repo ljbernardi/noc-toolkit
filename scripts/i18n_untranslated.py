@@ -265,8 +265,9 @@ def scan() -> dict[str, list[tuple[int, str]]]:
     for f in sorted([*(PKG / "web" / "templates").glob("*.html"), *(PKG / "templates").glob("*.html")]):
         if found := scan_template(f):
             res[str(f.relative_to(ROOT))] = found
-    if found := scan_php(ROOT / "web" / "index.php"):
-        res["web/index.php"] = found
+    for f in (ROOT / "web" / "index.php", *sorted((ROOT / "web").glob("panel_*.php"))):
+        if found := scan_php(f):
+            res[str(f.relative_to(ROOT))] = found
     return res
 
 

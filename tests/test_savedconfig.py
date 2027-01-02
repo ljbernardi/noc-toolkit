@@ -188,7 +188,7 @@ def test_unsaved_report_name_known_to_panel_and_cleanup():
     from pathlib import Path
     from noc_toolkit.core import cleanup
     assert cleanup._NAME.match("config-nao-salva_health_20261209_150000_DEMO.html")
-    php = (Path(__file__).resolve().parent.parent / "web" / "index.php").read_text(encoding="utf-8")
+    php = (Path(__file__).resolve().parent.parent / "web" / "panel_text.php").read_text(encoding="utf-8")
     assert "'config-nao-salva' => 'Configuração não salva (Huawei)'" in php
 
 

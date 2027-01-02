@@ -215,7 +215,7 @@ Atalho: `sudo scripts/install_panel.sh -n <nome-do-painel>` faz todos os passos 
 
 O `scripts/check_panel.sh` aponta, uma linha por item (OK / AVISO / ERRO), o que falta para o painel: `proc_open` bloqueado em `disable_functions` (sem "Gerar PDF"), `open_basedir`, Chromium ausente ou que não abre como `www-data`, pasta de relatórios sem leitura/setgid para o PHP-FPM, `web/config.php`, o site do nginx (sem site, mostra o `sed` que gera um a partir do `nginx.conf.example` com a pasta da instalação e a versão do PHP-FPM instalada) e o `fastcgi_pass` apontando para um socket que não existe ou para outra versão do PHP (mostra a linha certa). No Ubuntu, o `/usr/bin/chromium-browser` só chama o Chromium **snap**, que não roda como `www-data` ("cannot track application process"): o script reconhece e mostra como instalar o Google Chrome `.deb`; o painel e o `--pdf` escolhem sozinhos o navegador `.deb` antes do snap. Para o botão **Gerar relatório executivo**: se o `noc-toolkit` é encontrado, se o `www-data` lê `state/events.jsonl` e `config/settings.yaml` (quando falha, mostra o **diagnóstico**: o `namei -l` do caminho e a pasta que bloqueia a passagem, o `getfacl` do arquivo — entrada do `www-data` ausente ou **máscara zerada** por um `chmod` depois do `setfacl` —, sistema de arquivos montado sem ACL, e o comando que resolve, inclusive pelo grupo com `general.state_group`) e se grava na pasta de relatórios; como root, **gera um executivo de verdade como `www-data`** (`--days 1`, num temporário apagado em seguida) e mostra os avisos dessa execução — os esperados (o `www-data` não lê o `.env` nem grava o log em arquivo) aparecem como `OK`. Rode como root para os testes como `www-data`; o `update.sh` roda ele sozinho no fim. Em instalação por `git clone`, rode depois do `git pull`.
 
-O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>.html`. Qualquer outro caminho (inclusive `/index.php` e `/config.php`) responde 404.
+O painel fica em `http://<servidor>/`; os relatórios abrem em `/?view=<arquivo>.html`. Qualquer outro caminho (inclusive `/index.php` e `/config.php`) responde 404. O `index.php` carrega os `panel_*.php` da mesma pasta: para levar o painel a outro servidor, copie a pasta `web/` inteira.
 
 **Versão do PHP:** o painel é testado a cada mudança no PHP 8.2 e 8.4 (Debian 12 e 13), 8.5 e 8.6. O site gerado pelo exemplo usa `/run/php/php-fpm.sock`, link que o pacote do PHP-FPM no Debian/Ubuntu mantém para a versão em uso (a mais nova, se houver mais de uma), então trocar de versão não exige editar o nginx. Site criado antes, preso a uma versão (ex.: `php8.5-fpm.sock`): troque o `fastcgi_pass` por `unix:/run/php/php-fpm.sock;` e rode `sudo nginx -t && sudo systemctl reload nginx`.
 
@@ -929,7 +929,7 @@ noc-toolkit/
 │   │   ├── bng/       module, parsers (assinantes, pools, RADIUS, licença, CGNAT), samples/
 │   │   └── cgnat/     module, parsers (A10, SRX, Hillstone, F5; NAT dinâmico e fixo), samples/
 │   └── templates/     base, bgp_health, ospf_mpls_health, system_health, environment_health, gpon_health, bng_health, cgnat_health, executive
-├── web/                index.php (painel de relatórios), config.example.php, nginx.conf.example
+├── web/                index.php e panel_*.php (painel de relatórios), config.example.php, nginx.conf.example
 ├── scripts/check_docs.py   confere se docs/COMANDOS.md e docs/COMANDOS.en.md cobrem toda a CLI
 └── tests/
 ```

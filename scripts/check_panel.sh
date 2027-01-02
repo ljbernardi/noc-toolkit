@@ -6,7 +6,8 @@
 #
 # Confere:
 #   1. PHP-FPM instalado e se `proc_open` está bloqueado (disable_functions) — sem ele não há "Gerar PDF";
-#      `open_basedir` (pode esconder o Chromium e a pasta de relatórios);
+#      `open_basedir` (pode esconder o Chromium e a pasta de relatórios); arquivos do painel (web/index.php e
+#      web/panel_*.php) presentes e legíveis para o usuário do PHP-FPM;
 #   2. Chromium/Chrome para o "Gerar PDF" (o .deb antes do snap — inclusive o chromium-browser do Ubuntu, que só
 #      chama o snap) e, rodando como root, se ele abre como o usuário do PHP-FPM;
 #   3. pasta de relatórios (web/config.php → reports_dir; padrão <instalação>/reports): existe, o usuário do
@@ -27,7 +28,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --dir) DIR=$2; shift 2 ;;
     --user) WEBUSER=$2; shift 2 ;;
-    -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "opção desconhecida: $1" >&2; exit 2 ;;
   esac
 done
@@ -111,6 +112,17 @@ else
       warn "PHP $ver: open_basedir=$ob — precisa incluir a pasta de relatórios, /tmp e o Chromium"
     fi
   done
+fi
+
+# arquivos do painel: o index.php e as partes que ele carrega (lista PANEL_PARTS)
+if [ -f "$DIR/web/index.php" ]; then
+  parts=$(sed -n "s/^const PANEL_PARTS = \[\(.*\)\];.*/\1/p" "$DIR/web/index.php" | tr -d "',")
+  bad=""
+  for f in index.php $(printf 'panel_%s.php ' $parts); do
+    if [ ! -f "$DIR/web/$f" ]; then bad=1; err "falta $DIR/web/$f — o painel não abre; copie a pasta web/ inteira da mesma versão (ou rode o update.sh de novo)"
+    elif ! as_web test -r "$DIR/web/$f"; then bad=1; err "$WEBUSER não lê $DIR/web/$f — sudo chmod 644 $DIR/web/*.php"; diagnose "$DIR/web/$f"; fi
+  done
+  [ -n "$bad" ] || ok "arquivos do painel (web/index.php e web/panel_*.php) completos e legíveis"
 fi
 
 # ------------------------------------------------------------------ 2. Chromium
