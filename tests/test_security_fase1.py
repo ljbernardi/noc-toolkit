@@ -116,7 +116,7 @@ def test_cli_rotate_key(tmp_path, monkeypatch, capsys):
 
 def test_panel_key_permissions_fixed(tmp_path):
     import os
-    from noc_toolkit.web.app import _secret_key
+    from noc_toolkit.web.common import _secret_key
     p = tmp_path / "k"
     p.write_bytes(b"x" * 48)
     os.chmod(p, 0o644)
