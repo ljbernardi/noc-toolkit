@@ -13,6 +13,7 @@ from noc_toolkit.core import backup_crypt as bc  # noqa: E402
 from noc_toolkit.core import backup_remote as brem  # noqa: E402
 from noc_toolkit.web import sessionkey  # noqa: E402
 from noc_toolkit.web.ratelimit import RateLimiter, parse_rate  # noqa: E402
+from noc_toolkit.web.shared import Shared  # noqa: E402
 from test_web import ADMIN_PW, inst, login, post  # noqa: E402,F401
 
 PW = "senha-de-teste-123"
@@ -71,8 +72,8 @@ def test_panel_rotation_keeps_users_logged_in(inst):
     c = login(app)
     assert c.get("/").status_code == 200
     _age(root / "state" / "web_secret.key", 45)
-    found = [cell.cell_contents for f in app.before_request_funcs[None] for cell in (f.__closure__ or ())
-             if isinstance(cell.cell_contents, sessionkey.SessionKeys)]
+    found = [cell.cell_contents.skeys for f in app.before_request_funcs[None] for cell in (f.__closure__ or ())
+             if isinstance(cell.cell_contents, Shared)]
     assert found
     found[0]._checked = 0                                # força a próxima conferência
     old = (root / "state" / "web_secret.key").read_bytes()
@@ -273,8 +274,8 @@ def test_old_cookie_accepted_after_rotation_by_other_process(inst):
     """Cookie assinado com a chave anterior continua valendo (SECRET_KEY_FALLBACKS) até session_hours depois."""
     root, app = inst
     c = login(app)
-    found = [cell.cell_contents for f in app.before_request_funcs[None] for cell in (f.__closure__ or ())
-             if isinstance(cell.cell_contents, sessionkey.SessionKeys)]
+    found = [cell.cell_contents.skeys for f in app.before_request_funcs[None] for cell in (f.__closure__ or ())
+             if isinstance(cell.cell_contents, Shared)]
     sessionkey.SessionKeys(root / "state", 30).rotate(force=True)     # "outro processo" troca a chave
     found[0]._checked = 0
     app.test_client().get("/login")                 # um pedido qualquer: este processo relê (nova + anterior)

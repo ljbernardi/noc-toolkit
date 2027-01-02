@@ -18,6 +18,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.28.1] - 2027-01-02
+
+### Interno
+- **Painel com login dividido por assunto:** o `web/app.py`, que tinha 5.897 linhas, virou um arquivo por grupo de telas em `web/routes/`. Nada muda
+  para quem usa: endereços, nomes das rotas, limites de pedidos, telas e arquivos gravados são os mesmos. Como está organizado:
+  `docs/ARQUITETURA.md`.
+
+---
+
 ## [1.28.0] - 2027-01-02
 
 ### Atenção ao atualizar

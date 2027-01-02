@@ -137,7 +137,7 @@ def test_period_status_evolution_and_disk_cache(tmp_path):
 
 
 def test_nice_step_any_size():
-    from noc_toolkit.web.app import nice_step
+    from noc_toolkit.web.common import nice_step
     assert nice_step(3) == 1 and nice_step(7) == 2 and nice_step(48) == 10 and nice_step(260) == 100
     assert nice_step(5193) == 2000 and nice_step(48000) == 10000 and nice_step(2_400_000) == 500000
     for top in (1, 9, 99, 1001, 5193, 12345, 987654):

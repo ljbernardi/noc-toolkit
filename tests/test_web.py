@@ -1698,8 +1698,8 @@ def test_totals_result_and_files_are_cached(inst, monkeypatch):
     calls = {"agg": 0, "inv": 0}
     real_agg, real_inv = T.aggregate, inv.load_inventory
     monkeypatch.setattr(T, "aggregate", lambda *a, **k: (calls.__setitem__("agg", calls["agg"] + 1), real_agg(*a, **k))[1])
-    import noc_toolkit.web.app as webapp
-    monkeypatch.setattr(webapp, "load_inventory", lambda p: (calls.__setitem__("inv", calls["inv"] + 1), real_inv(p))[1])
+    import noc_toolkit.web.routes.helpers as helpers
+    monkeypatch.setattr(helpers, "load_inventory", lambda p: (calls.__setitem__("inv", calls["inv"] + 1), real_inv(p))[1])
     T._agg_cache.clear()
     c = login(app)
     for _ in range(3):

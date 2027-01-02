@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # ------------------------------------------------------------------------------------------------- 10. CSP
 def test_report_csp_has_no_unsafe_inline_and_covers_templates():
-    from noc_toolkit.web.app import REPORT_CSP, REPORT_CSP_PANEL
+    from noc_toolkit.web.common import REPORT_CSP, REPORT_CSP_PANEL
     for csp in (REPORT_CSP, REPORT_CSP_PANEL):
         script = re.search(r"script-src ([^;]+)", csp).group(1)
         assert "unsafe-inline" not in script and "'sha256-" in script
@@ -105,7 +105,7 @@ def test_chunked_body_rejected(inst):
 
 
 def test_svg_favicon_is_sandboxed(inst, monkeypatch):
-    import noc_toolkit.web.app as A
+    import noc_toolkit.web.routes.layout as A
     _, app = inst
     svg = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4="
     monkeypatch.setattr(A, "identity", lambda s, with_logo=False: {"favicon": svg, "logo": svg, "header": "",
