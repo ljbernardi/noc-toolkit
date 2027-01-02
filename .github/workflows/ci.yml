@@ -112,6 +112,32 @@ jobs:
             tests/test_state_group.py tests/test_identity.py tests/test_i18n.py tests/test_descriptions.py \
             tests/test_security_fase3.py
 
+  # Painel PHP como num servidor: install_panel.sh, site do nginx, socket do PHP-FPM, permissões do www-data e o
+  # Chromium gerando PDF. Os outros jobs usam o PHP de linha de comando e não passam por nada disso.
+  panel-fpm:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        debian: ["bookworm", "trixie"]
+    container:
+      image: debian:${{ matrix.debian }}
+      # o Chromium roda com a proteção (sandbox) dele, que o Docker bloqueia por padrão
+      options: --cap-add=SYS_ADMIN --security-opt seccomp=unconfined --security-opt apparmor=unconfined
+    steps:
+      - name: Pacotes do Debian
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            nginx php-fpm acl curl git ca-certificates python3 python3-venv >/dev/null
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Instalar e testar por HTTP
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          git config --global --add safe.directory "$PWD"
+          bash scripts/check_panel_fpm.sh --require-pdf
+
   # Layout: todas as páginas do painel e os relatórios no celular (360 px) e em 4K, sem estourar a tela.
   # As páginas são descobertas pelos links: página nova entra sozinha. Falhou? As capturas ficam nos artefatos.
   layout:
@@ -179,12 +205,12 @@ jobs:
   ci-ok:
     name: CI ok
     if: always()
-    needs: [test, panel-debian, panel-php, layout, pacote, security]
+    needs: [test, panel-debian, panel-php, panel-fpm, layout, pacote, security]
     runs-on: ubuntu-latest
     steps:
       - name: Todas as versões do Python, do Debian e do PHP passaram, e o layout e a segurança também
         run: |
           test "${{ needs.test.result }}" = success && test "${{ needs.panel-debian.result }}" = success \
-            && test "${{ needs.panel-php.result }}" = success \
+            && test "${{ needs.panel-php.result }}" = success && test "${{ needs.panel-fpm.result }}" = success \
             && test "${{ needs.layout.result }}" = success && test "${{ needs.pacote.result }}" = success \
             && test "${{ needs.security.result }}" = success
