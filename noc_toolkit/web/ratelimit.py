@@ -45,7 +45,7 @@ DEFAULTS: dict[str, str] = {
     "backup_download": "10/min",
     "backup_page:POST": "10/min",          # gerar/restaurar/apagar backup
 }
-EXEMPT = {"health", "favicon", "app_js", "chat_js", "marks_js", "static"}
+EXEMPT = {"health", "favicon", "app_js", "chat_js", "marks_js", "static", "backup_gate"}
 _RATE = re.compile(r"^\s*(\d+)\s*/\s*(\d*)\s*(s|seg|sec|m|min|h|hora|hour)\s*$", re.I)
 _UNIT = {"s": 1, "seg": 1, "sec": 1, "m": 60, "min": 60, "h": 3600, "hora": 3600, "hour": 3600}
 MAX_KEYS = 20000

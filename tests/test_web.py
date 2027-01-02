@@ -394,14 +394,14 @@ def test_run_job(inst):
 def test_users_management(inst):
     _, app = inst
     c = login(app)
-    assert post(c, "/usuarios/novo", name="joao", role="leitura", password="curta", confirm="curta").status_code == 302
+    assert post(c, "/usuarios/novo", my_password=ADMIN_PW, name="joao", role="leitura", password="curta", confirm="curta").status_code == 302
     assert "joao" not in [u["name"] for u in app.extensions["noc"]["users"].list()]
-    post(c, "/usuarios/novo", name="joao", role="leitura", password="Segura-Pw-123x", confirm="Segura-Pw-123x")
+    post(c, "/usuarios/novo", my_password=ADMIN_PW, name="joao", role="leitura", password="Segura-Pw-123x", confirm="Segura-Pw-123x")
     j = login(app, "joao", "Segura-Pw-123x")
     assert j.get("/equipamentos").status_code == 200
-    post(c, "/usuarios/senha", name="joao", password="Pw-nova-segura", confirm="Pw-nova-segura")
+    post(c, "/usuarios/senha", my_password=ADMIN_PW, name="joao", password="Pw-nova-segura", confirm="Pw-nova-segura")
     assert j.get("/equipamentos").status_code == 302                  # sessão antiga derrubada
-    post(c, "/usuarios/perfil", name="admin", role="leitura")         # último admin: recusado
+    post(c, "/usuarios/perfil", my_password=ADMIN_PW, name="admin", role="leitura")         # último admin: recusado
     assert app.extensions["noc"]["users"].get("admin")["role"] == "admin"
     post(c, "/usuarios/apagar", name="admin")                         # o próprio: recusado
     assert app.extensions["noc"]["users"].get("admin")
@@ -513,7 +513,7 @@ def test_2fa_reset_and_read_user_optional(inst):
     assert r.status_code == 302 and not users.get("leitor")["totp_enabled"]
     admin = login(app)
     enroll(users, "leitor")
-    post(admin, "/usuarios/2fa", name="leitor")
+    post(admin, "/usuarios/2fa", my_password=ADMIN_PW, name="leitor")
     assert not users.get("leitor")["totp_enabled"]
     import subprocess
     import sys
@@ -1298,7 +1298,7 @@ def test_report_marks_flow(inst):
         '<td>CPU 91%</td></tr></table></body></html>')
     c = login(app)
     page = c.get(f"/relatorios/{name}").get_data(as_text=True)
-    assert 'src="/static/tratativas.js?l=pt_BR"' in page and 'data-can="1"' in page
+    assert 'src="/static/tratativas.js?l=pt_BR&amp;v=' in page and 'data-can="1"' in page
     csrf = re.search(r'data-csrf="([^"]+)"', page).group(1)
     js = c.get("/static/tratativas.js").get_data(as_text=True)
     assert "Histórico deste problema" in js and "mk-toast" in js and "Enter salva" in js
@@ -1767,7 +1767,7 @@ def test_client_ip_not_spoofable_and_loopback_never_banned(tmp_path):
     assert all(fw.fail("127.0.0.1", "x") is None for _ in range(30)) and fw.blocked("127.0.0.1") is None
 
 
-def test_totals_background_warmup_and_performance_page(inst):
+def test_totals_background_warmup_and_performance_page(inst, monkeypatch):
     """Muitos relatórios ainda não lidos: Totais lê em segundo plano (com progresso) e a página Desempenho grava."""
     import time
     from datetime import datetime, timedelta
@@ -1785,10 +1785,14 @@ def test_totals_background_warmup_and_performance_page(inst):
             '<details class="device" id="device-SW-A"></details>')
     T.clear_cache()
     c = login(app)
+    import threading
+    go, real = threading.Event(), T.parse_many                # a leitura só anda depois das duas conferências
+    monkeypatch.setattr(T, "parse_many", lambda *a, **kw: (go.wait(30), real(*a, **kw))[1])
     page = c.get("/?view=totais").get_data(as_text=True)
     assert "Calculando os totais" in page and 'id="tot-warming"' in page
     r = c.get("/totais.csv?view=totais")
     assert r.status_code == 302
+    go.set()
     for _ in range(300):
         if not T.warm_status()["running"]:
             break
@@ -1859,7 +1863,7 @@ def test_2fa_toggle_per_user_and_notice(inst):
                                              "code": next_code(users, "leitor")})
     assert r.status_code == 403
     # desativar pelo administrador: volta a só senha e apaga o cadastro
-    post(admin, "/usuarios/2fa-desativar", name="leitor")
+    post(admin, "/usuarios/2fa-desativar", my_password=ADMIN_PW, name="leitor")
     u = users.get("leitor")
     assert not u["mfa_required"] and not u["totp_enabled"]
     c = app.test_client()
@@ -1888,7 +1892,7 @@ def test_group_requires_2fa(inst):
     assert "pendente" in page and "grupo suporte-avancado" in page
     assert "pendente: leitor" in admin.get("/grupos").get_data(as_text=True)
     # nem o administrador desliga individualmente enquanto o grupo exigir
-    r = post(admin, "/usuarios/2fa-desativar", name="leitor")
+    r = post(admin, "/usuarios/2fa-desativar", my_password=ADMIN_PW, name="leitor")
     assert "exige 2FA dos membros" in admin.get(r.headers["Location"]).get_data(as_text=True)
     # cadastrou: entra; não consegue desligar o próprio
     enroll(users, "leitor")
@@ -1900,7 +1904,7 @@ def test_group_requires_2fa(inst):
     # desmarcar a exigência no grupo libera
     post(admin, "/grupos", action="salvar", name="suporte-avancado", desc="Suporte Avançado", perm_bgp="ver")
     assert not users.groups()["suporte-avancado"]["mfa"]
-    post(admin, "/usuarios/2fa-desativar", name="leitor")
+    post(admin, "/usuarios/2fa-desativar", my_password=ADMIN_PW, name="leitor")
     assert not users.get("leitor")["totp_enabled"]
     log = (root / "logs/web-audit.log").read_text()
     assert '"exige_2fa": true' in log

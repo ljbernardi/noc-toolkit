@@ -18,6 +18,8 @@ general:
   schedule_queue_minutes: 30         # tempo máximo na fila esperando vaga; depois a execução é pulada (log)
   # audit_syslog: false             # true: cada registro da auditoria também vai para o syslog (AUTHPRIV)
   # pdf_allow_root: false           # PDF como root (Chromium sem sandbox) é recusado; true só por sua conta
+  events_archive_days: 800           # histórico: eventos mais antigos saem do state/events.jsonl para state/events_arquivo/AAAA-MM.jsonl.gz
+                                     # (o executivo continua lendo os dois); 0 = nunca
   archive_after_days: 90             # mais antigos → reports/arquivo/AAAA-MM (.tar.gz + resumo p/ os Totais); 0 = não arquiva
   # keep_demo_days: 7                # prazo menor para relatórios de demonstração
   report_theme: auto                 # tema padrão dos relatórios: auto (sistema) | light | dark — o botão no navegador prevalece

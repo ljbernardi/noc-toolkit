@@ -37,7 +37,7 @@ from typing import Any
 
 from .models import Finding, RunResult, Severity
 from .utils import format_duration
-from . import i18n
+from . import eventlog, i18n
 from .i18n import msg as _
 
 TOLERANCE_S = 120  # margem para relógio/tempo de coleta
@@ -83,8 +83,10 @@ def apply_group(path: Path, group: str) -> list[str]:
 
 
 class HistoryStore:
-    def __init__(self, path: Path, events_path: Path | None = None, group: str | None = None):
+    def __init__(self, path: Path, events_path: Path | None = None, group: str | None = None,
+                 archive_days: int = 0):
         self.path = path
+        self.archive_days = archive_days
         self.events_path = events_path or path.with_name("events.jsonl")
         self.group = (group or "").strip() or None
         self.events: list[dict[str, Any]] = []
@@ -152,6 +154,10 @@ class HistoryStore:
             self.events = []
         if self.group and self.events_path.exists():
             apply_group(self.events_path, self.group)
+        try:
+            eventlog.archive_old(self.events_path, self.archive_days)
+        except (OSError, EOFError) as exc:                    # o histórico segue inteiro no events.jsonl
+            log.warning("histórico antigo não arquivado: %s", exc)
         tmp = self.path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:

@@ -148,7 +148,10 @@ else
 fi
 
 msg "Conferindo SHA256SUMS..."
-(cd "$CACHE" && sha256sum -c --quiet SHA256SUMS) || { rm -rf "$CACHE"; die "SHA256SUMS não confere — arquivos apagados, nada foi alterado"; }
+# só os dois arquivos baixados: até a 1.27 o SHA256SUMS listava também os .lock, que já vão dentro do arquivos.tar.gz
+SUMS=$(awk -v w="$WHL" -v t="$TGZ" '{n=$2; sub(/^\*/, "", n); sub(/^\.\//, "", n)} n==w || n==t' "$CACHE/SHA256SUMS")
+[ "$(printf '%s\n' "$SUMS" | grep -c .)" = 2 ] || { rm -rf "$CACHE"; die "o SHA256SUMS da release não traz o .whl e o arquivos.tar.gz — nada foi alterado"; }
+(cd "$CACHE" && printf '%s\n' "$SUMS" | sha256sum -c --quiet -) || { rm -rf "$CACHE"; die "SHA256SUMS não confere — arquivos apagados, nada foi alterado"; }
 
 # ------------------------------------------------------------------ atestação (origem: workflow de release do repositório)
 # O SHA256SUMS vem da mesma release: confere integridade, não origem. A atestação (Sigstore, gerada pelo

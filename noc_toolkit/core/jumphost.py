@@ -44,6 +44,7 @@ import logging
 import re
 import shlex
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -56,7 +57,10 @@ HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-:]{0,252}$")
 MAX_HOPS = 5                 # jump hosts encadeados até o equipamento (o mesmo limite no painel e no check-config)
 
 _pool: dict[str, Any] = {}
-_lock = threading.RLock()    # reentrante: conectar num salto abre o canal no salto anterior (client() dentro de client())
+_lock = threading.RLock()    # só protege os dicionários; nunca fica preso durante uma conexão
+_conn_locks: dict[str, Any] = {}      # uma trava por jump host: um bastião fora do ar não segura os equipamentos dos outros
+_failed: dict[str, tuple[float, str]] = {}      # jump host → (quando falhou, motivo)
+RETRY_S = 30.0               # depois de uma falha, os outros equipamentos dele recebem o mesmo erro sem esperar o timeout
 
 
 class JumpHostError(RuntimeError):
@@ -163,7 +167,31 @@ def _known_hosts_files(ssh_cfg: dict[str, Any]) -> list[Path]:
     return files
 
 
+_hk_lock = threading.Lock()
+_hk_cache: dict[tuple[str, ...], tuple[Any, Any]] = {}
+
+
 def _host_keys(ssh_cfg: dict[str, Any]):
+    """known_hosts já interpretado, só para consulta. Relido quando um dos arquivos muda: interpretar mil chaves a cada
+    equipamento custava perto de um minuto de CPU numa coleta grande."""
+    files = _known_hosts_files(ssh_cfg)
+
+    def sign(f: Path) -> Any:
+        try:
+            st = f.stat()
+        except OSError:
+            return None
+        return st.st_ino, st.st_mtime_ns, st.st_size
+    key = tuple(map(str, files))
+    with _hk_lock:
+        sig = [sign(f) for f in files]         # antes da leitura: mudança no meio faz reler na próxima
+        hit = _hk_cache.get(key)
+        if hit is None or hit[0] != sig:
+            hit = _hk_cache[key] = (sig, _read_host_keys(ssh_cfg))
+        return hit[1]
+
+
+def _read_host_keys(ssh_cfg: dict[str, Any]):
     import paramiko
     hk = paramiko.HostKeys()
     for f in _known_hosts_files(ssh_cfg):
@@ -308,14 +336,35 @@ def client(name: str, settings: dict[str, Any], env: dict[str, Any] | None = Non
     if sp is None:
         raise JumpHostError(_("jump host '{v}' não existe em jump_hosts (settings.yaml)", v=name))
     chain(name, settings, all_sp)              # laço, salto inexistente ou mais de MAX_HOPS: erro antes de conectar
+    if (c := _active(name)) is not None:
+        return c
+    with _lock:
+        mine = _conn_locks.setdefault(name, threading.RLock())
+    with mine:                                 # salto encadeado pega a trava do anterior; sem laço, não há impasse
+        if (c := _active(name)) is not None:
+            return c
+        with _lock:
+            when, why = _failed.get(name, (0.0, ""))
+        if why and time.monotonic() - when < RETRY_S:
+            raise JumpHostError(why)
+        try:
+            c = _connect(sp, settings, env)
+        except JumpHostError as exc:
+            with _lock:
+                _failed[name] = (time.monotonic(), str(exc))
+            raise
+        with _lock:
+            _failed.pop(name, None)
+            _pool[name] = c
+        return c
+
+
+def _active(name: str) -> Any:
+    """Sessão aberta com o jump host, ou None."""
     with _lock:
         c = _pool.get(name)
-        tr = c.get_transport() if c is not None else None
-        if tr is not None and tr.is_active():
-            return c
-        c = _connect(sp, settings, env)
-        _pool[name] = c
-        return c
+    tr = c.get_transport() if c is not None else None
+    return c if tr is not None and tr.is_active() else None
 
 
 def open_channel(name: str, settings: dict[str, Any], host: str, port: int, timeout: float = 15,
@@ -548,3 +597,4 @@ def close_all() -> None:
             except Exception:  # noqa: BLE001
                 pass
         _pool.clear()
+        _failed.clear()

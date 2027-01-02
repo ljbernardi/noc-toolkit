@@ -18,6 +18,43 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ---
 
+## [1.28.0] - 2027-01-02
+
+### Atenção ao atualizar
+- **`scripts/update.sh` das versões 0.31.0 a 1.27.0 parava em "SHA256SUMS não confere".** A lista tinha arquivos que ele não baixa. Foi
+  corrigido no script e na lista publicada: o `update.sh` já instalado consegue trazer esta versão.
+- **Site do nginx:** compare o seu com `web/nginx-web*.conf.example`. O modelo novo só recebe envio grande em `/backup` de quem já
+  entrou com acesso total. Para gerar de novo: `scripts/install_web.sh --force` com as mesmas opções, e refaça o `allow`/`deny`.
+- **Painel PHP sem login:** se o seu site do nginx tem `allow 100.64.0.0/10;`, tire essa linha, a menos que seja rede do NOC. É a faixa do
+  CGNAT e pode incluir assinantes.
+- **Senha de equipamento com `\\` (duas barras) ou `${...}`** gravada pelo painel antes desta versão: grave de novo em Credenciais. A que
+  termina em barra invertida é consertada sozinha quando o painel sobe.
+
+### Segurança
+- **Usuários:** criar usuário, trocar perfil ou senha e desativar ou redefinir o 2FA pedem a senha de quem altera.
+- **Grupos:** não dá mais para apagar o único grupo de um usuário de leitura. Ele passava a ver todos os módulos.
+- **Conta apagada e criada de novo com o mesmo nome** não aceita mais a sessão da anterior.
+- **Auditoria:** um caractere especial no nome digitado no login fazia o registro parecer violado. Registros já marcados por isso voltam a
+  aparecer íntegros.
+- **Restauração de backup:** só o `web/config.php` e o `.env` com o nome exato são aceitos fora das pastas de dados.
+- **Painel PHP:** nos relatórios, só rodam os scripts do próprio toolkit, como no painel com login.
+- **Release:** o job que instala dependências não tem mais permissão de escrita, e as actions são fixadas por commit.
+
+### Corrigido
+- **Senha terminada em barra invertida** impedia a leitura dela e da variável seguinte no `.env`.
+- **Coletas do mesmo módulo iniciadas no mesmo segundo** gravavam no mesmo arquivo, e só a última ficava. Agora cada uma tem o seu.
+- **Painel em outro idioma:** a tela da coleta volta a mostrar os links do relatório, do PDF e do JSON.
+
+### Desempenho
+- **Jump host fora do ar** não atrasa mais os equipamentos dos outros, e os dele falham juntos em vez de esperar um por um. Nova tentativa
+  depois de 30 segundos.
+- **`known_hosts`** é interpretado uma vez por coleta via jump host, e não a cada equipamento.
+- **Relatório executivo** lê só o período pedido. Eventos com mais de 800 dias (`general.events_archive_days`; 0 = nunca) vão para
+  `state/events_arquivo/AAAA-MM.jsonl.gz`, e o executivo continua lendo os dois.
+- **Scripts do painel** ficam guardados no navegador até mudarem.
+
+---
+
 ## [1.27.0] - 2026-12-29
 
 ### Adicionado

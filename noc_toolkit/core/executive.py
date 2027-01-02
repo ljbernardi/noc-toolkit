@@ -4,7 +4,6 @@ Quedas contadas: caiu · caiu_e_voltou · novas_quedas (soma de count) · desapa
 """
 from __future__ import annotations
 
-import json
 import math
 import random
 from collections import Counter, defaultdict
@@ -14,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import i18n
+from .eventlog import load as load_events  # noqa: F401 — leitura do histórico, usada pela CLI e pelos testes
 from .history import QUEDA_TYPES
 from .i18n import N_, gettext as _
 
@@ -27,22 +27,6 @@ TYPE_LABEL = {
     "acessivel": N_("Equipamento voltou a responder"),
 }
 WEEKDAY = [N_("seg"), N_("ter"), N_("qua"), N_("qui"), N_("sex"), N_("sáb"), N_("dom")]
-
-
-def load_events(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
-    out = []
-    with path.open(encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                continue
-    return out
 
 
 @dataclass

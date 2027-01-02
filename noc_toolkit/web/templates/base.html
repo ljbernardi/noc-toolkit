@@ -344,7 +344,7 @@ sudo systemctl restart noc-toolkit-web</pre>{{ _("<span class=\"small muted\">S�
     <textarea rows="2" maxlength="12000" aria-label="{{ _s('Mensagem') }}" aria-describedby="aichat-n" placeholder="{{ _s('Escreva sua pergunta') }}"></textarea><button class="ai-go">{{ _("Enviar") }}</button>
     <p id="aichat-n" class="small muted">{{ _("O que você enviar e trechos dos relatórios vão para o fornecedor da IA. Não envie senhas nem chaves.") if ai_chat.reports else _("O que você enviar vai para o fornecedor da IA. Não envie senhas nem chaves.") }}</p></form>
 </section>
-<script src="{{ url_for('chat_js', l=html_lang().replace('-', '_')) }}" defer></script>{% endif %}
-<script src="{{ url_for('app_js', l=html_lang().replace('-', '_')) }}"></script>
+<script src="{{ js_url('chat_js') }}" defer></script>{% endif %}
+<script src="{{ js_url('app_js') }}"></script>
 </body>
 </html>

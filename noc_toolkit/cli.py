@@ -10,6 +10,7 @@ import os
 import sys
 import webbrowser
 from pathlib import Path
+from typing import Any
 
 from . import __version__
 from .core import i18n
@@ -21,7 +22,7 @@ from .core.history import HistoryStore
 from .core.inventory import PLATFORMS, SERIES_ALIASES, filter_devices, load_inventory
 from .core.logging_setup import setup_logging
 from .core.models import Severity
-from .core.report import render_html, report_path, write_html, write_json
+from .core.report import claim_run, render_html, report_path, write_html, write_json
 from .core.runner import run_module
 from .core.settings import ConfigError, load_settings, resolve_path
 from .modules import REGISTRY
@@ -1684,39 +1685,39 @@ def cmd_run_module(args) -> int:
     run = run_module(module, devices, credentials, settings, factory, workers, filters,
                      demo=args.demo, quiet=args.quiet)
 
-    html_target = report_path(output_dir, run, "html")
-    keep_history = not args.demo and not args.no_history
-    history_path = Path(general.get("state_dir", "state")).expanduser() / "history.json"
-    # do carregamento ao save(): outra coleta pode terminar ao mesmo tempo e gravar o mesmo history.json
-    with filelock.locked(history_path) if keep_history else contextlib.nullcontext():
-        store = HistoryStore(history_path, group=general.get("state_group")) if keep_history else None
-        state = (store.module_state(module.name) if store else
-                 module.demo_state(run.started_at) if args.demo else None)
-        module.post_run(run, settings, state)
+    with claim_run(output_dir, run) as html_target:
+        keep_history = not args.demo and not args.no_history
+        history_path = Path(general.get("state_dir", "state")).expanduser() / "history.json"
+        # do carregamento ao save(): outra coleta pode terminar ao mesmo tempo e gravar o mesmo history.json
+        with filelock.locked(history_path) if keep_history else contextlib.nullcontext():
+            store = HistoryStore(history_path, group=general.get("state_group"), archive_days=int(general.get("events_archive_days") or 0)) if keep_history else None
+            state = (store.module_state(module.name) if store else
+                     module.demo_state(run.started_at) if args.demo else None)
+            module.post_run(run, settings, state)
 
-        from .core import marks as _marks
-        try:
-            mk = _marks.store_for(settings).apply(run, html_target.name)
-        except OSError as exc:
-            log.warning("Tratativas não aplicadas (state/tratativas.json): %s", exc)
-        else:
-            if not args.quiet and any(mk.values()):
-                print(_("Tratativas: {ignored} ignorado(s), {severity} com criticidade alterada, {validated} resolvido(s) validado(s), {not_validated} não validado(s)", ignored=mk['ignored'], severity=mk['severity'], validated=mk['validated'], not_validated=mk['not_validated']),
-                      file=sys.stderr)
+            from .core import marks as _marks
+            try:
+                mk = _marks.store_for(settings).apply(run, html_target.name)
+            except OSError as exc:
+                log.warning("Tratativas não aplicadas (state/tratativas.json): %s", exc)
+            else:
+                if not args.quiet and any(mk.values()):
+                    print(_("Tratativas: {ignored} ignorado(s), {severity} com criticidade alterada, {validated} resolvido(s) validado(s), {not_validated} não validado(s)", ignored=mk['ignored'], severity=mk['severity'], validated=mk['validated'], not_validated=mk['not_validated']),
+                          file=sys.stderr)
 
-        if store:
-            n = store.apply(module, run)
-            store.record_run(module, run, module.summarize(run))
-            store.record_metrics(module, run)
-            store.save()
-            if n and not args.quiet:
-                print(_("Histórico: {n} mudança(s) desde a última verificação", n=n), file=sys.stderr)
+            if store:
+                n = store.apply(module, run)
+                store.record_run(module, run, module.summarize(run))
+                store.record_metrics(module, run)
+                store.save()
+                if n and not args.quiet:
+                    print(_("Histórico: {n} mudança(s) desde a última verificação", n=n), file=sys.stderr)
 
-    from .core import descsuggest, savedconfig
-    desc_path = descsuggest.write(module, run, settings, html_target)
-    html = render_html(module, run, settings, include_raw=args.include_raw,
-                       extra={"desc_file": desc_path.name if desc_path else None})
-    html_path = write_html(html, html_target)
+        from .core import descsuggest, savedconfig
+        desc_path = descsuggest.write(module, run, settings, html_target)
+        html = render_html(module, run, settings, include_raw=args.include_raw,
+                           extra={"desc_file": desc_path.name if desc_path else None})
+        html_path = write_html(html, html_target)
     _precache_totals(html_path, settings)
     print(_("\nRelatório: {resolve}", resolve=html_path.resolve()))
     if desc_path:
@@ -1942,7 +1943,9 @@ def cmd_executive_report(args) -> int:
     if since > until:
         print(_("--since posterior a --until."), file=sys.stderr)
         return EXIT_ERROR
-    events = demo_events(until) if args.demo else load_events(events_path)
+    # período pedido e o anterior, de mesmo tamanho, para comparar (um dia de folga: coletas simultâneas gravam fora de ordem)
+    need = since - timedelta(days=(until - since).days + 2)
+    events = demo_events(until) if args.demo else load_events(events_path, need)
     from .core.settings import module_settings
     scfg = module_settings(settings, "system", REGISTRY["system"].default_settings)
     peak_limit = scfg.get("cpu_peak_threshold")
@@ -1950,9 +1953,13 @@ def cmd_executive_report(args) -> int:
     ex = build(events, since, until, args.module, cpu_peak_limit=peak_limit)
     html = render(ex, settings, events_path, bool(events), args.demo)
     output_dir = Path(args.output_dir or general.get("output_dir", "reports")).expanduser()
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    name = f"executivo_quedas_{since:%Y%m%d}-{until:%Y%m%d}_{stamp}{'_DEMO' if args.demo else ''}"
-    html_path = write_html(html, output_dir / f"{name}.html")
+    from .core.report import claim
+
+    def target(when: datetime) -> Path:
+        return output_dir / f"executivo_quedas_{since:%Y%m%d}-{until:%Y%m%d}_{when:%Y%m%d_%H%M%S}{'_DEMO' if args.demo else ''}.html"
+    with claim(target, datetime.now()) as when:
+        html_path = write_html(html, target(when))
+    name = html_path.stem
     print(_("Relatório: {resolve}", resolve=html_path.resolve()))
     if args.json:
         from .core.report import _secure_write

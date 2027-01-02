@@ -4,7 +4,8 @@
 #   noc-toolkit-X.Y.Z-arquivos.tar.gz    exemplos de configuração/inventário, painel web e documentação
 #   requirements.lock                    versões exatas das dependências (também dentro do arquivos.tar.gz)
 #   requirements*.hashes.lock            as mesmas, com o SHA-256 de cada arquivo (desde a 1.10.0; também no tar.gz)
-#   SHA256SUMS                           conferência de integridade
+#   SHA256SUMS                           conferência do .whl e do arquivos.tar.gz
+#   SHA256SUMS.locks                     conferência dos .lock
 # e confere o .whl instalando-o num ambiente limpo, com as dependências conferidas por hash, e rodando as demos.
 # A atestação (origem) é gerada depois, no release.yml (actions/attest), sobre todos os arquivos de dist/.
 set -euo pipefail
@@ -15,7 +16,7 @@ cd "${NOC_ROOT:-$SCRIPTS/..}"
 export NOC_ROOT="$PWD"
 VERSION=$(python "$SCRIPTS/release_notes.py" --check)
 rm -rf dist build ./*.egg-info
-python -m pip install -q build
+python -m pip install -q build==1.3.0      # versão fixa: roda com o código da release
 python -m build --wheel --outdir dist .
 WHEEL=$(ls dist/noc_toolkit-"$VERSION"-*.whl)
 # lock das dependências: obrigatório a partir da 0.31.0; tags antigas (NOC_ROOT) saem sem ele
@@ -56,5 +57,7 @@ done
 ls "$OUT"/*.html | wc -l | xargs -I{} echo "demos ok: {} relatórios"
 rm -rf "$VENV" "$OUT"
 
-(cd dist && sha256sum ./*.whl ./*.tar.gz ${LOCK[@]+"${LOCK[@]/#/./}"} > SHA256SUMS)
+# SHA256SUMS só com o que o update.sh baixa: o das versões 0.31 a 1.27 para se faltar algum arquivo da lista
+(cd dist && sha256sum ./*.whl ./*.tar.gz > SHA256SUMS)
+if [ ${#LOCK[@]} -gt 0 ]; then (cd dist && sha256sum "${LOCK[@]/#/./}" > SHA256SUMS.locks); fi
 ls -l dist

@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import threading
 import time
 from datetime import datetime
@@ -81,6 +82,10 @@ class GroupMixin:
             data = self._load()
             if name not in (data.get("groups") or {}):
                 raise UserError(_("grupo '{v}' não existe", v=name))
+            # sem nenhum grupo, o usuário de leitura vê todos os módulos: apagar o grupo não pode dar esse acesso
+            alone = sorted(n for n, u in data["users"].items() if u.get("role") != "admin" and u.get("groups") == [name])
+            if alone:
+                raise UserError(_("'{v}' é o único grupo de {names}, que passaria a ver todos os módulos. Antes, troque o grupo desses usuários em Usuários", v=name, names=", ".join(alone)))
             del data["groups"][name]
             for u in data["users"].values():
                 if name in (u.get("groups") or []):
@@ -314,7 +319,9 @@ class UserStore(GroupMixin):
             if name in data["users"]:
                 raise UserError(_("usuário '{v}' já existe", v=name))
             data["users"][name] = {"hash": generate_password_hash(password, method="scrypt"), "role": role,
-                                   "rev": 1, "created": datetime.now().isoformat(timespec="seconds"),
+                                   # começa num número sorteado: conta recriada com o mesmo nome não aceita o
+                                   # cookie da anterior
+                                   "rev": secrets.randbelow(2 ** 31) + 1, "created": datetime.now().isoformat(timespec="seconds"),
                                    "last_login": None}
             self._save(data)
 

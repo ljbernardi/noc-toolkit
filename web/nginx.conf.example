@@ -25,7 +25,7 @@ server {
     allow 10.0.0.0/8;
     allow 172.16.0.0/12;
     allow 192.168.0.0/16;
-    allow 100.64.0.0/10;
+    # 100.64.0.0/10 fica de fora: é a faixa do CGNAT, e num provedor pode incluir assinantes. Só libere se for rede do NOC.
     deny all;
     # auth_basic "NOC";
     # auth_basic_user_file /etc/nginx/noc-toolkit.htpasswd;   # htpasswd -c /etc/nginx/noc-toolkit.htpasswd usuario

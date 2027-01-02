@@ -35,6 +35,7 @@ DEFAULTS: dict[str, Any] = {
         "log_level": "INFO",
         "workers": 10,
         "archive_after_days": 90,
+        "events_archive_days": 800,  # state/events.jsonl: eventos mais antigos → state/events_arquivo/AAAA-MM.jsonl.gz; 0 = nunca
         "audit_syslog": False,       # cópia de cada registro da auditoria no syslog (AUTHPRIV)
         "pdf_allow_root": False,     # PDF como root exigiria o Chromium sem sandbox: recusado por padrão
         "schedule_max_parallel": 0,  # agendas (cron) rodando ao mesmo tempo; 0 = sem limite

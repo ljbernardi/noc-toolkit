@@ -210,8 +210,8 @@ Settings menu items visible only to full access.
 
 | Screen | Use |
 |---|---|
-| Users | Create a user (password with at least 10 characters), change profile, reset password, enable/disable 2FA, reset 2FA and add to groups. |
-| Groups | Grant modules and collection runs per group. **Require 2FA from members** forces 2FA on everyone in the group. |
+| Users | Create a user (password with at least 10 characters), change profile, reset password, enable/disable 2FA, reset 2FA and add to groups. Creating a user, changing a role or password, and turning off or resetting 2FA ask for your own panel password. |
+| Groups | Grant modules and collection runs per group. **Require 2FA from members** forces 2FA on everyone in the group. You cannot delete a read-only user's only group: change that user's group first. |
 | Company identity | Provider name, department, logos (light and dark), favicon and color theme of the panel, the reports and TV mode. |
 | Performance | Simultaneous SSH connections of the runs, panel threads and Totals reading processes. |
 | System (settings.yaml) | Edits the options of `config/settings.yaml` with a preview of the changes and a version history to restore. A blank field uses the default. The system language is `general.language` (pt_BR or en). |
