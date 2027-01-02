@@ -151,7 +151,7 @@ São três superfícies, com a mesma linguagem e folhas de estilo separadas:
 |---|---|---|
 | Painel com login (Flask) | `noc_toolkit/web/templates/base.html` | `--card` `--fg` `--line` `--warn` `--crit` |
 | Relatórios HTML | `noc_toolkit/templates/base.html` | `--panel` `--text` `--border` `--warning` `--critical` |
-| Painel PHP (só consulta) | `web/index.php` | as dos relatórios |
+| Painel PHP (só consulta) | `web/panel_style.php` | as dos relatórios |
 
 Os valores são iguais nas três. Os tokens do cabeçalho deste arquivo usam os nomes do painel com login, no tema Padrão. O
 sufixo `-dark` marca o valor da mesma variável no modo escuro; a que não tem `-dark` vale nos dois.

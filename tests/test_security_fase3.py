@@ -92,7 +92,7 @@ def test_no_tmp_locks_in_generated_cron():
     text += backup_verify.cron_line(backup_verify.config({"backup": {"verify": {"enabled": True}}}), Path("/opt/x"),
                                     "nt", "l", lock_dir=Path("/opt/x/st/locks"))
     assert "/tmp" not in text and text.count("mkdir -p /opt/x/st/locks && flock -n /opt/x/st/locks/") == 3
-    php = (ROOT / "web" / "index.php").read_text()
+    php = (ROOT / "web" / "panel_pdf.php").read_text()
     assert "sys_get_temp_dir() . '/noc-toolkit-pdf.lock'" not in php and "private_tmp()" in php
 
 

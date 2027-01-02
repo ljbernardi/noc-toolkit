@@ -1,5 +1,6 @@
 """Painel web (web/index.php): roda com o PHP de linha de comando, se disponível."""
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -10,6 +11,7 @@ from noc_toolkit import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "web" / "index.php"
+PARTS = sorted((ROOT / "web").glob("panel_*.php"))
 pytestmark = pytest.mark.skipif(shutil.which("php") is None, reason="php não instalado")
 
 
@@ -68,7 +70,8 @@ def _install(tmp_path: Path, with_reports: bool) -> Path:
     """Cópia do painel numa instalação falsa (o padrão de reports_dir é <instalação>/reports)."""
     web = tmp_path / "inst" / "web"
     web.mkdir(parents=True)
-    (web / "index.php").write_text(INDEX.read_text(encoding="utf-8"), encoding="utf-8")
+    for f in (INDEX, *PARTS):
+        shutil.copy2(f, web)
     if with_reports:
         (tmp_path / "inst" / "reports").mkdir()
         make_reports(tmp_path / "inst" / "reports")
@@ -88,9 +91,31 @@ def test_reports_dir_falls_back_to_install(tmp_path):
     assert "bgp_health_20261206_083000.html" in out and "Pasta de relatórios não encontrada" not in out
 
 
-def test_php_lint():
-    r = subprocess.run(["php", "-l", str(INDEX)], capture_output=True, text=True)
+@pytest.mark.parametrize("f", [INDEX, *PARTS], ids=lambda f: f.name)
+def test_php_lint(f):
+    r = subprocess.run(["php", "-l", str(f)], capture_output=True, text=True)
     assert "No syntax errors" in r.stdout
+
+
+def test_parts_list_matches_files():
+    """Arquivo novo fora da lista não seria conferido pelo check_panel.sh; na lista e sem arquivo, o painel não abre."""
+    line = re.search(r"^const PANEL_PARTS = \[(.*)\];$", INDEX.read_text(encoding="utf-8"), re.M)[1]
+    assert sorted(re.findall(r"'(\w+)'", line)) == [f.stem.removeprefix("panel_") for f in PARTS]
+
+
+def test_missing_part_is_explained(tmp_path):
+    """Só o index.php copiado: diz o que falta, em vez de uma página em branco."""
+    idx = _install(tmp_path, True)
+    (idx.parent / "panel_pdf.php").unlink()
+    (idx.parent / "panel_style.php").unlink()
+    out = php(f'include "{idx}";', tmp_path)
+    assert "falta (ou o PHP não lê) web/panel_pdf.php, web/panel_style.php" in out and "<html" not in out
+
+
+@pytest.mark.parametrize("f", PARTS, ids=lambda f: f.name)
+def test_part_opened_directly_shows_nothing(f, tmp_path):
+    """O nginx do exemplo já nega; num servidor configurado à mão, a parte sozinha responde 404 vazio."""
+    assert php(f'register_shutdown_function(fn() => print(http_response_code())); include "{f}";', tmp_path) == "404"
 
 
 def test_theme_toggle(tmp_path):
@@ -311,7 +336,8 @@ def test_release_install_finds_fonts_and_language_in_venv(tmp_path):
     """Instalação pela release: não há noc_toolkit/ ao lado de web/, o pacote está no .venv."""
     (tmp_path / "web").mkdir()
     (tmp_path / "reports").mkdir()
-    shutil.copy2(ROOT / "web" / "index.php", tmp_path / "web" / "index.php")
+    for f in (INDEX, *PARTS):
+        shutil.copy2(f, tmp_path / "web")
     pkg = tmp_path / ".venv" / "lib" / "python3.12" / "site-packages" / "noc_toolkit"
     for sub in ("fonts", "i18n"):
         shutil.copytree(ROOT / "noc_toolkit" / sub, pkg / sub)

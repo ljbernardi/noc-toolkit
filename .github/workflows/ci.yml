@@ -33,7 +33,7 @@ jobs:
       - name: Testes
         run: pytest -q
       - name: Painel web (sintaxe PHP)
-        run: php -l web/index.php
+        run: for f in web/*.php; do php -l "$f" || exit 1; done
       - name: Documentação de comandos em dia
         run: python scripts/check_docs.py
       - name: Scripts de shell (sintaxe)
@@ -79,7 +79,7 @@ jobs:
           /tmp/venv/bin/pip check
       - name: Testes (com as versões do lock)
         run: |
-          php -l web/index.php
+          for f in web/*.php; do php -l "$f" || exit 1; done
           /tmp/venv/bin/pytest -q
       - name: Scripts de shell (sintaxe)
         run: for f in scripts/*.sh; do bash -n "$f"; done
@@ -107,7 +107,7 @@ jobs:
           /tmp/venv/bin/pip install -q -c requirements.lock -e ".[dev]"
       - name: Testes do painel PHP e dos scripts dele
         run: |
-          php -l web/index.php
+          for f in web/*.php; do php -l "$f" || exit 1; done
           /tmp/venv/bin/pytest -q tests/test_web_index.py tests/test_check_panel.py tests/test_install_panel.py \
             tests/test_state_group.py tests/test_identity.py tests/test_i18n.py tests/test_descriptions.py \
             tests/test_security_fase3.py

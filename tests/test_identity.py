@@ -56,7 +56,8 @@ def test_panel_reads_identity(tmp_path):
     web.mkdir(parents=True)
     (tmp_path / "inst" / "reports").mkdir()
     (tmp_path / "inst" / "config").mkdir()
-    shutil.copy2(ROOT / "web" / "index.php", web / "index.php")
+    for f in (ROOT / "web" / "index.php", *(ROOT / "web").glob("panel_*.php")):
+        shutil.copy2(f, web)
     cfg = tmp_path / "inst" / "config" / "settings.yaml"
 
     def page(env=None):
@@ -148,7 +149,8 @@ def test_panel_logo(tmp_path):
     web.mkdir(parents=True)
     (tmp_path / "inst" / "reports").mkdir()
     (tmp_path / "inst" / "config").mkdir()
-    shutil.copy2(ROOT / "web" / "index.php", web / "index.php")
+    for f in (ROOT / "web" / "index.php", *(ROOT / "web").glob("panel_*.php")):
+        shutil.copy2(f, web)
     (tmp_path / "inst" / "config" / "logo.png").write_bytes(b"\x89PNG\r\n")
     (tmp_path / "inst" / "config" / "settings.yaml").write_text("general:\n  organization: P\n  logo: config/logo.png\n")
     import os
@@ -193,7 +195,8 @@ def test_panel_favicon(tmp_path):
     web.mkdir(parents=True)
     (tmp_path / "inst" / "reports").mkdir()
     (tmp_path / "inst" / "config").mkdir()
-    shutil.copy2(ROOT / "web" / "index.php", web / "index.php")
+    for f in (ROOT / "web" / "index.php", *(ROOT / "web").glob("panel_*.php")):
+        shutil.copy2(f, web)
     (tmp_path / "inst" / "config" / "logo.png").write_bytes(b"\x89PNG\r\n")
     (tmp_path / "inst" / "config" / "fav.ico").write_bytes(b"\x00\x00\x01\x00")
     st = tmp_path / "inst" / "config" / "settings.yaml"
@@ -268,7 +271,7 @@ def test_php_primary_button_contrast():
     import re
 
     from noc_toolkit.core.settings import BRAND_CONTRAST, _hex_rgb, _lum
-    src = (ROOT / "web" / "index.php").read_text(encoding="utf-8")
+    src = (ROOT / "web" / "panel_style.php").read_text(encoding="utf-8")
     assert re.search(r"button\.primary\{background:var\(--accent\);[^}]*color:var\(--on-accent\)\}", src)
     pairs = re.findall(r"--accent:(#[0-9a-f]{6});\s+--on-accent:(#[0-9a-f]{6});", src)
     assert len(pairs) == 2                              # tema claro e escuro
