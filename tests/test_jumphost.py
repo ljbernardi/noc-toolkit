@@ -267,7 +267,7 @@ def test_inventory_jump_host_and_problems(tmp_path):
 
 
 # ---------------------------------------------------------------------------- painel
-from test_web import inst, login, post  # noqa: E402,F401 — fixture e helpers do painel
+from webfake import inst, login, post  # noqa: E402,F401 — fixture e helpers do painel
 
 
 def test_panel_jump_hosts_form_and_bulk(inst, monkeypatch):

@@ -19,7 +19,7 @@ pytest.importorskip("flask")
 
 from noc_toolkit.core import audit, backup, eventlog, executive, jumphost  # noqa: E402
 from noc_toolkit.web import envfile  # noqa: E402
-from test_web import ADMIN_PW, READ_PW, inst, login, post, tok  # noqa: E402,F401
+from webfake import ADMIN_PW, READ_PW, inst, login, post, tok  # noqa: E402,F401
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from test_web import inst, login, tok  # noqa: F401, F811
+from webfake import inst, login, tok  # noqa: F401, F811
 
 from noc_toolkit.core import i18n, retranslate
 from noc_toolkit.web import totals

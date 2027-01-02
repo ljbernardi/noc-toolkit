@@ -8,7 +8,7 @@ from noc_toolkit.core.credentials import Credential
 from noc_toolkit.core.models import Device
 from test_huawei_paging import FakeHuawei
 from test_jumphost import FakeJump
-from test_web import inst  # noqa: F401
+from webfake import inst  # noqa: F401
 
 
 @pytest.fixture
@@ -84,14 +84,14 @@ def test_chain_limits_and_loops():
 
 
 def _post(c, url, **data):
-    from test_web import tok
+    from webfake import tok
     data["csrf"] = tok(c.get("/jump-hosts"))
     return c.post(url, data=data)
 
 
 def test_panel_chain_crud(inst):
     root, app = inst
-    from test_web import login
+    from webfake import login
     c = login(app)
     st = root / "config" / "settings.yaml"
     _post(c, "/jump-hosts/gravar", name="j1", host="192.0.2.1", port="22", credential="default")
@@ -164,7 +164,7 @@ def test_test_chain_invalid_path():
 
 def test_panel_test_chain(inst, monkeypatch):
     root, app = inst
-    from test_web import login
+    from webfake import login
     c = login(app)
     _post(c, "/jump-hosts/gravar", name="j1", host="192.0.2.1", port="22", credential="default")
     _post(c, "/jump-hosts/gravar", name="j2", host="192.0.2.2", port="22", credential="default", via="j1")

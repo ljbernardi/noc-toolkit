@@ -8,7 +8,7 @@ pytest.importorskip("flask")
 
 from noc_toolkit.web import routes  # noqa: E402
 from noc_toolkit.web.ratelimit import DEFAULTS, EXEMPT  # noqa: E402
-from test_web import inst  # noqa: E402,F401
+from webfake import inst  # noqa: E402,F401
 
 WEB = Path(routes.__file__).resolve().parents[1]
 FILES = [WEB / "app.py", *sorted((WEB / "routes").glob("*.py"))]

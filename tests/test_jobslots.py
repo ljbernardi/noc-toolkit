@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_web import inst, login, post  # noqa: E402,F401
+from webfake import inst, login, post  # noqa: E402,F401
 
 from noc_toolkit.core import jobslots  # noqa: E402
 from noc_toolkit.core.schedlog import SchedLog  # noqa: E402

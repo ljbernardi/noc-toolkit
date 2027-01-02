@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_web import ADMIN_PW, inst, login, tok  # noqa: F401
+from webfake import ADMIN_PW, inst, login, tok  # noqa: F401
 
 from noc_toolkit.core import i18n
 

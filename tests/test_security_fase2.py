@@ -3,7 +3,7 @@ para administradores, CSV sem fórmula e criptografia automática no envio exter
 import re
 
 import pytest
-from test_web import ADMIN_PW, READ_PW, inst, login, post, tok  # noqa: F401
+from webfake import ADMIN_PW, READ_PW, inst, login, post, tok  # noqa: F401
 
 from noc_toolkit.core import backup_remote as brem
 from noc_toolkit.core.utils import csv_cell
