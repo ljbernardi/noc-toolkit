@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 from webfake import inst, login, tok  # noqa: F401
 
 from noc_toolkit.core import backup as bk
@@ -21,7 +22,12 @@ PW = "senha-de-cifra-longa-123"
 def test_ci_runs_security_job():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert re.search(r"^  security:", ci, re.M) and "bash scripts/security_check.sh" in ci
-    assert "needs: [test, panel-debian, panel-php, layout, pacote, security]" in ci and 'needs.security.result }}" = success' in ci
+    # "CI ok" é a única verificação exigida: job fora da lista, ou na lista e não conferido, poderia falhar sem barrar
+    jobs = yaml.safe_load(ci)["jobs"]
+    final = jobs["ci-ok"]
+    must = set(jobs) - {"ci-ok", "docs-aviso"}               # docs-aviso só avisa
+    assert "security" in must and set(final["needs"]) == must
+    assert set(re.findall(r'needs\.([\w-]+)\.result \}\}" = success', final["steps"][0]["run"])) == must
     sh = (ROOT / "scripts" / "security_check.sh").read_text()
     assert "bandit -q -r noc_toolkit -ll -ii" in sh and "pip-audit -r requirements.lock" in sh
     # toda exceção do pip-audit tem justificativa logo acima
