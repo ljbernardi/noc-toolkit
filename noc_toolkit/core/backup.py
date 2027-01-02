@@ -51,7 +51,8 @@ STATE_SKIP = {"backups", "web_jobs", "web_import", SESSION_KEY, SESSION_KEY_PREV
               "web_secret.prev.key.tmp", ".web_secret.lock", "web_throttle.json", "web_throttle.json.tmp",
               ".web_throttle.json.lock", AI_KEY}
 SECRET_PREFIXES = (".env", "state/")             # restaurados com permissão 600
-RESTORABLE = ("config/", "inventory/", "state/", "reports/", "web/config.php", ".env")
+RESTORABLE = ("config/", "inventory/", "state/", "reports/")
+RESTORABLE_FILES = ("web/config.php", ".env")    # nome exato: "web/config.phpx.php" também é código PHP
 # arquivos que outros processos leem, alteram e gravam: a restauração usa a mesma trava deles (core/filelock.py)
 SHARED = ("config/settings.yaml", "config/schedule.yaml", "inventory/devices.yaml", ".env", "state/web_users.json",
           "state/history.json", "state/bng_cache.json", "state/settings_backups.json", "state/hostkeys.json",
@@ -209,7 +210,7 @@ def inspect(path: Path) -> dict[str, Any]:
                 continue
             if not m.isfile():
                 raise BackupError(_("tipo de arquivo recusado no backup: {m} (só arquivos comuns)", m=m.name))
-            if n not in (AUDIT_ARC, KH_ARC) and not n.startswith(RESTORABLE):
+            if n not in (AUDIT_ARC, KH_ARC, *RESTORABLE_FILES) and not n.startswith(RESTORABLE):
                 raise BackupError(_("caminho fora do que o backup restaura: {n}", n=n))
             if n not in man["files"]:
                 raise BackupError(_("arquivo fora do manifesto: {n}", n=n))

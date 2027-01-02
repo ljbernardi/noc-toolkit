@@ -1,13 +1,14 @@
 """Geração de relatórios HTML (Jinja2) e exportação JSON."""
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterator
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
@@ -56,10 +57,50 @@ def render_html(module, run: RunResult, settings: dict[str, Any], include_raw: b
 
 
 def _secure_write(path: Path, content: str) -> None:
+    """Grava ao lado e troca de nome no fim: quem lista a pasta nunca vê um relatório pela metade."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(content)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+@contextlib.contextmanager
+def claim(path_at: Callable[[datetime], Path], when: datetime) -> Iterator[datetime]:
+    """Reserva o nome do relatório enquanto o bloco roda e devolve o horário que entra nele. O nome vai só até o segundo:
+    duas agendas no mesmo minuto gravariam no mesmo arquivo, e a segunda usa o segundo seguinte."""
+    while True:
+        path = path_at(when)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        mark = path.with_name(f".{path.name}.reserva")       # i18n: ok
+        try:
+            os.close(os.open(mark, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+        except FileExistsError:
+            when += timedelta(seconds=1)
+            continue
+        if not path.exists():
+            break
+        mark.unlink(missing_ok=True)
+        when += timedelta(seconds=1)
+    try:
+        yield when
+    finally:
+        mark.unlink(missing_ok=True)
+
+
+@contextlib.contextmanager
+def claim_run(output_dir: Path, run: RunResult) -> Iterator[Path]:
+    """Nome livre para o HTML de ``run``, com started_at ajustado: os outros arquivos da execução saem com o mesmo nome."""
+    def at(when: datetime) -> Path:
+        return report_path(output_dir, dataclasses.replace(run, started_at=when), "html")
+    with claim(at, run.started_at) as when:
+        run.started_at = when
+        yield at(when)
 
 
 def report_path(output_dir: Path, run: RunResult, ext: str) -> Path:

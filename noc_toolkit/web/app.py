@@ -425,6 +425,28 @@ document.addEventListener('change', function (e) {
 """
 
 
+def _isolated(src: str, lang: str) -> str:
+    """Script numa função isolada, com a tabela de traduções dentro dela."""
+    return "(function () {\n" + i18n.js_prelude(src, lang) + src + "\n})();"
+
+
+def _chat_src() -> str:
+    from .chat_js import CHAT_JS
+    from .chat_table_js import TABLE_JS
+    return TABLE_JS + CHAT_JS
+
+
+def _marks_src() -> str:
+    from .marks_js import MARKS_JS
+    return MARKS_JS
+
+
+JS_SOURCES: dict[str, Callable[[str], str]] = {
+    "app_js": lambda lang: i18n.js_prelude(APP_JS, lang) + APP_JS,
+    "chat_js": lambda lang: _isolated(_chat_src(), lang),
+    "marks_js": lambda lang: _isolated(_marks_src(), lang)}
+
+
 def _secret_key(path: Path) -> bytes:
     try:
         key = path.read_bytes()
@@ -515,6 +537,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     updater = UpdateChecker(root, state_dir / "update_check.json", _cur_version)
     log_dir = rel(gen.get("log_dir", "logs"))
     env_path = root / ".env"
+    if envfile.needs_repair(env_path):                # formato de versão anterior (ver envfile._repair)
+        try:
+            envfile.set_var(env_path, None, None)
+            logging.getLogger("noc_toolkit.web").warning(".env: senha terminada em barra invertida regravada no formato certo")
+        except OSError as exc:
+            logging.getLogger("noc_toolkit.web").warning(".env com senha gravada no formato errado, e não consegui regravar: %s", exc)
 
     from ..core import audit as _audit_mod
     _audit_mod.configure(_s0 if (_s0 := _try_settings(settings_path)) else None)
@@ -904,6 +932,8 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
             if u and u.get("rev") == session.get("rev") and (not u.get("totp_enabled") or session.get("mfa")) \
                     and sessions_reg.valid(session.get("sid"), name, request.remote_addr or ""):
                 g.user = u
+        if request.endpoint == "backup_gate":              # consulta do nginx: só 204, 401 ou 403 (redirecionar viraria erro 500)
+            return Response(status=401 if g.user is None else 204 if is_admin() and not need_enroll(g.user) else 403)
         if g.user is None:
             if session.get("pending") and request.method == "GET":   # senha certa, falta o código
                 return redirect(url_for("mfa"))
@@ -938,13 +968,39 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if not _csrf_ok():
             abort(400, _("sessão expirada ou formulário inválido — recarregue a página"))
 
+    CACHEABLE = ("font", "favicon", "app_js", "chat_js", "marks_js")       # definem o próprio Cache-Control
+
+    _js_cache: dict[tuple[str, str], tuple[bytes, str]] = {}
+
+    def _js(endpoint: str, lang: str) -> tuple[bytes, str]:
+        """(script no idioma, hash curto do conteúdo). Montado uma vez por idioma: só muda reiniciando o serviço."""
+        hit = _js_cache.get((endpoint, lang))
+        if hit is None:
+            body = JS_SOURCES[endpoint](lang).encode("utf-8")
+            hit = _js_cache[(endpoint, lang)] = (body, hashlib.sha256(body).hexdigest()[:12])
+        return hit
+
+    def js_url(endpoint: str) -> str:
+        lang = i18n.get()
+        return url_for(endpoint, l=lang, v=_js(endpoint, lang)[1])
+
+    def _js_response(endpoint: str) -> Response:
+        """Com o hash certo na URL, o navegador guarda por um ano; versão nova muda a URL."""
+        body, tag = _js(endpoint, i18n.normalize(request.args.get("l")) or i18n.get())
+        resp = Response(body, mimetype="application/javascript")
+        resp.headers["Cache-Control"] = "private, max-age=31536000, immutable" if request.args.get("v") == tag else "no-cache"
+        resp.set_etag(tag)
+        return resp.make_conditional(request)
+
+    app.jinja_env.globals["js_url"] = js_url
+
     @app.after_request
     def _headers(resp: Response) -> Response:
         resp.headers.setdefault("Content-Security-Policy", PANEL_CSP)
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Referrer-Policy"] = "no-referrer"
-        if request.endpoint != "font":
+        if resp.status_code != 200 or request.endpoint not in CACHEABLE:
             resp.headers["Cache-Control"] = "no-store"
         if request.is_secure and web_cfg.get("hsts", True):
             resp.headers["Strict-Transport-Security"] = "max-age=31536000"
@@ -1108,17 +1164,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     @app.get("/static/app.js")
     def app_js():
-        lang = i18n.normalize(request.args.get("l")) or i18n.get()
-        return Response(i18n.js_prelude(APP_JS, lang) + APP_JS, mimetype="application/javascript")
+        return _js_response("app_js")
 
     @app.get("/static/chat.js")
     def chat_js():
-        from .chat_js import CHAT_JS
-        from .chat_table_js import TABLE_JS
-        src = TABLE_JS + CHAT_JS
-        lang = i18n.normalize(request.args.get("l")) or i18n.get()
-        return Response("(function () {\n" + i18n.js_prelude(src, lang) + src + "\n})();",
-                        mimetype="application/javascript")
+        return _js_response("chat_js")
 
     @app.get("/static/fontes/<name>.woff2")
     def font(name: str):
@@ -2039,7 +2089,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 resp = Response(doc, mimetype="text/html")
                 resp.headers["Content-Security-Policy"] = REPORT_CSP
                 return resp
-            tag = (f'<script src="{url_for("marks_js", l=i18n.get())}" data-base="{url_for("marks_page")}" '
+            tag = (f'<script src="{_html.escape(js_url("marks_js"))}" data-base="{url_for("marks_page")}" '
                    f'data-list="{url_for("marks_page")}" data-report="{_html.escape(name)}" '
                    f'data-csrf="{_html.escape(session.get("csrf", ""))}" '
                    f'data-can="{1 if (is_admin() or can_exec(mod)) else 0}" '
@@ -2140,11 +2190,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
 
     @app.get("/static/tratativas.js")
     def marks_js():
-        from .marks_js import MARKS_JS
-        lang = i18n.normalize(request.args.get("l")) or i18n.get()
-        # o script dos relatórios roda numa função isolada: a tabela vai dentro dela
-        return Response("(function () {\n" + i18n.js_prelude(MARKS_JS, lang) + MARKS_JS + "\n})();",
-                        mimetype="application/javascript")
+        return _js_response("marks_js")
 
     @app.get("/tratativas")
     def marks_page():
@@ -4285,7 +4331,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
         if not job_visible(meta):
             abort(403, _("seu grupo não tem acesso a este módulo"))
         files = []
-        for m in re.finditer(r"^(Relatório|PDF|JSON|Comandos de descrição sugeridos)[^:]*:\s*(\S+)\s*$", log, re.M):
+        for m in re.finditer(r"^([^:\n]{2,60}):[ \t]+(/[^\n]+?)[ \t]*$", log, re.M):       # rótulo no idioma da execução
             fname = Path(m.group(2)).name
             if REPORT_NAME.match(fname) and fname not in [x[1] for x in files] and (reports_dir() / fname).is_file():
                 files.append((m.group(1), fname))
@@ -4907,6 +4953,11 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
     @admin_required
     def users_action(action: str):
         name = request.form.get("name", "").strip().lower()
+        # dar acesso, trocar senha e mexer no 2FA, inclusive o próprio, pedem a senha de quem altera: com uma sessão
+        # copiada não dá para tomar a conta nem criar outra
+        if action in ("novo", "senha", "perfil", "2fa", "2fa-desativar") and not reauth(request.form.get("my_password", "")):
+            flash(_("Não alterado: confirme com a sua senha do painel (campo Sua senha)."), "error")
+            return redirect(url_for("users_page"))
         try:
             if action == "novo":
                 if request.form.get("password") != request.form.get("confirm"):
@@ -4941,6 +4992,7 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 if name == g.user["name"]:
                     raise UserError(_("você não pode apagar o próprio usuário"))
                 users.delete(name)
+                sessions_reg.drop_user(name)
                 ai_store.drop_user(name)
                 msg = _("Usuário {name} apagado.", name=name)
             else:
@@ -5205,6 +5257,12 @@ def create_app(root: Path, settings_path: Path, inventory_path: Path, schedule_p
                 return _restore_file(src, php_config=request.form.get("php_config") == "1")
             abort(400)
         return render_template("backup.html", rows=bk.list_backups(state_dir), **_backup_ctx())
+
+    @app.get("/backup/permitido")
+    def backup_gate():
+        """O nginx pergunta aqui (auth_request) antes de receber um envio grande em /backup: sem isto, qualquer um na rede
+        encheria o disco do servidor com envios de até 1 GB. Respondido em _auth_inner."""
+        abort(404)
 
     def _restore_file(src: Path, origin: str = "", keep_plain: bool = False, php_config: bool = False) -> Any:
         """Restaura `src` (decifra antes, se for .enc): backup do estado atual, restauração, auditoria e avisos."""

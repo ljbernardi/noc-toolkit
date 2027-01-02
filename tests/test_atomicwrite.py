@@ -84,7 +84,7 @@ def test_falls_back_when_access_cannot_be_kept(tmp_path, monkeypatch):
 
     def denied(*a):
         raise PermissionError(errno.EPERM, "chown")
-    monkeypatch.setattr(A, "_copy_access", denied)
+    monkeypatch.setattr(A, "copy_access", denied)
     assert A.rewrite(p, "novo") is False
     assert p.read_text() == "novo" and p.stat().st_ino == ino and os.listdir(tmp_path) == ["settings.yaml"]
 

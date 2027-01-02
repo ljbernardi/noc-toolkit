@@ -60,7 +60,7 @@ if ((string)$config['title'] === '') {
 date_default_timezone_set($config['timezone']);
 $theme = in_array($config['theme'], ['auto', 'light', 'dark'], true) ? $config['theme'] : 'auto';
 
-const VERSION = '1.27.0';
+const VERSION = '1.28.0';
 // i18n:begin — os textos (valores) destas constantes passam por t() na exibição; scripts/i18n_check.py lê este bloco
 const MODULES = [
     'bgp'         => 'BGP Health Check',
@@ -104,6 +104,17 @@ function toolkit_pkg(string $sub): string
         }
     }
     return $root . '/noc_toolkit/' . $sub;
+}
+
+/**
+ * Scripts que podem rodar num relatório: os dos modelos do toolkit, pelo SHA-256 (a lista do painel Python, com as versões
+ * antigas). Sem a lista (só o index.php copiado para outro servidor), nenhum script roda: o relatório abre, sem os botões.
+ */
+function report_script_src(): string
+{
+    $list = (string)@file_get_contents(toolkit_pkg('web') . '/report_script_hashes.txt');
+    preg_match_all('/^sha256-[A-Za-z0-9+\/=]{44}$/m', $list, $m);
+    return $m[0] ? "'" . implode("' '", $m[0]) . "'" : "'none'";
 }
 
 /**
@@ -607,8 +618,8 @@ if (isset($_GET['view']) || isset($_GET['json']) || isset($_GET['pdf']) || isset
         header('Content-Type: text/plain; charset=utf-8');
         header('Content-Disposition: inline; filename="' . basename($path) . '"');
     } else {
-        // mesma política dos relatórios: sem recursos externos
-        header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:");
+        // mesma política dos relatórios: sem recursos externos e só os scripts dos modelos do toolkit
+        header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src " . report_script_src() . "; img-src data:; font-src data:; form-action 'none'; base-uri 'none'");
         header('Content-Type: text/html; charset=utf-8');
     }
     header('Content-Length: ' . filesize($path));

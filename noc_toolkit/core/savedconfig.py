@@ -76,7 +76,7 @@ def write_unsaved_report(run, settings: dict[str, Any], output_dir, source: str 
     import dataclasses
 
     from .. import __version__
-    from .report import _env, report_path, report_theme, write_html
+    from .report import _env, claim_run, report_theme, write_html
     from .settings import identity
 
     bad = [r for r in run.results if (r.saved_config or {}).get("status") == "unsaved"]
@@ -84,13 +84,14 @@ def write_unsaved_report(run, settings: dict[str, Any], output_dir, source: str 
         return None
     checked = [r for r in run.results if r.saved_config]
     sub = dataclasses.replace(run, module=REPORT_NAME, title=_("Configuração não salva — Huawei"), results=bad)
-    html = _env().get_template("config_nao_salva.html").render(
-        run=sub, header=identity(settings)["header"], org=identity(settings, with_logo=True), version=__version__,
-        theme_default=report_theme(settings), include_raw=False, skip_common_sections=True,
-        checked=len(checked), unknown=sum(1 for r in checked if r.saved_config.get("status") == "unknown"),
-        source=source,
-    )
-    return write_html(html, report_path(output_dir, sub, "html"))
+    with claim_run(output_dir, sub) as target:
+        html = _env().get_template("config_nao_salva.html").render(
+            run=sub, header=identity(settings)["header"], org=identity(settings, with_logo=True), version=__version__,
+            theme_default=report_theme(settings), include_raw=False, skip_common_sections=True,
+            checked=len(checked), unknown=sum(1 for r in checked if r.saved_config.get("status") == "unknown"),
+            source=source,
+        )
+        return write_html(html, target)
 
 
 def demo_output(device: Device) -> str:

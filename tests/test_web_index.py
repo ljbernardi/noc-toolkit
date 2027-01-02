@@ -377,3 +377,12 @@ def test_deprecation_does_not_abort_generation(tmp_path):
                        env=dict(os.environ, NOC_REPORTS_DIR=str(tmp_path)), timeout=30)
     assert r.stdout == "seguiu;grave", r.stdout + r.stderr
     assert "noc-toolkit: antiga" in r.stderr
+
+
+def test_report_csp_only_allows_toolkit_scripts(tmp_path):
+    """Relatório aberto pelo painel PHP: só os scripts dos modelos (mesma lista do painel Python), nunca 'unsafe-inline'."""
+    from noc_toolkit.web.report_csp import allowed
+    src = INDEX.read_text(encoding="utf-8")
+    assert 'script-src " . report_script_src() . "' in src
+    out = php('ob_start(); include "web/index.php"; ob_end_clean(); echo report_script_src();', tmp_path)
+    assert set(out.split()) == {f"'{h}'" for h in allowed()}

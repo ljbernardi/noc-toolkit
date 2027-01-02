@@ -210,8 +210,8 @@ Itens do menu Configurações visíveis só para acesso total.
 
 | Tela | Uso |
 |---|---|
-| Usuários | Criar usuário (senha com no mínimo 10 caracteres), trocar perfil, redefinir senha, ativar/desativar 2FA, redefinir 2FA e incluir em grupos. |
-| Grupos | Liberar módulos e a execução de coletas por grupo. **Exigir 2FA dos membros** obriga o 2FA de todos do grupo. |
+| Usuários | Criar usuário (senha com no mínimo 10 caracteres), trocar perfil, redefinir senha, ativar/desativar 2FA, redefinir 2FA e incluir em grupos. Criar usuário, trocar perfil ou senha e desativar ou redefinir o 2FA pedem a sua senha do painel. |
+| Grupos | Liberar módulos e a execução de coletas por grupo. **Exigir 2FA dos membros** obriga o 2FA de todos do grupo. Não dá para apagar o único grupo de um usuário de leitura: troque o grupo dele antes. |
 | Identificação da Empresa | Nome do provedor, setor, logotipos (claro e escuro), favicon e tema de cores do painel, dos relatórios e do modo TV. |
 | Desempenho | Conexões SSH simultâneas das coletas, threads do painel e processos de leitura dos Totais. |
 | Sistema (settings.yaml) | Edita as opções do `config/settings.yaml` com prévia das mudanças e histórico de versões para restaurar. Campo em branco usa o padrão. |

@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 _ACL = "system.posix_acl_access"
 
 
-def _copy_access(src: Path, st: os.stat_result, tmp: str) -> None:
+def copy_access(src: Path, st: os.stat_result, tmp: str) -> None:
     """Dono, grupo, permissão e atributos estendidos (a ACL é um deles). OSError = não deu para igualar os acessos."""
     new = os.stat(tmp)
     if (new.st_uid, new.st_gid) != (st.st_uid, st.st_gid):
@@ -52,7 +52,7 @@ def rewrite(path: Path, data: str | bytes) -> bool:
             fh.write(raw)
             fh.flush()
             os.fsync(fh.fileno())
-        _copy_access(real, st, tmp)
+        copy_access(real, st, tmp)
         os.replace(tmp, real)
         return True
     except PermissionError as exc:

@@ -12,7 +12,7 @@ pytest.importorskip("flask")
 
 from noc_toolkit.core import backup  # noqa: E402
 from noc_toolkit.web import aiclient, aistore  # noqa: E402
-from test_web import READ_PW, inst, login, tok  # noqa: E402,F401
+from test_web import ADMIN_PW, READ_PW, inst, login, tok  # noqa: E402,F401
 
 KEYS = {p: f"chave-{p}-0123456789abcdef" for p in aistore.PROVIDERS}
 MODELS = {"claude": ["claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-10", "claude-sonnet-4-5-20250929", "claude-haiku-5-5"],
@@ -778,5 +778,5 @@ def test_rebaixar_usuario_apaga_as_chaves_dele(inst, vendor):  # noqa: F811
     f = path / "state" / "web_ai.json"
     assert "bia" in json.loads(f.read_text())["users"]
     a = login(app)
-    a.post("/usuarios/perfil", data={"csrf": tok(a.get("/usuarios")), "name": "bia", "role": "leitura"})
+    a.post("/usuarios/perfil", data={"csrf": tok(a.get("/usuarios")), "name": "bia", "role": "leitura", "my_password": ADMIN_PW})
     assert "bia" not in json.loads(f.read_text())["users"]

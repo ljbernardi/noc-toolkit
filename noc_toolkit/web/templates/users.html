@@ -1,16 +1,17 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% block title %}{{ _("Usuários") }}{% endblock %}
+{% extends "base.html" %}{% from "_m.html" import csrf_field with context %}{% macro mine() %}<input type="password" name="my_password" autocomplete="current-password" required aria-label="{{ _s('Sua senha') }}" placeholder="{{ _s('Sua senha') }}" style="width:110px">{% endmacro %}{% block title %}{{ _("Usuários") }}{% endblock %}
 {% block body %}
 <h1>{{ _("Usuários do painel") }}</h1>
 <p class="muted small">{{ _("<b>Leitura</b>: vê relatórios, inventário, credenciais (só o estado), agendas e coletas. <b>Acesso total</b>: tudo, inclusive alterar, executar e gerir usuários") }}{% if require_2fa_admin %} {{ _("— exige verificação em duas etapas (aplicativo autenticador)") }}{% endif %}.</p>
 <p class="muted small">{{ _("<b>2FA por usuário</b> (desativado por padrão): <b>Ativar 2FA</b> faz o usuário cadastrar o aplicativo autenticador no próximo acesso; <b>Desativar 2FA</b> volta para só senha e apaga o cadastro. Ativar/desativar encerra as sessões abertas dele. Cada usuário também pode ativar sozinho em Minha conta. Grupo com <b>Exigir 2FA dos membros</b> (em <a href=\"{groups_page}\">Grupos</a>) obriga todos os membros, de qualquer perfil — aí o Desativar não aparece para eles.", groups_page=url_for('groups_page')) }}</p>
+<p class="muted small">{{ _("Criar usuário, trocar perfil ou senha e desativar ou redefinir o 2FA pedem a <b>sua senha</b> do painel.") }}</p>
 <div class="tbl"><table><tr><th>{{ _("Usuário") }}</th><th>{{ _("Perfil") }}</th><th>{{ _("Grupos") }}</th><th>{{ _("2FA") }}</th><th>{{ _("Criado") }}</th><th>{{ _("Último acesso") }}</th><th>{{ _("Alterar") }}</th></tr>
 {% for u in rows %}<tr><td><b>{{ u.name }}</b>{% if u.name == me.name %} {{ _("<span class=\"muted small\">(você)</span>") }}{% endif %}</td>
 <td><form class="inline" method="post" action="{{ url_for('users_action', action='perfil') }}">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}">
-<select name="role">{% for k, l in ROLES.items() %}<option value="{{ k }}" {{ 'selected' if k == u.role }}>{{ l }}</option>{% endfor %}</select> <button class="sec">{{ _("ok") }}</button></form></td>
+<select name="role">{% for k, l in ROLES.items() %}<option value="{{ k }}" {{ 'selected' if k == u.role }}>{{ l }}</option>{% endfor %}</select> {{ mine() }} <button class="sec">{{ _("ok") }}</button></form></td>
 <td class="small">{{ (u.groups or [])|join(', ') if u.role != 'admin' else '—' }}{% if u.role != 'admin' and not u.groups %}{{ _("<span class=\"muted\">todos os módulos</span>") }}{% endif %}</td>
 <td class="nw">{% set forced = (u.role == 'admin' and require_2fa_admin) or u.mfa_groups %}
 {% if u.totp_enabled %}{{ _("<span class=\"pill ok\">ativo</span>") }}{% elif u.mfa_required or forced %}{{ _("<span class=\"pill warning\" title=\"cadastra o aplicativo no próximo acesso\">pendente</span>") }}{% else %}{{ _("<span class=\"pill critical\">desativado</span>") }}{% endif %}
-{% if u.totp_enabled or u.mfa_required or forced %}{% if not forced %}<form class="inline" method="post" action="{{ url_for('users_action', action='2fa-desativar') }}" data-confirm='{{ _s("Desativar o 2FA de {name}? Ele passa a entrar só com a senha (o cadastro do aplicativo é apagado).", name=u.name) }}'>{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}"><button class="sec">{{ _("Desativar 2FA") }}</button></form>{% else %}<div class="small muted">{{ _("obrigatório (") }}{% if u.mfa_groups %}{{ _("grupo {mfa_groups}", mfa_groups=u.mfa_groups|join(', ')) }}{% else %}web.require_2fa_admin{% endif %})</div>{% endif %}
+{% if u.totp_enabled or u.mfa_required or forced %}{% if not forced %}<form class="inline" method="post" action="{{ url_for('users_action', action='2fa-desativar') }}" data-confirm='{{ _s("Desativar o 2FA de {name}? Ele passa a entrar só com a senha (o cadastro do aplicativo é apagado).", name=u.name) }}'>{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}">{{ mine() }} <button class="sec">{{ _("Desativar 2FA") }}</button></form>{% else %}<div class="small muted">{{ _("obrigatório (") }}{% if u.mfa_groups %}{{ _("grupo {mfa_groups}", mfa_groups=u.mfa_groups|join(', ')) }}{% else %}web.require_2fa_admin{% endif %})</div>{% endif %}
 {% else %}<form class="inline" method="post" action="{{ url_for('users_action', action='2fa-ativar') }}" data-confirm='{{ _s("Ativar o 2FA de {name}? No próximo acesso ele cadastra o aplicativo autenticador.", name=u.name) }}'>{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}"><button>{{ _("Ativar 2FA") }}</button></form>{% endif %}</td>
 <td class="small">{{ (u.created or '').replace('T', ' ') }}</td><td class="small">{{ (u.last_login or '—').replace('T', ' ') }}</td>
 <td><details><summary>{{ _("grupos ({v}) / senha / apagar", v=(u.groups or [])|length) }}</summary>
@@ -21,8 +22,9 @@
 <form method="post" action="{{ url_for('users_action', action='senha') }}" class="row">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}">
   <div><label>{{ _("Senha nova") }}</label><input type="password" name="password" minlength="10" autocomplete="new-password" required></div>
   <div><label>{{ _("Confirme") }}</label><input type="password" name="confirm" autocomplete="new-password" required></div>
+  <div><label>{{ _("Sua senha") }}</label><input type="password" name="my_password" autocomplete="current-password" required></div>
   <div style="flex:0"><button>{{ _("Redefinir") }}</button></div></form>
-{% if u.totp_enabled %}<form method="post" action="{{ url_for('users_action', action='2fa') }}" data-confirm='{{ _s("Redefinir o 2FA de {name}? No próximo login ele cadastra o aplicativo de novo.", name=u.name) }}' style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}"><button class="sec">{{ _("Redefinir 2FA (perdeu o celular)") }}</button></form>{% endif %}
+{% if u.totp_enabled %}<form method="post" action="{{ url_for('users_action', action='2fa') }}" data-confirm='{{ _s("Redefinir o 2FA de {name}? No próximo login ele cadastra o aplicativo de novo.", name=u.name) }}' style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}">{{ mine() }} <button class="sec">{{ _("Redefinir 2FA (perdeu o celular)") }}</button></form>{% endif %}
 {% if u.name != me.name %}<form method="post" action="{{ url_for('users_action', action='apagar') }}" data-confirm='{{ _s("Apagar o usuário {name}?", name=u.name) }}' style="margin-top:6px">{{ csrf_field() }}<input type="hidden" name="name" value="{{ u.name }}"><button class="danger">{{ _("Apagar") }}</button></form>{% endif %}
 </details></td></tr>{% endfor %}
 </table></div>
@@ -32,6 +34,7 @@
   <div><label>{{ _("Perfil") }}</label><select name="role">{% for k, l in ROLES.items() %}<option value="{{ k }}" {{ 'selected' if k == 'leitura' }}>{{ l }}</option>{% endfor %}</select></div>
   <div><label>{{ _("Senha (mín. 10)") }}</label><input type="password" name="password" minlength="10" autocomplete="new-password" required></div>
   <div><label>{{ _("Confirme") }}</label><input type="password" name="confirm" autocomplete="new-password" required></div>
+  <div><label>{{ _("Sua senha") }}</label><input type="password" name="my_password" autocomplete="current-password" required></div>
   <div style="flex:0"><button>{{ _("Criar") }}</button></div>
 </form>
 {% endblock %}

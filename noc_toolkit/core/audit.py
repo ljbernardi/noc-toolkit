@@ -73,6 +73,17 @@ def _h(line: str) -> str:
     return hashlib.sha256(line.rstrip("\n").encode("utf-8")).hexdigest()
 
 
+def _lines(text: str) -> list[str]:
+    """Registros do arquivo. Só \\n separa: str.splitlines() também corta em U+0085, U+2028 e U+2029, que o JSON grava como
+    estão, e um nome digitado no login com um deles fazia a corrente parecer violada."""
+    return (text[:-1] if text.endswith("\n") else text).split("\n") if text else []
+
+
+def _linked(prev: str, line: str) -> bool:
+    """A linha aponta para a anterior? Até a 1.27 o hash de uma linha com esses separadores cobria só o último pedaço."""
+    return prev == _h(line) or (len(parts := line.splitlines()) > 1 and prev == _h(parts[-1]))
+
+
 def _last_line(path: Path) -> str | None:
     try:
         with path.open("rb") as fh:
@@ -81,8 +92,7 @@ def _last_line(path: Path) -> str | None:
             if not size:
                 return None
             fh.seek(max(0, size - 65536))
-            lines = fh.read().decode("utf-8", "replace").splitlines()
-            return lines[-1] if lines else None
+            return _lines(fh.read().decode("utf-8", "replace"))[-1] or None
     except OSError:
         return None
 
@@ -116,7 +126,7 @@ def read(log_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     key = _key(log_dir, create=False)
     check["key"] = key is not None
     try:
-        lines = p.read_text(encoding="utf-8").splitlines()
+        lines = _lines(p.read_text(encoding="utf-8"))
     except OSError:
         return rows, check
     prev_line = None
@@ -140,7 +150,8 @@ def read(log_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
             check["unsigned"] += 1                     # de antes da assinatura (até a v1.4.0)
         if "prev" not in rec:                          # linhas de antes da corrente (até a v0.62)
             check["legacy"] += 1
-        elif rec["prev"] != (_h(prev_line) if prev_line is not None else GENESIS) and check["broken_at"] is None:
+        elif not (_linked(rec["prev"], prev_line) if prev_line is not None else rec["prev"] == GENESIS) \
+                and check["broken_at"] is None:
             check.update(ok=False, broken_at=i)
         prev_line = line
     check["lines"] = len(lines)

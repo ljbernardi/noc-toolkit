@@ -3689,6 +3689,11 @@
  "escolha a nova criticidade": "choose the new severity",
  " (inválido: {bad})": " (invalid: {bad})",
  "_log": {
+  "histórico arquivado %s ilegível: %s": "archived history %s is unreadable: %s",
+  "histórico: %d evento(s) de %s a %s foram para %s": "history: %d event(s) from %s to %s moved to %s",
+  "histórico antigo não arquivado: %s": "old history not archived: %s",
+  ".env: senha terminada em barra invertida regravada no formato certo": ".env: password ending in a backslash rewritten in the right format",
+  ".env com senha gravada no formato errado, e não consegui regravar: %s": ".env has a password stored in the wrong format, and I could not rewrite it: %s",
   "chat de IA: leitura dos relatórios gravados falhou": "AI chat: reading the saved reports failed",
   "chat de IA: leitura do histórico falhou": "AI chat: reading the history failed",
   "chat de IA: leitura dos relatórios falhou": "AI chat: reading the reports failed",
@@ -4368,5 +4373,9 @@
  "Do sistema": "System",
  "Meu modelo": "My model",
  "Remover modelo": "Remove model",
- "nenhum guardado": "none saved"
+ "nenhum guardado": "none saved",
+ "'{v}' é o único grupo de {names}, que passaria a ver todos os módulos. Antes, troque o grupo desses usuários em Usuários": "'{v}' is the only group of {names}, who would then see every module. First change those users' group in Users",
+ "Não alterado: confirme com a sua senha do painel (campo Sua senha).": "Not changed: confirm with your panel password (Your password field).",
+ "Criar usuário, trocar perfil ou senha e desativar ou redefinir o 2FA pedem a <b>sua senha</b> do painel.": "Creating a user, changing a role or password, and turning off or resetting 2FA ask for <b>your password</b> to the panel.",
+ "histórico: eventos mais antigos saem do state/events.jsonl para state/events_arquivo/AAAA-MM.jsonl.gz (o executivo continua lendo os dois); 0 = nunca": "history: older events leave state/events.jsonl for state/events_arquivo/YYYY-MM.jsonl.gz (the executive report still reads both); 0 = never"
 }
