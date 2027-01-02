@@ -27,7 +27,7 @@ def test_so_um_idioma_avisa():
 
 
 def test_sem_mudanca_no_toolkit_nao_avisa():
-    assert mod.warnings(["tests/test_web.py", "CHANGELOG.md", ".github/workflows/ci.yml",
+    assert mod.warnings(["tests/test_web_home.py", "CHANGELOG.md", ".github/workflows/ci.yml",
                          "noc_toolkit/__init__.py", "pyproject.toml"]) == []
 
 

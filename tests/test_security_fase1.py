@@ -6,7 +6,7 @@ import tarfile
 from pathlib import Path
 
 import pytest
-from test_web import inst  # noqa: F401 — fixture do painel
+from webfake import inst  # noqa: F401 — fixture do painel
 
 from noc_toolkit.core import backup as bk
 from noc_toolkit.core.schedule import crontab, one_line, parse_jobs
@@ -42,7 +42,7 @@ def test_one_line():
 
 
 def test_panel_schedule_description_injection_blocked(inst):
-    import test_web as tw
+    import webfake as tw
     root, app = inst
     c = tw.login(app)
     tw.post(c, "/agendas/nova", name="x1", modules="system", mode="at", at="03:00", tags="borda", enabled="1",
@@ -143,7 +143,7 @@ def test_read_only_guard_still_accepts_normal(cmd):
 
 def test_generated_encryption_password_never_in_cookie(inst):
     import re as _re
-    import test_web as tw
+    import webfake as tw
     root, app = inst
     c = tw.login(app)
     r = tw.post(c, "/backup/externo/senha-cifra", action="gerar", password=tw.ADMIN_PW)

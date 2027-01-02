@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 
 import pytest
-from test_web import inst, login  # noqa: F401
+from webfake import inst, login  # noqa: F401
 
 from noc_toolkit.core import audit
 from noc_toolkit.web import report_csp

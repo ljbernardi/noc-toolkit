@@ -14,7 +14,7 @@ from noc_toolkit.core import backup_remote as brem  # noqa: E402
 from noc_toolkit.web import sessionkey  # noqa: E402
 from noc_toolkit.web.ratelimit import RateLimiter, parse_rate  # noqa: E402
 from noc_toolkit.web.shared import Shared  # noqa: E402
-from test_web import ADMIN_PW, inst, login, post  # noqa: E402,F401
+from webfake import ADMIN_PW, inst, login, post  # noqa: E402,F401
 
 PW = "senha-de-teste-123"
 
@@ -130,7 +130,7 @@ def test_panel_rate_limit_429_with_retry_after(inst):
     assert c.get("/equipamentos").status_code == 200                   # outro endpoint não é afetado
     assert (root / "logs" / "web-audit.log").read_text().count("limite-requisicoes") == 1   # uma vez por janela
     # login por IP: já houve 1 POST (o login acima); mais 3 passam, o 5º é recusado
-    from test_web import tok
+    from webfake import tok
     anon = app.test_client()
     st = [anon.post("/login", data={"csrf": tok(anon.get("/login")), "user": "x", "password": "y"}).status_code
           for _ in range(4)]

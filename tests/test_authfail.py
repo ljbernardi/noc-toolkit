@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_huawei_paging import FakeHuawei  # noqa: E402
-from test_web import inst, login, post  # noqa: E402,F401
+from webfake import inst, login, post  # noqa: E402,F401
 
 from noc_toolkit.core.authfail import AuthFailures, is_auth_error  # noqa: E402
 from noc_toolkit.core.models import Device  # noqa: E402

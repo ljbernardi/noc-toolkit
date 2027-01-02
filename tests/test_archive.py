@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_web import inst  # noqa: E402,F401
+from webfake import inst  # noqa: E402,F401
 
 from noc_toolkit.core import archive as A
 from noc_toolkit.web import totals as T
@@ -132,7 +132,7 @@ def test_cli_archive_cleanup_and_precache(tmp_path):
 
 
 def test_panel_archive(inst):
-    from test_web import login, post  # noqa: F401
+    from webfake import login, post  # noqa: F401
     root, app = inst
     rep = root / "reports"
     rep.mkdir(exist_ok=True)

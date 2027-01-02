@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from test_web import inst, login, tok  # noqa: F401
+from webfake import inst, login, tok  # noqa: F401
 
 from noc_toolkit.core import backup as bk
 from noc_toolkit.core.backup_crypt import PASSWORD_ENV, is_encrypted
@@ -91,7 +91,7 @@ def test_page_lists_and_bulk_allows(inst):
 
 def test_page_is_admin_only(inst):
     _, app = inst
-    c = login(app, "leitor", __import__("test_web").READ_PW)
+    c = login(app, "leitor", __import__("webfake").READ_PW)
     assert c.get("/equipamentos/ssh-sha1").status_code in (302, 403)
 
 
@@ -150,7 +150,7 @@ def test_panel_generates_encrypted_and_restores(inst):
     page = c.get("/backup").get_data(as_text=True)
     assert "cifrado" in page
     r = c.post("/backup", data={"csrf": tok(c.get("/backup?aba=restaurar")), "action": "restaurar",
-                                "aba": "restaurar", "name": files[0], "password": __import__("test_web").ADMIN_PW,
+                                "aba": "restaurar", "name": files[0], "password": __import__("webfake").ADMIN_PW,
                                 "confirm": "RESTAURAR"})
     assert r.status_code == 302
     after = sorted(p.name for p in bk.backup_dir(root / "state").iterdir() if p.is_file())
@@ -161,7 +161,7 @@ def test_panel_generates_encrypted_and_restores(inst):
     rows, _ = audit.read(root / "logs")
     assert "backup-restaurado" in {x["action"] for x in rows}
     r = c.post("/backup/baixar", data={"csrf": tok(c.get("/backup")), "name": files[0],
-                                       "password": __import__("test_web").ADMIN_PW})
+                                       "password": __import__("webfake").ADMIN_PW})
     assert r.status_code == 200 and r.data.startswith(b"NOCTKENC1")
 
 
