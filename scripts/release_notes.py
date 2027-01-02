@@ -54,7 +54,7 @@ def install_section(version: str) -> str:
 Anexos: `{whl}` (o pacote), `{tgz}` (exemplos de configuração e inventário, painel web, documentação e
 `scripts/update.sh`), `requirements.lock` (versões exatas das dependências, testadas nesta release),
 `requirements.hashes.lock` e `requirements-keyring.hashes.lock` (as mesmas versões com o SHA-256 de cada arquivo:
-o `update.sh` instala conferindo) e `SHA256SUMS`. Todos os anexos têm **atestação de origem** (Sigstore): foram
+o `update.sh` instala conferindo), `SHA256SUMS` (do `.whl` e do `.tar.gz`) e `SHA256SUMS.locks`. Todos os anexos têm **atestação de origem** (Sigstore): foram
 gerados pelo workflow `release.yml` deste repositório, neste commit. Conferir à mão:
 `gh attestation verify {whl} -R {REPO}`.
 

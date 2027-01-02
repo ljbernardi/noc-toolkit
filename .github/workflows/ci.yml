@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -13,8 +16,8 @@ jobs:
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python-version }}
       - name: Instalar
@@ -65,7 +68,7 @@ jobs:
             php-cli python3 python3-venv python3-pip git ca-certificates >/dev/null
           php -v | head -1
           php -m | tr '\n' ' '
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Instalar
         run: |
           python3 -m venv /tmp/venv
@@ -96,7 +99,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             python3 python3-venv python3-pip git ca-certificates >/dev/null
           php -v | head -1
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Instalar
         run: |
           python3 -m venv /tmp/venv
@@ -114,8 +117,8 @@ jobs:
   layout:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Instalar (com o lock) e o navegador
@@ -127,11 +130,24 @@ jobs:
         run: python scripts/check_layout.py --sizes 360x740,3840x2160 --shots layout-falhas
       - name: Capturas das páginas com problema
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: layout-falhas
           path: layout-falhas/
           if-no-files-found: ignore
+
+  # Pacote da release e update.sh rodando com ele: um anexo que o update.sh não sabe conferir aparece aqui, e não no servidor
+  pacote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Gerar o pacote e atualizar com ele
+        run: |
+          bash scripts/build_release.sh
+          bash scripts/check_update.sh dist
 
   # Segurança: análise estática do código (bandit, severidade e confiança média ou mais) e dependências com
   # vulnerabilidade conhecida (pip-audit nas versões exatas da release). Exceções justificadas em
@@ -139,8 +155,8 @@ jobs:
   security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - name: bandit e pip-audit
@@ -154,7 +170,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2          # o commit de merge do PR e o main, que é o primeiro pai dele
       - run: python3 scripts/check_docs_touched.py --base HEAD^1
@@ -163,11 +179,12 @@ jobs:
   ci-ok:
     name: CI ok
     if: always()
-    needs: [test, panel-debian, panel-php, layout, security]
+    needs: [test, panel-debian, panel-php, layout, pacote, security]
     runs-on: ubuntu-latest
     steps:
       - name: Todas as versões do Python, do Debian e do PHP passaram, e o layout e a segurança também
         run: |
           test "${{ needs.test.result }}" = success && test "${{ needs.panel-debian.result }}" = success \
             && test "${{ needs.panel-php.result }}" = success \
-            && test "${{ needs.layout.result }}" = success && test "${{ needs.security.result }}" = success
+            && test "${{ needs.layout.result }}" = success && test "${{ needs.pacote.result }}" = success \
+            && test "${{ needs.security.result }}" = success
